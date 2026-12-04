@@ -17,9 +17,14 @@ var _max_swap: int = 2
 
 var _card_views: Array[CardView] = []
 var _timer_lbl: Label
+var _timer_crystal: CcManaCrystal
+var _swap_count_lbl: Label
+var _avg_mana_lbl: Label
 var _confirm_btn: CcBevelButton
+var _tooltip: CardTooltip
 var _toast_lbl: Label
 var _toast_tw: Tween
+var _orbit_t: float = 0.0
 
 
 func _ready() -> void:
@@ -41,11 +46,18 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_orbit_t += delta
+	if cam != null:
+		var sway_x: float = sin(_orbit_t * 0.45) * 1.65
+		cam.look_at_from_position(Vector3(sway_x, 19.5, 15.8), Vector3(0.0, 0.0, 0.8), Vector3.UP)
 	if _confirmed or (QA != null and QA.active):
 		return
 	_time_left -= delta
+	var secs_left: int = maxi(0, int(ceil(_time_left)))
 	if _timer_lbl != null:
-		_timer_lbl.text = "Tự động xuất trận sau %ds" % maxi(0, int(ceil(_time_left)))
+		_timer_lbl.text = "Xuất trận sau %ds" % secs_left
+	if _timer_crystal != null:
+		_timer_crystal.set_state(secs_left, true, false)
 	if _time_left <= 0.0:
 		confirm()
 
@@ -107,69 +119,177 @@ func _build_ui() -> void:
 	root_ui.theme = ThemeFactory.build()
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color("#0D0A18BF")
+	dim.color = Color("#0D091ABF")
 	root_ui.add_child(dim)
 
 	root_ui.add_child(CcSidePillars.new(0, 1, 58.0))
 
+	var hdr: CcHeaderBar = CcHeaderBar.new(true, "CHUẨN BỊ XUẤT TRẬN")
+	hdr.refresh_from_session("CHUẨN BỊ XUẤT TRẬN")
+	hdr.left_pressed.connect(func() -> void:
+		if PvpClient == null or not PvpClient.is_room_active():
+			if Session != null:
+				Session.active_battle = null
+			Router.go("lobby")
+	)
+	root_ui.add_child(hdr)
+
 	var cc: CenterContainer = CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.offset_top = 48.0
 	root_ui.add_child(cc)
 
 	var modal: PanelContainer = PanelContainer.new()
-	modal.custom_minimum_size = Vector2(920.0, 460.0)
+	modal.custom_minimum_size = Vector2(948.0, 526.0)
 	modal.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(modal)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)
 	modal.add_child(vb)
 
-	var rib: CcRibbonHeader = CcRibbonHeader.new("CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU", "gold")
-	rib.custom_minimum_size = Vector2(520.0, 44.0)
-	rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(rib)
+	var rivets_ov: Control = Control.new()
+	rivets_ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rivets_ov.draw.connect(func() -> void:
+		var ms: Vector2 = rivets_ov.size
+		for rp: Vector2 in [Vector2(-4.0, -4.0), Vector2(ms.x + 4.0, -4.0), Vector2(-4.0, ms.y + 4.0), Vector2(ms.x + 4.0, ms.y + 4.0)]:
+			CcDraw.draw_rivet(rivets_ov, rp, 4.2, true)
+	)
+	modal.add_child(rivets_ov)
 
-	var sub: Label = Label.new()
-	sub.text = "Chạm vào thẻ để đổi tối đa %d lá trước khi giao tranh" % _max_swap
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("#BAE6FD"))
-	sub.add_theme_font_size_override("font_size", 18)
-	vb.add_child(sub)
+	# Top Ribbon + 3D Timer Crystal Row
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_hb.add_theme_constant_override("separation", 14)
+	vb.add_child(top_hb)
+
+	var swap_pill: PanelContainer = PanelContainer.new()
+	swap_pill.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#2B2344"), Color("#FACC15"), Color("#151024"), 2, 8, 12, 6))
+	top_hb.add_child(swap_pill)
+	_swap_count_lbl = Label.new()
+	_swap_count_lbl.text = "Đổi bài: 0/%d" % _max_swap
+	_swap_count_lbl.add_theme_font_size_override("font_size", 15)
+	_swap_count_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	swap_pill.add_child(_swap_count_lbl)
+
+	var rib: CcRibbonHeader = CcRibbonHeader.new("CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU", "gold")
+	rib.custom_minimum_size = Vector2(476.0, 42.0)
+	top_hb.add_child(rib)
+
+	var timer_hb: HBoxContainer = HBoxContainer.new()
+	timer_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	timer_hb.add_theme_constant_override("separation", 6)
+	top_hb.add_child(timer_hb)
+
+	_timer_crystal = CcManaCrystal.new(int(ceil(_time_left)), true)
+	_timer_crystal.custom_minimum_size = Vector2(42.0, 42.0)
+	_timer_crystal.font_px = 16
+	timer_hb.add_child(_timer_crystal)
 
 	_timer_lbl = Label.new()
-	_timer_lbl.text = "Tự động xuất trận sau 15s"
-	_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_lbl.add_theme_font_size_override("font_size", 16)
-	_timer_lbl.add_theme_color_override("font_color", Color("#FDE047"))
-	vb.add_child(_timer_lbl)
+	_timer_lbl.text = "Xuất trận sau %ds" % int(ceil(_time_left))
+	_timer_lbl.add_theme_font_size_override("font_size", 14)
+	_timer_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	timer_hb.add_child(_timer_lbl)
+
+	var sub: Label = Label.new()
+	sub.text = "Chạm thẻ chi phí cao để đổi tối đa %d lá · Giữ lì thẻ để xem chi tiết Kỹ năng" % _max_swap
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", Color("#E2E8F0"))
+	sub.add_theme_font_size_override("font_size", 15)
+	vb.add_child(sub)
+
+	# 6-Card Hand Pedestal Row with top clearance for -16px swap lift + protruding Mana Crystal
+	var hand_pad: MarginContainer = MarginContainer.new()
+	hand_pad.add_theme_constant_override("margin_top", 18)
+	vb.add_child(hand_pad)
 
 	var hand_row: HBoxContainer = HBoxContainer.new()
 	hand_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	hand_row.add_theme_constant_override("separation", 12)
-	vb.add_child(hand_row)
+	hand_pad.add_child(hand_row)
 
 	var hand: Array = _sim.hands[0] if _sim != null else []
-	for c_var: Variant in hand:
-		var c: Dictionary = c_var as Dictionary
+	var total_cost: float = 0.0
+	for idx_c: int in range(hand.size()):
+		var c: Dictionary = hand[idx_c] as Dictionary
+		var cid: String = str(c["id"])
+		var cuid: int = int(c["uid"])
+
+		var slot_vb: VBoxContainer = VBoxContainer.new()
+		slot_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		slot_vb.add_theme_constant_override("separation", 6)
+		hand_row.add_child(slot_vb)
+
 		var cv: CardView = CardView.new()
-		hand_row.add_child(cv)
-		cv.setup(str(c["id"]), int(c["uid"]), false, Vector2(124.0, 166.0))
+		slot_vb.add_child(cv)
+		cv.setup(cid, cuid, false, Vector2(124.0, 166.0))
+		cv.pivot_offset = Vector2(62.0, 83.0)
 		cv.set_interactive(true)
 		cv.tapped.connect(func(card: CardView) -> void: toggle_swap(card.card_uid))
+		cv.long_pressed.connect(func(card: CardView) -> void:
+			if _tooltip != null:
+				_tooltip.show_for(card.card_id)
+		)
 		_card_views.append(cv)
+		total_cost += float(cv.cost)
+
+		# Staggered deal-in flip animation when entering Mulligan interactively
+		if QA == null or not QA.active:
+			cv.scale = Vector2(0.05, 0.92)
+			var dtw: Tween = cv.create_tween()
+			dtw.tween_interval(float(idx_c) * 0.045)
+			dtw.tween_property(cv, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+		# Role / Spell Pill under card
+		var role_pill: PanelContainer = PanelContainer.new()
+		var is_sp: bool = DrawDeck.is_spell_id(cid)
+		var r_id: String = "mage" if is_sp else str(GameData.get_hero(cid).get("role", "vanguard"))
+		var r_col: Color = Color("#38BDF8") if is_sp else CcIcons.role_color(r_id)
+		role_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#141024E8"), r_col))
+		role_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		slot_vb.add_child(role_pill)
+
+		var rp_hb: HBoxContainer = HBoxContainer.new()
+		rp_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rp_hb.add_theme_constant_override("separation", 4)
+		role_pill.add_child(rp_hb)
+		rp_hb.add_child(CcIcons.make_control("stat" if is_sp else "role", "mana" if is_sp else r_id, Vector2(14.0, 14.0), false))
+		var rl: Label = Label.new()
+		rl.text = "Phép Thuật" if is_sp else CcIcons.role_combat_title_vi(r_id).split(" · ")[0]
+		rl.add_theme_font_size_override("font_size", 11)
+		rl.add_theme_color_override("font_color", r_col.lightened(0.28))
+		rp_hb.add_child(rl)
+
+	# Footer Row: Average Mana Curve + Emerald Battle CTA
+	var foot_hb: HBoxContainer = HBoxContainer.new()
+	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot_hb.add_theme_constant_override("separation", 22)
+	vb.add_child(foot_hb)
+
+	var mana_info_p: PanelContainer = PanelContainer.new()
+	mana_info_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+	mana_info_p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot_hb.add_child(mana_info_p)
+	_avg_mana_lbl = Label.new()
+	var avg_m: float = (total_cost / float(maxi(1, hand.size())))
+	_avg_mana_lbl.text = "⚡ Mana TB tay đầu: %.1f" % avg_m
+	_avg_mana_lbl.add_theme_font_size_override("font_size", 15)
+	_avg_mana_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	mana_info_p.add_child(_avg_mana_lbl)
 
 	_confirm_btn = CcBevelButton.new("XUẤT TRẬN NGAY!", "green", 18.0)
-	_confirm_btn.custom_minimum_size = Vector2(320.0, 76.0)
+	_confirm_btn.set_sparkle(true)
+	_confirm_btn.custom_minimum_size = Vector2(310.0, 72.0)
 	_confirm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_confirm_btn.add_theme_font_size_override("font_size", 26)
+	_confirm_btn.add_theme_font_size_override("font_size", 25)
 	_confirm_btn.pressed.connect(confirm)
-	vb.add_child(_confirm_btn)
+	foot_hb.add_child(_confirm_btn)
 
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_top = 34.0
+	_toast_lbl.offset_top = 68.0
 	_toast_lbl.offset_left = -260.0
 	_toast_lbl.offset_right = 260.0
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -177,23 +297,44 @@ func _build_ui() -> void:
 	_toast_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
 	root_ui.add_child(_toast_lbl)
 
+	_tooltip = CardTooltip.new()
+	root_ui.add_child(_tooltip)
+
 
 func toggle_swap(uid: int) -> bool:
 	if selected_uids.has(uid):
 		selected_uids.erase(uid)
+		_animate_card_flip(uid)
 		_refresh_cards()
 		return true
 	if selected_uids.size() >= _max_swap:
 		_show_toast("Chỉ được đổi tối đa %d thẻ." % _max_swap)
 		return false
 	selected_uids.append(uid)
+	_animate_card_flip(uid)
 	_refresh_cards()
 	return true
+
+
+func _animate_card_flip(uid: int) -> void:
+	if QA != null and QA.active:
+		return
+	for cv: CardView in _card_views:
+		if cv.card_uid == uid:
+			cv.pivot_offset = cv.size * 0.5
+			var ftw: Tween = cv.create_tween()
+			ftw.tween_property(cv, "scale:x", 0.12, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			ftw.tween_property(cv, "scale:x", 1.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+			break
 
 
 func _refresh_cards() -> void:
 	for cv: CardView in _card_views:
 		cv.set_marker("swap" if selected_uids.has(cv.card_uid) else "")
+	if _swap_count_lbl != null:
+		_swap_count_lbl.text = "Đổi bài: %d/%d" % [selected_uids.size(), _max_swap]
 
 
 func confirm() -> String:

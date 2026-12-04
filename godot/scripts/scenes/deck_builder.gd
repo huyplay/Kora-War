@@ -174,6 +174,7 @@ func _build_ui() -> void:
 	btn_row.add_child(reset_btn)
 
 	_save_btn = CcBevelButton.new("LƯU & VỀ SẢNH", "green", 12.0)
+	_save_btn.set_sparkle(true)
 	_save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_save_btn.custom_minimum_size = Vector2(180.0, 54.0)
 	_save_btn.add_theme_font_size_override("font_size", 18)

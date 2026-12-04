@@ -22,20 +22,77 @@ const QA_ROUTES: Dictionary = {
 	"settings": "res://scenes/lobby.tscn",
 }
 
+@onready var bg_rect: TextureRect = $Background
+@onready var center_panel: PanelContainer = $CenterBox/Panel
+@onready var center_vbox: VBoxContainer = $CenterBox/Panel/VBox
 @onready var progress_bar: ProgressBar = $CenterBox/Panel/VBox/ProgressBar
 @onready var status_lbl: Label = $CenterBox/Panel/VBox/StatusLabel
 
 var _pending_paths: Array[String] = []
 var _elapsed: float = 0.0
 var _routed: bool = false
+var _crest_ctrl: Control = null
 
 
 func _ready() -> void:
 	theme = ThemeFactory.build()
-	if QA != null and QA.active:
+	if QA != null and QA.active and QA.scenario != "boot":
 		call_deferred("_route_qa")
 		return
+	_decorate_castle_boot()
 	_start_preload()
+
+
+func _decorate_castle_boot() -> void:
+	if bg_rect != null:
+		bg_rect.visible = false
+	var backdrop: Control = Control.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.draw.connect(func() -> void:
+		var s: Vector2 = backdrop.size
+		CcDraw.draw_grad_poly(
+			backdrop,
+			PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), s, Vector2(0.0, s.y)]),
+			Color("#1D1432"),
+			Color("#090710"),
+		)
+		var c: Vector2 = s * 0.5
+		backdrop.draw_circle(c + Vector2(0.0, -34.0), 220.0, Color(0.48, 0.24, 0.88, 0.14))
+		backdrop.draw_arc(c + Vector2(0.0, -34.0), 245.0, 0.0, TAU, 64, Color(0.98, 0.80, 0.22, 0.12), 2.0, true)
+	)
+	add_child(backdrop)
+	move_child(backdrop, 0)
+
+	var pillars: CcSidePillars = CcSidePillars.new(0, 1, 58.0)
+	add_child(pillars)
+	move_child(pillars, 1)
+
+	if center_panel != null:
+		center_panel.custom_minimum_size = Vector2(640.0, 390.0)
+		center_panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+
+	if center_vbox != null:
+		_crest_ctrl = Control.new()
+		_crest_ctrl.custom_minimum_size = Vector2(180.0, 112.0)
+		_crest_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crest_ctrl.draw.connect(func() -> void:
+			var c: Vector2 = _crest_ctrl.size * 0.5 + Vector2(0.0, 6.0)
+			# Crossed Royal Greatswords + Crowned Sapphire Shield + 3D Emerald Gem
+			for sx: float in [-1.0, 1.0]:
+				_crest_ctrl.draw_line(c + Vector2(-sx * 54.0, 34.0), c + Vector2(sx * 58.0, -44.0), Color("#09070F"), 9.0, true)
+				_crest_ctrl.draw_line(c + Vector2(-sx * 54.0, 34.0), c + Vector2(sx * 58.0, -44.0), Color("#E2E8F0"), 5.0, true)
+				_crest_ctrl.draw_circle(c + Vector2(-sx * 56.0, 36.0), 6.5, Color("#FACC15"))
+			CcDraw.draw_crown_shield(_crest_ctrl, c, 44.0, Color("#2563EB"), Color("#FACC15"))
+			CcDraw.draw_gem_3d(_crest_ctrl, c + Vector2(0.0, 8.0), 15.0, Color("#38BDF8"))
+		)
+		center_vbox.add_child(_crest_ctrl)
+		center_vbox.move_child(_crest_ctrl, 0)
+
+	if progress_bar != null:
+		progress_bar.custom_minimum_size = Vector2(480.0, 26.0)
+		progress_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FE8"), Color("#D97706")))
+		progress_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#F59E0B"), Color("#FEF9C3")))
 
 
 func _route_qa() -> void:

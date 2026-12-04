@@ -13,6 +13,8 @@ var subtitle: String = ""
 var draw_chest_tier: String = ""
 var draw_emblem_kind: String = ""
 var emblem_align: String = "left" # "left", "right", "top", "center"
+var sparkle: bool = false
+var _sparkle_t: float = 0.48
 
 
 func _init(p_text: String = "", p_preset: String = "purple", p_chamfer: float = 16.0) -> void:
@@ -25,6 +27,7 @@ func _init(p_text: String = "", p_preset: String = "purple", p_chamfer: float = 
 
 func _ready() -> void:
 	_apply_font_theme()
+	set_process(sparkle)
 	resized.connect(func() -> void:
 		pivot_offset = size * 0.5
 		queue_redraw()
@@ -65,6 +68,20 @@ func set_badge(txt: String, col: Color = Color("#DC2626")) -> CcBevelButton:
 	badge_color = col
 	queue_redraw()
 	return self
+
+
+func set_sparkle(on: bool = true) -> CcBevelButton:
+	sparkle = on
+	set_process(on)
+	queue_redraw()
+	return self
+
+
+func _process(delta: float) -> void:
+	if not sparkle or disabled or not is_visible_in_tree():
+		return
+	_sparkle_t += delta
+	queue_redraw()
 
 
 func _apply_font_theme() -> void:
@@ -196,6 +213,9 @@ func _draw() -> void:
 			CcDraw.draw_emblem(self, Rect2(Vector2(14.0, (size.y - esz_l) * 0.5), Vector2(esz_l, esz_l)), draw_emblem_kind)
 
 	_draw_foreground_label()
+
+	if sparkle and not disabled and size.x >= 80.0 and size.y >= 36.0:
+		_draw_sparkle_fx()
 
 	if subtitle != "" and ThemeFactory.font_semi() != null:
 		var f: Font = ThemeFactory.font_semi()
@@ -333,3 +353,42 @@ func _draw_foreground_label() -> void:
 			line_fs,
 			ln_col,
 		)
+
+
+func _draw_sparkle_fx() -> void:
+	# Sweeping diagonal crystal sheen + 3 twinkling 4-point golden star glints
+	var cyc: float = fmod(_sparkle_t * 0.44, 1.0)
+	if cyc < 0.62:
+		var u: float = cyc / 0.62
+		var sx: float = lerpf(16.0, size.x - 26.0, u)
+		var sheen: PackedVector2Array = PackedVector2Array([
+			Vector2(sx - 10.0, 8.0),
+			Vector2(sx + 8.0, 8.0),
+			Vector2(sx - 6.0, size.y - 12.0),
+			Vector2(sx - 24.0, size.y - 12.0),
+		])
+		draw_colored_polygon(sheen, Color(1.0, 0.98, 0.86, 0.16 * sin(u * PI)))
+
+	var anchors: Array[Vector2] = [
+		Vector2(size.x * 0.16, size.y * 0.24),
+		Vector2(size.x * 0.85, size.y * 0.26),
+		Vector2(size.x * 0.76, size.y * 0.74),
+	]
+	for i: int in range(anchors.size()):
+		var ph: float = sin(_sparkle_t * 3.8 + float(i) * 2.15)
+		if ph > 0.15:
+			var amp: float = (ph - 0.15) / 0.85
+			var sc: Vector2 = anchors[i]
+			var r_long: float = 6.8 * amp
+			var r_short: float = 1.9 * amp
+			var star_pts: PackedVector2Array = PackedVector2Array([
+				sc + Vector2(0.0, -r_long),
+				sc + Vector2(r_short, -r_short),
+				sc + Vector2(r_long, 0.0),
+				sc + Vector2(r_short, r_short),
+				sc + Vector2(0.0, r_long),
+				sc + Vector2(-r_short, r_short),
+				sc + Vector2(-r_long, 0.0),
+				sc + Vector2(-r_short, -r_short),
+			])
+			draw_colored_polygon(star_pts, Color(1.0, 0.97, 0.75, 0.88 * amp))

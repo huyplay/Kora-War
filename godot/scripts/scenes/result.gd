@@ -365,6 +365,7 @@ func _build_ui() -> void:
 	right_vb.add_child(btn_row)
 
 	var lobby_btn: CcBevelButton = CcBevelButton.new("OK · VỀ SẢNH", "green", 16.0)
+	lobby_btn.set_sparkle(true)
 	lobby_btn.custom_minimum_size = Vector2(220.0, 68.0)
 	lobby_btn.add_theme_font_size_override("font_size", 24)
 	lobby_btn.pressed.connect(func() -> void: Router.go("lobby"))

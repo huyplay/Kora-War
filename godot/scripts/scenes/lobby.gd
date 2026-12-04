@@ -46,7 +46,7 @@ func _ready() -> void:
 	if QA != null and QA.active:
 		if QA.scenario == "settings":
 			call_deferred("_open_settings")
-		elif QA.scenario == "chest":
+		elif QA.scenario == "chest" or QA.scenario == "chest-summary":
 			call_deferred("_open_chest_reward")
 		elif QA.scenario == "store":
 			call_deferred("_open_store_modal")
@@ -455,6 +455,7 @@ func _build_ui() -> void:
 
 	var open_chest_btn: CcBevelButton = CcBevelButton.new("MỞ NGAY\n24 NGỌC · THÀNH 9", "green", 10.0)
 	open_chest_btn.draw_chest_tier = "ready"
+	open_chest_btn.set_sparkle(true)
 	open_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	open_chest_btn.custom_minimum_size = Vector2(200.0, 98.0)
 	open_chest_btn.add_theme_font_size_override("font_size", 15)
@@ -518,6 +519,7 @@ func _build_ui() -> void:
 	# Giant Chamfered Octagonal Royal Purple "CHIẾN ĐẤU" Button!
 	var battle_btn: CcBevelButton = CcBevelButton.new("CHIẾN ĐẤU", "purple", 22.0)
 	battle_btn.rim_width = 4.2
+	battle_btn.set_sparkle(true)
 	battle_btn.custom_minimum_size = Vector2(286.0, 96.0)
 	battle_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	battle_btn.add_theme_font_size_override("font_size", 32)
@@ -712,15 +714,11 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 
 
 func _open_chest_reward() -> void:
-	# Cinematic Castle Crush Chest Reveal (`2aOboRH7DkinKEU0tGNJCUOvvOd4xarqmueX6xkG.jpg`)!
+	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal (`2aOboRH7DkinKEU0tGNJCUOvvOd4xarqmueX6xkG.jpg`)!
 	_clear_modals()
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0.05, 0.03, 0.11, 0.94)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
-			_clear_modals()
-	)
 	_modal_layer.add_child(dim)
 
 	var stage_ctrl: Control = Control.new()
@@ -733,102 +731,83 @@ func _open_chest_reward() -> void:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_ctrl.add_child(vb)
 
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_hb.add_theme_constant_override("separation", 14)
+	vb.add_child(top_hb)
+
 	var top_rib: CcRibbonHeader = CcRibbonHeader.new("MỞ RƯƠNG BÁU VẬT THÀNH ELYNDRA", "gold")
-	top_rib.custom_minimum_size = Vector2(520.0, 44.0)
-	top_rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(top_rib)
+	top_rib.custom_minimum_size = Vector2(540.0, 44.0)
+	top_hb.add_child(top_rib)
 
-	# Upper Row: 3D Blue Shield Card Back (remaining cards) + Radiant Rarity-Halo Revealed Hero Card!
-	var cards_row: HBoxContainer = HBoxContainer.new()
-	cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards_row.add_theme_constant_override("separation", 96)
-	cards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(cards_row)
-
-	var back_ctrl: Control = Control.new()
-	back_ctrl.custom_minimum_size = Vector2(148.0, 198.0)
-	back_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back_ctrl.draw.connect(func() -> void:
-		back_ctrl.draw_circle(back_ctrl.size * 0.5, 96.0, Color(0.18, 0.58, 0.98, 0.24))
-		CcDraw.draw_card_back(back_ctrl, Rect2(Vector2(6, 6), back_ctrl.size - Vector2(12, 12)), false)
-	)
-	cards_row.add_child(back_ctrl)
-
+	# Build 3-card reward sequence from player's unique deck heroes
 	var heroes: Array[String] = _unique_deck_heroes()
-	var reward_id: String = heroes[0] if not heroes.is_empty() else "solan"
-	var h_data: Dictionary = GameData.get_hero(reward_id) if GameData != null else {}
-	var r_tier: int = CardView.rarity_for_cost(int(h_data.get("cost", 3)))
-	var halo_col: Color = CardView.border_for_rarity(r_tier)
+	var pool_ids: Array[String] = []
+	for hid_cand: String in heroes:
+		if pool_ids.size() < 3:
+			pool_ids.append(hid_cand)
+	for fb_id: String in ["solan", "lyra", "seren"]:
+		if pool_ids.size() < 3 and not pool_ids.has(fb_id):
+			pool_ids.append(fb_id)
+	var copy_bonuses: Array[int] = [2, 3, 1]
+	var init_step: int = 3 if (QA != null and QA.active and QA.scenario == "chest-summary") else 0
+	var cur_step: Array[int] = [init_step] # 0, 1, 2 = single card reveal; 3 = grand 3-card summary
 
-	var rev_vb: VBoxContainer = VBoxContainer.new()
-	rev_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	rev_vb.add_theme_constant_override("separation", 4)
-	cards_row.add_child(rev_vb)
+	# Upper Stage Container (rebuilt / animated on each 3D card flip)
+	var upper_stage: CenterContainer = CenterContainer.new()
+	upper_stage.custom_minimum_size = Vector2(780.0, 256.0)
+	upper_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(upper_stage)
 
-	var r_title: Label = Label.new()
-	r_title.text = str(h_data.get("name", "Solan"))
-	r_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_title.add_theme_font_size_override("font_size", 24)
-	rev_vb.add_child(r_title)
-
-	var r_sub: Label = Label.new()
-	r_sub.text = CardView.rarity_name_vi(r_tier)
-	r_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_sub.add_theme_font_size_override("font_size", 16)
-	r_sub.add_theme_color_override("font_color", halo_col.lightened(0.22))
-	rev_vb.add_child(r_sub)
-
-	var card_halo: Control = Control.new()
-	card_halo.custom_minimum_size = Vector2(166.0, 214.0)
-	card_halo.draw.connect(func() -> void:
-		card_halo.draw_circle(card_halo.size * 0.5, 108.0, Color(halo_col.r, halo_col.g, halo_col.b, 0.30))
-	)
-	rev_vb.add_child(card_halo)
-
-	var cv: CardView = CardView.new()
-	cv.position = Vector2(9.0, 7.0)
-	card_halo.add_child(cv)
-	cv.setup(reward_id, -1, false, Vector2(148.0, 198.0))
-	cv.set_marker("count:2")
-
-	# Lower Row: 3D Gold Coin Stack (+120) | Open Glowing Treasure Chest w/ Rays | Emerald NHẬN THƯỞNG CTA
+	# Lower Row: 3D Gold Coin Stack (+120) | Open Glowing Treasure Chest w/ Rays | Flip & Claim CTAs
 	var bot_row: HBoxContainer = HBoxContainer.new()
 	bot_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	bot_row.add_theme_constant_override("separation", 64)
+	bot_row.add_theme_constant_override("separation", 42)
 	vb.add_child(bot_row)
 
 	var gold_vb: VBoxContainer = VBoxContainer.new()
 	gold_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	bot_row.add_child(gold_vb)
 	var coin_art: Control = Control.new()
-	coin_art.custom_minimum_size = Vector2(110.0, 96.0)
+	coin_art.custom_minimum_size = Vector2(110.0, 92.0)
 	coin_art.draw.connect(func() -> void:
-		coin_art.draw_circle(coin_art.size * 0.5, 48.0, Color(0.98, 0.88, 0.22, 0.22))
+		coin_art.draw_circle(coin_art.size * 0.5, 46.0, Color(0.98, 0.88, 0.22, 0.22))
 		CcDraw.draw_emblem(coin_art, Rect2(Vector2.ZERO, coin_art.size), "coin_stack")
 	)
 	gold_vb.add_child(coin_art)
 	var g_lbl: Label = Label.new()
 	g_lbl.text = "+120 Vàng · +15 Ngọc"
 	g_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	g_lbl.add_theme_font_size_override("font_size", 20)
+	g_lbl.add_theme_font_size_override("font_size", 19)
 	g_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	gold_vb.add_child(g_lbl)
 
 	var open_ch: Control = Control.new()
-	open_ch.custom_minimum_size = Vector2(210.0, 176.0)
+	open_ch.custom_minimum_size = Vector2(204.0, 168.0)
+	open_ch.pivot_offset = Vector2(102.0, 120.0)
 	open_ch.draw.connect(func() -> void:
 		CcDraw.draw_open_chest_rays(open_ch, Rect2(Vector2.ZERO, open_ch.size))
 	)
 	bot_row.add_child(open_ch)
 
+	var cta_vb: VBoxContainer = VBoxContainer.new()
+	cta_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	cta_vb.add_theme_constant_override("separation", 8)
+	bot_row.add_child(cta_vb)
+
+	var flip_btn: CcBevelButton = CcBevelButton.new("LẬT THẺ TIẾP (2)", "blue", 12.0)
+	flip_btn.custom_minimum_size = Vector2(224.0, 50.0)
+	flip_btn.add_theme_font_size_override("font_size", 16)
+	cta_vb.add_child(flip_btn)
+
 	var ok_btn: CcBevelButton = CcBevelButton.new("NHẬN THƯỞNG", "green", 16.0)
-	ok_btn.custom_minimum_size = Vector2(220.0, 68.0)
-	ok_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ok_btn.add_theme_font_size_override("font_size", 21)
+	ok_btn.set_sparkle(true)
+	ok_btn.custom_minimum_size = Vector2(224.0, 62.0)
+	ok_btn.add_theme_font_size_override("font_size", 20)
 	ok_btn.pressed.connect(func() -> void:
 		if Session != null:
 			Session.add_currency(120, 15, 80)
@@ -836,7 +815,142 @@ func _open_chest_reward() -> void:
 			AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
 		_clear_modals()
 	)
-	bot_row.add_child(ok_btn)
+	cta_vb.add_child(ok_btn)
+
+	var render_step: Array[Callable] = [Callable()]
+	render_step[0] = func(animate: bool) -> void:
+		for ch: Node in upper_stage.get_children():
+			ch.queue_free()
+		var s_idx: int = cur_step[0]
+		if animate:
+			open_ch.scale = Vector2(1.14, 0.88)
+			open_ch.create_tween().tween_property(open_ch, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -4.0)
+
+		if s_idx >= pool_ids.size():
+			# Grand 3-Card Summary View!
+			flip_btn.visible = false
+			top_rib.title_text = "TỔNG KẾT BÁU VẬT ĐÃ NHẬN (3/3 THẺ)"
+			top_rib.queue_redraw()
+			var sum_hb: HBoxContainer = HBoxContainer.new()
+			sum_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+			sum_hb.add_theme_constant_override("separation", 26)
+			upper_stage.add_child(sum_hb)
+			for i_all: int in range(pool_ids.size()):
+				var pid: String = pool_ids[i_all]
+				var ph: Dictionary = GameData.get_hero(pid) if GameData != null else {}
+				var ptier: int = CardView.rarity_for_cost(int(ph.get("cost", 3)))
+				var pcol: Color = CardView.border_for_rarity(ptier)
+				var item_vb: VBoxContainer = VBoxContainer.new()
+				item_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+				item_vb.add_theme_constant_override("separation", 4)
+				sum_hb.add_child(item_vb)
+				var plbl: Label = Label.new()
+				plbl.text = "%s (+%d)" % [str(ph.get("name", pid)), copy_bonuses[i_all]]
+				plbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				plbl.add_theme_font_size_override("font_size", 16)
+				plbl.add_theme_color_override("font_color", pcol.lightened(0.25))
+				item_vb.add_child(plbl)
+				var pcv: CardView = CardView.new()
+				item_vb.add_child(pcv)
+				pcv.setup(pid, -1, false, Vector2(128.0, 172.0))
+				pcv.set_marker("count:%d" % copy_bonuses[i_all])
+				if animate:
+					pcv.pivot_offset = Vector2(64.0, 86.0)
+					pcv.scale = Vector2(0.08, 0.90)
+					var stw: Tween = pcv.create_tween()
+					stw.tween_interval(float(i_all) * 0.06)
+					stw.tween_property(pcv, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			return
+
+		var rem: int = pool_ids.size() - 1 - s_idx
+		flip_btn.visible = true
+		flip_btn.text = ("LẬT THẺ TIẾP (%d)" % rem) if rem > 0 else "XEM TỔNG KẾT (3/3)"
+
+		var cards_row: HBoxContainer = HBoxContainer.new()
+		cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		cards_row.add_theme_constant_override("separation", 86)
+		upper_stage.add_child(cards_row)
+
+		# Left Interactive 3D Blue Shield Card Stack with Remaining Counter Badge!
+		var back_btn: Button = Button.new()
+		back_btn.flat = true
+		back_btn.custom_minimum_size = Vector2(154.0, 206.0)
+		back_btn.pressed.connect(func() -> void:
+			cur_step[0] += 1
+			render_step[0].call(true)
+		)
+		back_btn.draw.connect(func() -> void:
+			back_btn.draw_circle(back_btn.size * 0.5, 96.0, Color(0.18, 0.58, 0.98, 0.24))
+			for stk: int in [1, 0]:
+				var soff: Vector2 = Vector2(float(stk) * 4.0, float(stk) * 4.0)
+				CcDraw.draw_card_back(back_btn, Rect2(Vector2(6.0, 6.0) + soff, back_btn.size - Vector2(18.0, 18.0)), false)
+			if rem > 0:
+				var bc: Vector2 = back_btn.size - Vector2(22.0, 22.0)
+				back_btn.draw_circle(bc + Vector2(0.0, 2.5), 17.0, Color(0, 0, 0, 0.6))
+				back_btn.draw_circle(bc, 17.0, Color("#FACC15"))
+				back_btn.draw_circle(bc, 14.5, Color("#DC2626"))
+				var f: Font = ThemeFactory.font_bold()
+				if f != null:
+					back_btn.draw_string_outline(f, Vector2(bc.x - 14.0, bc.y + 6.0), str(rem), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 16, 4, Color("#09070F"))
+					back_btn.draw_string(f, Vector2(bc.x - 14.0, bc.y + 6.0), str(rem), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 16, Color("#FFFFFF"))
+		)
+		cards_row.add_child(back_btn)
+
+		var reward_id: String = pool_ids[s_idx]
+		var h_data: Dictionary = GameData.get_hero(reward_id) if GameData != null else {}
+		var r_tier: int = CardView.rarity_for_cost(int(h_data.get("cost", 3)))
+		var halo_col: Color = CardView.border_for_rarity(r_tier)
+		var role_id: String = str(h_data.get("role", "vanguard"))
+		var orig_id: String = str(h_data.get("origin", "dawn"))
+
+		var rev_vb: VBoxContainer = VBoxContainer.new()
+		rev_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rev_vb.add_theme_constant_override("separation", 3)
+		cards_row.add_child(rev_vb)
+
+		var r_title: Label = Label.new()
+		r_title.text = "%s  +%d Thẻ" % [str(h_data.get("name", "Solan")), copy_bonuses[s_idx]]
+		r_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r_title.add_theme_font_size_override("font_size", 22)
+		rev_vb.add_child(r_title)
+
+		var badge_hb: HBoxContainer = HBoxContainer.new()
+		badge_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		badge_hb.add_theme_constant_override("separation", 5)
+		rev_vb.add_child(badge_hb)
+		badge_hb.add_child(CcIcons.make_control("role", role_id, Vector2(16.0, 16.0), true))
+		badge_hb.add_child(CcIcons.make_control("origin", orig_id, Vector2(16.0, 16.0), true))
+		var r_sub: Label = Label.new()
+		r_sub.text = CardView.rarity_name_vi(r_tier)
+		r_sub.add_theme_font_size_override("font_size", 15)
+		r_sub.add_theme_color_override("font_color", halo_col.lightened(0.22))
+		badge_hb.add_child(r_sub)
+
+		var card_halo: Control = Control.new()
+		card_halo.custom_minimum_size = Vector2(166.0, 206.0)
+		card_halo.pivot_offset = Vector2(83.0, 103.0)
+		card_halo.draw.connect(func() -> void:
+			card_halo.draw_circle(card_halo.size * 0.5, 104.0, Color(halo_col.r, halo_col.g, halo_col.b, 0.32))
+		)
+		rev_vb.add_child(card_halo)
+
+		var cv: CardView = CardView.new()
+		cv.position = Vector2(9.0, 4.0)
+		card_halo.add_child(cv)
+		cv.setup(reward_id, -1, false, Vector2(148.0, 196.0))
+		cv.set_marker("count:%d" % copy_bonuses[s_idx])
+
+		if animate:
+			card_halo.scale = Vector2(0.06, 0.94)
+			card_halo.create_tween().tween_property(card_halo, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	flip_btn.pressed.connect(func() -> void:
+		cur_step[0] += 1
+		render_step[0].call(true)
+	)
+	render_step[0].call(false)
 
 
 func _open_store_modal() -> void:

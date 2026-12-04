@@ -168,6 +168,23 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Thanh máu Lõi Thành hai phe có lớp phủ phản quang kính phía trên kèm **viền kép (viền trắng trong + viền đen ngoài)** giúp đọc rõ lượng máu trong mọi hiệu ứng giao tranh.
    - Ngăn kéo Biểu cảm sử dụng **công tắc trượt 2 nửa 3D (`[✓|⬜]` bật / `[⬜|✕]` tắt)**; nút Tạm dừng góc trái-dưới là khối đá bát giác khắc biểu tượng `❚❚` rõ nghĩa; chồng bài lam góc phải-dưới có vòng cung tiến trình năng lượng xanh lam và bùng hào quang vàng rực khi Lõi Cộng Hưởng đạt `100%`.
 
+---
+
+## 9. Quy chuẩn Phòng Cấm Chọn Snake, Đổi Bài Lật Thẻ 3D, Ánh Kim Nút Bấm & Mở Rương Đa Bước (`v9`)
+
+1. **Phòng Hội Đồng Cấm & Chọn Snake (`Draft` + `CardView`):**
+   - Thanh phụ phía trên hiển thị trực tiếp **Dãy 10 Lượt Snake (`T Đ Đ T T Đ Đ T T Đ`)** với viền sáng vàng ở lượt hiện tại; lưới 20 tướng tự động co giãn từ `5 → 7` cột căn giữa từ điện thoại đến màn hình siêu rộng (`1536×720`).
+   - Hai cột Đội Ta / Đội Địch hiển thị trực tiếp **2 ô ảnh chân dung tướng bị cấm gạch chéo đỏ**, 5 ô chọn kèm huy hiệu Hệ + Tộc `CcIcons` và **tổng hợp Tộc/Hệ kích hoạt trực tiếp** ở chân cột; các thẻ trên lưới mang bảng bát giác 3D (`ĐÃ CẤM` kèm xích đỏ gạch chéo, `✓ ĐỘI TA`, `⚔ ĐỘI ĐỊCH`, `CHỌN CẤM`).
+
+2. **Đổi Bài Đầu Trận Lật Thẻ 3D & Màn Khởi Động Hoàng Gia (`Mulligan` + `Boot`):**
+   - Màn `Mulligan` bổ sung Thanh Đỉnh `CHUẨN BỊ XUẤT TRẬN`, camera lia chậm trên đấu trường 3D, đồng hồ pha lê đếm ngược, huy hiệu Vai trò / Phép thuật dưới từng lá bài, chỉ báo **Mana TB tay đầu** và hiệu ứng lật ngang 3D (`scale.x`) kèm nhãn nổi `↻ ĐỔI BÀI`.
+   - Màn `Boot` đồng bộ khung cột đá hai bên, huy hiệu Khiên Vương Miện & Song Đại Kiếm đính ngọc 3D cùng thanh tiến trình viền vàng đôi.
+
+3. **Hạt Ánh Kim Thời Gian Thực & Mở Rương Lật Bài Đa Bước (`CcBevelButton` + `Lobby`):**
+   - Các nút hành động trọng tâm (`CHIẾN ĐẤU`, rương `MỞ NGAY`, `XUẤT TRẬN NGAY!`, `NHẬN THƯỞNG`, `LƯU & VỀ SẢNH`, `OK · VỀ SẢNH`) bật `set_sparkle(true)` tạo dải phản quang quét chéo và các ngôi sao vàng 4 cánh lấp lánh theo chu kỳ.
+   - Hoạt cảnh Mở Rương tại Sảnh cho phép nhấn chồng bài lam có huy hiệu đếm lùi đỏ-vàng hoặc nút `LẬT THẺ TIẾP` để **lật 3D từng thẻ tướng nhận thưởng** rồi chuyển sang màn **Tổng Kết Báu Vật (3/3 Thẻ)** trước khi cộng Vàng/Ngọc/XP vào hồ sơ.
+
+
 
 
 

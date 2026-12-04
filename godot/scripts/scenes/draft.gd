@@ -19,9 +19,12 @@ var _timer_crystal: CcManaCrystal
 var _action_btn: CcBevelButton
 var _quick_btn: CcBevelButton
 var _ally_slots: VBoxContainer
-var _ally_bans_lbl: Label
+var _ally_bans_hb: HBoxContainer
+var _ally_syn_flow: HFlowContainer
 var _enemy_slots: VBoxContainer
-var _enemy_bans_lbl: Label
+var _enemy_bans_hb: HBoxContainer
+var _enemy_syn_flow: HFlowContainer
+var _turn_track_ctrl: Control
 var _grid: GridContainer
 var _hero_views: Dictionary = {}
 var _slot_icons: Dictionary = {}
@@ -108,9 +111,22 @@ func _process(delta: float) -> void:
 
 
 func _build_ui() -> void:
-	var bg: ColorRect = ColorRect.new()
-	bg.color = Color("#120E1D")
+	var bg: Control = Control.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.draw.connect(func() -> void:
+		var s: Vector2 = bg.size
+		CcDraw.draw_grad_poly(
+			bg,
+			PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), s, Vector2(0.0, s.y)]),
+			Color("#1B142C"),
+			Color("#0C0915"),
+		)
+		# Subtle royal war-council arcane rune rings in background
+		var c: Vector2 = s * 0.5 + Vector2(0.0, 22.0)
+		bg.draw_arc(c, 250.0, 0.0, TAU, 64, Color(0.98, 0.80, 0.22, 0.06), 2.0, true)
+		bg.draw_arc(c, 330.0, 0.0, TAU, 64, Color(0.38, 0.65, 0.98, 0.05), 1.5, true)
+	)
 	add_child(bg)
 
 	add_child(CcSidePillars.new(0, 1, 58.0))
@@ -122,66 +138,80 @@ func _build_ui() -> void:
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 66)
-	margin.add_theme_constant_override("margin_right", 66)
-	margin.add_theme_constant_override("margin_top", 64)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.add_theme_constant_override("margin_left", 64)
+	margin.add_theme_constant_override("margin_right", 64)
+	margin.add_theme_constant_override("margin_top", 62)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	add_child(margin)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
-	main_vb.add_theme_constant_override("separation", 6)
+	main_vb.add_theme_constant_override("separation", 5)
 	margin.add_child(main_vb)
 
-	# Sub-header: Crimson Phase Ribbon + Mana Timer Crystal + Quick Finish Bevel Button
+	# Sub-header: Crimson/Gold Phase Ribbon + Snake Turn Pips + Mana Timer Crystal + Quick Finish CTA
 	var sub_bar: HBoxContainer = HBoxContainer.new()
 	sub_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	sub_bar.add_theme_constant_override("separation", 12)
+	sub_bar.add_theme_constant_override("separation", 10)
 	main_vb.add_child(sub_bar)
 
 	_phase_ribbon = CcRibbonHeader.new("GIAI ĐOẠN CẤM TƯỚNG — CHỌN TỐI ĐA 2", "crimson")
 	_phase_ribbon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_phase_ribbon.custom_minimum_size = Vector2(360.0, 40.0)
 	sub_bar.add_child(_phase_ribbon)
 
+	_turn_track_ctrl = Control.new()
+	_turn_track_ctrl.custom_minimum_size = Vector2(236.0, 38.0)
+	_turn_track_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_turn_track_ctrl.draw.connect(_draw_snake_turn_track)
+	sub_bar.add_child(_turn_track_ctrl)
+
 	_timer_crystal = CcManaCrystal.new(20, true)
-	_timer_crystal.custom_minimum_size = Vector2(46.0, 46.0)
+	_timer_crystal.custom_minimum_size = Vector2(44.0, 44.0)
 	_timer_crystal.font_px = 17
 	sub_bar.add_child(_timer_crystal)
 
 	_quick_btn = CcBevelButton.new("CHỌN NHANH", "amber", 10.0)
-	_quick_btn.custom_minimum_size = Vector2(154.0, 44.0)
-	_quick_btn.add_theme_font_size_override("font_size", 16)
+	_quick_btn.custom_minimum_size = Vector2(142.0, 42.0)
+	_quick_btn.add_theme_font_size_override("font_size", 15)
 	_quick_btn.pressed.connect(quick_finish)
 	sub_bar.add_child(_quick_btn)
 
-	# Middle 3-Column Split: Ally Stone Rack | 20-Hero Vault | Enemy Stone Rack
+	# Middle 3-Column Split: Ally Royal Sapphire Rack | 20-Hero Stone Vault | Enemy Crimson Rack
 	var mid_hb: HBoxContainer = HBoxContainer.new()
 	mid_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid_hb.add_theme_constant_override("separation", 10)
+	mid_hb.add_theme_constant_override("separation", 8)
 	main_vb.add_child(mid_hb)
 
 	# Ally Rack
 	var ally_panel: PanelContainer = PanelContainer.new()
-	ally_panel.custom_minimum_size = Vector2(166.0, 0.0)
-	ally_panel.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#38BDF8"), Color("#1E293BE8")))
+	ally_panel.custom_minimum_size = Vector2(188.0, 0.0)
+	ally_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1B2842"), Color("#38BDF8"), Color("#0D1526"), 3, 10, 8, 8))
 	mid_hb.add_child(ally_panel)
 	var ally_vb: VBoxContainer = VBoxContainer.new()
-	ally_vb.add_theme_constant_override("separation", 5)
+	ally_vb.add_theme_constant_override("separation", 4)
 	ally_panel.add_child(ally_vb)
-	var a_hdr: Label = Label.new()
-	a_hdr.text = "🛡 ĐỘI TA"
-	a_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	a_hdr.add_theme_color_override("font_color", Color("#7DD3FC"))
-	ally_vb.add_child(a_hdr)
-	_ally_bans_lbl = Label.new()
-	_ally_bans_lbl.add_theme_font_size_override("font_size", 12)
-	_ally_bans_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ally_vb.add_child(_ally_bans_lbl)
+	var a_rib: CcRibbonHeader = CcRibbonHeader.new("🛡 ĐỘI TA", "gold")
+	a_rib.custom_minimum_size = Vector2(160.0, 28.0)
+	ally_vb.add_child(a_rib)
+
+	_ally_bans_hb = HBoxContainer.new()
+	_ally_bans_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ally_bans_hb.add_theme_constant_override("separation", 6)
+	ally_vb.add_child(_ally_bans_hb)
+
 	_ally_slots = VBoxContainer.new()
 	_ally_slots.alignment = BoxContainer.ALIGNMENT_CENTER
-	_ally_slots.add_theme_constant_override("separation", 5)
+	_ally_slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ally_slots.add_theme_constant_override("separation", 4)
 	ally_vb.add_child(_ally_slots)
 
-	# Center 7-Column Hero Grid
+	_ally_syn_flow = HFlowContainer.new()
+	_ally_syn_flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	_ally_syn_flow.add_theme_constant_override("h_separation", 4)
+	_ally_syn_flow.add_theme_constant_override("v_separation", 3)
+	ally_vb.add_child(_ally_syn_flow)
+
+	# Center Hero Vault with Corner Rivets
 	var center_panel: PanelContainer = PanelContainer.new()
 	center_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -194,18 +224,35 @@ func _build_ui() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_panel.add_child(scroll)
 
+	var vault_rivets: Control = Control.new()
+	vault_rivets.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vault_rivets.draw.connect(func() -> void:
+		var vs: Vector2 = vault_rivets.size
+		for rp: Vector2 in [Vector2(-2.0, -2.0), Vector2(vs.x + 2.0, -2.0), Vector2(-2.0, vs.y + 2.0), Vector2(vs.x + 2.0, vs.y + 2.0)]:
+			CcDraw.draw_rivet(vault_rivets, rp, 3.8, true)
+	)
+	center_panel.add_child(vault_rivets)
+
+	var grid_wrap: CenterContainer = CenterContainer.new()
+	grid_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid_wrap)
+
 	_grid = GridContainer.new()
-	_grid.columns = 7
-	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.columns = 5
+	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 8)
-	scroll.add_child(_grid)
+	grid_wrap.add_child(_grid)
+
+	scroll.resized.connect(func() -> void:
+		if scroll.size.x > 200.0:
+			_grid.columns = clampi(int(floor((scroll.size.x - 16.0) / 116.0)), 5, 7)
+	)
 
 	for h: Dictionary in GameData.heroes_list:
 		var hid: String = str(h.get("id", ""))
 		var cv: CardView = CardView.new()
 		_grid.add_child(cv)
-		cv.setup(hid, -1, false, Vector2(92.0, 120.0))
+		cv.setup(hid, -1, false, Vector2(106.0, 138.0))
 		cv.set_interactive(true)
 		cv.tapped.connect(_on_hero_tapped)
 		cv.long_pressed.connect(func(c: CardView) -> void:
@@ -216,34 +263,48 @@ func _build_ui() -> void:
 
 	# Enemy Rack
 	var enemy_panel: PanelContainer = PanelContainer.new()
-	enemy_panel.custom_minimum_size = Vector2(166.0, 0.0)
-	enemy_panel.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#EF4444"), Color("#2C1622E8")))
+	enemy_panel.custom_minimum_size = Vector2(188.0, 0.0)
+	enemy_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#381926"), Color("#EF4444"), Color("#1C0B13"), 3, 10, 8, 8))
 	mid_hb.add_child(enemy_panel)
 	var enemy_vb: VBoxContainer = VBoxContainer.new()
-	enemy_vb.add_theme_constant_override("separation", 5)
+	enemy_vb.add_theme_constant_override("separation", 4)
 	enemy_panel.add_child(enemy_vb)
-	var e_hdr: Label = Label.new()
-	e_hdr.text = "⚔ ĐỘI ĐỊCH"
-	e_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	e_hdr.add_theme_color_override("font_color", Color("#FCA5A5"))
-	enemy_vb.add_child(e_hdr)
-	_enemy_bans_lbl = Label.new()
-	_enemy_bans_lbl.add_theme_font_size_override("font_size", 12)
-	_enemy_bans_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	enemy_vb.add_child(_enemy_bans_lbl)
+	var e_rib: CcRibbonHeader = CcRibbonHeader.new("⚔ ĐỘI ĐỊCH", "crimson")
+	e_rib.custom_minimum_size = Vector2(160.0, 28.0)
+	enemy_vb.add_child(e_rib)
+
+	_enemy_bans_hb = HBoxContainer.new()
+	_enemy_bans_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_enemy_bans_hb.add_theme_constant_override("separation", 6)
+	enemy_vb.add_child(_enemy_bans_hb)
+
 	_enemy_slots = VBoxContainer.new()
 	_enemy_slots.alignment = BoxContainer.ALIGNMENT_CENTER
-	_enemy_slots.add_theme_constant_override("separation", 5)
+	_enemy_slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_enemy_slots.add_theme_constant_override("separation", 4)
 	enemy_vb.add_child(_enemy_slots)
 
-	# Bottom Octagonal Action CTA
+	_enemy_syn_flow = HFlowContainer.new()
+	_enemy_syn_flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	_enemy_syn_flow.add_theme_constant_override("h_separation", 4)
+	_enemy_syn_flow.add_theme_constant_override("v_separation", 3)
+	enemy_vb.add_child(_enemy_syn_flow)
+
+	# Bottom Octagonal Action CTA + Helper Hint
 	var bottom_hb: HBoxContainer = HBoxContainer.new()
 	bottom_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom_hb.add_theme_constant_override("separation", 16)
 	main_vb.add_child(bottom_hb)
 
+	var hint_lbl: Label = Label.new()
+	hint_lbl.text = "💡 Giữ lì thẻ tướng bất kỳ để xem Kỹ năng & Tộc/Hệ"
+	hint_lbl.add_theme_font_size_override("font_size", 13)
+	hint_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	bottom_hb.add_child(hint_lbl)
+
 	_action_btn = CcBevelButton.new("KHÓA CẤM (0/2)", "purple", 16.0)
-	_action_btn.custom_minimum_size = Vector2(280.0, 58.0)
-	_action_btn.add_theme_font_size_override("font_size", 22)
+	_action_btn.custom_minimum_size = Vector2(264.0, 52.0)
+	_action_btn.add_theme_font_size_override("font_size", 20)
 	_action_btn.pressed.connect(_on_action_pressed)
 	bottom_hb.add_child(_action_btn)
 
@@ -487,72 +548,198 @@ func _refresh_ui() -> void:
 		else:
 			cv.set_marker("")
 
-	_ally_bans_lbl.text = "Cấm: %s" % _join_hero_names(draft.bans[0]) if not draft.bans[0].is_empty() else "Cấm: —"
-	_enemy_bans_lbl.text = "Cấm: %s" % _join_hero_names(draft.bans[1]) if not draft.bans[1].is_empty() else "Cấm: —"
-
+	if _turn_track_ctrl != null:
+		_turn_track_ctrl.queue_redraw()
 	_slot_icons.clear()
-	_fill_side_slots(_ally_slots, draft.picks[0])
-	_fill_side_slots(_enemy_slots, draft.picks[1])
+	_fill_ban_badges(_ally_bans_hb, draft.bans[0] if draft.phase != "ban" else _selected_bans)
+	_fill_ban_badges(_enemy_bans_hb, draft.bans[1])
+	_fill_side_slots(_ally_slots, draft.picks[0], 0)
+	_fill_side_slots(_enemy_slots, draft.picks[1], 1)
+	_fill_draft_synergies(_ally_syn_flow, draft.picks[0])
+	_fill_draft_synergies(_enemy_syn_flow, draft.picks[1])
 
 
-func _fill_side_slots(box: VBoxContainer, picks: Array) -> void:
+func _draw_snake_turn_track() -> void:
+	if _turn_track_ctrl == null or draft == null:
+		return
+	var s: Vector2 = _turn_track_ctrl.size
+	var order: Array = ((draft.arena.get("draft", {}) as Dictionary).get("order", [0, 1, 1, 0, 0, 1, 1, 0, 0, 1])) as Array
+	var n: int = order.size()
+	if n <= 0:
+		return
+	var bg_r: Rect2 = Rect2(Vector2(2.0, 4.0), s - Vector2(4.0, 8.0))
+	_turn_track_ctrl.draw_colored_polygon(CcDraw.chamfer_poly(bg_r, 6.0), Color("#130E22E8"))
+	_turn_track_ctrl.draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(bg_r, 6.0)), Color("#D97706"), 1.6, true)
+
+	var step_w: float = (s.x - 16.0) / float(n)
+	for i: int in range(n):
+		var side_i: int = int(order[i])
+		var cx: float = 8.0 + step_w * (float(i) + 0.5)
+		var cy: float = s.y * 0.5
+		var done_step: bool = (draft.phase == "done") or (draft.phase == "pick" and i < draft.turn)
+		var cur_step: bool = (draft.phase == "pick" and i == draft.turn)
+		var base_c: Color = Color("#38BDF8") if side_i == 0 else Color("#EF4444")
+		var r_pip: float = 8.8 if cur_step else 6.6
+		if cur_step:
+			_turn_track_ctrl.draw_circle(Vector2(cx, cy), 11.5, Color("#FDE047"))
+		_turn_track_ctrl.draw_circle(
+			Vector2(cx, cy),
+			r_pip,
+			base_c if (done_step or cur_step) else base_c.darkened(0.62),
+		)
+		_turn_track_ctrl.draw_arc(Vector2(cx, cy), r_pip, 0.0, TAU, 14, Color("#09070F"), 1.4)
+		var f: Font = ThemeFactory.font_bold()
+		if f != null:
+			var lbl_s: String = "T" if side_i == 0 else "Đ"
+			_turn_track_ctrl.draw_string(f, Vector2(cx - 6.0, cy + 3.5), lbl_s, HORIZONTAL_ALIGNMENT_CENTER, 12.0, 9, Color("#FFFFFF") if (done_step or cur_step) else Color("#94A3B8"))
+
+
+func _fill_ban_badges(hb: HBoxContainer, bans: Array) -> void:
+	for ch: Node in hb.get_children():
+		ch.queue_free()
+	var ban_lbl: Label = Label.new()
+	ban_lbl.text = "Cấm:"
+	ban_lbl.add_theme_font_size_override("font_size", 11)
+	ban_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+	hb.add_child(ban_lbl)
+	for i: int in range(2):
+		var slot: PanelContainer = PanelContainer.new()
+		slot.custom_minimum_size = Vector2(32.0, 32.0)
+		slot.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#1A1020"), Color("#EF4444") if i < bans.size() else Color("#475569"), 2, 5, 2, 2))
+		hb.add_child(slot)
+		if i < bans.size():
+			var hid: String = str(bans[i])
+			var tr: TextureRect = TextureRect.new()
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.modulate = Color(0.85, 0.55, 0.55, 0.90)
+			if Portraits != null:
+				tr.texture = Portraits.get_portrait(hid)
+			_slot_icons["ban_%s_%d" % [hid, hb.get_instance_id()]] = tr
+			slot.add_child(tr)
+			var x_ov: Control = Control.new()
+			x_ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			x_ov.draw.connect(func() -> void:
+				var sz: Vector2 = x_ov.size
+				x_ov.draw_line(Vector2(3.0, 3.0), sz - Vector2(3.0, 3.0), Color("#EF4444"), 2.4, true)
+				x_ov.draw_line(Vector2(sz.x - 3.0, 3.0), Vector2(3.0, sz.y - 3.0), Color("#EF4444"), 2.4, true)
+			)
+			slot.add_child(x_ov)
+		else:
+			var dash: Label = Label.new()
+			dash.text = "✕"
+			dash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			dash.add_theme_font_size_override("font_size", 12)
+			dash.add_theme_color_override("font_color", Color("#64748B"))
+			slot.add_child(dash)
+
+
+func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
+	for ch: Node in flow.get_children():
+		ch.queue_free()
+	if picks.is_empty():
+		return
+	var counts: Dictionary = {}
+	for hid_v: Variant in picks:
+		var h: Dictionary = GameData.get_hero(str(hid_v)) if GameData != null else {}
+		for k: String in [str(h.get("origin", "")), str(h.get("role", ""))]:
+			if k != "":
+				counts[k] = int(counts.get(k, 0)) + 1
+	var shown: int = 0
+	for tid_v: Variant in counts.keys():
+		var tid: String = str(tid_v)
+		var cnt: int = int(counts[tid])
+		if cnt < 2 or shown >= 3:
+			continue
+		shown += 1
+		var is_orig: bool = GameData.traits_origins.has(tid)
+		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_orig else GameData.traits_roles.get(tid, {})) as Dictionary
+		var t_col: Color = Color(str(meta.get("color", "#FACC15")))
+		var pill_p: PanelContainer = PanelContainer.new()
+		pill_p.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120E1EE8"), t_col))
+		flow.add_child(pill_p)
+		var l: Label = Label.new()
+		l.text = "%s %d" % [str(meta.get("name", tid)), cnt]
+		l.add_theme_font_size_override("font_size", 10)
+		l.add_theme_color_override("font_color", t_col.lightened(0.25))
+		pill_p.add_child(l)
+
+
+func _fill_side_slots(box: VBoxContainer, picks: Array, side_idx: int) -> void:
 	for ch: Node in box.get_children():
 		ch.queue_free()
 	var total_slots: int = int((draft.arena.get("draft", {}) as Dictionary).get("picks", 5))
+	var order: Array = ((draft.arena.get("draft", {}) as Dictionary).get("order", [])) as Array
+	var active_pick_idx: int = -1
+	if draft.phase == "pick" and _effective_current_side() == side_idx:
+		active_pick_idx = picks.size()
+
 	for i: int in range(total_slots):
 		if i < picks.size():
 			var hid: String = str(picks[i])
 			var h: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 			var cost: int = int(h.get("cost", 3))
+			var role_id: String = str(h.get("role", "vanguard"))
+			var orig_id: String = str(h.get("origin", "dawn"))
 			var border_c: Color = CardView.border_for_rarity(CardView.rarity_for_cost(cost))
 			var slot_panel: PanelContainer = PanelContainer.new()
-			slot_panel.custom_minimum_size = Vector2(146.0, 52.0)
-			slot_panel.add_theme_stylebox_override("panel", ThemeFactory.card_style(border_c, Color("#181525F2")))
+			slot_panel.custom_minimum_size = Vector2(166.0, 50.0)
+			slot_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#251E3A"), border_c, Color("#120D1F"), 2, 7, 6, 4))
 			box.add_child(slot_panel)
 
 			var hb: HBoxContainer = HBoxContainer.new()
-			hb.add_theme_constant_override("separation", 6)
+			hb.add_theme_constant_override("separation", 5)
 			hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 			slot_panel.add_child(hb)
 
 			var icon: TextureRect = TextureRect.new()
-			icon.custom_minimum_size = Vector2(38.0, 40.0)
+			icon.custom_minimum_size = Vector2(36.0, 38.0)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			if Portraits != null:
 				icon.texture = Portraits.get_portrait(hid)
-			_slot_icons[hid] = icon
+			_slot_icons["%s_%d" % [hid, side_idx]] = icon
 			hb.add_child(icon)
 
 			var info_vb: VBoxContainer = VBoxContainer.new()
 			info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-			info_vb.add_theme_constant_override("separation", 0)
+			info_vb.add_theme_constant_override("separation", 1)
 			hb.add_child(info_vb)
 
 			var nl: Label = Label.new()
 			nl.text = str(h.get("name", hid))
 			nl.clip_text = true
 			nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			nl.add_theme_font_size_override("font_size", 14)
+			nl.add_theme_font_size_override("font_size", 13)
 			info_vb.add_child(nl)
 
+			var meta_hb: HBoxContainer = HBoxContainer.new()
+			meta_hb.add_theme_constant_override("separation", 3)
+			info_vb.add_child(meta_hb)
+			meta_hb.add_child(CcIcons.make_control("role", role_id, Vector2(14.0, 14.0), false))
+			meta_hb.add_child(CcIcons.make_control("origin", orig_id, Vector2(14.0, 14.0), false))
 			var cl: Label = Label.new()
-			cl.text = "%d Mana" % cost
+			cl.text = "%dM" % cost
 			cl.add_theme_font_size_override("font_size", 11)
 			cl.add_theme_color_override("font_color", Color("#7DD3FC"))
-			info_vb.add_child(cl)
+			meta_hb.add_child(cl)
 		else:
+			var is_next_here: bool = (i == active_pick_idx and not order.is_empty())
 			var empty: PanelContainer = PanelContainer.new()
-			empty.custom_minimum_size = Vector2(146.0, 52.0)
-			empty.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+			empty.custom_minimum_size = Vector2(166.0, 50.0)
+			empty.add_theme_stylebox_override(
+				"panel",
+				ThemeFactory._bevel_box(Color("#31274D"), Color("#FDE047"), Color("#19122B"), 2, 7, 6, 4) if is_next_here else ThemeFactory.stat_row_style(),
+			)
 			box.add_child(empty)
 			var l: Label = Label.new()
-			l.text = "Vị trí %d" % (i + 1)
+			l.text = "▶ ĐANG CHỌN…" if is_next_here else ("Vị trí %d" % (i + 1))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			l.add_theme_font_size_override("font_size", 13)
-			l.add_theme_color_override("font_color", Color("#94A3B8"))
+			l.add_theme_font_size_override("font_size", 12)
+			l.add_theme_color_override("font_color", Color("#FEF08A") if is_next_here else Color("#94A3B8"))
 			empty.add_child(l)
 
 
@@ -575,7 +762,9 @@ func _show_toast(msg: String) -> void:
 
 
 func _on_slot_portrait_ready(hid: String, tex: Texture2D) -> void:
-	if _slot_icons.has(hid):
-		var ic: TextureRect = _slot_icons[hid] as TextureRect
-		if ic != null and is_instance_valid(ic):
-			ic.texture = tex
+	for k_var: Variant in _slot_icons.keys():
+		var k: String = str(k_var)
+		if k == hid or k.begins_with(hid + "_") or k.begins_with("ban_" + hid + "_"):
+			var ic: TextureRect = _slot_icons[k_var] as TextureRect
+			if ic != null and is_instance_valid(ic):
+				ic.texture = tex

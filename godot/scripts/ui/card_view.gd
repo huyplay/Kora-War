@@ -319,70 +319,99 @@ func set_marker(kind: String) -> void:
 		offset_transform_enabled = false
 		offset_transform_position = Vector2.ZERO
 
+	if _portrait_mat != null and _affordable:
+		_portrait_mat.set_shader_parameter("desaturate", 0.0)
 	if kind == "":
 		return
 	if kind == "ban":
-		var ov_b: ColorRect = ColorRect.new()
-		ov_b.color = Color(0.08, 0.04, 0.08, 0.72)
-		ov_b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ov_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(ov_b)
-		var x_lbl: Label = Label.new()
-		x_lbl.text = "✕"
-		x_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		x_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		x_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		x_lbl.add_theme_font_size_override("font_size", 36)
-		x_lbl.add_theme_color_override("font_color", Color("#EF4444"))
-		x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(x_lbl)
+		if _portrait_mat != null:
+			_portrait_mat.set_shader_parameter("desaturate", 0.92)
+		var ban_ctrl: Control = Control.new()
+		ban_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ban_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ban_ctrl.draw.connect(func() -> void:
+			var s: Vector2 = ban_ctrl.size
+			ban_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color(0.06, 0.02, 0.05, 0.68))
+			# Crossed crimson chains / X bars
+			ban_ctrl.draw_line(Vector2(10.0, 12.0), Vector2(s.x - 10.0, s.y - 26.0), Color("#09070F"), 7.0, true)
+			ban_ctrl.draw_line(Vector2(s.x - 10.0, 12.0), Vector2(10.0, s.y - 26.0), Color("#09070F"), 7.0, true)
+			ban_ctrl.draw_line(Vector2(10.0, 12.0), Vector2(s.x - 10.0, s.y - 26.0), Color("#EF4444"), 3.8, true)
+			ban_ctrl.draw_line(Vector2(s.x - 10.0, 12.0), Vector2(10.0, s.y - 26.0), Color("#EF4444"), 3.8, true)
+			var pl_r: Rect2 = Rect2(Vector2(6.0, s.y * 0.42 - 12.0), Vector2(maxf(40.0, s.x - 12.0), 24.0))
+			CcDraw.draw_beveled_octagon(ban_ctrl, pl_r, 5.0, Color("#991B1B"), Color("#FCA5A5"), Color("#450A0A"), Color("#F59E0B"), 1.8)
+			var f: Font = ThemeFactory.font_bold()
+			if f != null:
+				ban_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 16.5), "ĐÃ CẤM", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, 4, Color("#09070F"))
+				ban_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 16.5), "ĐÃ CẤM", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, Color("#FEF2F2"))
+		)
+		_marker_layer.add_child(ban_ctrl)
 	elif kind == "pick_ally" or kind == "pick_enemy":
-		var tint: Color = Color(0.08, 0.45, 0.75, 0.54) if kind == "pick_ally" else Color(0.75, 0.12, 0.24, 0.54)
-		var ov: ColorRect = ColorRect.new()
-		ov.color = tint
-		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(ov)
-		var badge: Label = Label.new()
-		badge.text = "✓ TA" if kind == "pick_ally" else "ĐỊCH"
-		badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		badge.add_theme_font_size_override("font_size", 18)
-		badge.add_theme_color_override("font_color", Color("#FFFFFF"))
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(badge)
+		var is_ally: bool = (kind == "pick_ally")
+		var sb_p: StyleBoxFlat = _build_frame_style(Color("#38BDF8") if is_ally else Color("#EF4444"), _bg_col)
+		sb_p.set_border_width_all(4)
+		add_theme_stylebox_override("panel", sb_p)
+		var pk_ctrl: Control = Control.new()
+		pk_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pk_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pk_ctrl.draw.connect(func() -> void:
+			var s: Vector2 = pk_ctrl.size
+			pk_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color(0.04, 0.24, 0.48, 0.46) if is_ally else Color(0.46, 0.06, 0.14, 0.48))
+			var pl_r: Rect2 = Rect2(Vector2(5.0, s.y * 0.42 - 12.0), Vector2(maxf(42.0, s.x - 10.0), 24.0))
+			CcDraw.draw_beveled_octagon(
+				pk_ctrl,
+				pl_r,
+				5.0,
+				Color("#0284C7") if is_ally else Color("#DC2626"),
+				Color("#BAE6FD") if is_ally else Color("#FCA5A5"),
+				Color("#0C4A6E") if is_ally else Color("#7F1D1D"),
+				Color("#FACC15"),
+				1.8,
+			)
+			var f: Font = ThemeFactory.font_bold()
+			if f != null:
+				var ptxt: String = "✓ ĐỘI TA" if is_ally else "⚔ ĐỘI ĐỊCH"
+				pk_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 16.5), ptxt, HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, 4, Color("#09070F"))
+				pk_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 16.5), ptxt, HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, Color("#FFFFFF"))
+		)
+		_marker_layer.add_child(pk_ctrl)
 	elif kind == "selected":
 		var sb: StyleBoxFlat = _build_frame_style(Color("#FEF08A"), _bg_col)
-		sb.set_border_width_all(5)
+		sb.set_border_width_all(4)
 		add_theme_stylebox_override("panel", sb)
+		var sel_ctrl: Control = Control.new()
+		sel_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sel_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sel_ctrl.draw.connect(func() -> void:
+			var s: Vector2 = sel_ctrl.size
+			sel_ctrl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0.98, 0.22, 0.28, 0.22))
+			var pl_r: Rect2 = Rect2(Vector2(6.0, s.y * 0.42 - 11.0), Vector2(maxf(40.0, s.x - 12.0), 22.0))
+			CcDraw.draw_beveled_octagon(sel_ctrl, pl_r, 5.0, Color("#D97706"), Color("#FEF08A"), Color("#78350F"), Color("#FEF9C3"), 1.6)
+			var f: Font = ThemeFactory.font_bold()
+			if f != null:
+				sel_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 15.5), "CHỌN CẤM", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 10, 4, Color("#09070F"))
+				sel_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 15.5), "CHỌN CẤM", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 10, Color("#FFFFFF"))
+		)
+		_marker_layer.add_child(sel_ctrl)
 	elif kind == "swap":
 		offset_transform_enabled = true
-		offset_transform_position = Vector2(0.0, -14.0)
-		var rib: PanelContainer = PanelContainer.new()
-		rib.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#DC2626"), Color("#FEF08A")))
-		rib.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		rib.offset_top = 30.0
-		rib.offset_left = -40.0
-		rib.offset_right = 40.0
-		rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(rib)
-		var hb: HBoxContainer = HBoxContainer.new()
-		hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		hb.add_theme_constant_override("separation", 4)
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rib.add_child(hb)
-		if ResourceLoader.exists(ICON_SWAP):
-			var ic: TextureRect = TextureRect.new()
-			ic.texture = load(ICON_SWAP) as Texture2D
-			ic.custom_minimum_size = Vector2(14.0, 14.0)
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hb.add_child(ic)
-		var lbl: Label = Label.new()
-		lbl.text = "ĐỔI"
-		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(lbl)
+		offset_transform_position = Vector2(0.0, -16.0)
+		var sb_sw: StyleBoxFlat = _build_frame_style(Color("#FACC15"), _bg_col)
+		sb_sw.set_border_width_all(4)
+		add_theme_stylebox_override("panel", sb_sw)
+		var sw_ctrl: Control = Control.new()
+		sw_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sw_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sw_ctrl.draw.connect(func() -> void:
+			var s: Vector2 = sw_ctrl.size
+			sw_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color(0.86, 0.14, 0.18, 0.24))
+			var pl_r: Rect2 = Rect2(Vector2(8.0, s.y * 0.40 - 15.0), Vector2(maxf(52.0, s.x - 16.0), 30.0))
+			CcDraw.draw_beveled_octagon(sw_ctrl, pl_r, 7.0, Color("#DC2626"), Color("#FCA5A5"), Color("#7F1D1D"), Color("#FACC15"), 2.2)
+			var f: Font = ThemeFactory.font_bold()
+			if f != null:
+				sw_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 20.0), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 13, 4, Color("#09070F"))
+				sw_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 20.0), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 13, Color("#FEF9C3"))
+		)
+		_marker_layer.add_child(sw_ctrl)
 	elif kind.begins_with("count:"):
 		# Castle Crush Storm-Elemental 3D Copy Progress Bar with Protruding Upgrade Arrow!
 		var n_val: int = int(kind.substr(6))

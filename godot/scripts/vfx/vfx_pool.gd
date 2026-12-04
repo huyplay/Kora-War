@@ -269,6 +269,75 @@ func melee_slash(
 		_spawn_single_slash(pos + Vector3(0.0, 0.12, 0.0), dir_sign, color.lightened(0.22), scale_mult * 1.08, -tilt_deg - 16.0)
 
 
+func guardian_slam(pos: Vector3, dir_sign: float, color: Color, scale_mult: float = 1.0) -> void:
+	# Heavy Đỡ Đòn Earthshaker Maul/Shield Slam: horizontal shock-cleave + ground tremor rune!
+	_spawn_single_slash(pos + Vector3(0.0, -0.22, 0.0), dir_sign, color.lightened(0.18), scale_mult * 1.18, 4.0)
+	spawn_ring(pos + Vector3(dir_sign * 0.65, 0.0, 0.0), color, 1.35 * scale_mult, 0.32)
+	hit_spark(pos + Vector3(dir_sign * 0.72, 0.1, 0.0), Color("#FEF08A"))
+
+
+func vanguard_flurry(pos: Vector3, dir_sign: float, hero_id: String, color: Color, scale_mult: float = 1.0) -> void:
+	# Fast Cận Chiến / Sát Thủ Blade Choreography: Twin X-Dagger/Claw Slashes for Nyx/Kira, Broad Arc for Solan/Bjorn!
+	var is_dual: bool = hero_id in ["nyx", "kira"]
+	melee_slash(pos, dir_sign, color, scale_mult * 1.12, 32.0 if is_dual else 18.0, is_dual)
+	if is_dual:
+		hit_spark(pos + Vector3(dir_sign * 0.65, 0.2, 0.0), color.lightened(0.3))
+
+
+func tower_cannon_shot(muzzle_pos: Vector3, to_pos: Vector3, side: int) -> void:
+	# High-caliber Arcane Bastion Cannon Bolt plunging from Tower Crown onto enemy!
+	var col: Color = Color("#38BDF8") if side == 0 else Color("#EF4444")
+	if _proj_pool.is_empty():
+		return
+	var mi: MeshInstance3D = _proj_pool.pop_back()
+	mi.visible = true
+	var sm: ShaderMaterial = mi.material_override as ShaderMaterial
+	if sm != null:
+		sm.set_shader_parameter("beam_color", col)
+		sm.set_shader_parameter("fade", 1.0)
+		sm.set_shader_parameter("intensity", 3.4 * _flash_scale())
+
+	var end_p: Vector3 = to_pos + Vector3(0.0, 0.85, 0.0)
+	mi.position = muzzle_pos
+	if muzzle_pos.distance_to(end_p) > 0.2:
+		mi.look_at_from_position(muzzle_pos, end_p, Vector3.UP)
+		mi.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	mi.scale = Vector3(1.55, 1.45, 1.55)
+
+	var tw: Tween = create_tween()
+	tw.tween_property(mi, "position", end_p, 0.16).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		mi.visible = false
+		mi.rotation = Vector3.ZERO
+		_proj_pool.append(mi)
+		spawn_ring(to_pos, col, 1.25, 0.28)
+		hit_spark(to_pos, Color("#FEF08A"))
+	)
+
+
+func skill_callout(pos: Vector3, skill_name: String, side: int) -> void:
+	if skill_name == "" or _num_pool.is_empty():
+		return
+	var lbl: Label3D = _num_pool.pop_back()
+	lbl.visible = true
+	lbl.text = "★ %s!" % skill_name.to_upper()
+	lbl.modulate = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
+	lbl.font_size = 46
+	lbl.pixel_size = 0.0052
+	lbl.position = pos + Vector3(0.0, 2.25, 0.0)
+	lbl.scale = Vector3.ONE * 0.55
+
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.82).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.82).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func() -> void:
+		lbl.visible = false
+		lbl.scale = Vector3.ONE
+		_num_pool.append(lbl)
+	)
+
+
 func _spawn_single_slash(pos: Vector3, dir_sign: float, color: Color, scale_mult: float, tilt_deg: float) -> void:
 	if _slash_pool.is_empty():
 		return
@@ -301,34 +370,44 @@ func projectile(from_pos: Vector3, to_pos: Vector3, color: Color) -> void:
 	ranged_projectile(from_pos, to_pos, "", color)
 
 
-func ranged_projectile(from_pos: Vector3, to_pos: Vector3, hero_id: String, color: Color, arc_h: float = 0.42) -> void:
+func ranged_projectile(from_pos: Vector3, to_pos: Vector3, hero_id: String, color: Color, arc_h: float = -1.0) -> void:
 	if _proj_pool.is_empty():
 		return
+	var role_id: String = ""
+	if GameData != null and hero_id != "":
+		role_id = str(GameData.get_hero(hero_id).get("role", ""))
+	var is_ranger: bool = (role_id == "ranger")
+	var use_arc: float = arc_h if arc_h >= 0.0 else (0.14 if is_ranger else 0.78)
+	var half_dur: float = 0.075 if is_ranger else 0.115
+
 	var mi: MeshInstance3D = _proj_pool.pop_back()
 	mi.visible = true
 	var sm: ShaderMaterial = mi.material_override as ShaderMaterial
 	if sm != null:
 		sm.set_shader_parameter("beam_color", color)
 		sm.set_shader_parameter("fade", 1.0)
-		sm.set_shader_parameter("intensity", (3.2 if hero_id == "ezran" else 2.6) * _flash_scale())
+		sm.set_shader_parameter("intensity", (3.2 if is_ranger else 2.8) * _flash_scale())
 
-	var start_p: Vector3 = from_pos + Vector3(0.0, 0.95, 0.0)
+	var start_p: Vector3 = from_pos + Vector3(0.0, 1.02 if is_ranger else 1.22, 0.0)
 	var end_p: Vector3 = to_pos + Vector3(0.0, 0.90, 0.0)
-	var mid_p: Vector3 = (start_p + end_p) * 0.5 + Vector3(0.0, arc_h, 0.0)
+	var mid_p: Vector3 = (start_p + end_p) * 0.5 + Vector3(0.0, use_arc, 0.0)
 	mi.position = start_p
 	if start_p.distance_to(end_p) > 0.2:
 		mi.look_at_from_position(start_p, end_p, Vector3.UP)
 		mi.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-	mi.scale = Vector3(1.15 if hero_id in ["orin", "vesper"] else 0.85, 1.15, 1.15)
+	# Sleek piercing arrow/bolt for Rangers vs wide glowing Arcane Comet Orb for Mages/Supports!
+	mi.scale = Vector3(0.68, 1.38, 0.68) if is_ranger else Vector3(1.32, 0.92, 1.32)
 
 	var tw: Tween = create_tween()
-	tw.tween_property(mi, "position", mid_p, 0.10).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mi, "position", end_p, 0.10).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "position", mid_p, half_dur).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "position", end_p, half_dur).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		mi.visible = false
 		mi.rotation = Vector3.ZERO
 		_proj_pool.append(mi)
 		hit_spark(to_pos, color)
+		if not is_ranger:
+			spawn_ring(to_pos, color, 0.88, 0.24)
 	)
 
 
@@ -457,9 +536,14 @@ func spawn_beam(from_pos: Vector3, to_pos: Vector3, color: Color, thickness: flo
 		_beam_pool.append(bmi)
 
 
-func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int) -> void:
+func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int, skill_label: String = "") -> void:
 	var dir_s: float = 1.0 if side == 0 else -1.0
 	var imp: Vector3 = target_pos if target_pos.distance_to(caster_pos) > 0.05 else (caster_pos + Vector3(dir_s * 1.8, 0.0, 0.0))
+	var resolved_lbl: String = skill_label
+	if resolved_lbl == "" and GameData != null:
+		resolved_lbl = str(GameData.get_hero(hero_id).get("ability", ""))
+	if resolved_lbl != "":
+		skill_callout(caster_pos, resolved_lbl, side)
 
 	match hero_id:
 		"solan": # Phán Quyết Bình Minh — Giant descending Golden Sky-Sword + Solar Pillar!

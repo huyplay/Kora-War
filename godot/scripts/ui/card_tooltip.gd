@@ -51,6 +51,8 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	var rarity_txt: String = "Thẻ Hiếm"
 	var rarity_col: Color = Color("#FDE047")
 	var desc_txt: String = ""
+	var role_badge_key: String = ""
+	var origin_badge_key: String = ""
 	var stat_rows: Array[Dictionary] = []
 
 	if is_sp:
@@ -62,32 +64,33 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 		rarity_col = CardView.border_for_rarity(tier_s).lightened(0.25)
 		desc_txt = str(sp.get("description", ""))
 		stat_rows = [
-			{ "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost), "col": Color("#38BDF8") },
-			{ "icon": "bow", "label": "Bán kính tác dụng", "value": "%s m" % str(sp.get("radius", 2.5)), "col": Color("#FACC15") },
-			{ "icon": "boot", "label": "Hồi chiêu", "value": "%s giây" % str(sp.get("cooldown", 8)), "col": Color("#4ADE80") },
-			{ "icon": "star", "label": "Độ trễ cảnh báo", "value": "%s giây" % str(sp.get("warning", 0.4)), "col": Color("#FB923C") },
+			{ "group": "stat", "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost) },
+			{ "group": "stat", "icon": "bow", "label": "Bán kính tác dụng", "value": "%s m" % str(sp.get("radius", 2.5)) },
+			{ "group": "stat", "icon": "cooldown", "label": "Hồi chiêu phép", "value": "%s giây" % str(sp.get("cooldown", 8)) },
+			{ "group": "stat", "icon": "star", "label": "Độ trễ cảnh báo", "value": "%s giây" % str(sp.get("warning", 0.4)) },
 		]
 	else:
 		var h: Dictionary = GameData.get_hero(card_id)
 		cost = int(h.get("cost", 3))
 		title_txt = "Cấp 1 · %s" % str(h.get("name", card_id))
 		var tier_h: int = CardView.rarity_for_cost(cost)
-		rarity_txt = CardView.rarity_name_vi(tier_h)
+		role_badge_key = str(h.get("role", "vanguard"))
+		origin_badge_key = str(h.get("origin", "dawn"))
+		rarity_txt = "%s · %s" % [CardView.rarity_name_vi(tier_h), CcIcons.role_combat_title_vi(role_badge_key)]
 		rarity_col = CardView.border_for_rarity(tier_h).lightened(0.25)
-		var org_id: String = str(h.get("origin", ""))
-		var role_id: String = str(h.get("role", ""))
-		var org_meta: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary
-		var role_meta: Dictionary = GameData.traits_roles.get(role_id, {}) as Dictionary
-		desc_txt = "Kỹ năng [%s]: %s" % [str(h.get("ability", "")), str(h.get("description", ""))]
+		var org_meta: Dictionary = GameData.traits_origins.get(origin_badge_key, {}) as Dictionary
+		var role_meta: Dictionary = GameData.traits_roles.get(role_badge_key, {}) as Dictionary
+		var sk_cd: String = str(h.get("skillCooldown", 8))
+		desc_txt = "Tuyệt kỹ [%s · Hồi %ss]: %s" % [str(h.get("ability", "")), sk_cd, str(h.get("description", ""))]
 		var hp1: int = int(h.get("hp", 100))
 		var atk1: int = int(h.get("attack", 20))
 		stat_rows = [
-			{ "icon": "sword", "label": "Sát thương đòn đánh", "value": str(atk1), "col": Color("#FACC15") },
-			{ "icon": "heart", "label": "Sinh lực tối đa", "value": str(hp1), "col": Color("#EF4444") },
-			{ "icon": "bow", "label": "Tầm đánh", "value": ("Cận chiến" if float(h.get("range", 1.2)) <= 2.0 else ("Tầm xa (%sm)" % str(h.get("range", 4.0)))), "col": Color("#FB923C") },
-			{ "icon": "boot", "label": "Tốc độ di chuyển", "value": str(h.get("speed", 2.0)), "col": Color("#FDE047") },
-			{ "icon": "star", "label": "Nâng sao 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp1) * 1.8)), int(round(float(hp1) * 3.24))], "col": Color("#4ADE80") },
-			{ "icon": "trait", "label": "Tộc & Hệ", "value": "%s · %s" % [str(org_meta.get("name", org_id)), str(role_meta.get("name", role_id))], "col": Color(str(org_meta.get("color", "#38BDF8"))) },
+			{ "group": "stat", "icon": "sword", "label": "Sát thương đòn đánh", "value": str(atk1) },
+			{ "group": "stat", "icon": "heart", "label": "Sinh lực tối đa", "value": str(hp1) },
+			{ "group": "role", "icon": role_badge_key, "label": "Vai trò & Tầm đánh", "value": "%s (%s)" % [CcIcons.role_combat_title_vi(role_badge_key).split(" · ")[0], ("Cận chiến" if float(h.get("range", 1.2)) <= 2.0 else ("%sm" % str(h.get("range", 4.0))))] },
+			{ "group": "stat", "icon": "boot", "label": "Tốc độ & Hồi kỹ năng", "value": "%s m/s · Kỹ năng %ss" % [str(h.get("speed", 2.0)), sk_cd] },
+			{ "group": "stat", "icon": "star", "label": "Hợp thể 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp1) * 1.8)), int(round(float(hp1) * 3.24))] },
+			{ "group": "origin", "icon": origin_badge_key, "label": "Tộc & Hệ Cộng Hưởng", "value": "%s · %s" % [str(org_meta.get("name", origin_badge_key)), str(role_meta.get("name", role_badge_key))] },
 		]
 
 	# Header Row: Centered Title + Yellow X button
@@ -159,7 +162,7 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 		rhb.add_theme_constant_override("separation", 10)
 		rp.add_child(rhb)
 
-		var ic: Control = _make_stat_icon(str(s_row["icon"]), s_row["col"] as Color)
+		var ic: Control = CcIcons.make_control(str(s_row.get("group", "stat")), str(s_row["icon"]), Vector2(30.0, 30.0), true)
 		rhb.add_child(ic)
 
 		var rvb: VBoxContainer = VBoxContainer.new()

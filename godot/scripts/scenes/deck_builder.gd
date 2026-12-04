@@ -80,18 +80,18 @@ func _build_ui() -> void:
 
 	var filters: Array[Array] = [
 		["ALL", "TẤT CẢ"],
-		["HERO", "TƯỚNG"],
+		["guardian", "ĐỠ ĐÒN"],
+		["vanguard", "CẬN CHIẾN"],
+		["ranger", "ĐÁNH XA"],
+		["mage", "PHÁP SƯ"],
+		["support", "HỖ TRỢ"],
 		["SPELL", "PHÉP"],
-		["1-2", "1-2💧"],
-		["3", "3💧"],
-		["4", "4💧"],
-		["5+", "5+💧"],
 	]
 	for f_pair: Array in filters:
 		var fid: String = str(f_pair[0])
 		var fb: CcBevelButton = CcBevelButton.new(str(f_pair[1]), "purple" if fid == "ALL" else "stone", 8.0)
-		fb.custom_minimum_size = Vector2(78.0, 38.0)
-		fb.add_theme_font_size_override("font_size", 14)
+		fb.custom_minimum_size = Vector2(84.0, 38.0)
+		fb.add_theme_font_size_override("font_size", 13)
 		fb.pressed.connect(func() -> void:
 			_active_filter = fid
 			_update_filter_tabs()
@@ -210,10 +210,15 @@ func _update_grid_cols() -> void:
 		_grid.columns = maxi(1, int(floor(w / 116.0)))
 
 
-func _passes_filter(cost: int, is_sp: bool) -> bool:
+func _passes_filter(cid: String, cost: int, is_sp: bool) -> bool:
 	match _active_filter:
 		"HERO": return not is_sp
 		"SPELL": return is_sp
+		"guardian", "vanguard", "ranger", "mage", "support":
+			if is_sp:
+				return false
+			var h: Dictionary = GameData.get_hero(cid) if GameData != null else {}
+			return str(h.get("role", "")) == _active_filter
 		"1-2": return cost <= 2
 		"3": return cost == 3
 		"4": return cost == 4
@@ -239,7 +244,7 @@ func _populate_catalog() -> void:
 		var cid: String = str(entry["id"])
 		var cost: int = int(entry["cost"])
 		var is_sp: bool = bool(entry["spell"])
-		if not _passes_filter(cost, is_sp):
+		if not _passes_filter(cid, cost, is_sp):
 			continue
 		var cv: CardView = CardView.new()
 		_grid.add_child(cv)
@@ -341,11 +346,29 @@ func _refresh_all() -> void:
 
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
 		var info: Dictionary = GameData.get_spell(cid) if is_sp else GameData.get_hero(cid)
+		if not is_sp:
+			var r_ic: Control = CcIcons.make_control("role", str(info.get("role", "vanguard")), Vector2(24.0, 24.0), true)
+			row_hb.add_child(r_ic)
+
+		var name_vb: VBoxContainer = VBoxContainer.new()
+		name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		name_vb.add_theme_constant_override("separation", 0)
+		name_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_hb.add_child(name_vb)
+
 		var name_lbl: Label = Label.new()
 		name_lbl.text = str(info.get("name", cid))
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_font_size_override("font_size", 16)
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row_hb.add_child(name_lbl)
+		name_vb.add_child(name_lbl)
+
+		var sub_lbl: Label = Label.new()
+		sub_lbl.text = "Phép Chiến Thuật" if is_sp else CcIcons.role_combat_title_vi(str(info.get("role", "vanguard"))).split(" · ")[0]
+		sub_lbl.add_theme_font_size_override("font_size", 11)
+		sub_lbl.add_theme_color_override("font_color", Color("#93C5FD") if is_sp else CcIcons.role_color(str(info.get("role", "vanguard"))).lightened(0.25))
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_vb.add_child(sub_lbl)
 
 		var info_btn: Button = Button.new()
 		info_btn.text = "ℹ"

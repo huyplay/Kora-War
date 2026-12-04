@@ -21,6 +21,7 @@ var _header: CcHeaderBar
 var _rank_lbl: Label
 var _vic_chest_btn: CcBevelButton
 var _modal_layer: Control
+var _torch_lights: Array[OmniLight3D] = []
 var _time_acc: float = 0.0
 
 
@@ -57,6 +58,13 @@ func _process(delta: float) -> void:
 	if cam != null:
 		var sway_x: float = sin(_time_acc * TAU / 10.0) * 0.28
 		cam.look_at_from_position(Vector3(sway_x, 2.95, 7.8), Vector3(0.0, 1.15, 0.0), Vector3.UP)
+	for i: int in range(_torch_lights.size()):
+		var tl: OmniLight3D = _torch_lights[i]
+		if is_instance_valid(tl):
+			tl.light_energy = 1.85 + sin(_time_acc * 9.5 + float(i) * 2.1) * 0.28 + sin(_time_acc * 17.0) * 0.10
+	if btn_quick != null and not btn_quick.button_pressed:
+		var pulse: float = 1.0 + sin(_time_acc * 3.4) * 0.022
+		btn_quick.scale = Vector2(pulse, pulse)
 
 
 func _setup_env() -> void:
@@ -79,6 +87,7 @@ func _setup_env() -> void:
 func _build_3d_stage() -> void:
 	for ch: Node in stage.get_children():
 		ch.queue_free()
+	_torch_lights.clear()
 
 	# Dark volcanic stone floor
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
@@ -184,6 +193,31 @@ func _build_3d_stage() -> void:
 		t_light.light_energy = 1.85
 		t_light.omni_range = 6.2
 		stage.add_child(t_light)
+		_torch_lights.append(t_light)
+
+	# Floating castle embers rising gently around pedestal
+	var embers: CPUParticles3D = CPUParticles3D.new()
+	embers.position = Vector3(0.0, 0.4, 0.2)
+	embers.amount = 26
+	embers.lifetime = 3.2
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(3.2, 0.3, 2.0)
+	embers.direction = Vector3(0.0, 1.0, 0.0)
+	embers.spread = 22.0
+	embers.initial_velocity_min = 0.55
+	embers.initial_velocity_max = 1.15
+	embers.gravity = Vector3(0.0, 0.15, 0.0)
+	embers.color = Color("#FDBA74")
+	var e_sph: SphereMesh = SphereMesh.new()
+	e_sph.radius = 0.035
+	e_sph.height = 0.07
+	var e_mat: StandardMaterial3D = StandardMaterial3D.new()
+	e_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	e_mat.vertex_color_use_as_albedo = true
+	e_sph.material = e_mat
+	embers.mesh = e_sph
+	stage.add_child(embers)
+	embers.emitting = true
 
 	# Central Stone & Molten Lava League Crest Pedestal (inspired by Master I crest in UI-baseline!)
 	var base_ped: MeshInstance3D = MeshInstance3D.new()
@@ -801,6 +835,12 @@ func _open_event_drawer() -> void:
 	var d_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#475159"), Color("#D4AF37"), Color("#1E242B"), 4, 12, 20, 16)
 	drawer.add_theme_stylebox_override("panel", d_sb)
 	_modal_layer.add_child(drawer)
+	if QA == null or not QA.active:
+		drawer.offset_left = 40.0
+		drawer.offset_right = 722.0
+		var dtw: Tween = drawer.create_tween().set_parallel(true)
+		dtw.tween_property(drawer, "offset_left", -740.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		dtw.tween_property(drawer, "offset_right", -58.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -938,6 +978,12 @@ func _open_clan_drawer() -> void:
 	drawer.offset_bottom = -8.0
 	drawer.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#525B65"), Color("#D4AF37"), Color("#1E242B"), 4, 12, 16, 14))
 	_modal_layer.add_child(drawer)
+	if QA == null or not QA.active:
+		drawer.offset_left = -520.0
+		drawer.offset_right = -10.0
+		var ctw: Tween = drawer.create_tween().set_parallel(true)
+		ctw.tween_property(drawer, "offset_left", 58.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(drawer, "offset_right", 568.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)

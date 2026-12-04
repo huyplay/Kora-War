@@ -188,12 +188,15 @@ func _fire_qa_vfx_after_frames(frames: int) -> void:
 		await get_tree().process_frame
 	if not is_inside_tree() or vfx == null:
 		return
-	vfx.hero_skill_vfx("solan", Vector3(-4.5, 0.0, LaneSpace.LANES[0]), Vector3(-1.5, 0.0, LaneSpace.LANES[0]), 0)
-	vfx.hero_skill_vfx("ezran", Vector3(-5.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0)
-	vfx.hero_skill_vfx("vesper", Vector3(0.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0)
-	vfx.hero_skill_vfx("isolde", Vector3(4.5, 0.0, LaneSpace.LANES[2]), Vector3(-2.2, 0.0, LaneSpace.LANES[2]), 1)
-	vfx.hero_skill_vfx("kael", Vector3(-6.0, 0.0, LaneSpace.LANES[2]), Vector3(-4.0, 0.0, LaneSpace.LANES[2]), 0)
-	vfx.melee_slash(Vector3(-3.0, 0.0, LaneSpace.LANES[0]), 1.0, Color("#FACC15"), 1.85, 18.0, true)
+	vfx.hero_skill_vfx("solan", Vector3(-4.5, 0.0, LaneSpace.LANES[0]), Vector3(-1.5, 0.0, LaneSpace.LANES[0]), 0, "Nhật Trảm")
+	vfx.hero_skill_vfx("ezran", Vector3(-5.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0, "Tinh Tiễn")
+	vfx.hero_skill_vfx("vesper", Vector3(0.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0, "Hố Sao")
+	vfx.hero_skill_vfx("kael", Vector3(-6.0, 0.0, LaneSpace.LANES[2]), Vector3(-4.0, 0.0, LaneSpace.LANES[2]), 0, "Băng Giáp")
+	vfx.vanguard_flurry(Vector3(-3.0, 0.0, LaneSpace.LANES[0]), 1.0, "nyx", Color("#E879F9"), 1.65)
+	if arena != null and arena.tower_views.has("0-0"):
+		var tv0: StructureView = arena.tower_views["0-0"] as StructureView
+		tv0.play_fire_pulse()
+		vfx.tower_cannon_shot(tv0.turret_muzzle_world_pos(), Vector3(1.2, 0.0, LaneSpace.LANES[0]), 0)
 
 
 func _record_perf_frame() -> void:

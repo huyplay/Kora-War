@@ -134,8 +134,10 @@ func sync_views(alpha: float) -> void:
 	if arena != null:
 		for t: Dictionary in sim.towers:
 			var tid: String = str(t.get("id", ""))
-			if arena.tower_views.has(tid):
-				var tv: StructureView = arena.tower_views[tid] as StructureView
+			var fallback_key: String = "%d-%d" % [int(t.get("side", 0)), int(t.get("lane", 0))]
+			var use_key: String = tid if arena.tower_views.has(tid) else fallback_key
+			if arena.tower_views.has(use_key):
+				var tv: StructureView = arena.tower_views[use_key] as StructureView
 				tv.update_hp(float(t.get("hp", 0.0)), float(t.get("maxHp", 400.0)))
 		for side: int in [0, 1]:
 			if arena.core_views.has(side):
@@ -298,13 +300,25 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.damage_number(pos, int(ev.get("value", 0)), "heal")
 		"projectile":
 			if vfx != null:
-				var p_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8"))
 				var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
-				vfx.ranged_projectile(pos, to_pos, hero_id, p_col)
+				if hero_id == "":
+					# Tower Arcane Bastion Cannon Shot fired from crown of the 3D Tower!
+					var muzzle: Vector3 = pos + Vector3(0.0, 3.65, 0.0)
+					if arena != null:
+						var tkey: String = "%d-%d" % [ev_side, ev_lane]
+						if arena.tower_views.has(tkey):
+							var firing_tv: StructureView = arena.tower_views[tkey] as StructureView
+							firing_tv.play_fire_pulse()
+							muzzle = firing_tv.turret_muzzle_world_pos()
+					vfx.tower_cannon_shot(muzzle, to_pos, ev_side)
+				else:
+					var p_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8"))
+					vfx.ranged_projectile(pos, to_pos, hero_id, p_col)
 		"skill":
 			if vfx != null and hero_id != "":
 				var s_to: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
-				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side)
+				var sk_lbl: String = str(ev.get("label", ""))
+				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl)
 			if camera_rig != null and hero_id != "":
 				camera_rig.add_trauma(0.14)
 			if AudioBus != null:
@@ -333,9 +347,12 @@ func _dispatch_event(ev: Dictionary) -> void:
 			_trigger_hit_stop(0.08)
 		"core":
 			if vfx != null:
-				vfx.damage_number(pos, int(ev.get("value", 0)), "core")
+				vfx.damage_number(pos + Vector3(0.0, 1.4, 0.0), int(ev.get("value", 0)), "core")
+				var c_col: Color = Color("#38BDF8") if ev_side == 0 else Color("#EF4444")
+				vfx.spawn_dome(pos, c_col, 1.95, 0.36)
+				vfx.spawn_ring(pos, Color("#FACC15"), 2.2, 0.38)
 			if camera_rig != null:
-				camera_rig.add_trauma(0.15)
+				camera_rig.add_trauma(0.22)
 		"pulse":
 			if vfx != null:
 				vfx.pulse_wave(lane_z, ev_side)

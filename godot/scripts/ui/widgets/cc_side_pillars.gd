@@ -5,6 +5,7 @@ extends Control
 var left_side: int = 0   # 0 = Royal Blue, 1 = Royal Crimson
 var right_side: int = 0  # 0 = Royal Blue, 1 = Royal Crimson
 var pillar_width: float = 58.0
+var _wind_time: float = 0.0
 
 
 func _init(p_left: int = 0, p_right: int = 0, p_width: float = 58.0) -> void:
@@ -18,6 +19,12 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
+	set_process(not OS.has_feature("headless") and DisplayServer.get_name() != "headless")
+
+
+func _process(delta: float) -> void:
+	_wind_time += delta
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -96,12 +103,13 @@ func _draw_pillar(x0: float, w: float, team: int, is_left: bool) -> void:
 	var cloth_bot: Color = Color("#1E3A8A") if team == 0 else Color("#7F1D1D")
 	var cloth_hi: Color = Color("#60A5FA") if team == 0 else Color("#F87171")
 
+	var sway: float = sin(_wind_time * 1.85 + (0.0 if is_left else 1.4)) * 2.4
 	var banner_pts: PackedVector2Array = PackedVector2Array([
 		Vector2(bx0, by0),
 		Vector2(bx1, by0),
-		Vector2(bx1, by_tip),
-		Vector2(bxm, by_notch),
-		Vector2(bx0, by_tip),
+		Vector2(bx1 + sway, by_tip),
+		Vector2(bxm + sway * 0.65, by_notch),
+		Vector2(bx0 + sway, by_tip),
 	])
 	# Cast cloth shadow on stone column
 	draw_colored_polygon(CcDraw.shift_poly(banner_pts, Vector2(2.0 if is_left else -2.0, 8.0)), Color(0, 0, 0, 0.55))

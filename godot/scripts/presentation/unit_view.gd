@@ -1,22 +1,30 @@
 class_name UnitView
 extends Node3D
-## Visual representation of one live simulation Unit with interpolation, animations,
-## Castle Crush circular medallion HP bar, melee 3D blade slash trigger, and live Shield Dome.
+## Visual representation of one live simulation Unit with distinct combat archetype choreography
+## (Guardian Đỡ Đòn, Vanguard Cận Chiến, Ranger Đánh Xa, Mage Pháp Sư, Support Hỗ Trợ),
+## live Skill Charge Bar, Freeze/Stun/Haste 3D status visuals, and Shield Dome.
 
 var unit_id: int = 0
 var hero_id: String = ""
+var role_id: String = "vanguard"
 var side: int = 0
 var star: int = 1
 var unit_range: float = 1.5
+var max_skill_cd: float = 8.0
 var model: HeroModel
 var hp_bar: HpBar3D
 var vfx: VfxPool = null
 
 var _shield_dome: MeshInstance3D = null
+var _bastion_ring: MeshInstance3D = null
+var _cc_prism: MeshInstance3D = null
+var _haste_ring: MeshInstance3D = null
+var _motion_tw: Tween = null
 var _last_attack_at: float = -10.0
 var _last_skill_at: float = -10.0
 var _last_hp: float = -1.0
 var _dying: bool = false
+var _anim_clock: float = 0.0
 
 
 func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
@@ -30,24 +38,78 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	_last_skill_at = float(unit.get("skillAt", -10.0))
 	_last_hp = float(unit.get("hp", 100.0))
 
+	if GameData != null:
+		var hd: Dictionary = GameData.get_hero(hero_id)
+		role_id = str(hd.get("role", "vanguard"))
+		max_skill_cd = maxf(1.0, float(hd.get("skillCooldown", 8.0)))
+
 	model = HeroModel.new()
 	model.name = "Model"
 	add_child(model)
 	model.setup(hero_id, side, star)
 
+	# Heavy Bastion Guard Ring beneath Guardian (Đỡ Đòn) heroes so tanks stand out immediately!
+	if role_id == "guardian":
+		_bastion_ring = MeshInstance3D.new()
+		var btm: TorusMesh = TorusMesh.new()
+		btm.inner_radius = 0.72
+		btm.outer_radius = 0.90
+		_bastion_ring.mesh = btm
+		_bastion_ring.scale = Vector3(1.0, 0.14, 1.0)
+		_bastion_ring.position = Vector3(0.0, 0.03, 0.0)
+		var bmat: StandardMaterial3D = StandardMaterial3D.new()
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat.albedo_color = Color(0.22, 0.74, 0.97, 0.52) if side == 0 else Color(0.98, 0.72, 0.22, 0.52)
+		_bastion_ring.material_override = bmat
+		add_child(_bastion_ring)
+
+	# Translucent Frost/Stun Crystal Cage for Crowd-Controlled state
+	_cc_prism = MeshInstance3D.new()
+	var cpm: PrismMesh = PrismMesh.new()
+	cpm.size = Vector3(0.85, model.resolved_height * 0.95, 0.85)
+	_cc_prism.mesh = cpm
+	_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
+	_cc_prism.visible = false
+	var cc_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cc_mat.albedo_color = Color(0.49, 0.83, 0.99, 0.52)
+	_cc_prism.material_override = cc_mat
+	add_child(_cc_prism)
+
+	# Golden Haste Wind Ring
+	_haste_ring = MeshInstance3D.new()
+	var htm: TorusMesh = TorusMesh.new()
+	htm.inner_radius = 0.58
+	htm.outer_radius = 0.70
+	_haste_ring.mesh = htm
+	_haste_ring.scale = Vector3(1.0, 0.12, 1.0)
+	_haste_ring.position = Vector3(0.0, 0.35, 0.0)
+	_haste_ring.visible = false
+	var hmat: StandardMaterial3D = StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_color = Color(0.99, 0.88, 0.28, 0.68)
+	_haste_ring.material_override = hmat
+	add_child(_haste_ring)
+
 	hp_bar = HpBar3D.new()
 	hp_bar.name = "HpBar"
-	hp_bar.position = Vector3(0.0, model.resolved_height + 0.35, 0.0)
+	hp_bar.position = Vector3(0.0, model.resolved_height + 0.38, 0.0)
 	add_child(hp_bar)
-	hp_bar.setup(1.05, 0.13, side, star)
+	var bw: float = 1.22 if role_id == "guardian" else 1.05
+	hp_bar.setup(bw, 0.13, side, star, role_id)
 	hp_bar.set_values(
 		float(unit.get("hp", 100.0)),
 		float(unit.get("maxHp", 100.0)),
 		float(unit.get("shield", 0.0)),
 	)
+	var init_sk_cd: float = float(unit.get("skillCd", 0.0))
+	hp_bar.set_skill_ratio(1.0 - clampf(init_sk_cd / max_skill_cd, 0.0, 1.0))
 
 	if vfx != null:
-		_shield_dome = vfx.make_unit_shield_dome(0.75, Color("#38BDF8") if side == 0 else Color("#FDE047"))
+		_shield_dome = vfx.make_unit_shield_dome(0.78 if role_id == "guardian" else 0.72, Color("#38BDF8") if side == 0 else Color("#FDE047"))
 		_shield_dome.position = Vector3(0.0, model.resolved_height * 0.5, 0.0)
 		_shield_dome.visible = float(unit.get("shield", 0.0)) > 1.0
 		add_child(_shield_dome)
@@ -62,6 +124,17 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	model.play_state("spawn")
 
 
+func _process(delta: float) -> void:
+	if _dying:
+		return
+	_anim_clock += delta
+	if _cc_prism != null and _cc_prism.visible:
+		_cc_prism.rotation.y = _anim_clock * 2.4
+	if _bastion_ring != null:
+		var bs: float = 1.0 + sin(_anim_clock * 3.6) * 0.05
+		_bastion_ring.scale = Vector3(bs, 0.14, bs)
+
+
 static func z_jitter(id_val: int) -> float:
 	return float(((id_val * 37) % 7) - 3) * 0.18
 
@@ -72,48 +145,131 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 	var prev_x: float = float(unit.get("previousX", unit.get("x", 0.0)))
 	var cur_x: float = float(unit.get("x", 0.0))
 	var lane_idx: int = clampi(int(unit.get("lane", 1)), 0, lanes.size() - 1)
-	position = Vector3(lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0)), 0.0, lanes[lane_idx] + z_jitter(unit_id))
+	var lane_z: float = lanes[lane_idx] + z_jitter(unit_id)
+
+	# Detect instant blink/dash (e.g. Nyx Assassinate backline jump!)
+	if vfx != null and absf(cur_x - prev_x) > 1.35:
+		var old_p: Vector3 = Vector3(prev_x, 0.0, lane_z)
+		var new_p: Vector3 = Vector3(cur_x, 0.0, lane_z)
+		vfx.spawn_ring(old_p, Color("#A855F7"), 1.25, 0.35)
+		vfx.spawn_beam(old_p, new_p, Color("#E879F9"), 0.85, 0.22)
+
+	position = Vector3(lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0)), 0.0, lane_z)
 
 	var new_star: int = int(unit.get("star", 1))
 	if new_star != star:
 		star = new_star
 		model.setup(hero_id, side, star)
-		hp_bar.position.y = model.resolved_height + 0.35
+		hp_bar.position.y = model.resolved_height + 0.38
 		hp_bar.set_stars(star)
 
 	var cur_hp: float = float(unit.get("hp", 0.0))
 	var cur_sh: float = float(unit.get("shield", 0.0))
 	hp_bar.set_values(cur_hp, float(unit.get("maxHp", 100.0)), cur_sh)
+	var cur_sk_cd: float = float(unit.get("skillCd", 0.0))
+	hp_bar.set_skill_ratio(1.0 - clampf(cur_sk_cd / max_skill_cd, 0.0, 1.0))
+
 	if _shield_dome != null:
 		_shield_dome.visible = cur_sh > 1.0
 
+	var st: String = str(unit.get("state", "move"))
+	if _cc_prism != null:
+		_cc_prism.visible = (st == "stunned")
+	if _haste_ring != null:
+		_haste_ring.visible = float(unit.get("hasteFactor", 1.0)) > 1.05 and float(unit.get("hasteUntil", 0.0)) > _last_attack_at
+
 	if _last_hp > 0.0 and cur_hp < _last_hp - 0.5:
-		# Subtle scale recoil on hit
-		scale = Vector3(1.08, 0.92, 1.08)
-		create_tween().tween_property(self, "scale", Vector3.ONE, 0.10)
+		if role_id == "guardian" and vfx != null:
+			# Metallic Bastion Block Ring when a Guardian tank absorbs a blow!
+			vfx.spawn_ring(position, Color("#7DD3FC"), 0.95, 0.22)
+		scale = Vector3(1.09, 0.91, 1.09)
+		create_tween().tween_property(self, "scale", Vector3.ONE, 0.11)
 	_last_hp = cur_hp
 
 	var atk_at: float = float(unit.get("attackAt", -10.0))
 	var sk_at: float = float(unit.get("skillAt", -10.0))
+	var dir_s: float = 1.0 if side == 0 else -1.0
+
 	if sk_at > _last_skill_at:
 		_last_skill_at = sk_at
 		model.play_state("cast")
+		_play_ultimate_motion()
 	elif atk_at > _last_attack_at:
 		_last_attack_at = atk_at
 		model.play_state("attack")
-		# Trigger 3D crescent blade slash for melee heroes!
-		if vfx != null and unit_range <= 2.05:
-			var dir_s: float = 1.0 if side == 0 else -1.0
-			var o_col: Color = VfxPool.origin_color_for_hero(hero_id)
-			vfx.melee_slash(position, dir_s, o_col, 0.95 + float(star - 1) * 0.18)
+		_play_archetype_attack_motion(dir_s)
 	else:
-		var st: String = str(unit.get("state", "move"))
 		if st == "move":
 			model.play_state("move")
 		elif st == "stunned":
 			model.play_state("stunned")
 		else:
 			model.play_state("idle")
+
+
+func _play_ultimate_motion() -> void:
+	if model == null:
+		return
+	if _motion_tw != null:
+		_motion_tw.kill()
+	model.position = Vector3(0.0, 0.26, 0.0)
+	model.scale = Vector3.ONE * 1.18
+	_motion_tw = create_tween().set_parallel(true)
+	_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _play_archetype_attack_motion(dir_s: float) -> void:
+	if model == null:
+		return
+	if _motion_tw != null:
+		_motion_tw.kill()
+	var o_col: Color = VfxPool.origin_color_for_hero(hero_id)
+	var s_mult: float = 1.0 + float(star - 1) * 0.20
+
+	match role_id:
+		"guardian":
+			# Heavy Tank Shield/Maul Slam: weighty forward smash + ground shockwave!
+			model.position = Vector3(dir_s * 0.34, 0.0, 0.0)
+			model.scale = Vector3(1.14, 0.88, 1.14)
+			_motion_tw = create_tween().set_parallel(true)
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			if vfx != null:
+				vfx.guardian_slam(position, dir_s, o_col, s_mult)
+		"vanguard":
+			# Aggressive Melee Duelist / Assassin Lunge + Twin X-Slash or Broad Cleave!
+			model.position = Vector3(dir_s * 0.44, 0.06, 0.0)
+			model.rotation.z = -dir_s * 0.14
+			_motion_tw = create_tween().set_parallel(true)
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_motion_tw.tween_property(model, "rotation:z", 0.0, 0.18)
+			if vfx != null:
+				vfx.vanguard_flurry(position, dir_s, hero_id, o_col, s_mult)
+		"ranger":
+			# Crisp Bow / Arcane Gauntlet Recoil Kickback + Muzzle Spark!
+			model.position = Vector3(-dir_s * 0.20, 0.0, 0.0)
+			_motion_tw = create_tween()
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			if vfx != null:
+				vfx.hit_spark(position + Vector3(dir_s * 0.42, 0.15, 0.0), Color("#86EFAC"))
+		"mage":
+			# Arcane Levitation Float + Foot Casting Rune!
+			model.position = Vector3(0.0, 0.24, 0.0)
+			_motion_tw = create_tween()
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if vfx != null:
+				vfx.spawn_ring(position, o_col, 0.95, 0.28)
+		"support":
+			# Celestial Harmonic Float + Golden Blessing Ripple!
+			model.position = Vector3(0.0, 0.18, 0.0)
+			_motion_tw = create_tween()
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if vfx != null:
+				vfx.spawn_ring(position, Color("#FEF08A"), 1.05, 0.30)
+		_:
+			if vfx != null and unit_range <= 2.05:
+				vfx.melee_slash(position, dir_s, o_col, s_mult)
 
 
 func die() -> void:
@@ -124,10 +280,18 @@ func die() -> void:
 		hp_bar.visible = false
 	if _shield_dome != null:
 		_shield_dome.visible = false
+	if _bastion_ring != null:
+		_bastion_ring.visible = false
+	if _cc_prism != null:
+		_cc_prism.visible = false
+	if _haste_ring != null:
+		_haste_ring.visible = false
+	if vfx != null:
+		vfx.spawn_ring(position, Color("#94A3B8"), 1.15, 0.35)
 	if model != null:
 		model.play_state("death")
 	var tw: Tween = create_tween()
-	tw.tween_interval(1.1)
+	tw.tween_interval(1.05)
 	tw.tween_property(self, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(self, "scale", Vector3(0.4, 0.4, 0.4), 0.35)
 	tw.tween_callback(queue_free)

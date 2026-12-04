@@ -71,6 +71,7 @@ func setup(
 
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
+	var role_id: String = ""
 
 	if is_spell:
 		var sp: Dictionary = GameData.get_spell(card_id) if GameData != null else {}
@@ -84,6 +85,7 @@ func setup(
 		var h: Dictionary = GameData.get_hero(card_id) if GameData != null else {}
 		cost = int(h.get("cost", 2))
 		display_name = str(h.get("name", card_id))
+		role_id = str(h.get("role", "vanguard"))
 		var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
 		trait_col = Color(str(org.get("color", "#38BDF8")))
 		_bg_col = trait_col.darkened(0.76)
@@ -223,6 +225,17 @@ func setup(
 	_mana_crystal.z_index = 4
 	root_box.add_child(_mana_crystal)
 
+	# Top-Right 3D Combat Archetype Badge (Đỡ Đòn / Cận Chiến / Đánh Xa / Pháp Sư / Hỗ Trợ)
+	if not is_spell and not is_mini and role_id != "":
+		var role_badge: Control = CcIcons.make_control("role", role_id, Vector2(24.0, 24.0), true)
+		role_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		role_badge.offset_left = -26.0
+		role_badge.offset_right = -2.0
+		role_badge.offset_top = 2.0
+		role_badge.offset_bottom = 26.0
+		role_badge.z_index = 4
+		root_box.add_child(role_badge)
+
 
 func set_battle_hand_mode(on: bool) -> void:
 	battle_hand_mode = on
@@ -273,6 +286,11 @@ func _gui_input(event: InputEvent) -> void:
 				var was_pressing: bool = _pressing
 				_pressing = false
 				if was_pressing and not _long_fired and mb.position.distance_to(_press_pos) <= 18.0:
+					if not _selected_lift:
+						offset_transform_enabled = true
+						offset_transform_scale = Vector2(0.92, 0.92)
+						var tap_tw: Tween = create_tween()
+						tap_tw.tween_property(self, "offset_transform_scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 					tapped.emit(self)
 	elif event is InputEventMouseMotion and _pressing:
 		if (event as InputEventMouseMotion).position.distance_to(_press_pos) > 18.0:

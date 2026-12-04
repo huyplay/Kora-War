@@ -79,5 +79,30 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
 
 1. **Đòn đánh Cận chiến (`range <= 2.0`):** Bắt buộc sinh vệt chém lưỡi liềm 3D (`sword_slash.gdshader`) xoay theo hướng đánh của tướng, nhuộm màu nguyên tố Tộc (`Bình Minh` vàng kim, `Lâm Linh` lục bảo, `Hư Không` tím sẫm, `Băng Giá` lam băng, `Bão Tố` điện quang), kèm tia lửa va chạm và nháy sáng mục tiêu (`0.10s`).
 2. **Đòn đánh Tầm xa (`range > 2.0`):** Đầu đạn 3D định hướng có lõi phát sáng + đuôi vệt năng lượng và tia loé đầu nòng.
-3. **20 Kỹ năng Đặc trưng (`"skill"` event):** Mỗi tướng trong 20 tướng có tổ hợp Shader 3D riêng biệt (`elemental_pillar.gdshader`, `shockwave_rune.gdshader`, `energy_beam.gdshader`, `energy_dome.gdshader`, `sword_slash.gdshader` + hạt `CPUParticles3D`), tuyệt đối không can thiệp vào dữ liệu/RNG của `godot/scripts/core/`.
+3. **20 Kỹ năng Đặc trưng (`"skill"` event):** Mỗi tướng trong 20 tướng có tổ hợp Shader 3D riêng biệt (`elemental_pillar.gdshader`, `shockwave_rune.gdshader`, `energy_beam.gdshader`, `energy_dome.gdshader`, `sword_slash.gdshader` + hạt `CPUParticles3D`), kèm **bảng hiệu chiêu thức 3D bay lên (`★ NHẬT TRẢM!`, `★ TINH TIỄN!`, `★ HỐ SAO!`, `★ BĂNG GIÁP!`)**, tuyệt đối không can thiệp vào dữ liệu/RNG của `godot/scripts/core/`.
+
+---
+
+## 4. Quy chuẩn Bộ Icon 3D (`CcIcons`), Phân Hoá 5 Hệ Chiến Đấu & Tương Tác Trụ / Thành (`v4`)
+
+1. **Thư viện Biểu tượng Giả Tưởng 3D (`CcIcons` — `godot/scripts/ui/widgets/cc_icons.gd`):**
+   - Toàn bộ biểu tượng Hệ, Tộc và Chỉ số được vẽ trực tiếp bằng đa giác chuyển sắc GPU (`draw_polygon`) thay vì ký tự văn bản đơn điệu:
+     - **5 Hệ Chiến Đấu (`draw_role_icon`):** `guardian` (*Đỡ Đòn* — Khiên Tháp Bạc Lam), `vanguard` (*Cận Chiến* — Song Kiếm Vàng Hổ Phách), `ranger` (*Đánh Xa* — Cung Tên Ngọc Lục Bảo), `mage` (*Pháp Sư* — Tinh Thể Cổ Ngữ Tím), `support` (*Hỗ Trợ* — Đôi Cánh Ánh Dương Vàng Kim).
+     - **5 Tộc Nguyên Tố (`draw_origin_icon`):** `dawn` (*Bình Minh*), `grove` (*Lâm Linh*), `void` (*Hư Không*), `frost` (*Băng Thệ*), `storm` (*Lôi Đình*).
+     - **6 Chỉ Số Lò Rèn (`draw_stat_icon`):** `sword` (Sát thương), `heart` (Máu tối đa), `bow` (Tầm đánh), `boot` (Tốc chạy), `star` (Hệ số sao), `cooldown` (Đồng hồ hồi chiêu).
+   - Hiển thị đồng bộ trên góc phải-trên mọi thẻ tướng (`CardView`), 7 thanh lọc hệ ở `DeckBuilder`, 6 hàng chỉ số `CardTooltip`, huy hiệu Cộng Hưởng trên `BattleHUD` và huy hiệu đầu thanh máu 3D (`HPBar3D`).
+
+2. **Phân Hoá Rõ Ràng 5 Hệ Chiến Đấu Trên Sân 3D (`UnitView` + `HPBar3D` + `VfxPool`):**
+   - **Đỡ Đòn (`guardian` — Hộ Vệ):** Vòng hào quang pháo đài dưới chân + vòng khiên kim loại bật nảy khi ra đòn nện đất chấn động (`guardian_slam`).
+   - **Cận Chiến (`vanguard` — Tiên Phong):** Lao người nghiêng tới trước `0.36 rad`, chém chữ `X` song kiếm (`vanguard_flurry`) hoặc bổ đại kiếm rộng; sát thủ `Nyx` có vệt tàn ảnh tím khi dịch chuyển ra hàng sau.
+   - **Đánh Xa (`ranger` — Du Hiệp):** Giật lùi thân khi nhả dây cung, tia lửa đầu nòng xanh ngọc và mũi tên bay quỹ đạo căng ngang tốc độ cao.
+   - **Pháp Sư (`mage` — Thuật Sư):** Bay lơ lửng nhẹ trên mặt đất khi tụ phép, vòng cổ ngữ xoay dưới chân và cầu năng lượng bay vòng cung cao kèm đuôi hạt.
+   - **Hỗ Trợ (`support` — Dẫn Linh):** Nhịp nhún hài hoà, sóng ánh kim lan toả dưới chân khi truyền linh lực / tạo khiên / hồi máu.
+   - **Thanh Nộ / Hồi Chiêu Trực Tiếp & Trạng Thái Khống Chế 3D:** Ngay dưới thanh máu 3D mỗi tướng có **thanh tích năng lượng vàng kim** đầy dần tới lúc tung Tuyệt Kỹ; tướng bị đóng băng/choáng hiện lồng tinh thể băng xoay 3D (`_cc_prism`), tướng tăng tốc hiện vòng gió vàng (`_haste_ring`).
+
+3. **Tương Tác Công Thành Trụ (`Tower`) & Lõi Thành (`Core`) (`StructureView` + `BattleController` + `BattleHUD`):**
+   - **Cầu Pha Lê Pháo Đài:** Đỉnh mỗi Trụ và Lõi có khối tinh thể năng lượng xoay lơ lửng theo màu phe; khi Trụ bắn (`projectile` không có `heroId`), tinh thể loé sáng giật nảy và phóng **đạn pháo công thành cỡ lớn** từ độ cao `y = 3.65` cắm xuống mục tiêu.
+   - **Phản Hồi Bị Công Phá:** Mỗi đòn tướng đánh vào Trụ làm thân trụ rung lắc đàn hồi, bắn tia lửa đá vỡ và nảy **số sát thương công thành cỡ lớn màu vàng cam** ngay trên thân trụ.
+   - **Hư Hại Cấp Tiến:** Trụ dưới `68%` máu bốc khói đen âm ỉ; dưới `36%` máu bùng lửa cháy rực kèm vòng cảnh báo cam nhấp nháy dưới chân trụ trước khi sụp đổ. Khi Lõi Thành bị đánh trúng, vòm khiên năng lượng loé sáng và thanh máu Lõi trên HUD rung giật kèm viền cảnh báo đỏ.
+
 

@@ -75,6 +75,8 @@ var _end_btns: HBoxContainer
 var _last_whole_mana: int = 0
 var _last_syn_ms: int = -1000
 var _hand_signature: String = ""
+var _last_slot_uids: Array[int] = [-99, -99, -99, -99, -99, -99]
+var _danger_flash: ColorRect = null
 
 
 func _ready() -> void:
@@ -108,6 +110,8 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		controller.match_ended.connect(_on_match_ended)
 	if not controller.toast.is_connected(show_toast):
 		controller.toast.connect(show_toast)
+	if not controller.event_dispatched.is_connected(_on_combat_event):
+		controller.event_dispatched.connect(_on_combat_event)
 
 	_refresh_hand()
 	_on_state_changed()
@@ -140,6 +144,12 @@ func _build_ui() -> void:
 
 	_build_pause_overlay()
 	_build_end_overlay()
+
+	_danger_flash = ColorRect.new()
+	_danger_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_danger_flash.color = Color(0.92, 0.12, 0.18, 0.0)
+	_danger_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_danger_flash)
 
 
 func _build_top_bar(parent: Control) -> void:
@@ -906,18 +916,47 @@ func _refresh_hand() -> void:
 		return
 	var hand: Array = controller.sim.hands[0]
 	var sig: String = ""
+	var had_prev_hand: bool = (_hand_signature != "")
 	for i: int in range(_hand_cards.size()):
 		if i < hand.size():
 			var c: Dictionary = hand[i] as Dictionary
 			var cid: String = str(c.get("id", ""))
 			var cuid: int = int(c.get("uid", -1))
+			var prev_uid: int = _last_slot_uids[i]
+			_last_slot_uids[i] = cuid
 			_hand_cards[i].visible = true
 			_hand_cards[i].set_battle_hand_mode(true)
 			_hand_cards[i].setup(cid, cuid, false, Vector2(96.0, 122.0), true)
+			if had_prev_hand and prev_uid != cuid and (QA == null or not QA.active):
+				# Tactile card draw slide-up spring animation when a new card cycles into this slot!
+				_hand_cards[i].offset_transform_enabled = true
+				_hand_cards[i].offset_transform_position = Vector2(0.0, 34.0)
+				_hand_cards[i].offset_transform_scale = Vector2(0.86, 0.86)
+				var ctw: Tween = create_tween().set_parallel(true)
+				ctw.tween_property(_hand_cards[i], "offset_transform_position", Vector2.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				ctw.tween_property(_hand_cards[i], "offset_transform_scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			sig += "%s:%s," % [cid, str(cuid)]
 		else:
 			_hand_cards[i].visible = false
+			_last_slot_uids[i] = -99
 	_hand_signature = sig
+
+
+func _on_combat_event(ev: Dictionary) -> void:
+	var kind: String = str(ev.get("type", ""))
+	var ev_side: int = int(ev.get("side", 0))
+	if kind == "core":
+		var target_bar: ProgressBar = _p_core_bar if ev_side == 0 else _e_core_bar
+		if target_bar != null and target_bar.get_parent() is Control:
+			var wrap: Control = target_bar.get_parent() as Control
+			wrap.pivot_offset = wrap.size * 0.5
+			wrap.scale = Vector2(1.12, 1.16)
+			create_tween().tween_property(wrap, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if ev_side == 0 and _danger_flash != null:
+			_danger_flash.color.a = 0.22
+			create_tween().tween_property(_danger_flash, "color:a", 0.0, 0.35)
+	elif kind == "tower":
+		show_toast("💥 TRỤ ĐÃ SỤP ĐỔ!")
 
 
 func _refresh_synergies() -> void:
@@ -944,11 +983,19 @@ func _refresh_synergies() -> void:
 		pill_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120E1EE0"), t_col))
 		_synergy_box.add_child(pill_panel)
 
+		var pill_hb: HBoxContainer = HBoxContainer.new()
+		pill_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill_hb.add_theme_constant_override("separation", 4)
+		pill_panel.add_child(pill_hb)
+
+		var syn_ic: Control = CcIcons.make_control("origin" if is_orig else "role", tid, Vector2(15.0, 15.0), false)
+		pill_hb.add_child(syn_ic)
+
 		var lbl: Label = Label.new()
 		lbl.text = "%s %d (%d★)" % [t_name, cnt, tier]
 		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", t_col)
-		pill_panel.add_child(lbl)
+		lbl.add_theme_color_override("font_color", t_col if is_orig else CcIcons.role_color(tid).lightened(0.25))
+		pill_hb.add_child(lbl)
 
 
 func show_toast(msg: String) -> void:

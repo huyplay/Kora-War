@@ -23,6 +23,12 @@ var _cine_cur_target: Vector3 = Vector3(0.0, 0.0, 1.2)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
 
+var _punch_timer: float = 0.0
+var _punch_zoom_mult: float = 1.0
+var _punch_target_zoom_mult: float = 1.0
+var _punch_offset: Vector3 = Vector3.ZERO
+var _punch_target_offset: Vector3 = Vector3.ZERO
+
 var _touches: Dictionary = {}
 var _prev_pinch_dist: float = 0.0
 var _last_tap_msec: int = 0
@@ -52,7 +58,7 @@ func _fit() -> void:
 	var aspect: float = maxf(0.5, vp_size.x / maxf(1.0, vp_size.y))
 	var v_half: float = deg_to_rad(cam.fov * 0.5)
 	var h_half: float = atan(tan(v_half) * aspect)
-	_base_fit_dist = maxf(base_distance, 17.0 / maxf(0.2, tan(h_half)))
+	_base_fit_dist = maxf(base_distance, 19.2 / maxf(0.2, tan(h_half)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -103,6 +109,11 @@ func reset_view() -> void:
 	_cine_active = false
 	_target_pan_x = 0.0
 	_target_zoom = 1.0
+	_punch_timer = 0.0
+	_punch_zoom_mult = 1.0
+	_punch_target_zoom_mult = 1.0
+	_punch_offset = Vector3.ZERO
+	_punch_target_offset = Vector3.ZERO
 
 
 func set_combat_focus_x(fx: float, active: bool) -> void:
@@ -125,6 +136,25 @@ func add_trauma(amount: float) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
+func punch_in(world_pos: Vector3, dip_ratio: float = 0.94, hold_sec: float = 0.25) -> void:
+	var strength: float = 1.0
+	if Session != null:
+		strength = float(Session.get_settings().get("shakeStrength", 1.0))
+	if strength <= 0.01:
+		return
+	var use_hold: float = hold_sec * 0.001 if hold_sec > 5.0 else hold_sec
+	use_hold = clampf(use_hold, 0.05, 1.5)
+	var eff_strength: float = clampf(strength, 0.0, 1.25)
+	_punch_target_zoom_mult = lerpf(1.0, clampf(dip_ratio, 0.80, 1.0), eff_strength)
+	var base_x: float = _pan_x + _auto_focus_x
+	_punch_target_offset = Vector3(
+		clampf((world_pos.x - base_x) * 0.22, -2.4, 2.4),
+		0.0,
+		clampf((world_pos.z - 1.2) * 0.22, -1.2, 1.2),
+	) * clampf(strength, 0.0, 1.0)
+	_punch_timer = 0.08 + use_hold + 0.22
+
+
 func _process(delta: float) -> void:
 	var real_dt: float = delta / maxf(Engine.time_scale, 0.0001)
 	var t: float = 1.0 - exp(-10.0 * real_dt)
@@ -135,6 +165,17 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom, _target_zoom, t if not _cine_active else (1.0 - exp(-4.2 * real_dt)))
 	if _cine_active:
 		_cine_cur_target = _cine_cur_target.lerp(_cine_target, 1.0 - exp(-4.0 * real_dt))
+	if _punch_timer > 0.0:
+		_punch_timer = maxf(0.0, _punch_timer - real_dt)
+		if _punch_timer > 0.22:
+			_punch_zoom_mult = lerpf(_punch_zoom_mult, _punch_target_zoom_mult, 1.0 - exp(-28.0 * real_dt))
+			_punch_offset = _punch_offset.lerp(_punch_target_offset, 1.0 - exp(-24.0 * real_dt))
+		else:
+			_punch_zoom_mult = lerpf(_punch_zoom_mult, 1.0, 1.0 - exp(-14.0 * real_dt))
+			_punch_offset = _punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-14.0 * real_dt))
+	else:
+		_punch_zoom_mult = lerpf(_punch_zoom_mult, 1.0, 1.0 - exp(-16.0 * real_dt))
+		_punch_offset = _punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-16.0 * real_dt))
 	_apply_transform()
 	_update_shake(real_dt)
 
@@ -142,8 +183,8 @@ func _process(delta: float) -> void:
 func _apply_transform() -> void:
 	if cam == null:
 		return
-	var target: Vector3 = _cine_cur_target if _cine_active else Vector3(_pan_x + _auto_focus_x, 0.0, 1.2)
-	var dist: float = _base_fit_dist * _zoom
+	var target: Vector3 = (_cine_cur_target if _cine_active else Vector3(_pan_x + _auto_focus_x, 0.0, 1.2)) + _punch_offset
+	var dist: float = _base_fit_dist * _zoom * _punch_zoom_mult
 	var pitch_rad: float = deg_to_rad(pitch_deg)
 	var offset: Vector3 = Vector3(0.0, sin(pitch_rad), cos(pitch_rad)) * dist
 	cam.look_at_from_position(target + offset, target, Vector3.UP)

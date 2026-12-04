@@ -5,6 +5,8 @@ extends Node3D
 const STONE_DIFF := "res://assets/textures/arena/arena-stone-diffuse.webp"
 const STONE_NORM := "res://assets/textures/arena/arena-stone-normal.webp"
 const STONE_ROUGH := "res://assets/textures/arena/arena-stone-roughness.webp"
+const CHEST_SLOT_TIERS: Array[String] = ["silver", "gold", "magic"]
+const CHEST_RESET_SECS: Array[int] = [7200, 10800, 14400]
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun: DirectionalLight3D = $Sun
@@ -28,8 +30,20 @@ var _fx_overlay: Control
 var _card_tooltip: CardTooltip = null
 var _showcase_models: Array[HeroModel] = []
 var _showcase_ids: Array[String] = []
+var _showcase_base_yaws: Array[float] = []
 var _torch_lights: Array[OmniLight3D] = []
 var _time_acc: float = 0.0
+var _pedestal_yaw: float = 0.0
+var _pedestal_target_yaw: float = 0.0
+var _stage_dragging: bool = false
+var _stage_drag_last: Vector2 = Vector2.ZERO
+var _stage_drag_dist: float = 0.0
+var _idle_pose_timer: float = 0.0
+var _chest_slot_btns: Array[CcBevelButton] = []
+var _chest_tick_acc: float = 0.0
+var _timed_chest_modal_lbl: Label = null
+var _timed_chest_modal_slot: int = -1
+var _timed_chest_speedup_btn: CcBevelButton = null
 
 
 func _ready() -> void:
@@ -75,6 +89,12 @@ func _process(delta: float) -> void:
 	if cam != null:
 		var sway_x: float = sin(_time_acc * TAU / 10.0) * 0.28
 		cam.look_at_from_position(Vector3(sway_x, 2.95, 7.8), Vector3(0.0, 1.15, 0.0), Vector3.UP)
+	_pedestal_yaw = lerpf(_pedestal_yaw, _pedestal_target_yaw, minf(1.0, delta * 14.0))
+	for m_i: int in range(_showcase_models.size()):
+		var hm: HeroModel = _showcase_models[m_i]
+		if is_instance_valid(hm) and hm.has_node("FacingPivot"):
+			var base_y: float = _showcase_base_yaws[m_i] if m_i < _showcase_base_yaws.size() else 0.0
+			(hm.get_node("FacingPivot") as Node3D).rotation.y = base_y + _pedestal_yaw
 	for i: int in range(_torch_lights.size()):
 		var tl: OmniLight3D = _torch_lights[i]
 		if is_instance_valid(tl):
@@ -84,6 +104,22 @@ func _process(delta: float) -> void:
 		btn_quick.scale = Vector2(pulse, pulse)
 	if _open_chest_visual != null and is_instance_valid(_open_chest_visual):
 		_open_chest_visual.queue_redraw()
+
+	if QA == null or not QA.active:
+		if not _showcase_models.is_empty():
+			_idle_pose_timer += delta
+			if _idle_pose_timer >= 6.0:
+				_idle_pose_timer = 0.0
+				_trigger_showcase_idle_pose(randi() % _showcase_models.size())
+		_chest_tick_acc += delta
+		if _chest_tick_acc >= 1.0:
+			_chest_tick_acc -= 1.0
+			_tick_chest_timers()
+
+
+func _exit_tree() -> void:
+	if Session != null and (QA == null or not QA.active):
+		Session.save_to_disk()
 
 
 func _setup_env() -> void:
@@ -109,6 +145,7 @@ func _build_3d_stage() -> void:
 	_torch_lights.clear()
 	_showcase_models.clear()
 	_showcase_ids.clear()
+	_showcase_base_yaws.clear()
 
 	# Dark volcanic stone floor
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
@@ -378,12 +415,13 @@ func _build_3d_stage() -> void:
 		hm.position = hero_slots[i]
 		stage.add_child(hm)
 		hm.setup(unique_heroes[i], 0, 2 if i == 0 else 1)
+		var yaw: float = 0.0 if i == 0 else (0.28 if i == 1 else -0.28)
 		if hm.has_node("FacingPivot"):
-			var yaw: float = 0.0 if i == 0 else (0.28 if i == 1 else -0.28)
 			(hm.get_node("FacingPivot") as Node3D).rotation.y = yaw
 		hm.play_state("idle")
 		_showcase_models.append(hm)
 		_showcase_ids.append(unique_heroes[i])
+		_showcase_base_yaws.append(yaw)
 
 
 func _unique_deck_heroes() -> Array[String]:
@@ -415,10 +453,10 @@ func _build_ui() -> void:
 	var body: MarginContainer = MarginContainer.new()
 	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_theme_constant_override("margin_left", 68)
-	body.add_theme_constant_override("margin_right", 68)
+	body.add_theme_constant_override("margin_left", 88)
+	body.add_theme_constant_override("margin_right", 88)
 	body.add_theme_constant_override("margin_top", 72)
-	body.add_theme_constant_override("margin_bottom", 8)
+	body.add_theme_constant_override("margin_bottom", 12)
 	root_ui.add_child(body)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
@@ -452,16 +490,20 @@ func _build_ui() -> void:
 	)
 	chest_rack.add_child(rack_rivets)
 
+	_chest_slot_btns.clear()
 	for slot_idx: int in range(3):
-		var locked_btn: CcBevelButton = CcBevelButton.new("      Đã Khóa\n      3h · Thành 9", "stone", 10.0)
-		locked_btn.draw_chest_tier = "silver"
+		var tier_k: String = CHEST_SLOT_TIERS[slot_idx]
+		var locked_btn: CcBevelButton = CcBevelButton.new("1:54:12\nThành 9", "stone", 10.0)
+		locked_btn.draw_chest_tier = tier_k
 		locked_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		locked_btn.custom_minimum_size = Vector2(200.0, 88.0)
 		locked_btn.add_theme_font_size_override("font_size", 15)
-		locked_btn.pressed.connect(func() -> void: _open_chest_reward())
+		var cap_slot: int = slot_idx
+		locked_btn.pressed.connect(func() -> void: _on_chest_slot_pressed(cap_slot))
 		chest_vb.add_child(locked_btn)
+		_chest_slot_btns.append(locked_btn)
 
-	var open_chest_btn: CcBevelButton = CcBevelButton.new("MỞ NGAY\n24 NGỌC · THÀNH 9", "green", 10.0)
+	var open_chest_btn: CcBevelButton = CcBevelButton.new("MỞ NGAY\n24 NGỌC · T9", "green", 10.0)
 	open_chest_btn.draw_chest_tier = "ready"
 	open_chest_btn.set_sparkle(true)
 	open_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -480,24 +522,30 @@ func _build_ui() -> void:
 
 	var stage_window: Control = Control.new()
 	stage_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stage_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_window.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage_window.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	stage_window.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_stage_dragging = true
+					_stage_drag_last = mb.position
+					_stage_drag_dist = 0.0
+				elif _stage_dragging:
+					_stage_dragging = false
+					if _stage_drag_dist < 12.0:
+						var rel_x: float = mb.position.x / maxf(1.0, stage_window.size.x)
+						var hero_idx: int = 1 if rel_x < 0.34 else (2 if rel_x > 0.66 else 0)
+						_on_showcase_hero_tapped(hero_idx)
+		elif ev is InputEventMouseMotion and _stage_dragging:
+			var mm: InputEventMouseMotion = ev as InputEventMouseMotion
+			var dx: float = mm.position.x - _stage_drag_last.x
+			_stage_drag_dist += mm.position.distance_to(_stage_drag_last)
+			_stage_drag_last = mm.position
+			_pedestal_target_yaw += dx * 0.012
+	)
 	center_vb.add_child(stage_window)
-
-	# Interactive 3D Pedestal Hero Tap Hotspots (Left Hero = index 1, Center = index 0, Right = index 2)
-	var tap_hb: HBoxContainer = HBoxContainer.new()
-	tap_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage_window.add_child(tap_hb)
-	for slot_order: int in [1, 0, 2]:
-		var tap_btn: Button = Button.new()
-		tap_btn.flat = true
-		tap_btn.focus_mode = Control.FOCUS_NONE
-		tap_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tap_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tap_btn.modulate.a = 0.0
-		var cap_idx: int = slot_order
-		tap_btn.pressed.connect(func() -> void: _on_showcase_hero_tapped(cap_idx))
-		tap_hb.add_child(tap_btn)
 
 	# Stone League Rank Banner + PvP 1v1 + Quests (with live badge!) + 3D Sandbox Training
 	var mid_row: HBoxContainer = HBoxContainer.new()
@@ -514,6 +562,9 @@ func _build_ui() -> void:
 	_rank_lbl = Label.new()
 	_rank_lbl.text = "Cao Thủ I · Thường"
 	_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rank_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_rank_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rank_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rank_lbl.add_theme_font_size_override("font_size", 14)
 	_rank_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	rank_plaque.add_child(_rank_lbl)
@@ -525,7 +576,7 @@ func _build_ui() -> void:
 	mid_row.add_child(pvp_btn)
 
 	_quests_btn = CcBevelButton.new("📜 NHIỆM VỤ", "amber", 9.0)
-	_quests_btn.custom_minimum_size = Vector2(118.0, 36.0)
+	_quests_btn.custom_minimum_size = Vector2(132.0, 36.0)
 	_quests_btn.add_theme_font_size_override("font_size", 13)
 	_quests_btn.pressed.connect(_open_quests_modal)
 	mid_row.add_child(_quests_btn)
@@ -594,24 +645,24 @@ func _build_ui() -> void:
 	btn_deck = deck_plaque
 
 	# Side Drawer Pull Tabs (`>` Clan left, `<` Event right)
-	var clan_tab: CcBevelButton = CcBevelButton.new(">", "blue", 8.0)
-	clan_tab.custom_minimum_size = Vector2(28.0, 88.0)
+	var clan_tab: CcBevelButton = CcBevelButton.new(">", "blue", 6.0)
+	clan_tab.custom_minimum_size = Vector2(22.0, 84.0)
 	clan_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	clan_tab.offset_left = 58.0
-	clan_tab.offset_right = 86.0
-	clan_tab.offset_top = -44.0
-	clan_tab.offset_bottom = 44.0
+	clan_tab.offset_right = 80.0
+	clan_tab.offset_top = -42.0
+	clan_tab.offset_bottom = 42.0
 	clan_tab.pressed.connect(_open_clan_drawer)
 	root_ui.add_child(clan_tab)
 
-	var event_tab: CcBevelButton = CcBevelButton.new("<", "purple", 8.0)
+	var event_tab: CcBevelButton = CcBevelButton.new("<", "purple", 6.0)
 	event_tab.set_badge("!", Color("#DC2626"))
-	event_tab.custom_minimum_size = Vector2(28.0, 88.0)
+	event_tab.custom_minimum_size = Vector2(22.0, 84.0)
 	event_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	event_tab.offset_left = -86.0
+	event_tab.offset_left = -80.0
 	event_tab.offset_right = -58.0
-	event_tab.offset_top = -44.0
-	event_tab.offset_bottom = 44.0
+	event_tab.offset_top = -42.0
+	event_tab.offset_bottom = 42.0
 	event_tab.pressed.connect(_open_event_drawer)
 	root_ui.add_child(event_tab)
 
@@ -622,29 +673,31 @@ func _build_ui() -> void:
 	main_vb.add_child(dock_center)
 
 	var dock_wrap: Control = Control.new()
-	dock_wrap.custom_minimum_size = Vector2(516.0, 68.0)
+	dock_wrap.custom_minimum_size = Vector2(548.0, 74.0)
 	dock_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dock_wrap.draw.connect(func() -> void:
 		var ds: Vector2 = dock_wrap.size
 		var trap: PackedVector2Array = PackedVector2Array([
-			Vector2(20.0, 2.0),
-			Vector2(ds.x - 20.0, 2.0),
-			Vector2(ds.x + 12.0, ds.y + 8.0),
-			Vector2(-12.0, ds.y + 8.0),
+			Vector2(20.0, 0.0),
+			Vector2(ds.x - 20.0, 0.0),
+			Vector2(ds.x + 12.0, ds.y + 4.0),
+			Vector2(-12.0, ds.y + 4.0),
 		])
 		dock_wrap.draw_colored_polygon(CcDraw.shift_poly(trap, Vector2(0, 3)), Color(0, 0, 0, 0.68))
 		CcDraw.draw_grad_poly(dock_wrap, trap, Color("#9A7449"), Color("#3A2718"))
-		dock_wrap.draw_line(Vector2(22.0, 4.0), Vector2(ds.x - 22.0, 4.0), Color(1, 1, 1, 0.32), 2.0)
+		dock_wrap.draw_line(Vector2(22.0, 2.0), Vector2(ds.x - 22.0, 2.0), Color(1, 1, 1, 0.32), 2.0)
 		dock_wrap.draw_polyline(CcDraw.close_polyline(trap), Color("#FACC15"), 2.6, true)
-		CcDraw.draw_rivet(dock_wrap, Vector2(28.0, 11.0), 3.6, true)
-		CcDraw.draw_rivet(dock_wrap, Vector2(ds.x - 28.0, 11.0), 3.6, true)
+		CcDraw.draw_rivet(dock_wrap, Vector2(28.0, 9.0), 3.6, true)
+		CcDraw.draw_rivet(dock_wrap, Vector2(ds.x - 28.0, 9.0), 3.6, true)
 		# Royal purple magic base glow line (exact UI-baseline bottom border!)
-		dock_wrap.draw_line(Vector2(-140.0, ds.y + 6.0), Vector2(ds.x + 140.0, ds.y + 6.0), Color("#7C3AED"), 3.8)
+		dock_wrap.draw_line(Vector2(-140.0, ds.y + 5.0), Vector2(ds.x + 140.0, ds.y + 5.0), Color("#7C3AED"), 3.8)
 	)
 	dock_center.add_child(dock_wrap)
 
 	var dock_hb: HBoxContainer = HBoxContainer.new()
 	dock_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dock_hb.offset_top = 4.0
+	dock_hb.offset_bottom = -4.0
 	dock_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	dock_hb.add_theme_constant_override("separation", 8)
 	dock_wrap.add_child(dock_hb)
@@ -661,7 +714,7 @@ func _build_ui() -> void:
 		var db: CcBevelButton = CcBevelButton.new(str(item[1]), "ivory", 9.0)
 		db.draw_emblem_kind = str(item[0])
 		db.emblem_align = "center"
-		db.custom_minimum_size = Vector2(72.0, 58.0)
+		db.custom_minimum_size = Vector2(78.0, 62.0)
 		db.add_theme_font_size_override("font_size", 11)
 		db.pressed.connect(item[2] as Callable)
 		dock_hb.add_child(db)
@@ -704,9 +757,13 @@ func _refresh_data() -> void:
 		_quests_btn.set_sparkle(q_claimable > 0)
 	if _dock_event_btn != null:
 		_dock_event_btn.set_badge(badge_str, Color("#DC2626"))
+	_refresh_chest_slots()
 
 
 func _clear_modals() -> void:
+	_timed_chest_modal_lbl = null
+	_timed_chest_modal_slot = -1
+	_timed_chest_speedup_btn = null
 	for ch: Node in _modal_layer.get_children():
 		ch.queue_free()
 
@@ -749,7 +806,7 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 	return vb
 
 
-func _open_chest_reward() -> void:
+func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal (`2aOboRH7DkinKEU0tGNJCUOvvOd4xarqmueX6xkG.jpg`)!
 	_clear_modals()
 	if AudioBus != null:
@@ -855,10 +912,13 @@ func _open_chest_reward() -> void:
 		if Session != null:
 			Session.bump_quest_stat("chestsOpened", 1)
 			Session.add_currency(120, 15, 80)
+			if reset_slot_idx >= 0 and reset_slot_idx < 3:
+				Session.set_chest_remaining(reset_slot_idx, CHEST_RESET_SECS[reset_slot_idx], true)
 		if AudioBus != null:
 			AudioBus.play_archetype_sfx("quest_claim", 0.03, -3.0)
 		_open_chest_visual = null
 		_clear_modals()
+		_refresh_chest_slots()
 		UiFx.spawn_shockwave_sparks(_fx_overlay, burst_origin, Color("#FACC15"), 20)
 		UiFx.spawn_currency_burst(_fx_overlay, burst_origin, _header, 9, 4, 3)
 	)
@@ -1686,7 +1746,7 @@ func _open_ranking_modal() -> void:
 	var vb: VBoxContainer = _make_modal_shell("ĐƯỜNG DANH VỌNG & BẢNG XẾP HẠNG CAO THỦ", Vector2(860.0, 540.0))
 
 	var wins: int = int(Session.save_data.get("wins", 0)) if Session != null else 0
-	var my_trophies: int = 1212 + wins * 28
+	var my_trophies: int = int(Session.save_data.get("rankPoints", 1212 + wins * 28)) if Session != null else 1212
 	var my_name: String = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
 
 	# Top Trophy Road Tier Strip (Đồng -> Bạc -> Vàng -> Kim Cương -> Cao Thủ -> Thách Đấu)
@@ -2270,3 +2330,173 @@ func _on_deck_pressed() -> void:
 
 func _open_settings() -> void:
 	Router.push_overlay(str(Router.SCENES["settings"]))
+
+
+func _trigger_showcase_idle_pose(idx: int) -> void:
+	if idx < 0 or idx >= _showcase_models.size():
+		return
+	var hm: HeroModel = _showcase_models[idx]
+	if hm == null or not is_instance_valid(hm):
+		return
+	hm.play_state("attack" if randf() < 0.6 else "cast")
+	var ring_mi: MeshInstance3D = hm.get_node_or_null("TeamRing") as MeshInstance3D
+	if ring_mi != null and ring_mi.material_override is StandardMaterial3D:
+		var rmat: StandardMaterial3D = ring_mi.material_override as StandardMaterial3D
+		var base_e: float = rmat.emission_energy_multiplier
+		var rtw: Tween = hm.create_tween()
+		rtw.tween_property(rmat, "emission_energy_multiplier", 3.6, 0.25)
+		rtw.tween_property(rmat, "emission_energy_multiplier", base_e, 0.65)
+	var base_y: float = hm.position.y
+	var ptw: Tween = hm.create_tween()
+	ptw.tween_property(hm, "position:y", base_y + 0.14, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	ptw.tween_property(hm, "position:y", base_y, 0.24).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	ptw.tween_interval(0.85)
+	ptw.tween_callback(func() -> void:
+		if is_instance_valid(hm):
+			hm.play_state("idle")
+	)
+
+
+static func _format_hms(total_sec: int) -> String:
+	var s: int = maxi(0, total_sec)
+	var h: int = s / 3600
+	var m: int = (s % 3600) / 60
+	var sec: int = s % 60
+	return "%d:%02d:%02d" % [h, m, sec]
+
+
+static func _speedup_gem_cost(rem_sec: int) -> int:
+	return clampi(int(ceil(float(maxi(1, rem_sec)) / 600.0)), 1, 24)
+
+
+func _tick_chest_timers() -> void:
+	if Session == null:
+		return
+	var changed: bool = false
+	for i: int in range(3):
+		var cur: int = Session.get_chest_remaining(i)
+		if cur > 0:
+			Session.set_chest_remaining(i, cur - 1, false)
+			changed = true
+	if changed:
+		_refresh_chest_slots()
+	if _timed_chest_modal_lbl != null and is_instance_valid(_timed_chest_modal_lbl) and _timed_chest_modal_slot >= 0:
+		var rem_m: int = Session.get_chest_remaining(_timed_chest_modal_slot)
+		if rem_m <= 0:
+			var open_s: int = _timed_chest_modal_slot
+			_clear_modals()
+			_open_chest_reward(open_s)
+		else:
+			_timed_chest_modal_lbl.text = "⏳ Còn lại: %s" % _format_hms(rem_m)
+			if _timed_chest_speedup_btn != null and is_instance_valid(_timed_chest_speedup_btn):
+				_timed_chest_speedup_btn.text = "MỞ NGAY\n%d NGỌC" % _speedup_gem_cost(rem_m)
+
+
+func _refresh_chest_slots() -> void:
+	var castle_lv: int = _header.castle_level if _header != null else 9
+	var defaults_t: Array[int] = [6852, 10800, 14400]
+	for i: int in range(mini(3, _chest_slot_btns.size())):
+		var b: CcBevelButton = _chest_slot_btns[i]
+		if b == null or not is_instance_valid(b):
+			continue
+		var rem_s: int = Session.get_chest_remaining(i) if Session != null else defaults_t[i]
+		if rem_s <= 0:
+			b.text = "MỞ NGAY!\nThành %d" % castle_lv
+			b.draw_chest_tier = "ready"
+			b.configure("green")
+			b.set_sparkle(true)
+		else:
+			b.text = "%s\nThành %d" % [_format_hms(rem_s), castle_lv]
+			b.draw_chest_tier = CHEST_SLOT_TIERS[i]
+			b.configure("stone")
+			b.set_sparkle(false)
+
+
+func _on_chest_slot_pressed(slot_idx: int) -> void:
+	var rem_s: int = Session.get_chest_remaining(slot_idx) if Session != null else 0
+	if rem_s <= 0:
+		_open_chest_reward(slot_idx)
+	else:
+		_open_timed_chest_modal(slot_idx)
+
+
+func _open_timed_chest_modal(slot_idx: int) -> void:
+	var tier_k: String = CHEST_SLOT_TIERS[clampi(slot_idx, 0, 2)]
+	var tier_names: Dictionary = {
+		"silver": "RƯƠNG BẠC ELYNDRA",
+		"gold": "RƯƠNG VÀNG HOÀNG GIA",
+		"magic": "RƯƠNG MA THUẬT TỐI THƯỢNG",
+	}
+	var rem_s: int = Session.get_chest_remaining(slot_idx) if Session != null else 6852
+	var vb: VBoxContainer = _make_modal_shell(str(tier_names.get(tier_k, "RƯƠNG BÁU VẬT")), Vector2(560.0, 390.0))
+	_timed_chest_modal_slot = slot_idx
+
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_hb.add_theme_constant_override("separation", 24)
+	vb.add_child(top_hb)
+
+	var chest_art: Control = Control.new()
+	chest_art.custom_minimum_size = Vector2(126.0, 114.0)
+	chest_art.draw.connect(func() -> void:
+		CcDraw.draw_chest(chest_art, Rect2(Vector2(6.0, 6.0), chest_art.size - Vector2(12.0, 12.0)), tier_k)
+	)
+	top_hb.add_child(chest_art)
+
+	var info_vb: VBoxContainer = VBoxContainer.new()
+	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_vb.add_theme_constant_override("separation", 8)
+	top_hb.add_child(info_vb)
+
+	var timer_lbl: Label = Label.new()
+	timer_lbl.text = "⏳ Còn lại: %s" % _format_hms(rem_s)
+	timer_lbl.add_theme_font_size_override("font_size", 22)
+	timer_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	info_vb.add_child(timer_lbl)
+	_timed_chest_modal_lbl = timer_lbl
+
+	var preview_p: PanelContainer = PanelContainer.new()
+	preview_p.add_theme_stylebox_override("panel", ThemeFactory.inset_box_style())
+	info_vb.add_child(preview_p)
+
+	var prev_lbl: Label = Label.new()
+	prev_lbl.text = "Phần thưởng dự kiến:\n• +120 Vàng · +15 Ngọc · +80 XP\n• 3 Thẻ Tướng từ Bộ Bài Hiện Tại"
+	prev_lbl.add_theme_font_size_override("font_size", 14)
+	prev_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	preview_p.add_child(prev_lbl)
+
+	var btn_hb: HBoxContainer = HBoxContainer.new()
+	btn_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_hb.add_theme_constant_override("separation", 16)
+	vb.add_child(btn_hb)
+
+	var close_b: CcBevelButton = CcBevelButton.new("CHỜ MỞ", "stone", 10.0)
+	close_b.custom_minimum_size = Vector2(148.0, 56.0)
+	close_b.add_theme_font_size_override("font_size", 16)
+	close_b.pressed.connect(_clear_modals)
+	btn_hb.add_child(close_b)
+
+	var gem_cost: int = _speedup_gem_cost(rem_s)
+	var can_gems: bool = (Session == null or int(Session.save_data.get("gems", 455)) >= gem_cost)
+	var speed_b: CcBevelButton = CcBevelButton.new("MỞ NGAY\n%d NGỌC" % gem_cost, "green" if can_gems else "silver", 12.0)
+	speed_b.set_sparkle(can_gems)
+	speed_b.custom_minimum_size = Vector2(210.0, 56.0)
+	speed_b.add_theme_font_size_override("font_size", 16)
+	_timed_chest_speedup_btn = speed_b
+	speed_b.pressed.connect(func() -> void:
+		var cur_rem: int = Session.get_chest_remaining(slot_idx) if Session != null else 0
+		var cur_cost: int = _speedup_gem_cost(cur_rem)
+		if Session != null and Session.spend_gems(cur_cost):
+			Session.set_chest_remaining(slot_idx, 0, true)
+			_clear_modals()
+			_refresh_chest_slots()
+			_open_chest_reward(slot_idx)
+		else:
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+			UiFx.shake_control(speed_b, 6.0, 0.22)
+			speed_b.text = "THIẾU NGỌC"
+			speed_b.set_sparkle(false)
+			speed_b.configure("silver")
+	)
+	btn_hb.add_child(speed_b)

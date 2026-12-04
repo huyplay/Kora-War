@@ -24,6 +24,8 @@ var _beam_pool: Array[MeshInstance3D] = []
 var _dome_pool: Array[MeshInstance3D] = []
 var _pillar_pool: Array[MeshInstance3D] = []
 var _burst_pool: Array[CPUParticles3D] = []
+var _dust_pool: Array[CPUParticles3D] = []
+var _soul_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
 
 var _bold_font: Font = null
@@ -169,6 +171,16 @@ func _init_pools() -> void:
 		add_child(bp)
 		_burst_pool.append(bp)
 
+	for i: int in range(12):
+		var dp: CPUParticles3D = _make_dust_particles()
+		add_child(dp)
+		_dust_pool.append(dp)
+
+	for i: int in range(10):
+		var sp: CPUParticles3D = _make_soul_particles()
+		add_child(sp)
+		_soul_pool.append(sp)
+
 
 func _make_beam_mat(col: Color, intens: float) -> Material:
 	if _sh_beam != null:
@@ -207,6 +219,58 @@ func _make_burst_particles(count: int, lifetime: float, vel: float, size: float)
 	return cp
 
 
+func _make_dust_particles() -> CPUParticles3D:
+	var cp: CPUParticles3D = CPUParticles3D.new()
+	cp.emitting = false
+	cp.one_shot = true
+	cp.explosiveness = 0.94
+	cp.amount = 14
+	cp.lifetime = 0.42
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	cp.emission_sphere_radius = 0.32
+	cp.direction = Vector3(0.0, 0.35, 0.0)
+	cp.spread = 88.0
+	cp.initial_velocity_min = 1.6
+	cp.initial_velocity_max = 3.4
+	cp.gravity = Vector3(0.0, -3.2, 0.0)
+	var mesh: SphereMesh = SphereMesh.new()
+	mesh.radius = 0.14
+	mesh.height = 0.28
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mesh.material = mat
+	cp.mesh = mesh
+	return cp
+
+
+func _make_soul_particles() -> CPUParticles3D:
+	var cp: CPUParticles3D = CPUParticles3D.new()
+	cp.emitting = false
+	cp.one_shot = true
+	cp.explosiveness = 0.85
+	cp.amount = 14
+	cp.lifetime = 0.56
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	cp.emission_sphere_radius = 0.28
+	cp.direction = Vector3(0.0, 1.0, 0.0)
+	cp.spread = 32.0
+	cp.initial_velocity_min = 1.8
+	cp.initial_velocity_max = 3.6
+	cp.gravity = Vector3(0.0, 3.0, 0.0)
+	var mesh: SphereMesh = SphereMesh.new()
+	mesh.radius = 0.09
+	mesh.height = 0.18
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mesh.material = mat
+	cp.mesh = mesh
+	return cp
+
+
 func make_unit_shield_dome(radius: float, col: Color) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var sph: SphereMesh = SphereMesh.new()
@@ -236,22 +300,50 @@ func damage_number(pos: Vector3, value: int, kind: String = "damage") -> void:
 		return
 	var lbl: Label3D = _num_pool.pop_back()
 	lbl.visible = true
-	lbl.text = ("+%d" % value) if kind == "heal" else str(value)
+	var is_crit: bool = (kind == "crit") or (kind == "damage" and value >= 85)
+	if kind == "heal":
+		lbl.text = "+%d" % value
+	elif is_crit:
+		lbl.text = "%d!" % value
+	else:
+		lbl.text = str(value)
 	var col: Color = Color("#FFFFFF")
 	if kind == "heal":
 		col = Color("#4ADE80")
-	elif kind == "core":
+	elif kind == "core" or is_crit:
 		col = Color("#FDE047")
-	lbl.modulate = col
-	lbl.font_size = clampi(42 + value / 12, 42, 68)
+	var base_font: int = clampi(42 + value / 12, 42, 68)
+	lbl.font_size = clampi(int(round(float(base_font) * 1.26)), 54, 86) if is_crit else base_font
+	lbl.outline_size = 6 if lbl.font_size < 54 else 9
+	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
+	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.pixel_size = 0.0054
-	lbl.position = pos + Vector3(randf_range(-0.24, 0.24), 1.45, randf_range(-0.14, 0.14))
+	var start_p: Vector3 = pos + Vector3(randf_range(-0.24, 0.24), 1.45, randf_range(-0.14, 0.14))
+	lbl.position = start_p
+	lbl.scale = Vector3.ONE * (1.48 if is_crit else 1.0)
+
+	var sync_alpha: Callable = func(a: float) -> void:
+		lbl.modulate = Color(col.r, col.g, col.b, a)
+		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 
 	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y + 0.95, 0.68).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.68).set_ease(Tween.EASE_IN)
+	if is_crit:
+		var dx: float = randf_range(-0.48, 0.48)
+		tw.tween_property(lbl, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(lbl, "position:x", start_p.x + dx, 0.78).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(u: float) -> void:
+			lbl.position.y = start_p.y + (4.0 * 1.15 * u * (1.0 - u) + 0.45 * u)
+		, 0.0, 1.0, 0.78)
+		tw.tween_method(sync_alpha, 1.0, 0.0, 0.36).set_delay(0.42).set_ease(Tween.EASE_IN)
+	else:
+		tw.tween_property(lbl, "position:y", start_p.y + 0.95, 0.68).set_ease(Tween.EASE_OUT)
+		tw.tween_method(sync_alpha, 1.0, 0.0, 0.36).set_delay(0.32).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
+		lbl.scale = Vector3.ONE
+		lbl.outline_size = 9
+		lbl.modulate = Color.WHITE
+		lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 		_num_pool.append(lbl)
 	)
 
@@ -320,20 +412,30 @@ func skill_callout(pos: Vector3, skill_name: String, side: int) -> void:
 		return
 	var lbl: Label3D = _num_pool.pop_back()
 	lbl.visible = true
+	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
 	lbl.text = "★ %s!" % skill_name.to_upper()
-	lbl.modulate = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
+	lbl.outline_size = 9
+	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
+	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.font_size = 46
 	lbl.pixel_size = 0.0052
-	lbl.position = pos + Vector3(0.0, 2.25, 0.0)
+	lbl.position = pos + Vector3(0.0, 3.25, 0.0)
 	lbl.scale = Vector3.ONE * 0.55
+
+	var sync_alpha: Callable = func(a: float) -> void:
+		lbl.modulate = Color(col.r, col.g, col.b, a)
+		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 
 	var tw: Tween = create_tween().set_parallel(true)
 	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.82).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.82).set_ease(Tween.EASE_IN)
+	tw.tween_method(sync_alpha, 1.0, 0.0, 0.42).set_delay(0.40).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
 		lbl.scale = Vector3.ONE
+		lbl.outline_size = 9
+		lbl.modulate = Color.WHITE
+		lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 		_num_pool.append(lbl)
 	)
 
@@ -539,6 +641,7 @@ func spawn_beam(from_pos: Vector3, to_pos: Vector3, color: Color, thickness: flo
 func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int, skill_label: String = "") -> void:
 	var dir_s: float = 1.0 if side == 0 else -1.0
 	var imp: Vector3 = target_pos if target_pos.distance_to(caster_pos) > 0.05 else (caster_pos + Vector3(dir_s * 1.8, 0.0, 0.0))
+	charge_ring(caster_pos, origin_color_for_hero(hero_id), 1.95, 0.28)
 	var resolved_lbl: String = skill_label
 	if resolved_lbl == "" and GameData != null:
 		resolved_lbl = str(GameData.get_hero(hero_id).get("ability", ""))
@@ -687,6 +790,117 @@ func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int) -> void:
 
 func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
 	spawn_beam(from_pos, to_pos, Color("#FACC15"), 1.35, 0.45)
+
+
+func deploy_dust(pos: Vector3, team_col: Color = Color("#CBD5E1")) -> void:
+	spawn_ring(pos, team_col.lightened(0.25), 0.95, 0.28)
+	if _dust_pool.is_empty():
+		_trigger_burst(pos + Vector3(0.0, 0.12, 0.0), team_col.lerp(Color("#E2E8F0"), 0.65), 14)
+		return
+	var cp: CPUParticles3D = _dust_pool.pop_back()
+	cp.amount = maxi(6, int(round(14.0 * _quality_mult())))
+	var dcol: Color = team_col.lerp(Color("#E2E8F0"), 0.65)
+	cp.color = Color(dcol.r, dcol.g, dcol.b, 0.78)
+	cp.position = pos + Vector3(0.0, 0.08, 0.0)
+	cp.restart()
+	cp.emitting = true
+	get_tree().create_timer(0.48).timeout.connect(func() -> void:
+		if is_instance_valid(cp):
+			cp.emitting = false
+			_dust_pool.append(cp)
+	)
+
+
+func charge_ring(pos: Vector3, color: Color, radius: float = 1.9, duration: float = 0.26) -> void:
+	if _rune_pool.is_empty():
+		return
+	var rmi: MeshInstance3D = _rune_pool.pop_back()
+	rmi.visible = true
+	rmi.position = Vector3(pos.x, 0.06, pos.z)
+	rmi.scale = Vector3(radius, 1.0, radius)
+	var rmat: ShaderMaterial = rmi.material_override as ShaderMaterial
+	if rmat != null:
+		rmat.set_shader_parameter("rune_color", color)
+		rmat.set_shader_parameter("intensity", 2.5 * _flash_scale())
+		rmat.set_shader_parameter("progress", 0.92)
+		var tw: Tween = create_tween().set_parallel(true)
+		tw.tween_method(func(v: float) -> void:
+			rmat.set_shader_parameter("progress", v)
+		, 0.92, 0.12, duration)
+		tw.tween_property(rmi, "scale", Vector3(radius * 0.42, 1.0, radius * 0.42), duration).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(func() -> void:
+			rmi.visible = false
+			_rune_pool.append(rmi)
+		)
+	else:
+		rmi.visible = false
+		_rune_pool.append(rmi)
+
+
+func star_up_vfx(pos: Vector3, new_star: int) -> void:
+	if new_star >= 3:
+		spawn_pillar(pos, Color("#FACC15"), 1.35, 1.65, 0.72)
+		spawn_ring(pos, Color("#FACC15"), 2.45, 0.58)
+		spawn_ring(pos, Color("#FEF08A"), 1.65, 0.42)
+		_trigger_burst(pos + Vector3(0.0, 1.1, 0.0), Color("#FDE047"), 30)
+	else:
+		spawn_pillar(pos, Color("#E2E8F0"), 1.05, 1.15, 0.42)
+		spawn_ring(pos, Color("#38BDF8"), 1.85, 0.45)
+		_trigger_burst(pos + Vector3(0.0, 0.9, 0.0), Color("#BAE6FD"), 18)
+
+
+func death_soul_burst(pos: Vector3, victim_side: int) -> void:
+	var soul_col: Color = Color("#60A5FA") if victim_side == 0 else Color("#FB7185")
+	spawn_pillar(pos, soul_col.lightened(0.2), 0.72, 1.05, 0.45)
+	spawn_ring(pos, soul_col, 1.45, 0.40)
+	if not _soul_pool.is_empty():
+		var sp: CPUParticles3D = _soul_pool.pop_back()
+		sp.amount = maxi(6, int(round(14.0 * _quality_mult())))
+		sp.color = soul_col.lightened(0.35)
+		sp.position = pos + Vector3(0.0, 0.55, 0.0)
+		sp.restart()
+		sp.emitting = true
+		get_tree().create_timer(0.62).timeout.connect(func() -> void:
+			if is_instance_valid(sp):
+				sp.emitting = false
+				_soul_pool.append(sp)
+		)
+	else:
+		_trigger_burst(pos + Vector3(0.0, 0.75, 0.0), soul_col.lightened(0.4), 16)
+
+
+func tower_collapse_debris(pos: Vector3) -> void:
+	deploy_dust(pos, Color("#94A3B8"))
+	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	stone_mat.albedo_color = Color("#64748B")
+	stone_mat.roughness = 0.88
+	var count: int = maxi(4, int(round(9.0 * _quality_mult())))
+	for i: int in range(count):
+		var chunk: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		var sz: float = randf_range(0.24, 0.44)
+		bm.size = Vector3(sz, sz * randf_range(0.65, 1.15), sz * randf_range(0.75, 1.25))
+		chunk.mesh = bm
+		chunk.material_override = stone_mat
+		var start_p: Vector3 = pos + Vector3(randf_range(-0.55, 0.55), randf_range(0.9, 2.2), randf_range(-0.55, 0.55))
+		chunk.position = start_p
+		add_child(chunk)
+		var ang: float = float(i) * TAU / float(count) + randf_range(-0.25, 0.25)
+		var dist: float = randf_range(1.1, 2.5)
+		var end_p: Vector3 = Vector3(pos.x + cos(ang) * dist, 0.14, pos.z + sin(ang) * dist)
+		var arc_h: float = randf_range(1.1, 2.4)
+		var dur: float = randf_range(0.52, 0.80)
+		var rot_target: Vector3 = Vector3(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0), randf_range(-8.0, 8.0))
+		var tw: Tween = chunk.create_tween().set_parallel(true)
+		tw.tween_property(chunk, "position:x", end_p.x, dur).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "position:z", end_p.z, dur).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(u: float) -> void:
+			chunk.position.y = lerpf(start_p.y, end_p.y, u) + 4.0 * arc_h * u * (1.0 - u)
+		, 0.0, 1.0, dur)
+		tw.tween_property(chunk, "rotation", rot_target, dur)
+		tw.chain().tween_interval(0.75)
+		tw.chain().tween_property(chunk, "scale", Vector3.ZERO, 0.25).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(chunk.queue_free)
 
 
 func star_burst(pos: Vector3) -> void:

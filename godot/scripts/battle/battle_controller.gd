@@ -38,6 +38,7 @@ var _prev_enemy_tower_hp: Dictionary = {}
 var _hit_stop_id: int = 0
 var _last_hit_sfx_msec: int = 0
 var _ended_reported: bool = false
+var _seen_merges: Dictionary = {}
 var is_online_pvp: bool = false
 var is_replay: bool = false
 var is_sandbox: bool = false
@@ -70,9 +71,11 @@ func start_match(
 	highest_star = 1
 	deploy_counts.clear()
 	max_star_by_hero.clear()
+	_seen_merges.clear()
 	hero_damage.clear()
 	hero_skills.clear()
 	_prev_enemy_tower_hp.clear()
+	_seen_merges.clear()
 	recorded_commands.clear()
 	_replay_commands.clear()
 	_replay_cmd_idx = 0
@@ -186,6 +189,7 @@ func advance(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_hit_stop_id += 1
 	Engine.time_scale = 1.0
 	if PvpClient != null and PvpClient.state_received.is_connected(_on_pvp_state_received):
 		PvpClient.state_received.disconnect(_on_pvp_state_received)
@@ -568,8 +572,10 @@ func _dispatch_event(ev: Dictionary) -> void:
 		"spawn":
 			if vfx != null:
 				vfx.spawn_ring(pos, team_col)
+				vfx.deploy_dust(pos, team_col)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_DEPLOY)
+				AudioBus.play_archetype_sfx("deploy_drop", 0.06, -5.0)
 		"hit":
 			if vfx != null:
 				vfx.damage_number(pos, int(ev.get("value", 0)), "damage")
@@ -606,9 +612,11 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl)
 			if camera_rig != null and hero_id != "":
 				camera_rig.add_trauma(0.14)
+				camera_rig.punch_in(pos, 0.955, 0.24)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_SKILL_HERO if hero_id != "" else SFX_SKILL_SPELL, 0.06, -5.0)
 				if hero_id != "":
+					AudioBus.play_archetype_sfx("ult_cast", 0.04, -4.5)
 					AudioBus.duck_bgm(-4.5, 0.22)
 		"merge":
 			var new_star: int = int(ev.get("value", 2))
@@ -619,14 +627,35 @@ func _dispatch_event(ev: Dictionary) -> void:
 			var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
 			if vfx != null:
 				vfx.merge_beam(pos, to_pos)
-				vfx.star_burst(to_pos)
-			if AudioBus != null:
-				AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
+			var target_id: int = int(ev.get("targetId", 0))
+			var merge_key: String = "%d_%d" % [target_id, new_star]
+			var first_for_target: bool = target_id <= 0 or not _seen_merges.has(merge_key)
+			if target_id > 0:
+				_seen_merges[merge_key] = true
+			if first_for_target:
+				if vfx != null:
+					vfx.star_up_vfx(to_pos, new_star)
+				if AudioBus != null:
+					AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
+					if new_star >= 3:
+						AudioBus.play_archetype_sfx("star_up_3", 0.03, -2.5)
+						AudioBus.play_archetype_sfx("banner_horn", 0.02, -3.5)
+						AudioBus.duck_bgm(-6.0, 0.35)
+				if camera_rig != null:
+					if new_star >= 3:
+						camera_rig.add_trauma(0.35)
+						camera_rig.punch_in(to_pos, 0.94, 0.24)
+					else:
+						camera_rig.add_trauma(0.22)
 				if new_star >= 3:
-					AudioBus.play_archetype_sfx("banner_horn", 0.02, -3.5)
-					AudioBus.duck_bgm(-6.0, 0.35)
-			if camera_rig != null:
-				camera_rig.add_trauma(0.35)
+					_trigger_hit_stop(0.05)
+				if target_id > 0 and unit_views.has(target_id):
+					var m_uv: UnitView = unit_views[target_id] as UnitView
+					if m_uv != null and is_instance_valid(m_uv):
+						m_uv.play_star_up_bounce(new_star)
+		"death":
+			if vfx != null:
+				vfx.death_soul_burst(pos, ev_side)
 		"tower":
 			if vfx != null:
 				vfx.big_burst(pos)
@@ -660,7 +689,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 
 
 func _trigger_hit_stop(dur: float) -> void:
-	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+	if (QA != null and QA.active) or OS.has_feature("headless") or DisplayServer.get_name() == "headless":
 		return
 	if not is_inside_tree():
 		return
@@ -770,6 +799,7 @@ func get_hero_breakdown() -> Array[Dictionary]:
 
 func _finish_match() -> void:
 	_ended_reported = true
+	_hit_stop_id += 1
 	Engine.time_scale = 1.0
 	var win_side: int = int(sim.winner) if sim.winner != null else 1
 	if camera_rig != null:
@@ -986,6 +1016,7 @@ func sandbox_clear_units() -> void:
 	hero_skills.clear()
 	deploy_counts.clear()
 	max_star_by_hero.clear()
+	_seen_merges.clear()
 	_clear_unit_views()
 	if vfx != null:
 		vfx.clear_all_spell_zones()

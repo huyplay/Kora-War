@@ -248,11 +248,14 @@ func _build_ui() -> void:
 			_grid.columns = clampi(int(floor((scroll.size.x - 16.0) / 116.0)), 5, 7)
 	)
 
+	var hero_idx: int = 0
+	var is_interactive: bool = (QA == null or not QA.active) and DisplayServer.get_name() != "headless"
 	for h: Dictionary in GameData.heroes_list:
 		var hid: String = str(h.get("id", ""))
 		var cv: CardView = CardView.new()
 		_grid.add_child(cv)
 		cv.setup(hid, -1, false, Vector2(106.0, 138.0))
+		cv.pivot_offset = Vector2(53.0, 69.0)
 		cv.set_interactive(true)
 		cv.tapped.connect(_on_hero_tapped)
 		cv.long_pressed.connect(func(c: CardView) -> void:
@@ -260,6 +263,14 @@ func _build_ui() -> void:
 				_tooltip.show_for(c.card_id)
 		)
 		_hero_views[hid] = cv
+		if is_interactive:
+			cv.scale = Vector2(0.72, 0.72)
+			cv.modulate.a = 0.0
+			var pop_tw: Tween = cv.create_tween()
+			pop_tw.tween_interval(float(hero_idx) * 0.016)
+			pop_tw.tween_property(cv, "modulate:a", 1.0, 0.12)
+			pop_tw.parallel().tween_property(cv, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		hero_idx += 1
 
 	# Enemy Rack
 	var enemy_panel: PanelContainer = PanelContainer.new()
@@ -387,6 +398,8 @@ func _on_hero_tapped(cv: CardView) -> void:
 		elif _selected_bans.size() < max_bans:
 			_selected_bans.append(hid)
 		else:
+			if (QA == null or not QA.active) and DisplayServer.get_name() != "headless":
+				UiFx.shake_control(cv, 5.0, 0.18)
 			_show_toast("Tối đa %d tướng cấm." % max_bans)
 		_refresh_ui()
 	elif draft.phase == "pick":
@@ -452,6 +465,9 @@ func lock_bans() -> void:
 	)
 	draft.submit_bans(0, _selected_bans)
 	draft.submit_bans(1, ai_bans)
+	if (QA == null or not QA.active) and DisplayServer.get_name() != "headless":
+		UiFx.shake_control(_ally_bans_hb, 6.0, 0.22)
+		UiFx.shake_control(_enemy_bans_hb, 6.0, 0.22)
 	_reset_phase_timer()
 	_refresh_ui()
 	_check_ai_turn()

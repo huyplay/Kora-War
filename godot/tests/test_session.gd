@@ -69,9 +69,47 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 
 	var ab: Node = tree.root.get_node_or_null("AudioBus")
 	if ab != null:
-		for sfx_k: String in ["chest_rumble", "chest_burst", "card_flip", "card_reveal_legendary", "anvil_strike", "hero_ascend", "coin_fly", "quest_claim"]:
+		for sfx_k: String in [
+			"chest_rumble", "chest_burst", "card_flip", "card_reveal_legendary",
+			"anvil_strike", "hero_ascend", "coin_fly", "quest_claim",
+			"ult_cast", "kill_stinger", "multikill_rise", "star_up_3",
+			"vs_slam", "gate_close", "rank_up", "deploy_drop",
+		]:
 			var wav: AudioStreamWAV = ab.call("synthesize_sfx_preview", sfx_k) as AudioStreamWAV
 			t.assert_true(wav != null and wav.data.size() > 2000, "audio: synthesized %s PCM buffer valid" % sfx_k)
+		var wav_tick: AudioStreamWAV = ab.call("synthesize_sfx_preview", "count_tick") as AudioStreamWAV
+		t.assert_true(wav_tick != null and wav_tick.data.size() > 500, "audio: synthesized count_tick PCM buffer valid")
+
+	# 3-Deck Slot Migration, Isolation & Meta Presets Validation
+	var presets: Array = sess.call("get_meta_presets") as Array
+	t.assert_eq(presets.size(), 3, "session: get_meta_presets returns 3 curated meta decks")
+	for p_item: Variant in presets:
+		var p_dict: Dictionary = p_item as Dictionary
+		var p_cards: Array = p_dict.get("cards", []) as Array
+		t.assert_eq(DrawDeck.deck_error(p_cards, gp, heroes_map, true), "", "meta preset '%s' passes DrawDeck.deck_error" % str(p_dict.get("name", "")))
+
+	var legacy_deck: Array = (presets[2]["cards"] as Array).duplicate()
+	var lf: FileAccess = FileAccess.open(test_path, FileAccess.WRITE)
+	lf.store_string(JSON.stringify({
+		"wins": 2,
+		"deck": legacy_deck,
+	}))
+	lf.close()
+	sess.call("load_save", test_path)
+	var mig_slots_save: Dictionary = sess.get("save_data") as Dictionary
+	var mig_slots: Array = mig_slots_save.get("deckSlots", []) as Array
+	t.assert_eq(mig_slots.size(), 3, "session: legacy save without deckSlots migrates to 3 slots")
+	for ms_idx: int in range(3):
+		t.assert_eq(DrawDeck.deck_error(mig_slots[ms_idx], gp, heroes_map, true), "", "session: migrated slot %d is valid" % ms_idx)
+	t.assert_eq(JSON.stringify(mig_slots[0]), JSON.stringify(legacy_deck), "session: slot 0 preserves legacy single-deck save")
+	t.assert_eq(JSON.stringify(sess.call("get_deck")), JSON.stringify(legacy_deck), "session: get_deck reflects active slot 0")
+
+	var slot1_deck: Array = (presets[1]["cards"] as Array).duplicate()
+	sess.call("switch_deck_slot", 1)
+	sess.call("set_deck", slot1_deck)
+	t.assert_eq(JSON.stringify(sess.call("get_deck")), JSON.stringify(slot1_deck), "session: slot 1 stores updated deck")
+	sess.call("switch_deck_slot", 0)
+	t.assert_eq(JSON.stringify(sess.call("get_deck")), JSON.stringify(legacy_deck), "session: switching back to slot 0 preserves slot 0 deck independently")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):

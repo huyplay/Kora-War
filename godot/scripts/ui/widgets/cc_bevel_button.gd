@@ -14,7 +14,9 @@ var draw_chest_tier: String = ""
 var draw_emblem_kind: String = ""
 var emblem_align: String = "left" # "left", "right", "top", "center"
 var sparkle: bool = false
+var sheen: bool = false
 var _sparkle_t: float = 0.48
+var _press_tw: Tween = null
 
 
 func _init(p_text: String = "", p_preset: String = "purple", p_chamfer: float = 16.0) -> void:
@@ -27,7 +29,7 @@ func _init(p_text: String = "", p_preset: String = "purple", p_chamfer: float = 
 
 func _ready() -> void:
 	_apply_font_theme()
-	set_process(sparkle)
+	set_process(sparkle or sheen)
 	resized.connect(func() -> void:
 		pivot_offset = size * 0.5
 		queue_redraw()
@@ -36,13 +38,17 @@ func _ready() -> void:
 	button_down.connect(func() -> void:
 		queue_redraw()
 		if not disabled:
-			var tw: Tween = create_tween()
-			tw.tween_property(self, "scale", Vector2(0.93, 0.93), 0.06)
+			if _press_tw != null and _press_tw.is_valid():
+				_press_tw.kill()
+			_press_tw = create_tween()
+			_press_tw.tween_property(self, "scale", Vector2(0.93, 0.93), 0.06)
 	)
 	button_up.connect(func() -> void:
 		queue_redraw()
-		var tw: Tween = create_tween()
-		tw.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if _press_tw != null and _press_tw.is_valid():
+			_press_tw.kill()
+		_press_tw = create_tween()
+		_press_tw.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
@@ -72,13 +78,20 @@ func set_badge(txt: String, col: Color = Color("#DC2626")) -> CcBevelButton:
 
 func set_sparkle(on: bool = true) -> CcBevelButton:
 	sparkle = on
-	set_process(on)
+	set_process(sparkle or sheen)
+	queue_redraw()
+	return self
+
+
+func set_sheen(on: bool = true) -> CcBevelButton:
+	sheen = on
+	set_process(sparkle or sheen)
 	queue_redraw()
 	return self
 
 
 func _process(delta: float) -> void:
-	if not sparkle or disabled or not is_visible_in_tree():
+	if (not sparkle and not sheen) or disabled or not is_visible_in_tree():
 		return
 	_sparkle_t += delta
 	queue_redraw()
@@ -214,7 +227,7 @@ func _draw() -> void:
 
 	_draw_foreground_label()
 
-	if sparkle and not disabled and size.x >= 80.0 and size.y >= 36.0:
+	if (sparkle or sheen) and not disabled and size.x >= 60.0 and size.y >= 28.0:
 		_draw_sparkle_fx()
 
 	if subtitle != "" and ThemeFactory.font_semi() != null:
@@ -231,28 +244,34 @@ func _draw() -> void:
 
 	if badge_text != "":
 		var bc: Vector2 = Vector2(16.0, 16.0)
-		draw_circle(bc + Vector2(0.0, 2.0), 14.0, Color(0, 0, 0, 0.5))
-		draw_circle(bc, 14.0, Color("#0F172A"))
-		draw_circle(bc, 12.0, badge_color)
-		draw_arc(bc, 12.0, PI, TAU, 12, badge_color.lightened(0.32), 2.0)
+		if size.x < 34.0:
+			bc = Vector2(size.x * 0.5, 14.0)
+		elif size.y < 60.0 or emblem_align == "center":
+			bc = Vector2(size.x - 14.0, 14.0)
+		var br: float = 10.5 if size.x < 34.0 else 12.0
+		draw_circle(bc + Vector2(0.0, 2.0), br + 2.0, Color(0, 0, 0, 0.5))
+		draw_circle(bc, br + 2.0, Color("#0F172A"))
+		draw_circle(bc, br, badge_color)
+		draw_arc(bc, br, PI, TAU, 12, badge_color.lightened(0.32), 2.0)
 		if ThemeFactory.font_bold() != null:
+			var bfs: int = 11 if size.x < 34.0 else 13
 			draw_string_outline(
 				ThemeFactory.font_bold(),
-				Vector2(bc.x - 14.0, bc.y + 5.0),
+				Vector2(bc.x - 14.0, bc.y + 4.5),
 				badge_text,
 				HORIZONTAL_ALIGNMENT_CENTER,
 				28.0,
-				13,
+				bfs,
 				4,
 				Color("#0F172A"),
 			)
 			draw_string(
 				ThemeFactory.font_bold(),
-				Vector2(bc.x - 14.0, bc.y + 5.0),
+				Vector2(bc.x - 14.0, bc.y + 4.5),
 				badge_text,
 				HORIZONTAL_ALIGNMENT_CENTER,
 				28.0,
-				13,
+				bfs,
 				Color("#FFFFFF"),
 			)
 
@@ -295,6 +314,11 @@ func _draw_foreground_label() -> void:
 		else:
 			var esz_l: float = minf(size.y * 0.66, 54.0)
 			tx0 = 14.0 + esz_l + 8.0
+	if badge_text != "" and size.x >= 40.0 and emblem_align != "center" and emblem_align != "top":
+		if size.y < 60.0:
+			tx1 = minf(tx1, size.x - 28.0)
+		else:
+			tx0 = maxf(tx0, 28.0)
 	var avail_w: float = maxf(24.0, tx1 - tx0)
 	var avail_h: float = maxf(16.0, ty1 - ty0)
 
@@ -311,7 +335,7 @@ func _draw_foreground_label() -> void:
 
 	var line_step: float = float(fs) + 3.5
 	var block_h: float = float(lines.size()) * line_step
-	var press_y: float = 2.0 if button_pressed else -1.0
+	var press_y: float = 3.0 if button_pressed else -1.0
 	var sub_shift: float = -7.0 if subtitle != "" else 0.0
 	var start_baseline_y: float = ty0 + (avail_h - block_h) * 0.5 + float(fs) * 0.84 + press_y + sub_shift
 
@@ -369,6 +393,8 @@ func _draw_sparkle_fx() -> void:
 		])
 		draw_colored_polygon(sheen, Color(1.0, 0.98, 0.86, 0.16 * sin(u * PI)))
 
+	if not sparkle:
+		return
 	var anchors: Array[Vector2] = [
 		Vector2(size.x * 0.16, size.y * 0.24),
 		Vector2(size.x * 0.85, size.y * 0.26),

@@ -20,6 +20,8 @@ var _bastion_ring: MeshInstance3D = null
 var _cc_prism: MeshInstance3D = null
 var _haste_ring: MeshInstance3D = null
 var _motion_tw: Tween = null
+var _drop_tw: Tween = null
+var _drop_animating: bool = false
 var _last_attack_at: float = -10.0
 var _last_skill_at: float = -10.0
 var _last_hp: float = -1.0
@@ -116,12 +118,24 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 		add_child(_shield_dome)
 
 	var ux: float = float(unit.get("x", 0.0))
-	var ulane: int = int(unit.get("lane", 1))
-	position = Vector3(ux, 0.0, LaneSpace.LANES[ulane] + z_jitter(unit_id))
+	var ulane: int = clampi(int(unit.get("lane", 1)), 0, LaneSpace.LANES.size() - 1)
+	var base_z: float = LaneSpace.LANES[ulane] + z_jitter(unit_id)
 
-	scale = Vector3.ONE * 0.2
-	var tw: Tween = create_tween()
-	tw.tween_property(self, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if QA != null and QA.active:
+		position = Vector3(ux, 0.0, base_z)
+		scale = Vector3.ONE
+		_drop_animating = false
+	else:
+		position = Vector3(ux, 2.2, base_z)
+		scale = Vector3(0.78, 1.25, 0.78)
+		_drop_animating = true
+		_drop_tw = create_tween()
+		_drop_tw.tween_property(self, "position:y", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_drop_tw.tween_property(self, "scale", Vector3(1.28, 0.72, 1.28), 0.07)
+		_drop_tw.tween_property(self, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_drop_tw.tween_callback(func() -> void:
+			_drop_animating = false
+		)
 	model.play_state("spawn")
 
 
@@ -155,7 +169,10 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 		vfx.spawn_ring(old_p, Color("#A855F7"), 1.25, 0.35)
 		vfx.spawn_beam(old_p, new_p, Color("#E879F9"), 0.85, 0.22)
 
-	position = Vector3(lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0)), 0.0, lane_z)
+	position.x = lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0))
+	position.z = lane_z
+	if not _drop_animating:
+		position.y = 0.0
 
 	var new_star: int = int(unit.get("star", 1))
 	if new_star != star:
@@ -163,6 +180,7 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 		model.setup(hero_id, side, star)
 		hp_bar.position.y = model.resolved_height + 0.38
 		hp_bar.set_stars(star)
+		play_star_up_bounce(new_star)
 
 	var cur_hp: float = float(unit.get("hp", 0.0))
 	var cur_sh: float = float(unit.get("shield", 0.0))
@@ -180,11 +198,14 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 		_haste_ring.visible = float(unit.get("hasteFactor", 1.0)) > 1.05 and float(unit.get("hasteUntil", 0.0)) > _last_attack_at
 
 	if _last_hp > 0.0 and cur_hp < _last_hp - 0.5:
+		if model != null:
+			model.flash_rim(Color("#FFFFFF"), 0.09)
 		if role_id == "guardian" and vfx != null:
 			# Metallic Bastion Block Ring when a Guardian tank absorbs a blow!
 			vfx.spawn_ring(position, Color("#7DD3FC"), 0.95, 0.22)
-		scale = Vector3(1.09, 0.91, 1.09)
-		create_tween().tween_property(self, "scale", Vector3.ONE, 0.11)
+		if not _drop_animating:
+			scale = Vector3(1.09, 0.91, 1.09)
+			create_tween().tween_property(self, "scale", Vector3.ONE, 0.11)
 	_last_hp = cur_hp
 
 	var atk_at: float = float(unit.get("attackAt", -10.0))
@@ -213,11 +234,28 @@ func _play_ultimate_motion() -> void:
 		return
 	if _motion_tw != null:
 		_motion_tw.kill()
+	model.flash_rim(VfxPool.origin_color_for_hero(hero_id), 0.16)
 	model.position = Vector3(0.0, 0.26, 0.0)
 	model.scale = Vector3.ONE * 1.18
 	_motion_tw = create_tween().set_parallel(true)
 	_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_star_up_bounce(new_star: int) -> void:
+	if _dying or model == null or not is_inside_tree():
+		return
+	if _motion_tw != null and _motion_tw.is_valid():
+		_motion_tw.kill()
+	var peak_y: float = 0.42 if new_star >= 3 else 0.26
+	var pop_s: float = 1.26 if new_star >= 3 else 1.18
+	var rim_c: Color = Color("#FACC15") if new_star >= 3 else Color("#E2E8F0")
+	model.flash_rim(rim_c, 0.22)
+	model.position = Vector3(0.0, peak_y, 0.0)
+	model.scale = Vector3.ONE * pop_s
+	_motion_tw = create_tween().set_parallel(true)
+	_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _play_archetype_attack_motion(dir_s: float) -> void:
@@ -281,6 +319,11 @@ func die() -> void:
 	if _dying:
 		return
 	_dying = true
+	_drop_animating = false
+	if _drop_tw != null and _drop_tw.is_valid():
+		_drop_tw.kill()
+	if _motion_tw != null and _motion_tw.is_valid():
+		_motion_tw.kill()
 	if hp_bar != null:
 		hp_bar.visible = false
 	if _shield_dome != null:
@@ -294,6 +337,7 @@ func die() -> void:
 	if vfx != null:
 		vfx.spawn_ring(position, Color("#94A3B8"), 1.15, 0.35)
 	if model != null:
+		model.flash_rim(Color("#FFFFFF"), 0.14)
 		model.play_state("death")
 	var tw: Tween = create_tween()
 	tw.tween_interval(1.05)

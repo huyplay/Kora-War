@@ -87,7 +87,33 @@ var _last_whole_mana: int = 0
 var _last_syn_ms: int = -1000
 var _hand_signature: String = ""
 var _last_slot_uids: Array[int] = [-99, -99, -99, -99, -99, -99]
-var _danger_flash: ColorRect = null
+var _hand_draw_tweens: Array[Tween] = [null, null, null, null, null, null]
+var _enemy_fan_flash: float = 0.0
+var _enemy_fan_tw: Tween = null
+var _edge_vignette: Control = null
+var _vignette_t: float = 0.0
+var _core_hit_flash: float = 0.0
+var _vignette_was_active: bool = false
+var _kill_banner_wrap: CenterContainer = null
+var _kill_banner_panel: Control = null
+var _kill_banner_tw: Tween = null
+var _kill_timestamps: Array[float] = []
+var _last_known_kills: int = 0
+var _kill_streak_count: int = 0
+var _kill_title_text: String = ""
+var _kill_sub_text: String = ""
+var _kill_victim_id: String = ""
+var _ult_splash_wrap: Control = null
+var _ult_splash_panel: Control = null
+var _ult_portrait_rect: TextureRect = null
+var _ult_portrait_frame: Control = null
+var _ult_tw: Tween = null
+var _last_ult_cutin_ms: int = -10000
+var _ult_hero_id: String = ""
+var _ult_skill_text: String = ""
+var _ult_hero_sub: String = ""
+var _ult_accent_col: Color = Color("#F59E0B")
+var _ult_lines_alpha: float = 0.0
 var _dps_btn: CcBevelButton = null
 var _dps_drawer: PanelContainer = null
 var _dps_rows_vb: VBoxContainer = null
@@ -133,6 +159,10 @@ func _ready() -> void:
 		call_deferred("_toggle_emote_drawer")
 	elif QA != null and QA.active and QA.scenario == "battle-dps":
 		call_deferred("_open_qa_dps_and_banner")
+	elif QA != null and QA.active and QA.scenario == "battle-multikill":
+		call_deferred("_open_qa_multikill")
+	elif QA != null and QA.active and QA.scenario == "battle-ult":
+		call_deferred("_open_qa_ult_splash")
 	elif QA != null and QA.active and QA.scenario == "battle-tutorial":
 		call_deferred("_start_tutorial_coach")
 	elif QA != null and QA.active and QA.scenario == "sandbox":
@@ -142,12 +172,32 @@ func _ready() -> void:
 
 	if PvpClient != null and not PvpClient.reaction_received.is_connected(_on_pvp_reaction_received):
 		PvpClient.reaction_received.connect(_on_pvp_reaction_received)
+	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_hud_portrait_ready):
+		Portraits.portrait_ready.connect(_on_hud_portrait_ready)
 
 
 func _process(delta: float) -> void:
 	if _tut_active and _tut_hand != null and _tut_hand.visible:
 		_tut_anim_t += delta
 		_tut_hand.queue_redraw()
+	_vignette_t += delta
+	if _core_hit_flash > 0.0:
+		_core_hit_flash = maxf(0.0, _core_hit_flash - delta * 2.8)
+	if _edge_vignette != null:
+		var is_danger: bool = false
+		var is_overtime: bool = false
+		if controller != null and controller.sim != null:
+			var s: BattleSim = controller.sim
+			is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < 0.30
+			var overtime_at: float = float(s.rules.get("overtimeAt", 180.0))
+			is_overtime = s.time >= overtime_at
+		var active_now: bool = is_danger or is_overtime or _core_hit_flash > 0.005
+		if active_now:
+			_vignette_was_active = true
+			_edge_vignette.queue_redraw()
+		elif _vignette_was_active:
+			_vignette_was_active = false
+			_edge_vignette.queue_redraw()
 
 
 func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena: ArenaBuilder) -> void:
@@ -169,6 +219,9 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		controller.toast.connect(show_toast)
 	if not controller.event_dispatched.is_connected(_on_combat_event):
 		controller.event_dispatched.connect(_on_combat_event)
+
+	_kill_timestamps.clear()
+	_last_known_kills = int(controller.sim.stats[0].get("kills", 0)) if controller.sim != null else 0
 
 	_refresh_hand()
 	_on_state_changed()
@@ -204,6 +257,8 @@ func _build_ui() -> void:
 	_build_bottom_bar(root_ctrl)
 	_build_dps_drawer(root_ctrl)
 	_build_herald_banner(root_ctrl)
+	_build_kill_banner(root_ctrl)
+	_build_ult_splash(root_ctrl)
 	_build_emote_drawer(root_ctrl)
 	_build_emote_bubble(root_ctrl)
 	_build_tutorial_coach(root_ctrl)
@@ -216,14 +271,14 @@ func _build_ui() -> void:
 	_ghost_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ghost_layer)
 
+	_edge_vignette = Control.new()
+	_edge_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_edge_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge_vignette.draw.connect(_draw_edge_vignette)
+	add_child(_edge_vignette)
+
 	_build_pause_overlay()
 	_build_end_overlay()
-
-	_danger_flash = ColorRect.new()
-	_danger_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_danger_flash.color = Color(0.92, 0.12, 0.18, 0.0)
-	_danger_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_danger_flash)
 
 
 func _build_top_bar(parent: Control) -> void:
@@ -840,11 +895,17 @@ func _toggle_emote_drawer() -> void:
 func _draw_enemy_fan() -> void:
 	var n: int = clampi(_enemy_hand_count, 1, 6)
 	var start_x: float = 14.0
+	if _enemy_fan_flash > 0.01:
+		var fl_a: float = _enemy_fan_flash * (0.24 if _is_reduce_flash() else 0.52)
+		_enemy_fan_ctrl.draw_circle(_enemy_fan_ctrl.size * 0.5, 42.0, Color(0.94, 0.22, 0.24, fl_a * 0.45))
+		_enemy_fan_ctrl.draw_rect(Rect2(Vector2(6.0, 0.0), _enemy_fan_ctrl.size - Vector2(12.0, 4.0)), Color(0.99, 0.45, 0.35, fl_a), false, 2.2)
 	for i: int in range(n):
 		var rx: float = start_x + float(i) * 14.5
 		var ry: float = -3.0 + absf(float(i) - float(n - 1) * 0.5) * 2.4
 		var card_r: Rect2 = Rect2(Vector2(rx, ry), Vector2(32.0, 44.0))
 		CcDraw.draw_card_back(_enemy_fan_ctrl, card_r, true)
+		if _enemy_fan_flash > 0.05 and i == n - 1:
+			_enemy_fan_ctrl.draw_rect(card_r.grow(1.5), Color(1.0, 0.85, 0.35, _enemy_fan_flash * 0.72), false, 1.8)
 
 
 func _draw_blue_deck_stack() -> void:
@@ -1088,7 +1149,8 @@ func _on_state_changed() -> void:
 	var cd_map: Dictionary = sim.cooldowns[0]
 	var total_cd_ref: float = float(sim.rules.get("cardCooldown", 1.8))
 	var lifted_one: bool = false
-	for cv: CardView in _hand_cards:
+	for i: int in range(_hand_cards.size()):
+		var cv: CardView = _hand_cards[i]
 		if not cv.visible:
 			continue
 		var ok_mana: bool = cur_mana + 1e-8 >= float(cv.cost)
@@ -1100,11 +1162,27 @@ func _on_state_changed() -> void:
 			cv.set_cooldown(clampf((cd_end - sim.time) / maxf(0.1, sp_cd), 0.0, 1.0))
 		else:
 			cv.set_cooldown(0.0)
-		if ok_mana and not on_cd and not lifted_one and (card_drag == null or card_drag._dragging_card == null):
-			cv.set_selected_lift(true)
-			lifted_one = true
-		elif card_drag == null or card_drag._dragging_card != cv:
-			cv.set_selected_lift(false)
+		var draw_running: bool = (i < _hand_draw_tweens.size() and _hand_draw_tweens[i] != null and _hand_draw_tweens[i].is_valid() and _hand_draw_tweens[i].is_running())
+		if not draw_running:
+			if ok_mana and not on_cd and not lifted_one and (card_drag == null or card_drag._dragging_card == null):
+				cv.set_selected_lift(true)
+				lifted_one = true
+			elif card_drag == null or card_drag._dragging_card != cv:
+				cv.set_selected_lift(false)
+
+	_refresh_hand_merge_hints()
+
+	# Fallback delta check on kills (e.g. online snapshot)
+	if sim.stats.size() > 0:
+		var sim_kills: int = int((sim.stats[0] as Dictionary).get("kills", 0))
+		if sim_kills > _last_known_kills:
+			var delta_k: int = sim_kills - _last_known_kills
+			_last_known_kills = sim_kills
+			for _k: int in range(mini(delta_k, 5)):
+				_register_player_kill("")
+		elif sim_kills < _last_known_kills:
+			_last_known_kills = sim_kills
+			_kill_timestamps.clear()
 
 	# Deck / Resonance status
 	var r_cap: float = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
@@ -1161,18 +1239,56 @@ func _refresh_hand() -> void:
 			_hand_cards[i].set_battle_hand_mode(true)
 			_hand_cards[i].setup(cid, cuid, false, Vector2(96.0, 122.0), true)
 			if had_prev_hand and prev_uid != cuid and (QA == null or not QA.active):
-				# Tactile card draw slide-up spring animation when a new card cycles into this slot!
-				_hand_cards[i].offset_transform_enabled = true
-				_hand_cards[i].offset_transform_position = Vector2(0.0, 34.0)
-				_hand_cards[i].offset_transform_scale = Vector2(0.86, 0.86)
+				# Castle Crush card draw quadratic Bezier arc from bottom-right draw pile into slot!
+				var slot_cv: CardView = _hand_cards[i]
+				if _hand_draw_tweens[i] != null and _hand_draw_tweens[i].is_valid():
+					_hand_draw_tweens[i].kill()
+				var to_center: Vector2 = slot_cv.get_global_rect().get_center()
+				var has_rects: bool = slot_cv.size.x > 1.0 and _pulse_btn != null and _pulse_btn.size.x > 1.0
+				var start_off: Vector2 = (_pulse_btn.get_global_rect().get_center() - to_center) if has_rects else Vector2(220.0, 24.0)
+				var ctrl_off: Vector2 = start_off * 0.5 + Vector2(0.0, -76.0)
+				slot_cv.offset_transform_enabled = true
+				slot_cv.offset_transform_position = start_off
+				slot_cv.offset_transform_scale = Vector2(0.48, 0.48)
+				slot_cv.offset_transform_rotation = deg_to_rad(-12.0)
 				var ctw: Tween = create_tween().set_parallel(true)
-				ctw.tween_property(_hand_cards[i], "offset_transform_position", Vector2.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				ctw.tween_property(_hand_cards[i], "offset_transform_scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_hand_draw_tweens[i] = ctw
+				ctw.tween_method(func(u: float) -> void:
+					if is_instance_valid(slot_cv):
+						slot_cv.offset_transform_position = start_off.lerp(ctrl_off, u).lerp(ctrl_off.lerp(Vector2.ZERO, u), u)
+				, 0.0, 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				ctw.tween_property(slot_cv, "offset_transform_scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				ctw.tween_property(slot_cv, "offset_transform_rotation", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				ctw.chain().tween_callback(func() -> void:
+					if is_instance_valid(slot_cv):
+						slot_cv.offset_transform_rotation = 0.0
+					_on_state_changed()
+				)
 			sig += "%s:%s," % [cid, str(cuid)]
 		else:
 			_hand_cards[i].visible = false
 			_last_slot_uids[i] = -99
 	_hand_signature = sig
+	_refresh_hand_merge_hints()
+
+
+func _refresh_hand_merge_hints() -> void:
+	if controller == null or controller.sim == null:
+		return
+	var best_star_by_id: Dictionary = {}
+	for u: Dictionary in controller.sim.units:
+		if int(u.get("side", -1)) != 0 or float(u.get("hp", 0.0)) <= 0.0:
+			continue
+		var hid: String = str(u.get("heroId", ""))
+		var st: int = int(u.get("star", 1))
+		if hid != "" and st < 3:
+			best_star_by_id[hid] = maxi(int(best_star_by_id.get(hid, 0)), st)
+	for cv: CardView in _hand_cards:
+		if not cv.visible or cv.is_spell:
+			cv.set_merge_hint(0)
+			continue
+		var match_star: int = int(best_star_by_id.get(cv.card_id, 0))
+		cv.set_merge_hint(match_star + 1 if match_star > 0 and match_star < 3 else 0)
 
 
 func _on_combat_event(ev: Dictionary) -> void:
@@ -1185,9 +1301,22 @@ func _on_combat_event(ev: Dictionary) -> void:
 			wrap.pivot_offset = wrap.size * 0.5
 			wrap.scale = Vector2(1.12, 1.16)
 			create_tween().tween_property(wrap, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		if ev_side == 0 and _danger_flash != null:
-			_danger_flash.color.a = 0.22
-			create_tween().tween_property(_danger_flash, "color:a", 0.0, 0.35)
+		if ev_side == 0:
+			_core_hit_flash = 0.12 if _is_reduce_flash() else 0.34
+			if _edge_vignette != null:
+				_edge_vignette.queue_redraw()
+	elif kind == "death" and ev_side == 1:
+		_last_known_kills += 1
+		_register_player_kill(str(ev.get("heroId", "")))
+	elif kind == "skill" and ev_side == 0:
+		var sk_hero: String = str(ev.get("heroId", ""))
+		if sk_hero != "" and (QA == null or not QA.active):
+			var now_ms: int = Time.get_ticks_msec()
+			if now_ms - _last_ult_cutin_ms >= 4500:
+				_last_ult_cutin_ms = now_ms
+				show_ult_splash(sk_hero, str(ev.get("label", "")), false)
+	elif (kind == "spawn" or kind == "skill") and ev_side == 1:
+		_trigger_enemy_fan_flash()
 	elif kind == "tower":
 		if ev_side == 1:
 			show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
@@ -1209,9 +1338,9 @@ func _build_dps_drawer(parent: Control) -> void:
 	_dps_drawer = PanelContainer.new()
 	_dps_drawer.visible = false
 	_dps_drawer.offset_left = 4.0
-	_dps_drawer.offset_top = 86.0
+	_dps_drawer.offset_top = 96.0
 	_dps_drawer.offset_right = 306.0
-	_dps_drawer.offset_bottom = 336.0
+	_dps_drawer.offset_bottom = 346.0
 	_dps_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_dps_drawer)
 
@@ -1323,12 +1452,30 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 		return
 	if _herald_tw != null and _herald_tw.is_valid():
 		_herald_tw.kill()
+	var sandbox_open: bool = (_sandbox_drawer != null and _sandbox_drawer.visible)
+	var dps_open: bool = (_dps_drawer != null and _dps_drawer.visible)
+	if sandbox_open:
+		_herald_rib.custom_minimum_size = Vector2(340.0, 40.0)
+		_herald_rib.pivot_offset = Vector2(170.0, 20.0)
+		_herald_wrap.offset_left = 306.0 if dps_open else 0.0
+		_herald_wrap.offset_right = -396.0
+		_herald_wrap.offset_top = 92.0
+		_herald_wrap.offset_bottom = 140.0
+	else:
+		_herald_rib.custom_minimum_size = Vector2(430.0, 40.0)
+		_herald_rib.pivot_offset = Vector2(215.0, 20.0)
+		_herald_wrap.offset_left = 0.0
+		_herald_wrap.offset_right = 0.0
+		_herald_wrap.offset_top = 64.0
+		_herald_wrap.offset_bottom = 112.0
 	_herald_rib.title_text = msg
 	_herald_rib.style_kind = "crimson" if tone == "red" else "gold"
 	_herald_rib.queue_redraw()
 	_herald_wrap.visible = true
 	_herald_wrap.modulate.a = 1.0
-	_herald_rib.pivot_offset = Vector2(215.0, 20.0)
+	if QA != null and QA.active:
+		_herald_rib.scale = Vector2.ONE
+		return
 	_herald_rib.scale = Vector2(1.18, 1.18)
 	_herald_tw = create_tween()
 	_herald_tw.tween_property(_herald_rib, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1342,6 +1489,463 @@ func _open_qa_dps_and_banner() -> void:
 		_dps_drawer.visible = true
 		_refresh_dps_drawer()
 	show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
+
+
+func _is_reduce_flash() -> bool:
+	return Session != null and bool(Session.get_settings().get("reduceFlash", false))
+
+
+func _trigger_enemy_fan_flash() -> void:
+	if _enemy_fan_ctrl == null:
+		return
+	if _enemy_fan_tw != null and _enemy_fan_tw.is_valid():
+		_enemy_fan_tw.kill()
+	_enemy_fan_flash = 1.0
+	_enemy_fan_ctrl.pivot_offset = _enemy_fan_ctrl.size * 0.5
+	_enemy_fan_ctrl.scale = Vector2(1.10, 1.10)
+	_enemy_fan_ctrl.queue_redraw()
+	_enemy_fan_tw = create_tween().set_parallel(true)
+	_enemy_fan_tw.tween_property(_enemy_fan_ctrl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_enemy_fan_tw.tween_method(func(v: float) -> void:
+		_enemy_fan_flash = v
+		if is_instance_valid(_enemy_fan_ctrl):
+			_enemy_fan_ctrl.queue_redraw()
+	, 1.0, 0.0, 0.30)
+
+
+func _build_kill_banner(parent: Control) -> void:
+	_kill_banner_wrap = CenterContainer.new()
+	_kill_banner_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_kill_banner_wrap.offset_top = 100.0
+	_kill_banner_wrap.offset_bottom = 162.0
+	_kill_banner_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kill_banner_wrap.z_index = 28
+	_kill_banner_wrap.visible = false
+	parent.add_child(_kill_banner_wrap)
+
+	_kill_banner_panel = Control.new()
+	_kill_banner_panel.custom_minimum_size = Vector2(480.0, 58.0)
+	_kill_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kill_banner_panel.draw.connect(_draw_kill_banner)
+	_kill_banner_wrap.add_child(_kill_banner_panel)
+
+
+func _register_player_kill(victim_hero_id: String = "") -> void:
+	var now_s: float = float(Time.get_ticks_msec()) * 0.001
+	var kept: Array[float] = []
+	for ts: float in _kill_timestamps:
+		if now_s - ts <= 4.0:
+			kept.append(ts)
+	kept.append(now_s)
+	_kill_timestamps = kept
+	var streak: int = _kill_timestamps.size()
+	var is_qa: bool = QA != null and QA.active
+	show_multikill_banner(streak, victim_hero_id, is_qa)
+	if AudioBus != null:
+		if streak >= 2:
+			AudioBus.play_archetype_sfx("multikill_rise", 0.02, -3.5)
+		else:
+			AudioBus.play_archetype_sfx("kill_stinger", 0.04, -4.5)
+
+
+## Displays the Liên Quân-style escalating kill/multikill ribbon banner below the top bar.
+func show_multikill_banner(streak: int, victim_hero_id: String = "", qa_static: bool = false) -> void:
+	if _kill_banner_wrap == null or _kill_banner_panel == null:
+		return
+	var st: int = maxi(1, streak)
+	_kill_streak_count = st
+	_kill_victim_id = victim_hero_id
+	if st == 1:
+		_kill_title_text = "⚔ HẠ GỤC!"
+	elif st == 2:
+		_kill_title_text = "⚔ HẠ GỤC LIÊN TIẾP!"
+	elif st == 3:
+		_kill_title_text = "🔥 TAM SÁT!"
+	elif st == 4:
+		_kill_title_text = "⚡ TỨ SÁT!"
+	else:
+		_kill_title_text = "👑 HUYỀN THOẠI!"
+
+	var vh_name: String = ""
+	if victim_hero_id != "" and GameData != null:
+		vh_name = str(GameData.get_hero(victim_hero_id).get("name", "")).to_upper()
+	if vh_name != "":
+		_kill_sub_text = ("ĐÃ HẠ %s" % vh_name) if st == 1 else ("CHUỖI %d HẠ GỤC · %s" % [st, vh_name])
+	else:
+		_kill_sub_text = "LIÊN QUÂN CHIẾN TRƯỜNG" if st == 1 else ("CHUỖI TIÊU DIỆT ×%d" % st)
+
+	if _kill_banner_tw != null and _kill_banner_tw.is_valid():
+		_kill_banner_tw.kill()
+	if _herald_wrap != null and _herald_wrap.visible:
+		if _herald_tw != null and _herald_tw.is_valid():
+			_herald_tw.kill()
+		_herald_wrap.visible = false
+
+	_kill_banner_wrap.visible = true
+	_kill_banner_wrap.modulate.a = 1.0
+	_kill_banner_panel.pivot_offset = Vector2(240.0, 29.0)
+	_kill_banner_panel.offset_transform_enabled = true
+	_kill_banner_panel.queue_redraw()
+
+	if qa_static or (QA != null and QA.active):
+		_kill_banner_panel.offset_transform_position = Vector2.ZERO
+		_kill_banner_panel.offset_transform_scale = Vector2.ONE
+		return
+
+	_kill_banner_panel.offset_transform_position = Vector2(-48.0, -14.0)
+	_kill_banner_panel.offset_transform_scale = Vector2(0.82, 0.82)
+	_kill_banner_tw = create_tween()
+	var enter_tw: Tween = _kill_banner_tw.parallel()
+	enter_tw.tween_property(_kill_banner_panel, "offset_transform_position", Vector2.ZERO, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	enter_tw.tween_property(_kill_banner_panel, "offset_transform_scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_kill_banner_tw.tween_interval(1.65)
+	_kill_banner_tw.tween_property(_kill_banner_wrap, "modulate:a", 0.0, 0.30)
+	_kill_banner_tw.tween_callback(func() -> void: _kill_banner_wrap.visible = false)
+
+	if st >= 3:
+		UiFx.shake_control(_kill_banner_panel, 4.5, 0.22)
+
+
+func _draw_kill_banner() -> void:
+	if _kill_banner_panel == null:
+		return
+	var r: Rect2 = Rect2(Vector2(6.0, 4.0), _kill_banner_panel.size - Vector2(12.0, 8.0))
+	var cut: float = r.size.y * 0.46
+	var outer: PackedVector2Array = PackedVector2Array([
+		Vector2(r.position.x + cut, r.position.y),
+		Vector2(r.end.x - cut, r.position.y),
+		Vector2(r.end.x, r.get_center().y),
+		Vector2(r.end.x - cut, r.end.y),
+		Vector2(r.position.x + cut, r.end.y),
+		Vector2(r.position.x, r.get_center().y),
+	])
+
+	var st: int = maxi(1, _kill_streak_count)
+	var glow_col: Color = Color(0.99, 0.80, 0.16, 0.34) if st >= 3 else Color(0.86, 0.15, 0.22, 0.28)
+	if st >= 5:
+		glow_col = Color(1.0, 0.88, 0.32, 0.45)
+	var gc: Vector2 = r.get_center()
+	var glow_pts: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in outer:
+		glow_pts.append(gc + (p - gc) * Vector2(1.03, 1.24))
+	_kill_banner_panel.draw_colored_polygon(glow_pts, glow_col)
+	_kill_banner_panel.draw_colored_polygon(CcDraw.shift_poly(outer, Vector2(0.0, 4.0)), Color(0.0, 0.0, 0.0, 0.64))
+
+	# Metallic Gold Bevel Rim
+	var rim_top: Color = Color("#FEF9C3") if st >= 3 else Color("#FDE047")
+	var rim_bot: Color = Color("#92400E")
+	CcDraw.draw_grad_poly(_kill_banner_panel, outer, rim_top, rim_bot)
+
+	# Crimson / Imperial Body
+	var inner: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in outer:
+		inner.append(gc + (p - gc) * Vector2((r.size.x - 8.0) / r.size.x, (r.size.y - 8.0) / r.size.y))
+	var body_top: Color = Color("#EA580C") if st >= 5 else (Color("#DC2626") if st >= 2 else Color("#B91C1C"))
+	var body_bot: Color = Color("#7C2D12") if st >= 5 else Color("#450A0A")
+	CcDraw.draw_grad_poly(_kill_banner_panel, inner, body_top, body_bot)
+
+	# Upper Gloss Strip
+	var gloss: PackedVector2Array = PackedVector2Array([
+		inner[0] + Vector2(4.0, 1.5),
+		inner[1] + Vector2(-4.0, 1.5),
+		Vector2(inner[2].x - cut * 0.42, gc.y - 1.0),
+		Vector2(inner[5].x + cut * 0.42, gc.y - 1.0),
+	])
+	CcDraw.draw_grad_poly(_kill_banner_panel, gloss, Color(1.0, 1.0, 1.0, 0.24), Color(1.0, 1.0, 1.0, 0.0))
+	_kill_banner_panel.draw_polyline(CcDraw.close_polyline(inner), Color("#FACC15"), 1.3, true)
+	_kill_banner_panel.draw_polyline(CcDraw.close_polyline(outer), Color("#09070F"), 2.0, true)
+
+	# Left Heraldic Upright War-Blade Shield Crest Emblem
+	var crest_c: Vector2 = Vector2(r.position.x + cut + 14.0, gc.y)
+	var crest_shield: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(0.0, -16.0),
+		crest_c + Vector2(13.5, -10.0),
+		crest_c + Vector2(11.5, 4.0),
+		crest_c + Vector2(0.0, 15.5),
+		crest_c + Vector2(-11.5, 4.0),
+		crest_c + Vector2(-13.5, -10.0),
+	])
+	_kill_banner_panel.draw_colored_polygon(CcDraw.shift_poly(crest_shield, Vector2(0.0, 2.0)), Color(0.0, 0.0, 0.0, 0.65))
+	CcDraw.draw_grad_poly(_kill_banner_panel, crest_shield, Color("#991B1B"), Color("#450A0A"))
+	_kill_banner_panel.draw_polyline(CcDraw.close_polyline(crest_shield), Color("#FDE047"), 2.0, true)
+	# Flanking golden flame/wing accents
+	for dir_x: float in [-1.0, 1.0]:
+		var wing_pts: PackedVector2Array = PackedVector2Array([
+			crest_c + Vector2(dir_x * 4.0, -4.0),
+			crest_c + Vector2(dir_x * 10.0, -8.5),
+			crest_c + Vector2(dir_x * 7.5, 1.5),
+		])
+		_kill_banner_panel.draw_colored_polygon(wing_pts, Color("#F59E0B"))
+	# Upright pointed sword blade + prominent gold crossguard + ruby pommel
+	var blade_l: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(0.0, -13.0),
+		crest_c + Vector2(-3.2, -5.0),
+		crest_c + Vector2(-2.5, 4.5),
+		crest_c + Vector2(0.0, 4.5),
+	])
+	var blade_r: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(0.0, -13.0),
+		crest_c + Vector2(3.2, -5.0),
+		crest_c + Vector2(2.5, 4.5),
+		crest_c + Vector2(0.0, 4.5),
+	])
+	_kill_banner_panel.draw_colored_polygon(blade_l, Color("#FFFFFF"))
+	_kill_banner_panel.draw_colored_polygon(blade_r, Color("#CBD5E1"))
+	var blade_outline: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(0.0, -13.0),
+		crest_c + Vector2(3.2, -5.0),
+		crest_c + Vector2(2.5, 4.5),
+		crest_c + Vector2(-2.5, 4.5),
+		crest_c + Vector2(-3.2, -5.0),
+	])
+	_kill_banner_panel.draw_polyline(CcDraw.close_polyline(blade_outline), Color("#09070F"), 1.4, true)
+	# Prominent curved gold crossguard + grip + pommel
+	var guard_pts: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(-8.5, 3.0),
+		crest_c + Vector2(-4.0, 4.5),
+		crest_c + Vector2(4.0, 4.5),
+		crest_c + Vector2(8.5, 3.0),
+		crest_c + Vector2(7.0, 6.8),
+		crest_c + Vector2(-7.0, 6.8),
+	])
+	_kill_banner_panel.draw_colored_polygon(guard_pts, Color("#FEF08A"))
+	_kill_banner_panel.draw_polyline(CcDraw.close_polyline(guard_pts), Color("#09070F"), 1.3, true)
+	_kill_banner_panel.draw_line(crest_c + Vector2(0.0, 6.5), crest_c + Vector2(0.0, 10.5), Color("#92400E"), 3.0, true)
+	_kill_banner_panel.draw_circle(crest_c + Vector2(0.0, 11.2), 2.4, Color("#FDE047"))
+
+	# Right Streak Diamond Pips (up to 5)
+	var pip_cnt: int = clampi(st, 1, 5)
+	var pip_start_x: float = r.end.x - cut - 14.0 - float(pip_cnt - 1) * 11.0
+	for pi: int in range(pip_cnt):
+		var pc: Vector2 = Vector2(pip_start_x + float(pi) * 11.0, gc.y)
+		var dpts: PackedVector2Array = PackedVector2Array([
+			pc + Vector2(0.0, -5.5), pc + Vector2(4.5, 0.0), pc + Vector2(0.0, 5.5), pc + Vector2(-4.5, 0.0)
+		])
+		_kill_banner_panel.draw_colored_polygon(dpts, Color("#FEF08A"))
+		_kill_banner_panel.draw_polyline(CcDraw.close_polyline(dpts), Color("#09070F"), 1.4, true)
+
+	var f: Font = ThemeFactory.font_bold()
+	if f != null:
+		var ty_main: float = gc.y - 1.0
+		_kill_banner_panel.draw_string(f, Vector2(0.0, ty_main + 2.5), _kill_title_text, HORIZONTAL_ALIGNMENT_CENTER, _kill_banner_panel.size.x, 21, Color(0.0, 0.0, 0.0, 0.72))
+		_kill_banner_panel.draw_string_outline(f, Vector2(0.0, ty_main), _kill_title_text, HORIZONTAL_ALIGNMENT_CENTER, _kill_banner_panel.size.x, 21, 5, Color("#09070F"))
+		_kill_banner_panel.draw_string(f, Vector2(0.0, ty_main), _kill_title_text, HORIZONTAL_ALIGNMENT_CENTER, _kill_banner_panel.size.x, 21, Color("#FEF9C3") if st >= 3 else Color("#FFFFFF"))
+		var ty_sub: float = gc.y + 15.5
+		_kill_banner_panel.draw_string_outline(f, Vector2(0.0, ty_sub), _kill_sub_text, HORIZONTAL_ALIGNMENT_CENTER, _kill_banner_panel.size.x, 12, 3, Color("#09070F"))
+		_kill_banner_panel.draw_string(f, Vector2(0.0, ty_sub), _kill_sub_text, HORIZONTAL_ALIGNMENT_CENTER, _kill_banner_panel.size.x, 12, Color("#FDE68A"))
+
+
+func _open_qa_multikill() -> void:
+	show_multikill_banner(3, "nyx", true)
+
+
+func _build_ult_splash(parent: Control) -> void:
+	_ult_splash_wrap = Control.new()
+	_ult_splash_wrap.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_ult_splash_wrap.offset_left = 0.0
+	_ult_splash_wrap.offset_top = 186.0
+	_ult_splash_wrap.offset_right = 456.0
+	_ult_splash_wrap.offset_bottom = 324.0
+	_ult_splash_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_splash_wrap.z_index = 26
+	_ult_splash_wrap.visible = false
+	parent.add_child(_ult_splash_wrap)
+
+	_ult_splash_panel = Control.new()
+	_ult_splash_panel.position = Vector2.ZERO
+	_ult_splash_panel.size = Vector2(440.0, 132.0)
+	_ult_splash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_splash_panel.draw.connect(_draw_ult_splash)
+	_ult_splash_wrap.add_child(_ult_splash_panel)
+
+	_ult_portrait_rect = TextureRect.new()
+	_ult_portrait_rect.position = Vector2(18.0, 18.0)
+	_ult_portrait_rect.size = Vector2(92.0, 96.0)
+	_ult_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ult_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_ult_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_splash_panel.add_child(_ult_portrait_rect)
+
+	_ult_portrait_frame = Control.new()
+	_ult_portrait_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ult_portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_portrait_frame.draw.connect(func() -> void:
+		var ps: Vector2 = _ult_portrait_frame.size
+		_ult_portrait_frame.draw_rect(Rect2(Vector2.ZERO, ps), Color("#09070F"), false, 3.0)
+		_ult_portrait_frame.draw_rect(Rect2(Vector2(2.0, 2.0), ps - Vector2(4.0, 4.0)), _ult_accent_col.lightened(0.25), false, 2.2)
+		_ult_portrait_frame.draw_colored_polygon(PackedVector2Array([
+			Vector2(2.0, 2.0), Vector2(ps.x * 0.55, 2.0), Vector2(2.0, ps.y * 0.42)
+		]), Color(1.0, 1.0, 1.0, 0.14))
+	)
+	_ult_portrait_rect.add_child(_ult_portrait_frame)
+
+
+## Slides in the Liên Quân-style angled diagonal Hero Ultimate Cut-In Splash on the left.
+func show_ult_splash(hero_id: String, skill_label: String = "", qa_static: bool = false) -> void:
+	if _ult_splash_wrap == null or _ult_splash_panel == null:
+		return
+	var h_cfg: Dictionary = GameData.get_hero(hero_id) if GameData != null else {}
+	var org_id: String = str(h_cfg.get("origin", ""))
+	var org_cfg: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary if GameData != null else {}
+	_ult_hero_id = hero_id
+	_ult_accent_col = Color(str(org_cfg.get("color", "#F59E0B")))
+	var h_name: String = str(h_cfg.get("name", hero_id)).to_upper()
+	var org_name: String = str(org_cfg.get("name", "")).to_upper()
+	_ult_hero_sub = ("%s · %s" % [h_name, org_name]) if org_name != "" else h_name
+	var raw_sk: String = skill_label if skill_label != "" else str(h_cfg.get("ability", "TUYỆT KỸ"))
+	raw_sk = raw_sk.trim_suffix("!")
+	_ult_skill_text = "★ %s!" % raw_sk.to_upper()
+
+	if _ult_portrait_rect != null and Portraits != null:
+		_ult_portrait_rect.texture = Portraits.get_portrait(hero_id)
+		_ult_portrait_rect.queue_redraw()
+	if _ult_portrait_frame != null:
+		_ult_portrait_frame.queue_redraw()
+
+	if _ult_tw != null and _ult_tw.is_valid():
+		_ult_tw.kill()
+
+	_ult_splash_wrap.visible = true
+	_ult_splash_wrap.modulate.a = 1.0
+	_ult_lines_alpha = 0.35 if _is_reduce_flash() else 0.90
+	_ult_splash_panel.queue_redraw()
+
+	if qa_static or (QA != null and QA.active):
+		_ult_splash_panel.position = Vector2.ZERO
+		return
+
+	if AudioBus != null:
+		AudioBus.play_archetype_sfx("ult_cast", 0.04, -3.5)
+
+	_ult_splash_panel.position = Vector2(-460.0, 0.0)
+	_ult_tw = create_tween()
+	_ult_tw.tween_property(_ult_splash_panel, "position:x", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_ult_tw.tween_property(_ult_splash_panel, "position:x", 12.0, 0.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var exit_tw: Tween = _ult_tw.parallel()
+	exit_tw.tween_property(_ult_splash_wrap, "modulate:a", 0.0, 0.24)
+	exit_tw.tween_property(_ult_splash_panel, "position:x", -120.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_ult_tw.tween_callback(func() -> void: _ult_splash_wrap.visible = false)
+
+
+func _draw_ult_splash() -> void:
+	if _ult_splash_panel == null:
+		return
+	var s: Vector2 = _ult_splash_panel.size
+	# Subtle diagonal speed-lines behind the angled banner
+	if _ult_lines_alpha > 0.01:
+		var line_defs: Array[Array] = [
+			[Vector2(-12.0, 18.0), Vector2(428.0, 2.0), 3.0, 0.65],
+			[Vector2(-8.0, 44.0), Vector2(444.0, 26.0), 2.0, 0.45],
+			[Vector2(-16.0, 86.0), Vector2(418.0, 68.0), 2.5, 0.50],
+			[Vector2(-10.0, 118.0), Vector2(396.0, 102.0), 3.2, 0.68],
+		]
+		for ld: Array in line_defs:
+			var c_l: Color = Color(1.0, 0.96, 0.80, _ult_lines_alpha * float(ld[3]))
+			_ult_splash_panel.draw_line(ld[0] as Vector2, ld[1] as Vector2, c_l, float(ld[2]), true)
+
+	# Angled diagonal parallelogram banner
+	var poly: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 8.0),
+		Vector2(s.x - 16.0, 8.0),
+		Vector2(s.x - 52.0, s.y - 8.0),
+		Vector2(0.0, s.y - 8.0),
+	])
+	_ult_splash_panel.draw_colored_polygon(CcDraw.shift_poly(poly, Vector2(4.0, 6.0)), Color(0.0, 0.0, 0.0, 0.65))
+	CcDraw.draw_grad_poly(_ult_splash_panel, poly, Color("#1E1633"), Color("#0B0816"))
+
+	# Glowing Origin Accent Bar (left vertical + bottom diagonal strip)
+	var left_bar: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 8.0), Vector2(12.0, 8.0), Vector2(12.0, s.y - 8.0), Vector2(0.0, s.y - 8.0)
+	])
+	CcDraw.draw_grad_poly(_ult_splash_panel, left_bar, _ult_accent_col.lightened(0.30), _ult_accent_col.darkened(0.25))
+	var bot_bar: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, s.y - 16.0), Vector2(s.x - 48.0, s.y - 16.0), Vector2(s.x - 52.0, s.y - 8.0), Vector2(0.0, s.y - 8.0)
+	])
+	CcDraw.draw_grad_poly(_ult_splash_panel, bot_bar, _ult_accent_col.lightened(0.20), _ult_accent_col)
+	# Origin backdrop plate behind portrait
+	var p_bg_r: Rect2 = Rect2(Vector2(18.0, 18.0), Vector2(92.0, 96.0))
+	CcDraw.draw_grad_poly(_ult_splash_panel, CcDraw.chamfer_poly(p_bg_r, 2.0), _ult_accent_col.darkened(0.45), Color("#0F0A1C"))
+
+	# Diagonal specular slash & crisp outer gold rim
+	_ult_splash_panel.draw_line(Vector2(s.x - 16.0, 8.0), Vector2(s.x - 52.0, s.y - 8.0), Color("#FEF08A"), 3.2, true)
+	_ult_splash_panel.draw_polyline(CcDraw.close_polyline(poly), Color("#FACC15"), 2.2, true)
+
+	var f: Font = ThemeFactory.font_bold()
+	if f != null:
+		var tx: float = 124.0
+		var tw: float = 264.0
+		_ult_splash_panel.draw_string_outline(f, Vector2(tx, 42.0), _ult_hero_sub, HORIZONTAL_ALIGNMENT_LEFT, tw, 12, 4, Color("#09070F"))
+		_ult_splash_panel.draw_string(f, Vector2(tx, 42.0), _ult_hero_sub, HORIZONTAL_ALIGNMENT_LEFT, tw, 12, _ult_accent_col.lightened(0.35))
+		_ult_splash_panel.draw_string(f, Vector2(tx, 84.0), _ult_skill_text, HORIZONTAL_ALIGNMENT_LEFT, tw, 24, Color(0.0, 0.0, 0.0, 0.78))
+		_ult_splash_panel.draw_string_outline(f, Vector2(tx, 81.0), _ult_skill_text, HORIZONTAL_ALIGNMENT_LEFT, tw, 24, 6, Color("#09070F"))
+		_ult_splash_panel.draw_string(f, Vector2(tx, 81.0), _ult_skill_text, HORIZONTAL_ALIGNMENT_LEFT, tw, 24, Color("#FEF08A"))
+
+
+func _on_hud_portrait_ready(p_hero_id: String, tex: Texture2D) -> void:
+	if p_hero_id == _ult_hero_id and _ult_portrait_rect != null and is_instance_valid(_ult_portrait_rect):
+		_ult_portrait_rect.texture = tex
+
+
+func _open_qa_ult_splash() -> void:
+	show_ult_splash("solan", "NHẬT TRẢM!", true)
+
+
+func _draw_edge_vignette() -> void:
+	if _edge_vignette == null or controller == null or controller.sim == null:
+		return
+	var sim: BattleSim = controller.sim
+	var s: Vector2 = _edge_vignette.size
+	if s.x <= 2.0 or s.y <= 2.0:
+		return
+	var reduce_fl: bool = _is_reduce_flash()
+	var is_danger: bool = (sim.cores[0] / maxf(1.0, sim.max_core)) < 0.30
+	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
+	var is_overtime: bool = sim.time >= overtime_at
+
+	if is_overtime:
+		var ot_pulse: float = 0.24 if reduce_fl else (0.24 + 0.12 * sin(_vignette_t * 3.4))
+		var ot_col: Color = Color(0.96, 0.62, 0.04, ot_pulse)
+		_draw_edge_gradient_quads(_edge_vignette, s, 28.0, ot_col)
+		_edge_vignette.draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3.0, 3.0)), Color(0.98, 0.75, 0.14, ot_pulse * 1.4), false, 3.0)
+
+	if is_danger or _core_hit_flash > 0.005:
+		var d_alpha: float = _core_hit_flash
+		if is_danger:
+			if reduce_fl:
+				d_alpha = maxf(d_alpha, 0.22)
+			else:
+				var beat_phase: float = fmod(_vignette_t * 1.35, 1.0)
+				var lub: float = exp(-pow((beat_phase - 0.15) / 0.075, 2.0))
+				var dub: float = 0.68 * exp(-pow((beat_phase - 0.35) / 0.085, 2.0))
+				d_alpha = maxf(d_alpha, 0.14 + 0.34 * clampf(lub + dub, 0.0, 1.0))
+		var d_col: Color = Color(0.86, 0.15, 0.15, clampf(d_alpha, 0.0, 0.56))
+		_draw_edge_gradient_quads(_edge_vignette, s, 56.0, d_col)
+		_edge_vignette.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0.94, 0.22, 0.22, clampf(d_alpha * 1.1, 0.0, 0.65)), false, 3.5)
+
+
+static func _draw_edge_gradient_quads(ci: CanvasItem, s: Vector2, depth: float, edge_col: Color) -> void:
+	var clear_col: Color = Color(edge_col.r, edge_col.g, edge_col.b, 0.0)
+	var d: float = minf(depth, minf(s.x, s.y) * 0.35)
+	# Top edge
+	ci.draw_polygon(
+		PackedVector2Array([Vector2(0.0, 0.0), Vector2(s.x, 0.0), Vector2(s.x - d, d), Vector2(d, d)]),
+		PackedColorArray([edge_col, edge_col, clear_col, clear_col]),
+	)
+	# Bottom edge
+	ci.draw_polygon(
+		PackedVector2Array([Vector2(d, s.y - d), Vector2(s.x - d, s.y - d), Vector2(s.x, s.y), Vector2(0.0, s.y)]),
+		PackedColorArray([clear_col, clear_col, edge_col, edge_col]),
+	)
+	# Left edge
+	ci.draw_polygon(
+		PackedVector2Array([Vector2(0.0, 0.0), Vector2(d, d), Vector2(d, s.y - d), Vector2(0.0, s.y)]),
+		PackedColorArray([edge_col, clear_col, clear_col, edge_col]),
+	)
+	# Right edge
+	ci.draw_polygon(
+		PackedVector2Array([Vector2(s.x - d, d), Vector2(s.x, 0.0), Vector2(s.x, s.y), Vector2(s.x - d, s.y - d)]),
+		PackedColorArray([clear_col, edge_col, edge_col, clear_col]),
+	)
 
 
 func _build_tutorial_coach(parent: Control) -> void:
@@ -1534,9 +2138,25 @@ func _refresh_synergies() -> void:
 		var t_name: String = str(meta.get("name", tid))
 		var t_col: Color = Color(str(meta.get("color", "#CBD5E1")))
 
+		var tier_bg: Color = Color("#2A1A14E8")
+		var tier_border: Color = Color("#CD7F32") # Tier 1 Bronze
+		var tier_txt_col: Color = Color("#FDBA74")
+		if tier == 2:
+			tier_bg = Color("#1E293BE8")
+			tier_border = Color("#CBD5E1") # Tier 2 Silver
+			tier_txt_col = Color("#F1F5F9")
+		elif tier == 3:
+			tier_bg = Color("#2D220CE8")
+			tier_border = Color("#FACC15") # Tier 3 Gold
+			tier_txt_col = Color("#FEF08A")
+		elif tier >= 4:
+			tier_bg = Color("#2A143CE8")
+			tier_border = Color("#E879F9") # Tier 4 Prismatic
+			tier_txt_col = Color("#F5D0FE")
+
 		var pill_panel: PanelContainer = PanelContainer.new()
 		pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120E1EE0"), t_col))
+		pill_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(tier_bg, tier_border))
 		_synergy_box.add_child(pill_panel)
 
 		var pill_hb: HBoxContainer = HBoxContainer.new()
@@ -1548,9 +2168,9 @@ func _refresh_synergies() -> void:
 		pill_hb.add_child(syn_ic)
 
 		var lbl: Label = Label.new()
-		lbl.text = "%s %d (%d★)" % [t_name, cnt, tier]
+		lbl.text = "%s %d (%s%d★)" % [t_name, cnt, "✦" if tier >= 4 else "", tier]
 		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", t_col if is_orig else CcIcons.role_color(tid).lightened(0.25))
+		lbl.add_theme_color_override("font_color", tier_txt_col)
 		pill_hb.add_child(lbl)
 
 
@@ -1634,7 +2254,7 @@ func _open_qa_sandbox() -> void:
 		_refresh_dps_drawer()
 	if _sandbox_drawer != null:
 		_sandbox_drawer.visible = true
-	show_herald_banner("🎯 PHÒNG TẬP SANDBOX 3D · MANA VÔ HẠN!", "gold")
+	show_herald_banner("🎯 SANDBOX 3D · MANA VÔ HẠN", "gold")
 
 
 func _build_sandbox_console(parent: Control) -> void:
@@ -1643,8 +2263,8 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_sandbox_drawer.offset_left = -386.0
 	_sandbox_drawer.offset_right = -8.0
-	_sandbox_drawer.offset_top = 74.0
-	_sandbox_drawer.offset_bottom = 492.0
+	_sandbox_drawer.offset_top = 70.0
+	_sandbox_drawer.offset_bottom = 534.0
 	_sandbox_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_sandbox_drawer)
 
@@ -1730,10 +2350,10 @@ func _build_sandbox_console(parent: Control) -> void:
 	vb.add_child(scroll_sb)
 
 	var grid_sb: GridContainer = GridContainer.new()
-	grid_sb.columns = 4
+	grid_sb.columns = 5
 	grid_sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_sb.add_theme_constant_override("h_separation", 5)
-	grid_sb.add_theme_constant_override("v_separation", 5)
+	grid_sb.add_theme_constant_override("v_separation", 4)
 	scroll_sb.add_child(grid_sb)
 
 	for h_dict: Dictionary in GameData.heroes_list:
@@ -1742,18 +2362,29 @@ func _build_sandbox_console(parent: Control) -> void:
 		var hcost: int = int(h_dict.get("cost", 3))
 		var bcol: Color = CardView.border_for_rarity(CardView.rarity_for_cost(hcost))
 		var cell_b: Button = Button.new()
-		cell_b.custom_minimum_size = Vector2(76.0, 56.0)
+		cell_b.custom_minimum_size = Vector2(58.0, 51.0)
+		cell_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell_b.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(Color("#241D38"), bcol, Color("#120E1D"), 2, 6, 3, 2))
 		cell_b.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(Color("#352B52"), Color("#FEF08A"), Color("#191329"), 2, 6, 3, 2))
 		var cvb: VBoxContainer = VBoxContainer.new()
 		cvb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		cvb.alignment = BoxContainer.ALIGNMENT_END
+		cvb.offset_left = 3.0
+		cvb.offset_right = -3.0
+		cvb.offset_top = 3.0
+		cvb.offset_bottom = -3.0
+		cvb.add_theme_constant_override("separation", 1)
 		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell_b.add_child(cvb)
+		var p_slot: ColorRect = ColorRect.new()
+		p_slot.color = Color("#0F172A")
+		p_slot.custom_minimum_size = Vector2(50.0, 33.0)
+		p_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		p_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(p_slot)
 		var tr: TextureRect = TextureRect.new()
-		tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if Portraits != null:
 			tr.texture = Portraits.get_portrait(hid)
@@ -1761,12 +2392,12 @@ func _build_sandbox_console(parent: Control) -> void:
 				if pid == hid and is_instance_valid(tr):
 					tr.texture = tex
 			)
-		cvb.add_child(tr)
+		p_slot.add_child(tr)
 		var clbl: Label = Label.new()
 		clbl.text = hname
 		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		clbl.clip_text = true
-		clbl.add_theme_font_size_override("font_size", 10)
+		clbl.add_theme_font_size_override("font_size", 9)
 		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(clbl)
 		var cap_hid: String = hid
@@ -1785,8 +2416,9 @@ func _build_sandbox_console(parent: Control) -> void:
 		if not bool(sp_d.get("enabled", true)):
 			continue
 		var sb_sp: CcBevelButton = CcBevelButton.new("✦ " + str(sp_d.get("name", sp_id)), "blue", 6.0)
-		sb_sp.custom_minimum_size = Vector2(76.0, 42.0)
-		sb_sp.add_theme_font_size_override("font_size", 10)
+		sb_sp.custom_minimum_size = Vector2(58.0, 32.0)
+		sb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb_sp.add_theme_font_size_override("font_size", 9)
 		var cap_sp: String = sp_id
 		sb_sp.pressed.connect(func() -> void:
 			if controller != null:

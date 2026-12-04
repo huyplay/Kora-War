@@ -241,9 +241,10 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 
 	var forge_cost: int = cost * 300 + (cur_lv - 1) * 150
 	var can_afford_forge: bool = (Session == null or int(Session.save_data.get("gold", 7320)) >= forge_cost)
-	var forge_btn: CcBevelButton = CcBevelButton.new("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if can_afford_forge else "stone", 12.0)
+	var forge_btn: CcBevelButton = CcBevelButton.new("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if can_afford_forge else "silver", 12.0)
 	if can_afford_forge:
 		forge_btn.set_sparkle(true)
+		forge_btn.set_sheen(true)
 	forge_btn.custom_minimum_size = Vector2(226.0, 56.0)
 	forge_btn.add_theme_font_size_override("font_size", 15)
 	forge_btn.pressed.connect(func() -> void:
@@ -257,7 +258,8 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 				AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.02, -4.0)
 			UiFx.shake_control(forge_btn, 6.0, 0.22)
 			forge_btn.text = "KHÔNG ĐỦ VÀNG"
-			forge_btn.configure("stone")
+			forge_btn.set_sparkle(false)
+			forge_btn.configure("silver")
 	)
 	footer_hb.add_child(forge_btn)
 
@@ -289,32 +291,48 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 	hammer_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx_layer.add_child(hammer_ctrl)
 
-	var h_prog: Array[float] = [0.46 if (QA != null and QA.active) else 0.0]
+	var is_qa: bool = (QA != null and QA.active)
+	var h_prog: Array[float] = [0.32 if is_qa else 0.0]
 	var h_name: String = str(GameData.get_spell(card_id).get("name", card_id)) if DrawDeck.is_spell_id(card_id) else str(GameData.get_hero(card_id).get("name", card_id))
 	hammer_ctrl.draw.connect(func() -> void:
 		var u: float = clampf(h_prog[0], 0.0, 1.0)
-		var fade: float = 1.0 - maxf(0.0, (u - 0.68) / 0.32)
+		var fade: float = 1.0 if is_qa else (1.0 - maxf(0.0, (u - 0.68) / 0.32))
 		# Golden starlight aura behind forged card
 		hammer_ctrl.draw_circle(center, 118.0 * (0.85 + 0.15 * sin(u * PI)), Color(1.0, 0.85, 0.22, 0.24 * fade))
 		# Swinging 3D Blacksmith War-Hammer striking the card corner
 		var swing_a: float = lerpf(-1.05, 0.22, clampf(u / 0.32, 0.0, 1.0)) if u <= 0.32 else lerpf(0.22, -0.15, clampf((u - 0.32) / 0.35, 0.0, 1.0))
-		var hpiv: Vector2 = center + Vector2(96.0, 56.0)
+		var hpiv: Vector2 = center + Vector2(104.0, 62.0)
 		var dir_h: Vector2 = Vector2(cos(swing_a - PI * 0.72), sin(swing_a - PI * 0.72))
 		var nrm_h: Vector2 = Vector2(-dir_h.y, dir_h.x)
-		var head_c: Vector2 = hpiv + dir_h * 68.0
-		hammer_ctrl.draw_line(hpiv, head_c, Color("#78350F").lerp(Color(0, 0, 0, 0), 1.0 - fade), 7.5, true)
+		var head_c: Vector2 = hpiv + dir_h * 74.0
+		# Oak war-hammer handle with pommel cap & specular highlight
+		hammer_ctrl.draw_line(hpiv - dir_h * 8.0, head_c + dir_h * 14.0, Color(0.04, 0.03, 0.06, fade), 12.0, true)
+		hammer_ctrl.draw_line(hpiv - dir_h * 6.0, head_c + dir_h * 12.0, Color(0.47, 0.21, 0.06, fade), 8.0, true)
+		hammer_ctrl.draw_line(hpiv + nrm_h * 1.5, head_c + nrm_h * 1.5, Color(0.85, 0.56, 0.24, 0.65 * fade), 2.5, true)
+		hammer_ctrl.draw_circle(hpiv - dir_h * 8.0, 6.5, Color(0.92, 0.70, 0.16, fade))
+		hammer_ctrl.draw_arc(hpiv - dir_h * 8.0, 6.5, 0.0, TAU, 12, Color(0.04, 0.03, 0.06, fade), 1.8)
+		# Beveled forged steel & gold war-hammer head silhouette
 		var h_pts: PackedVector2Array = PackedVector2Array([
-			head_c - dir_h * 14.0 - nrm_h * 24.0,
-			head_c + dir_h * 14.0 - nrm_h * 26.0,
-			head_c + dir_h * 14.0 + nrm_h * 26.0,
-			head_c - dir_h * 14.0 + nrm_h * 24.0,
+			head_c - dir_h * 15.0 - nrm_h * 26.0,
+			head_c + dir_h * 12.0 - nrm_h * 30.0,
+			head_c + dir_h * 17.0 - nrm_h * 22.0,
+			head_c + dir_h * 17.0 + nrm_h * 22.0,
+			head_c + dir_h * 12.0 + nrm_h * 30.0,
+			head_c - dir_h * 15.0 + nrm_h * 26.0,
 		])
-		CcDraw.draw_grad_poly(hammer_ctrl, h_pts, Color(1.0, 0.96, 0.68, fade), Color(0.85, 0.52, 0.06, fade))
-		hammer_ctrl.draw_polyline(CcDraw.close_polyline(h_pts), Color(0.04, 0.03, 0.06, fade), 2.2, true)
+		CcDraw.draw_grad_poly(hammer_ctrl, h_pts, Color(0.96, 0.98, 1.0, fade), Color(0.39, 0.45, 0.55, fade))
+		var h_band: PackedVector2Array = PackedVector2Array([
+			head_c - dir_h * 15.0 - nrm_h * 8.0,
+			head_c + dir_h * 17.0 - nrm_h * 8.0,
+			head_c + dir_h * 17.0 + nrm_h * 8.0,
+			head_c - dir_h * 15.0 + nrm_h * 8.0,
+		])
+		CcDraw.draw_grad_poly(hammer_ctrl, h_band, Color(1.0, 0.96, 0.68, fade), Color(0.85, 0.52, 0.06, fade))
+		hammer_ctrl.draw_polyline(CcDraw.close_polyline(h_pts), Color(0.04, 0.03, 0.06, fade), 2.4, true)
 
-		# Ascension Ribbon Banner above modal!
+		# Ascension Ribbon Banner positioned cleanly above modal top border!
 		var vp_c: Vector2 = hammer_ctrl.size * 0.5
-		var ban_r: Rect2 = Rect2(Vector2(vp_c.x - 245.0, vp_c.y - 294.0), Vector2(490.0, 44.0))
+		var ban_r: Rect2 = Rect2(Vector2(vp_c.x - 245.0, vp_c.y - 312.0), Vector2(490.0, 44.0))
 		CcDraw.draw_beveled_octagon(
 			hammer_ctrl,
 			ban_r,
@@ -332,12 +350,15 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 			hammer_ctrl.draw_string(f, Vector2(ban_r.position.x, ban_r.position.y + 29.0), btxt, HORIZONTAL_ALIGNMENT_CENTER, ban_r.size.x, 16, Color(1.0, 1.0, 1.0, fade))
 	)
 
-	var htw: Tween = hammer_ctrl.create_tween()
-	htw.tween_method(func(v: float) -> void:
-		h_prog[0] = v
+	if is_qa:
 		hammer_ctrl.queue_redraw()
-	, h_prog[0], 1.0, 1.15)
-	htw.tween_callback(hammer_ctrl.queue_free)
+	else:
+		var htw: Tween = hammer_ctrl.create_tween()
+		htw.tween_method(func(v: float) -> void:
+			h_prog[0] = v
+			hammer_ctrl.queue_redraw()
+		, h_prog[0], 1.0, 1.15)
+		htw.tween_callback(hammer_ctrl.queue_free)
 
 
 static func _make_stat_icon(kind: String, col: Color) -> Control:

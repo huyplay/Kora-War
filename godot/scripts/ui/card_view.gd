@@ -26,6 +26,8 @@ var _mana_crystal: CcManaCrystal
 var _cooldown_mask: ColorRect
 var _frame_overlay: Control
 var _marker_layer: Control
+var _merge_hint_layer: Control
+var _merge_hint_star: int = 0
 var _border_col: Color = Color("#D4AF37")
 var _bg_col: Color = Color("#161321")
 var _affordable: bool = true
@@ -68,6 +70,8 @@ func setup(
 	_portrait_rect = null
 	_portrait_mat = null
 	_spell_art = null
+	_merge_hint_layer = null
+	_merge_hint_star = 0
 
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
@@ -227,6 +231,12 @@ func setup(
 	_marker_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marker_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_box.add_child(_marker_layer)
+
+	_merge_hint_layer = Control.new()
+	_merge_hint_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_merge_hint_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_hint_layer.z_index = 5
+	root_box.add_child(_merge_hint_layer)
 
 	# Protruding Top-Left 6-Sided Mana Crystal Badge (exact UI-baseline anatomy!)
 	_mana_crystal = CcManaCrystal.new(cost, true)
@@ -484,6 +494,56 @@ func set_cooldown(ratio: float) -> void:
 	var r: float = clampf(ratio, 0.0, 1.0)
 	_cooldown_mask.visible = r > 0.01
 	_cooldown_mask.anchor_bottom = r
+
+
+## Shows or clears TFT pair/merge-ready glow and badge (0 = none, 2 = 2★ cyan, 3 = 3★ gold).
+func set_merge_hint(next_star: int) -> void:
+	var star_val: int = next_star if (next_star == 2 or next_star == 3) else 0
+	if star_val == _merge_hint_star and _merge_hint_layer != null:
+		return
+	_merge_hint_star = star_val
+	if _merge_hint_layer == null or not is_instance_valid(_merge_hint_layer):
+		return
+	for ch: Node in _merge_hint_layer.get_children():
+		ch.queue_free()
+	if star_val == 0:
+		_merge_hint_layer.visible = false
+		return
+	_merge_hint_layer.visible = true
+	var hint_ctrl: Control = Control.new()
+	hint_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hint_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var star_cap: int = star_val
+	var mini_cap: bool = is_mini
+	var has_name_cap: bool = (_name_bg != null)
+	hint_ctrl.draw.connect(func() -> void:
+		var s: Vector2 = hint_ctrl.size
+		var is_gold: bool = star_cap >= 3
+		var glow_col: Color = Color(0.98, 0.80, 0.08, 0.42) if is_gold else Color(0.22, 0.74, 0.97, 0.38)
+		var rim_col: Color = Color("#FACC15") if is_gold else Color("#38BDF8")
+		var hi_col: Color = Color("#FEF9C3") if is_gold else Color("#E0F2FE")
+		var fill_top: Color = Color("#F59E0B") if is_gold else Color("#0EA5E9")
+		var fill_bot: Color = Color("#92400E") if is_gold else Color("#0369A1")
+		hint_ctrl.draw_rect(Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), glow_col, false, 6.0)
+		hint_ctrl.draw_rect(Rect2(Vector2(1.0, 1.0), s - Vector2(2.0, 2.0)), rim_col, false, 2.6)
+		hint_ctrl.draw_rect(Rect2(Vector2(3.0, 3.0), s - Vector2(6.0, 6.0)), Color(hi_col.r, hi_col.g, hi_col.b, 0.45), false, 1.2)
+		# Corner glint pips
+		for cpt: Vector2 in [Vector2(s.x - 7.0, 7.0), Vector2(7.0, s.y - 7.0), Vector2(s.x - 7.0, s.y - 7.0)]:
+			hint_ctrl.draw_circle(cpt, 3.0, hi_col)
+		var badge_w: float = minf(s.x - 12.0, 56.0 if not mini_cap else 44.0)
+		var badge_h: float = 20.0 if not mini_cap else 16.0
+		var bot_off: float = (22.0 if not mini_cap else 15.0) if has_name_cap else 4.0
+		var br: Rect2 = Rect2(Vector2((s.x - badge_w) * 0.5, s.y - badge_h - bot_off), Vector2(badge_w, badge_h))
+		CcDraw.draw_beveled_octagon(hint_ctrl, br, 5.0, fill_top, hi_col, fill_bot, rim_col, 1.6)
+		var f: Font = ThemeFactory.font_bold()
+		if f != null:
+			var btxt: String = "★3★" if is_gold else "▲2★"
+			var fs: int = 12 if not mini_cap else 10
+			var ty: float = br.position.y + br.size.y * 0.5 + float(fs) * 0.38
+			hint_ctrl.draw_string_outline(f, Vector2(br.position.x, ty), btxt, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, fs, 4, Color("#09070F"))
+			hint_ctrl.draw_string(f, Vector2(br.position.x, ty), btxt, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, fs, hi_col)
+	)
+	_merge_hint_layer.add_child(hint_ctrl)
 
 
 func _on_portrait_ready(p_hero_id: String, tex: Texture2D) -> void:

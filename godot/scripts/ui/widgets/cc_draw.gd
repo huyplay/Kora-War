@@ -67,7 +67,7 @@ static func draw_beveled_octagon(
 	# 1. Dual-layer soft ambient + contact drop shadow
 	if not pressed:
 		ci.draw_colored_polygon(shift_poly(outer_pts, Vector2(0.0, 5.5)), Color(0.01, 0.01, 0.04, 0.30))
-	ci.draw_colored_polygon(shift_poly(outer_pts, Vector2(0.0, 2.5)), Color(0.02, 0.01, 0.06, 0.62))
+	ci.draw_colored_polygon(shift_poly(outer_pts, Vector2(0.0, 1.2 if pressed else 2.5)), Color(0.02, 0.01, 0.06, 0.62))
 
 	# 2. 3-tone Metallic Rim Casing (bright gold/steel top -> rich mid -> dark bronze underside)
 	draw_grad_poly(ci, outer_pts, rim_col.lightened(0.34), rim_col.darkened(0.46))
@@ -81,8 +81,8 @@ static func draw_beveled_octagon(
 	# 4. 8-Facet 3D Chiseled Gem/Stone Bevel Ring around inner face!
 	var bev_top: float = clampf(seam_r.size.y * 0.14, 4.0, 10.0)
 	var bev_side: float = clampf(seam_r.size.x * 0.055, 4.0, 11.0)
-	var bev_bot: float = (bev_top * 0.65) if pressed else clampf(seam_r.size.y * 0.19, 6.0, 14.0)
-	var press_shift: float = 2.0 if pressed else 0.0
+	var bev_bot: float = (bev_top * 0.38) if pressed else clampf(seam_r.size.y * 0.19, 6.0, 14.0)
+	var press_shift: float = 3.0 if pressed else 0.0
 
 	var face_r: Rect2 = Rect2(
 		Vector2(seam_r.position.x + bev_side, seam_r.position.y + bev_top + press_shift),
@@ -520,14 +520,31 @@ static func draw_open_chest_rays(ci: CanvasItem, rect: Rect2, phase_rad: float =
 	draw_grad_poly(ci, lid, Color("#92400E"), Color("#F97316"))
 	ci.draw_polyline(close_polyline(lid), Color("#FDE047"), 3.0, true)
 
-	# Glowing magenta-gold treasure core + erupting coins & emeralds inside open mouth!
-	ci.draw_circle(c + Vector2(0, -8), rect.size.x * 0.30, Color(0.98, 0.45, 0.95, 0.55))
-	ci.draw_circle(c + Vector2(0, -3), rect.size.x * 0.20, Color(1.0, 0.97, 0.86, 0.95))
+	# Dark chest interior rim + soft multi-step concentric golden/amber glow rings
+	var cavity_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(x0 + 3.0, ym),
+		Vector2(x0 + 9.0, ym - 14.0),
+		Vector2(x1 - 9.0, ym - 14.0),
+		Vector2(x1 - 3.0, ym),
+	])
+	draw_grad_poly(ci, cavity_pts, Color("#1A0F0A"), Color("#451A03"))
+	ci.draw_polyline(close_polyline(cavity_pts), Color("#92400E"), 2.0, true)
+
+	var glow_c: Vector2 = c + Vector2(0.0, -12.0)
+	var glow_steps: Array[Array] = [
+		[rect.size.x * 0.42, Color(0.98, 0.72, 0.16, 0.05)],
+		[rect.size.x * 0.34, Color(0.99, 0.80, 0.20, 0.11)],
+		[rect.size.x * 0.26, Color(0.99, 0.88, 0.28, 0.20)],
+		[rect.size.x * 0.18, Color(1.00, 0.94, 0.52, 0.30)],
+	]
+	for gs: Array in glow_steps:
+		ci.draw_circle(glow_c, float(gs[0]), gs[1] as Color)
+
 	var bob1: float = sin(phase_rad * 2.5) * 4.0
 	var bob2: float = cos(phase_rad * 2.8) * 4.5
-	draw_coin_3d(ci, c + Vector2(-22.0, -18.0 + bob1), 9.5)
-	draw_gem_3d(ci, c + Vector2(0.0, -26.0 + bob2), 10.5, Color("#22C55E"))
-	draw_coin_3d(ci, c + Vector2(22.0, -16.0 - bob1), 9.5)
+	draw_coin_3d(ci, c + Vector2(-24.0, -16.0 + bob1), 12.0)
+	draw_gem_3d(ci, c + Vector2(0.0, -24.0 + bob2), 13.5, Color("#22C55E"))
+	draw_coin_3d(ci, c + Vector2(24.0, -14.0 - bob1), 12.0)
 
 	# Wooden + Silver riveted base in front
 	var base: PackedVector2Array = PackedVector2Array([

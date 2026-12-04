@@ -186,6 +186,24 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 			dur = 0.18
 		"quest_claim":
 			dur = 0.54
+		"ult_cast":
+			dur = 0.55
+		"kill_stinger":
+			dur = 0.35
+		"multikill_rise":
+			dur = 0.70
+		"star_up_3":
+			dur = 0.90
+		"vs_slam":
+			dur = 0.60
+		"gate_close":
+			dur = 0.45
+		"count_tick":
+			dur = 0.06
+		"rank_up":
+			dur = 0.80
+		"deploy_drop":
+			dur = 0.30
 	var n: int = int(round(float(mix_rate) * dur))
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(n * 2)
@@ -295,6 +313,54 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 				var idx_q: int = clampi(int(floor(t / 0.095)), 0, notes_q.size() - 1)
 				var fq: float = notes_q[idx_q]
 				s = (sin(TAU * fq * t) * 0.48 + sin(TAU * fq * 2.0 * t) * 0.24) * exp(-maxf(0.0, t - 0.28) * 5.8)
+			"ult_cast":
+				# Dramatic Liên Quân-style sweeping whoosh + sub-bass drop
+				var w_f: float = lerpf(1600.0, 260.0, clampf(t / 0.38, 0.0, 1.0))
+				var sub_u: float = sin(TAU * lerpf(120.0, 38.0, clampf(t / 0.50, 0.0, 1.0)) * t) * exp(-t * 4.5) * 0.62
+				s = sub_u + (wn * 0.35 + sin(TAU * w_f * t) * 0.42) * exp(-t * 5.2)
+			"kill_stinger":
+				# Sharp crimson elimination sting (metallic slash + low punch)
+				s = sin(TAU * 92.0 * t) * exp(-t * 14.0) * 0.55
+				s += (sin(TAU * 659.25 * t) * 0.44 + sin(TAU * 987.77 * t) * 0.32) * exp(-t * 9.0)
+			"multikill_rise":
+				# Rising heroic 4-note multikill brass-bell escalation
+				var notes_mk: Array[float] = [440.0, 554.37, 659.25, 880.0, 1108.73]
+				var idx_mk: int = clampi(int(floor(t / 0.12)), 0, notes_mk.size() - 1)
+				var fmk: float = notes_mk[idx_mk]
+				s = (sin(TAU * fmk * t) * 0.48 + sin(TAU * fmk * 2.0 * t) * 0.28) * exp(-maxf(0.0, t - 0.48) * 5.5)
+			"star_up_3":
+				# Radiant TFT 3-star golden choir / bell chord shimmer
+				var notes_s3: Array[float] = [523.25, 659.25, 783.99, 1046.50]
+				var s_ch: float = 0.0
+				for si: int in range(notes_s3.size()):
+					var st_on: float = maxf(0.0, t - float(si) * 0.07)
+					if t >= float(si) * 0.07:
+						s_ch += (sin(TAU * notes_s3[si] * t) + 0.35 * sin(TAU * notes_s3[si] * 2.0 * t)) * exp(-st_on * 2.4) * 0.24
+				s = s_ch
+			"vs_slam":
+				# Heavy arena VS plaque collision + metallic sword ring
+				var thump_vs: float = sin(TAU * lerpf(130.0, 40.0, clampf(t / 0.25, 0.0, 1.0)) * t) * exp(-t * 8.0) * 0.72
+				var ring_vs: float = (sin(TAU * 740.0 * t) * 0.36 + sin(TAU * 1108.7 * t) * 0.24 + wn * 0.25 * exp(-t * 16.0)) * exp(-t * 4.5)
+				s = thump_vs + ring_vs
+			"gate_close":
+				# Heavy oak-and-iron castle gate thud + chain clank
+				var thud_g: float = sin(TAU * lerpf(92.0, 32.0, clampf(t / 0.22, 0.0, 1.0)) * t) * exp(-t * 9.0) * 0.70
+				var clank_g: float = (wn * 0.42 + sin(TAU * 310.0 * t) * 0.28) * exp(-t * 15.0)
+				s = thud_g + clank_g
+			"count_tick":
+				# Crisp short numeric counter tick (0.06s)
+				s = (sin(TAU * 1480.0 * t) * 0.55 + wn * 0.18) * exp(-t * 55.0)
+			"rank_up":
+				# Royal trumpet ascending fanfare (G4 -> B4 -> D5 -> G5)
+				var notes_rk: Array[float] = [392.00, 493.88, 587.33, 783.99]
+				var idx_rk: int = clampi(int(floor(t / 0.14)), 0, notes_rk.size() - 1)
+				var frk: float = notes_rk[idx_rk]
+				var sw_rk: float = clampf(fmod(t, 0.14) / 0.025, 0.0, 1.0)
+				s = (sin(TAU * frk * t) * 0.46 + sin(TAU * frk * 2.0 * t) * 0.30 + sin(TAU * frk * 3.0 * t) * 0.16) * sw_rk * exp(-maxf(0.0, t - 0.50) * 4.0)
+			"deploy_drop":
+				# Castle Crush card drop thump + dust puff
+				var drop_f: float = lerpf(150.0, 48.0, clampf(t / 0.16, 0.0, 1.0))
+				s = sin(TAU * drop_f * t) * exp(-t * 14.0) * 0.65 + wn * exp(-t * 22.0) * 0.36
 			_:
 				s = sin(TAU * 440.0 * t) * env * 0.4
 		var val: int = clampi(int(round(s * 18500.0)), -32767, 32767)

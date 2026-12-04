@@ -28,10 +28,17 @@ func _ready() -> void:
 
 func default_save() -> Dictionary:
 	var fallback_deck: Array = GameData.default_arena_deck.duplicate()
+	var presets: Array[Dictionary] = get_meta_presets()
+	var slot_1: Array = (presets[1]["cards"] as Array).duplicate() if presets.size() > 1 else fallback_deck.duplicate()
+	var slot_2: Array = (presets[2]["cards"] as Array).duplicate() if presets.size() > 2 else fallback_deck.duplicate()
 	return {
 		"version": SAVE_VERSION,
 		"playerName": "Chiến Tướng",
-		"deck": fallback_deck,
+		"deck": fallback_deck.duplicate(),
+		"deckSlots": [fallback_deck.duplicate(), slot_1, slot_2],
+		"activeDeckSlot": 0,
+		"rankPoints": 1212,
+		"chestUnlockRemainingSec": [6852, 10800, 14400],
 		"wins": 0,
 		"losses": 0,
 		"highestStar": 1,
@@ -109,8 +116,17 @@ func save_to_disk(path: String = SAVE_PATH) -> bool:
 func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	var out: Dictionary = defaults.duplicate(true)
 	out["playerName"] = str(raw.get("playerName", out["playerName"]))
-	out["wins"] = int(raw.get("wins", 0))
-	out["losses"] = int(raw.get("losses", 0))
+	out["wins"] = maxi(0, int(raw.get("wins", 0)))
+	out["losses"] = maxi(0, int(raw.get("losses", 0)))
+	if raw.has("rankPoints"):
+		out["rankPoints"] = maxi(0, int(raw.get("rankPoints", 1212)))
+	else:
+		out["rankPoints"] = maxi(0, 1212 + int(out["wins"]) * 28 - int(out["losses"]) * 16)
+	if raw.get("chestUnlockRemainingSec", null) is Array:
+		var raw_ch: Array = raw["chestUnlockRemainingSec"] as Array
+		var def_ch: Array = out["chestUnlockRemainingSec"] as Array
+		for ci: int in range(mini(3, raw_ch.size())):
+			def_ch[ci] = maxi(0, int(raw_ch[ci]))
 	out["highestStar"] = int(raw.get("highestStar", 1))
 	out["gold"] = maxi(0, int(raw.get("gold", out["gold"])))
 	out["gems"] = maxi(0, int(raw.get("gems", out["gems"])))
@@ -142,11 +158,34 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 			if bool(cl_raw[ck_q]):
 				cl_clean[str(ck_q)] = true
 		out["claimedQuests"] = cl_clean
-	var raw_deck: Variant = raw.get("deck", [])
-	if raw_deck is Array and not (raw_deck as Array).is_empty():
-		var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
-		if not gp.is_empty() and DrawDeck.deck_error(raw_deck, gp, GameData.heroes_by_id, true) == "":
-			out["deck"] = (raw_deck as Array).duplicate()
+	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var fallback: Array = GameData.default_arena_deck.duplicate()
+	var slots_out: Array = (out.get("deckSlots", []) as Array).duplicate(true)
+	while slots_out.size() < 3:
+		slots_out.append(fallback.duplicate())
+	var raw_slots: Variant = raw.get("deckSlots", null)
+	if raw_slots is Array:
+		var r_arr: Array = raw_slots as Array
+		for si: int in range(3):
+			var cand: Variant = r_arr[si] if si < r_arr.size() else null
+			if cand is Array and not (cand as Array).is_empty() and (gp.is_empty() or DrawDeck.deck_error(cand, gp, GameData.heroes_by_id, true) == ""):
+				slots_out[si] = (cand as Array).duplicate()
+			else:
+				slots_out[si] = fallback.duplicate()
+	else:
+		var raw_deck: Variant = raw.get("deck", [])
+		if raw_deck is Array and not (raw_deck as Array).is_empty() and (gp.is_empty() or DrawDeck.deck_error(raw_deck, gp, GameData.heroes_by_id, true) == ""):
+			slots_out[0] = (raw_deck as Array).duplicate()
+		else:
+			slots_out[0] = fallback.duplicate()
+	for si2: int in range(3):
+		var s_cand: Variant = slots_out[si2]
+		if not (s_cand is Array) or (s_cand as Array).is_empty() or (not gp.is_empty() and DrawDeck.deck_error(s_cand, gp, GameData.heroes_by_id, true) != ""):
+			slots_out[si2] = fallback.duplicate()
+	out["deckSlots"] = slots_out
+	var active_slot: int = clampi(int(raw.get("activeDeckSlot", 0)), 0, 2)
+	out["activeDeckSlot"] = active_slot
+	out["deck"] = (slots_out[active_slot] as Array).duplicate()
 	var raw_settings: Dictionary = raw.get("settings", {}) as Dictionary
 	var out_settings: Dictionary = out["settings"] as Dictionary
 	for key: Variant in out_settings.keys():
@@ -156,19 +195,126 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	return out
 
 
-func get_deck() -> Array[String]:
+func get_active_deck_slot() -> int:
+	return clampi(int(save_data.get("activeDeckSlot", 0)), 0, 2)
+
+
+func _ensure_deck_slots() -> Array:
+	var fallback: Array = GameData.default_arena_deck.duplicate()
+	var slots_var: Variant = save_data.get("deckSlots", null)
+	if not (slots_var is Array):
+		var cur_deck: Array = (save_data.get("deck", []) as Array).duplicate()
+		if cur_deck.is_empty():
+			cur_deck = fallback.duplicate()
+		var presets: Array[Dictionary] = get_meta_presets()
+		var s1: Array = (presets[1]["cards"] as Array).duplicate() if presets.size() > 1 else fallback.duplicate()
+		var s2: Array = (presets[2]["cards"] as Array).duplicate() if presets.size() > 2 else fallback.duplicate()
+		save_data["deckSlots"] = [cur_deck, s1, s2]
+	var slots: Array = save_data["deckSlots"] as Array
+	while slots.size() < 3:
+		slots.append(fallback.duplicate())
+	return slots
+
+
+func get_deck_slot(slot_idx: int) -> Array[String]:
+	var idx: int = clampi(slot_idx, 0, 2)
+	var slots: Array = _ensure_deck_slots()
 	var out: Array[String] = []
-	for item: Variant in (save_data.get("deck", []) as Array):
+	for item: Variant in (slots[idx] as Array):
 		out.append(str(item))
 	if out.is_empty():
 		out = GameData.default_arena_deck.duplicate()
 	return out
 
 
+func get_deck() -> Array[String]:
+	return get_deck_slot(get_active_deck_slot())
+
+
 func set_deck(cards: Array) -> void:
+	var idx: int = get_active_deck_slot()
+	var slots: Array = _ensure_deck_slots()
+	slots[idx] = cards.duplicate()
+	save_data["deckSlots"] = slots
 	save_data["deck"] = cards.duplicate()
 	save_to_disk()
 	deck_changed.emit()
+
+
+func switch_deck_slot(slot_idx: int) -> void:
+	var idx: int = clampi(slot_idx, 0, 2)
+	var slots: Array = _ensure_deck_slots()
+	save_data["activeDeckSlot"] = idx
+	save_data["deck"] = (slots[idx] as Array).duplicate()
+	save_to_disk()
+	deck_changed.emit()
+
+
+func get_meta_presets() -> Array[Dictionary]:
+	return [
+		{
+			"id": "dawn_vanguard",
+			"name": "Bình Minh Tiên Phong",
+			"tag": "Bình Minh 4 · Tiên Phong 2",
+			"color": "#F59E0B",
+			"cards": [
+				"solan", "solan", "solan",
+				"seren", "seren",
+				"ezran", "ezran",
+				"aurelia", "aurelia",
+				"kira",
+				"wind", "fire", "heal", "shield",
+			],
+		},
+		{
+			"id": "storm_ranger",
+			"name": "Lôi Đình Du Hiệp",
+			"tag": "Lôi Đình 4 · Du Hiệp 2",
+			"color": "#38BDF8",
+			"cards": [
+				"raiko", "raiko", "raiko",
+				"orin", "orin",
+				"zephyr", "zephyr",
+				"lumi",
+				"lyra", "lyra",
+				"lightning", "haste", "wind", "shield",
+			],
+		},
+		{
+			"id": "void_mage",
+			"name": "Hư Không Thuật Sư",
+			"tag": "Hư Không 4 · Thuật Sư 2",
+			"color": "#C084FC",
+			"cards": [
+				"vesper", "vesper",
+				"nyx", "nyx", "nyx",
+				"zhar", "zhar",
+				"vael", "vael",
+				"isolde",
+				"weaken", "ice", "fire", "wind",
+			],
+		},
+	]
+
+
+func get_chest_remaining(slot_idx: int) -> int:
+	if not (save_data.get("chestUnlockRemainingSec", null) is Array):
+		save_data["chestUnlockRemainingSec"] = [6852, 10800, 14400]
+	var arr: Array = save_data["chestUnlockRemainingSec"] as Array
+	while arr.size() < 3:
+		arr.append(10800)
+	return maxi(0, int(arr[clampi(slot_idx, 0, 2)]))
+
+
+func set_chest_remaining(slot_idx: int, seconds: int, persist: bool = false) -> void:
+	if not (save_data.get("chestUnlockRemainingSec", null) is Array):
+		save_data["chestUnlockRemainingSec"] = [6852, 10800, 14400]
+	var arr: Array = save_data["chestUnlockRemainingSec"] as Array
+	while arr.size() < 3:
+		arr.append(10800)
+	arr[clampi(slot_idx, 0, 2)] = maxi(0, seconds)
+	if persist:
+		save_to_disk()
 
 
 func get_settings() -> Dictionary:
@@ -195,11 +341,13 @@ func record_match_result(
 ) -> void:
 	if winner_side == 0:
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) + 28)
 		save_data["gold"] = int(save_data.get("gold", 7320)) + 150
 		save_data["gems"] = int(save_data.get("gems", 455)) + 15
 		save_data["xp"] = int(save_data.get("xp", 2040)) + 120
 	else:
 		save_data["losses"] = int(save_data.get("losses", 0)) + 1
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) - 16)
 		save_data["gold"] = int(save_data.get("gold", 7320)) + 45
 		save_data["xp"] = int(save_data.get("xp", 2040)) + 40
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)

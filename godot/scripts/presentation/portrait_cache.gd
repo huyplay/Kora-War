@@ -38,112 +38,135 @@ func _process_queue() -> void:
 	if _baking or _queue.is_empty():
 		return
 	_baking = true
+	var batch_size: int = 8 if (QA != null and QA.active) else 5
 	while not _queue.is_empty() and not _exiting and is_inside_tree():
-		var hid: String = str(_queue.pop_front())
-		var baked: Texture2D = await _bake_one(hid)
+		var batch: Array[String] = []
+		while not _queue.is_empty() and batch.size() < batch_size:
+			batch.append(str(_queue.pop_front()))
+		var results: Dictionary = await _bake_batch(batch)
 		if _exiting:
 			break
-		if baked != null:
-			_cache[hid] = baked
-			portrait_ready.emit(hid, baked)
+		for hid_var: Variant in results.keys():
+			var hid: String = str(hid_var)
+			var baked: Texture2D = results[hid_var] as Texture2D
+			if baked != null:
+				_cache[hid] = baked
+				portrait_ready.emit(hid, baked)
 	_baking = false
 
 
-func _bake_one(hero_id: String) -> Texture2D:
-	var vp: SubViewport = SubViewport.new()
-	vp.size = Vector2i(WIDTH, HEIGHT)
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.msaa_3d = Viewport.MSAA_2X
+func _bake_batch(hero_ids: Array[String]) -> Dictionary:
+	var out: Dictionary = {}
+	var jobs: Array[Dictionary] = []
+	for hero_id: String in hero_ids:
+		var vp: SubViewport = SubViewport.new()
+		vp.size = Vector2i(WIDTH, HEIGHT)
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		vp.msaa_3d = Viewport.MSAA_2X
 
-	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.0, 0.0, 0.0, 0.0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#DCE8F8")
-	env.ambient_light_energy = 1.15
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		var env: Environment = Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.0, 0.0, 0.0, 0.0)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("#DCE8F8")
+		env.ambient_light_energy = 1.15
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 
-	var we: WorldEnvironment = WorldEnvironment.new()
-	we.environment = env
-	vp.add_child(we)
+		var we: WorldEnvironment = WorldEnvironment.new()
+		we.environment = env
+		vp.add_child(we)
 
-	var light: DirectionalLight3D = DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-30.0, 32.0, 0.0)
-	light.light_color = Color("#FFF3DC")
-	light.light_energy = 1.65
-	vp.add_child(light)
+		var light: DirectionalLight3D = DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-30.0, 32.0, 0.0)
+		light.light_color = Color("#FFF3DC")
+		light.light_energy = 1.65
+		vp.add_child(light)
 
-	var fill_light: DirectionalLight3D = DirectionalLight3D.new()
-	fill_light.rotation_degrees = Vector3(-12.0, -48.0, 0.0)
-	fill_light.light_color = Color("#93C5FD")
-	fill_light.light_energy = 0.62
-	vp.add_child(fill_light)
+		var fill_light: DirectionalLight3D = DirectionalLight3D.new()
+		fill_light.rotation_degrees = Vector3(-12.0, -48.0, 0.0)
+		fill_light.light_color = Color("#93C5FD")
+		fill_light.light_energy = 0.62
+		vp.add_child(fill_light)
 
-	var model: HeroModel = HeroModel.new()
-	vp.add_child(model)
-	model.setup(hero_id, 0, 1)
-	if model._ring_mesh != null:
-		model._ring_mesh.visible = false
-	model.play_state("idle")
-	# Slight 3/4 heroic angle toward portrait camera
-	if model.has_node("FacingPivot"):
-		var fp: Node3D = model.get_node("FacingPivot") as Node3D
-		fp.rotation.y = 0.28
+		var model: HeroModel = HeroModel.new()
+		vp.add_child(model)
+		model.setup(hero_id, 0, 1)
+		if model._ring_mesh != null:
+			model._ring_mesh.visible = false
+		model.play_state("idle")
+		# Slight 3/4 heroic angle toward portrait camera
+		if model.has_node("FacingPivot"):
+			var fp: Node3D = model.get_node("FacingPivot") as Node3D
+			fp.rotation.y = 0.28
 
-	var h: float = maxf(1.2, model.resolved_height)
-	var rim_light: OmniLight3D = OmniLight3D.new()
-	rim_light.position = Vector3(-0.35, h * 0.88, -1.55)
-	rim_light.light_color = Color("#E9D5FF")
-	rim_light.light_energy = 2.8
-	rim_light.omni_range = 4.8
-	vp.add_child(rim_light)
+		var h: float = maxf(1.2, model.resolved_height)
+		var rim_light: OmniLight3D = OmniLight3D.new()
+		rim_light.position = Vector3(-0.35, h * 0.88, -1.55)
+		rim_light.light_color = Color("#E9D5FF")
+		rim_light.light_energy = 2.8
+		rim_light.omni_range = 4.8
+		vp.add_child(rim_light)
 
-	var cam: Camera3D = Camera3D.new()
-	cam.fov = 32.0
-	cam.current = true
-	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, h * 0.70, 2.05), Vector3(0.0, h * 0.64, 0.0), Vector3.UP)
+		var cam: Camera3D = Camera3D.new()
+		cam.fov = 32.0
+		cam.current = true
+		vp.add_child(cam)
+		cam.look_at_from_position(Vector3(0.0, h * 0.68, 1.95), Vector3(0.0, h * 0.64, 0.0), Vector3.UP)
 
-	add_child(vp)
-	await get_tree().process_frame
-	if _exiting or not is_inside_tree():
-		if is_instance_valid(vp):
-			vp.free()
-		return null
-
-	var posed: Dictionary = _measure_posed_bounds(model, h)
-	var cx: float = float(posed.get("cx", 0.0))
-	var cy: float = float(posed.get("cy", h * 0.56))
-	var cz: float = float(posed.get("cz", 0.0))
-	var dist: float = float(posed.get("dist", 2.75))
-	cam.look_at_from_position(Vector3(cx, cy + h * 0.10, cz + dist), Vector3(cx, cy, cz), Vector3.UP)
+		add_child(vp)
+		jobs.append({ "id": hero_id, "vp": vp, "model": model, "cam": cam, "h": h })
 
 	await get_tree().process_frame
 	if _exiting or not is_inside_tree():
-		if is_instance_valid(vp):
-			vp.free()
-		return null
+		for job: Dictionary in jobs:
+			var vp_f: SubViewport = job["vp"] as SubViewport
+			if is_instance_valid(vp_f):
+				vp_f.free()
+		return out
+
+	for job: Dictionary in jobs:
+		var hid: String = str(job["id"])
+		var model: HeroModel = job["model"] as HeroModel
+		var cam: Camera3D = job["cam"] as Camera3D
+		var h: float = float(job["h"])
+		var posed: Dictionary = _measure_posed_bounds(model, h, hid)
+		var cx: float = float(posed.get("cx", 0.0))
+		var cy: float = float(posed.get("cy", h * 0.64))
+		var cz: float = float(posed.get("cz", 0.0))
+		var dist: float = float(posed.get("dist", 1.75))
+		cam.look_at_from_position(Vector3(cx, cy + h * 0.03, cz + dist), Vector3(cx, cy, cz), Vector3.UP)
+
 	await get_tree().process_frame
 	if _exiting or not is_inside_tree():
+		for job: Dictionary in jobs:
+			var vp_f2: SubViewport = job["vp"] as SubViewport
+			if is_instance_valid(vp_f2):
+				vp_f2.free()
+		return out
+	await get_tree().process_frame
+	if _exiting or not is_inside_tree():
+		for job: Dictionary in jobs:
+			var vp_f3: SubViewport = job["vp"] as SubViewport
+			if is_instance_valid(vp_f3):
+				vp_f3.free()
+		return out
+
+	for job: Dictionary in jobs:
+		var hid: String = str(job["id"])
+		var vp: SubViewport = job["vp"] as SubViewport
 		if is_instance_valid(vp):
+			var vtex: ViewportTexture = vp.get_texture()
+			if vtex != null:
+				var img: Image = vtex.get_image()
+				if img != null and not img.is_empty():
+					out[hid] = ImageTexture.create_from_image(img)
 			vp.free()
-		return null
-
-	var tex: Texture2D = null
-	var vtex: ViewportTexture = vp.get_texture()
-	if vtex != null:
-		var img: Image = vtex.get_image()
-		if img != null and not img.is_empty():
-			tex = ImageTexture.create_from_image(img)
-
-	if is_instance_valid(vp):
-		vp.free()
-	return tex
+	return out
 
 
-static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictionary:
+static func _measure_posed_bounds(model: HeroModel, fallback_h: float, _hero_id: String = "") -> Dictionary:
 	var skels: Array[Node] = model.find_children("*", "Skeleton3D", true, false)
 	var inv_root: Transform3D = model.global_transform.affine_inverse()
 	var min_x: float = INF
@@ -154,17 +177,28 @@ static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictio
 	var max_z: float = -INF
 	var count: int = 0
 	var core_xs: Array[float] = []
-	var core_ys: Array[float] = []
 	var core_zs: Array[float] = []
+	var torso_min_y: float = INF
 	var head_y: float = -INF
+	var head_loc_y: float = -INF
+	var neck_y: float = -INF
+	var head_pos: Vector3 = Vector3.ZERO
+	var has_head_pos: bool = false
 	for s_node: Node in skels:
 		var skel: Skeleton3D = s_node as Skeleton3D
 		if skel == null:
 			continue
 		var bc: int = skel.get_bone_count()
 		for b: int in range(bc):
+			var bname: String = skel.get_bone_name(b).to_lower()
+			if bname.contains("buffbone") or bname.contains("overhead"):
+				if bname.contains("head_loc"):
+					var hp_loc: Vector3 = inv_root * (skel.global_transform * skel.get_bone_global_pose(b).origin)
+					if hp_loc.y > 0.1 and hp_loc.y < fallback_h * 2.5:
+						head_loc_y = maxf(head_loc_y, hp_loc.y)
+				continue
 			var p: Vector3 = inv_root * (skel.global_transform * skel.get_bone_global_pose(b).origin)
-			if p.y < 0.02 or p.y > fallback_h * 1.6 or absf(p.x) > 2.2 or absf(p.z) > 2.2:
+			if p.y < 0.02 or p.y > fallback_h * 2.5 or absf(p.x) > 2.4 or absf(p.z) > 2.4:
 				continue
 			min_x = minf(min_x, p.x)
 			max_x = maxf(max_x, p.x)
@@ -173,16 +207,27 @@ static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictio
 			min_z = minf(min_z, p.z)
 			max_z = maxf(max_z, p.z)
 			count += 1
-			var bname: String = skel.get_bone_name(b).to_lower()
-			if bname.contains("head") or bname.contains("neck") or bname.contains("spine") or bname.contains("chest") or bname.contains("pelvis") or bname.contains("hips"):
-				if not bname.contains("cape") and not bname.contains("cloak") and not bname.contains("weapon") and not bname.contains("hair") and not bname.contains("tail"):
+			var is_prop: bool = bname.contains("cape") or bname.contains("cloak") or bname.contains("weapon") or bname.contains("sword") or bname.contains("spear") or bname.contains("staff") or bname.contains("shield") or bname.contains("hair") or bname.contains("tail") or bname.contains("etwahl") or bname.contains("wing")
+			if not is_prop:
+				if bname == "head" or bname == "c_head" or bname.ends_with("_head") or (bname.contains("head") and not bname.contains("end")):
+					if p.y > head_y:
+						head_y = p.y
+						head_pos = p
+						has_head_pos = true
+				elif bname.contains("neck"):
+					neck_y = maxf(neck_y, p.y)
 					core_xs.append(p.x)
-					core_ys.append(p.y)
 					core_zs.append(p.z)
-			if bname.contains("head") and not bname.contains("end"):
-				head_y = maxf(head_y, p.y)
+				elif bname.contains("spine") or bname.contains("chest") or bname.contains("pelvis") or bname.contains("hips"):
+					torso_min_y = minf(torso_min_y, p.y)
+					core_xs.append(p.x)
+					core_zs.append(p.z)
 	if count < 3:
-		return { "cx": 0.0, "cy": fallback_h * 0.60, "cz": 0.0, "dist": clampf(fallback_h * 1.38, 2.05, 2.85) }
+		return { "cx": 0.0, "cy": fallback_h * 0.64, "cz": 0.0, "dist": clampf(fallback_h * 1.05, 1.55, 2.25) }
+
+	var ref_head_y: float = head_y
+	if ref_head_y <= 0.1:
+		ref_head_y = head_loc_y if head_loc_y > 0.1 else ((neck_y + fallback_h * 0.08) if neck_y > 0.1 else max_y)
 
 	var cx: float = clampf((min_x + max_x) * 0.5, -0.95, 0.95)
 	var cz: float = clampf((min_z + max_z) * 0.5, -0.85, 0.85)
@@ -195,10 +240,16 @@ static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictio
 			sum_z += vz
 		cx = clampf(sum_x / float(core_xs.size()), -1.1, 1.1)
 		cz = clampf(sum_z / float(core_zs.size()), -0.95, 0.95)
+	if has_head_pos:
+		cx = lerpf(cx, clampf(head_pos.x, -1.1, 1.1), 0.65)
+		cz = lerpf(cz, clampf(head_pos.z, -0.95, 0.95), 0.50)
 
-	var top_ref: float = (head_y + fallback_h * 0.22) if head_y > 0.2 else (max_y + fallback_h * 0.16)
-	var cy: float = clampf(top_ref - fallback_h * 0.34, fallback_h * 0.46, fallback_h * 0.72)
-	var dist: float = clampf(maxf(fallback_h * 1.36, 2.05), 2.05, 2.95)
+	var torso_span: float = (ref_head_y - torso_min_y) if (torso_min_y < INF and ref_head_y > torso_min_y + 0.12) else (fallback_h * 0.44)
+	var dist: float = clampf(torso_span * 2.55, 1.32, 2.28)
+	if _hero_id in ["orin", "kael", "brann", "zhar", "bjorn"]:
+		dist = clampf(dist * 1.12, 1.48, 2.42)
+	var half_h: float = dist * 0.286745
+	var cy: float = clampf(ref_head_y - half_h * 0.24, fallback_h * 0.28, fallback_h * 1.45)
 	return { "cx": cx, "cy": cy, "cz": cz, "dist": dist }
 
 

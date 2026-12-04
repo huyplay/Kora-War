@@ -1,0 +1,530 @@
+extends Control
+## Liên Quân-style Diagonal Split Royal Confrontation VS Loading Intro.
+## Intentionally omits class_name so preload() works without --import cache refresh.
+
+const SPARK_COUNT := 16
+
+var _player_name: String = "Chiến Tướng"
+var _player_rank: String = "Cao Thủ I"
+var _enemy_name: String = "Azael · AI Cao Thủ"
+var _enemy_rank: String = "Cao Thủ · AI"
+var _player_heroes: Array[String] = []
+var _enemy_heroes: Array[String] = []
+
+var _left_wing: Control
+var _right_wing: Control
+var _slash_ctrl: Control
+var _vs_emblem: Control
+var _skip_lbl: Label
+
+var _portrait_rects: Dictionary = {}
+var _intro_tw: Tween = null
+var _on_done: Callable = Callable()
+var _finished: bool = false
+var _instant_qa: bool = false
+var _built: bool = false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 90
+	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
+		Portraits.portrait_ready.connect(_on_portrait_ready)
+	if not _built:
+		_build_visuals()
+
+
+func _exit_tree() -> void:
+	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
+		Portraits.portrait_ready.disconnect(_on_portrait_ready)
+
+
+func setup(
+	p_player_heroes: Array,
+	p_enemy_heroes: Array,
+	p_player_name: String = "",
+	p_enemy_name: String = "",
+	p_player_rank: String = "",
+	p_enemy_rank: String = "",
+) -> void:
+	_player_heroes = _pick_top_heroes(p_player_heroes, GameData.default_arena_deck if GameData != null else [])
+	_enemy_heroes = _pick_top_heroes(p_enemy_heroes, GameData.enemy_arena_deck if GameData != null else [])
+
+	if p_player_name != "":
+		_player_name = p_player_name
+	elif Session != null:
+		_player_name = str(Session.save_data.get("playerName", "Chiến Tướng"))
+
+	if p_player_rank != "":
+		_player_rank = p_player_rank
+	elif Session != null:
+		var wins: int = int(Session.save_data.get("wins", 0))
+		var losses: int = int(Session.save_data.get("losses", 0))
+		var lp: int = maxi(0, 1212 + wins * 28 - losses * 16)
+		_player_rank = "%s · %d LP" % [_rank_title_for_lp(lp), lp]
+
+	if p_enemy_name != "":
+		_enemy_name = p_enemy_name
+	elif PvpClient != null and PvpClient.is_room_active():
+		var opp: String = str(PvpClient.packet.get("opponentName", "Đấu Sĩ PvP")).strip_edges()
+		_enemy_name = opp if opp != "" else "Đấu Sĩ PvP"
+		_enemy_rank = "Đấu Trường PvP"
+	else:
+		_enemy_name = "Azael · AI Cao Thủ"
+		_enemy_rank = p_enemy_rank if p_enemy_rank != "" else "Cao Thủ · AI"
+
+	if _built:
+		_rebuild_visuals()
+
+
+func play_intro(on_done: Callable, instant_qa: bool = false) -> void:
+	_on_done = on_done
+	_instant_qa = instant_qa
+	_finished = false
+	if not _built:
+		_build_visuals()
+
+	var vp_w: float = size.x if size.x > 100.0 else 1280.0
+	var vp_h: float = size.y if size.y > 100.0 else 720.0
+
+	if instant_qa:
+		_left_wing.position.x = 0.0
+		_right_wing.position.x = 0.0
+		_vs_emblem.scale = Vector2.ONE
+		_vs_emblem.modulate.a = 1.0
+		_slash_ctrl.modulate.a = 1.0
+		if _skip_lbl != null:
+			_skip_lbl.visible = false
+		_slash_ctrl.queue_redraw()
+		_vs_emblem.queue_redraw()
+		return
+
+	_left_wing.position.x = -vp_w * 0.62
+	_right_wing.position.x = vp_w * 0.62
+	_vs_emblem.scale = Vector2(2.4, 2.4)
+	_vs_emblem.modulate.a = 0.0
+	_slash_ctrl.modulate.a = 0.0
+
+	if _intro_tw != null and _intro_tw.is_valid():
+		_intro_tw.kill()
+	_intro_tw = create_tween()
+	_intro_tw.tween_property(_left_wing, "position:x", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_intro_tw.parallel().tween_property(_right_wing, "position:x", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_intro_tw.tween_property(_slash_ctrl, "modulate:a", 1.0, 0.08)
+	_intro_tw.parallel().tween_property(_vs_emblem, "modulate:a", 1.0, 0.06)
+	_intro_tw.parallel().tween_property(_vs_emblem, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_intro_tw.tween_callback(func() -> void:
+		if AudioBus != null:
+			AudioBus.play_archetype_sfx("vs_slam", 0.03, -2.5)
+		UiFx.spawn_shockwave_sparks(self, Vector2(vp_w * 0.5, vp_h * 0.5), Color("#FACC15"), 20)
+		UiFx.shake_control(self, 9.0, 0.26)
+	)
+	_intro_tw.tween_interval(0.58)
+	_intro_tw.tween_callback(_complete_intro)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _instant_qa or _finished:
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		accept_event()
+		_complete_intro()
+	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		accept_event()
+		_complete_intro()
+
+
+func _complete_intro() -> void:
+	if _finished or _instant_qa:
+		return
+	_finished = true
+	if _intro_tw != null and _intro_tw.is_valid():
+		_intro_tw.kill()
+	if _on_done.is_valid():
+		var cb: Callable = _on_done
+		_on_done = Callable()
+		cb.call()
+
+
+func _rebuild_visuals() -> void:
+	for ch: Node in get_children():
+		ch.queue_free()
+	_portrait_rects.clear()
+	_built = false
+	_build_visuals()
+
+
+func _build_visuals() -> void:
+	_built = true
+	if _player_heroes.is_empty():
+		_player_heroes = _pick_top_heroes([], GameData.default_arena_deck if GameData != null else [])
+	if _enemy_heroes.is_empty():
+		_enemy_heroes = _pick_top_heroes([], GameData.enemy_arena_deck if GameData != null else [])
+
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color("#080512EB")
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+
+	# Left Sapphire Wing (#0C1E3EF2, border #38BDF8)
+	_left_wing = Control.new()
+	_left_wing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_left_wing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left_wing.draw.connect(_draw_left_wing)
+	add_child(_left_wing)
+	_populate_wing(_left_wing, true)
+
+	# Right Crimson Wing (#2A0D18F2, border #EF4444)
+	_right_wing = Control.new()
+	_right_wing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_right_wing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_right_wing.draw.connect(_draw_right_wing)
+	add_child(_right_wing)
+	_populate_wing(_right_wing, false)
+
+	# Center Golden Diagonal Lightning Slash
+	_slash_ctrl = Control.new()
+	_slash_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_slash_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slash_ctrl.draw.connect(_draw_lightning_slash)
+	add_child(_slash_ctrl)
+
+	# Center Chunky Beveled "VS" Emblem
+	_vs_emblem = Control.new()
+	_vs_emblem.custom_minimum_size = Vector2(184.0, 184.0)
+	_vs_emblem.size = Vector2(184.0, 184.0)
+	_vs_emblem.pivot_offset = Vector2(92.0, 92.0)
+	_vs_emblem.set_anchors_preset(Control.PRESET_CENTER)
+	_vs_emblem.offset_left = -92.0
+	_vs_emblem.offset_top = -92.0
+	_vs_emblem.offset_right = 92.0
+	_vs_emblem.offset_bottom = 92.0
+	_vs_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vs_emblem.draw.connect(_draw_vs_emblem)
+	add_child(_vs_emblem)
+
+	_skip_lbl = Label.new()
+	_skip_lbl.text = "Chạm bất kỳ đâu để bỏ qua ▸▸"
+	_skip_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_skip_lbl.offset_left = -180.0
+	_skip_lbl.offset_right = 180.0
+	_skip_lbl.offset_top = -38.0
+	_skip_lbl.offset_bottom = -12.0
+	_skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skip_lbl.add_theme_font_size_override("font_size", 14)
+	_skip_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	add_child(_skip_lbl)
+
+
+func _populate_wing(wing: Control, is_left: bool) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 14)
+	if is_left:
+		box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		box.offset_left = 54.0
+		box.offset_right = 540.0
+		box.offset_top = 48.0
+		box.offset_bottom = -48.0
+	else:
+		box.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+		box.offset_left = -540.0
+		box.offset_right = -54.0
+		box.offset_top = 48.0
+		box.offset_bottom = -48.0
+	wing.add_child(box)
+
+	var side_col: Color = Color("#38BDF8") if is_left else Color("#EF4444")
+	var dark_col: Color = Color("#08152D") if is_left else Color("#230812")
+	var tag_rib: CcRibbonHeader = CcRibbonHeader.new(
+		"PHE ĐỒNG MINH" if is_left else "PHE ĐỐI THỦ",
+		"gold" if is_left else "crimson",
+	)
+	tag_rib.custom_minimum_size = Vector2(270.0, 38.0)
+	tag_rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(tag_rib)
+
+	# Nameplate with VN Flag (left) or AI/PvP Crest (right) + Player/Opponent Name
+	var name_panel: PanelContainer = PanelContainer.new()
+	name_panel.custom_minimum_size = Vector2(416.0, 0.0)
+	name_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	name_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(dark_col, side_col, Color("#05040A"), 3, 12, 16, 10))
+	box.add_child(name_panel)
+
+	var nhb: HBoxContainer = HBoxContainer.new()
+	nhb.alignment = BoxContainer.ALIGNMENT_CENTER
+	nhb.add_theme_constant_override("separation", 12)
+	nhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_panel.add_child(nhb)
+
+	if is_left:
+		var vn_flag: Control = Control.new()
+		vn_flag.custom_minimum_size = Vector2(44.0, 30.0)
+		vn_flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		vn_flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vn_flag.draw.connect(func() -> void:
+			_draw_vn_flag(vn_flag, Rect2(Vector2.ZERO, vn_flag.size))
+		)
+		nhb.add_child(vn_flag)
+	else:
+		var opp_crest: Control = Control.new()
+		opp_crest.custom_minimum_size = Vector2(36.0, 36.0)
+		opp_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		opp_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		opp_crest.draw.connect(func() -> void:
+			CcDraw.draw_crown_shield(opp_crest, opp_crest.size * 0.5 + Vector2(0.0, 2.0), 16.0, Color("#B91C1C"), Color("#FACC15"))
+		)
+		nhb.add_child(opp_crest)
+
+	var n_vb: VBoxContainer = VBoxContainer.new()
+	n_vb.add_theme_constant_override("separation", 2)
+	n_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nhb.add_child(n_vb)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = _player_name if is_left else _enemy_name
+	name_lbl.add_theme_font_size_override("font_size", 24)
+	name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
+	n_vb.add_child(name_lbl)
+
+	var rank_pill: PanelContainer = PanelContainer.new()
+	rank_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rank_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rank_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), Color("#FACC15") if is_left else Color("#FCA5A5")))
+	n_vb.add_child(rank_pill)
+
+	var rank_hb: HBoxContainer = HBoxContainer.new()
+	rank_hb.add_theme_constant_override("separation", 6)
+	rank_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rank_pill.add_child(rank_hb)
+	rank_hb.add_child(CcDraw.make_trophy_control(Vector2(18.0, 18.0)))
+	var rank_lbl: Label = Label.new()
+	rank_lbl.text = _player_rank if is_left else _enemy_rank
+	rank_lbl.add_theme_font_size_override("font_size", 13)
+	rank_lbl.add_theme_color_override("font_color", Color("#FEF08A") if is_left else Color("#FECACA"))
+	rank_hb.add_child(rank_lbl)
+
+	# Top 3 Hero Portraits Row
+	var hero_row: HBoxContainer = HBoxContainer.new()
+	hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hero_row.add_theme_constant_override("separation", 12)
+	hero_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(hero_row)
+
+	var heroes: Array[String] = _player_heroes if is_left else _enemy_heroes
+	for idx: int in range(mini(3, heroes.size())):
+		var hid: String = heroes[idx]
+		var h_cfg: Dictionary = GameData.get_hero(hid) if GameData != null else {}
+		var h_name: String = str(h_cfg.get("name", hid))
+		var h_role: String = str(h_cfg.get("role", "vanguard"))
+		var h_cost: int = int(h_cfg.get("cost", 3))
+		var r_col: Color = CardView.border_for_rarity(CardView.rarity_for_cost(h_cost))
+
+		var frame: PanelContainer = PanelContainer.new()
+		frame.custom_minimum_size = Vector2(128.0, 174.0)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#141024"), r_col, Color("#07050F"), 3, 10, 6, 6))
+		hero_row.add_child(frame)
+
+		var fvb: VBoxContainer = VBoxContainer.new()
+		fvb.add_theme_constant_override("separation", 4)
+		fvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(fvb)
+
+		var tex_rect: TextureRect = TextureRect.new()
+		tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if Portraits != null:
+			tex_rect.texture = Portraits.get_portrait(hid)
+		fvb.add_child(tex_rect)
+
+		var rect_key: String = "%s_%d_%s" % [hid, idx, "L" if is_left else "R"]
+		_portrait_rects[rect_key] = [hid, tex_rect]
+
+		var cap_hb: HBoxContainer = HBoxContainer.new()
+		cap_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		cap_hb.add_theme_constant_override("separation", 4)
+		cap_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fvb.add_child(cap_hb)
+		cap_hb.add_child(CcIcons.make_control("role", h_role, Vector2(16.0, 16.0), false))
+		var nl: Label = Label.new()
+		nl.text = h_name
+		nl.add_theme_font_size_override("font_size", 13)
+		nl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		cap_hb.add_child(nl)
+
+
+func _draw_left_wing() -> void:
+	var s: Vector2 = _left_wing.size
+	if s.x <= 1.0:
+		return
+	var poly: PackedVector2Array = PackedVector2Array([
+		Vector2(-32.0, 0.0),
+		Vector2(s.x * 0.565, 0.0),
+		Vector2(s.x * 0.435, s.y),
+		Vector2(-32.0, s.y),
+	])
+	CcDraw.draw_grad_poly(_left_wing, poly, Color("#0C1E3EF2"), Color("#071228F5"))
+	# Royal sapphire diagonal edge highlight
+	_left_wing.draw_line(poly[1], poly[2], Color("#38BDF8"), 4.5, true)
+	# Subtle arcane geometric sheen stripes
+	for k: int in range(3):
+		var ox: float = 90.0 + float(k) * 110.0
+		_left_wing.draw_line(Vector2(ox, 0.0), Vector2(ox - 120.0, s.y), Color(0.22, 0.74, 0.97, 0.07), 18.0, true)
+
+
+func _draw_right_wing() -> void:
+	var s: Vector2 = _right_wing.size
+	if s.x <= 1.0:
+		return
+	var poly: PackedVector2Array = PackedVector2Array([
+		Vector2(s.x * 0.565, 0.0),
+		Vector2(s.x + 32.0, 0.0),
+		Vector2(s.x + 32.0, s.y),
+		Vector2(s.x * 0.435, s.y),
+	])
+	CcDraw.draw_grad_poly(_right_wing, poly, Color("#2A0D18F2"), Color("#18060DF5"))
+	_right_wing.draw_line(poly[0], poly[3], Color("#EF4444"), 4.5, true)
+	for k: int in range(3):
+		var ox: float = s.x - 90.0 - float(k) * 110.0
+		_right_wing.draw_line(Vector2(ox, 0.0), Vector2(ox - 120.0, s.y), Color(0.94, 0.27, 0.27, 0.07), 18.0, true)
+
+
+func _draw_lightning_slash() -> void:
+	var s: Vector2 = _slash_ctrl.size
+	if s.x <= 1.0:
+		return
+	var top_p: Vector2 = Vector2(s.x * 0.565, -8.0)
+	var bot_p: Vector2 = Vector2(s.x * 0.435, s.y + 8.0)
+	var bolt: PackedVector2Array = PackedVector2Array([
+		top_p,
+		top_p.lerp(bot_p, 0.18) + Vector2(8.0, 0.0),
+		top_p.lerp(bot_p, 0.34) + Vector2(-9.0, 0.0),
+		top_p.lerp(bot_p, 0.50) + Vector2(5.0, 0.0),
+		top_p.lerp(bot_p, 0.66) + Vector2(-8.0, 0.0),
+		top_p.lerp(bot_p, 0.84) + Vector2(9.0, 0.0),
+		bot_p,
+	])
+	_slash_ctrl.draw_polyline(bolt, Color("#09070F"), 10.0, true)
+	_slash_ctrl.draw_polyline(bolt, Color(0.96, 0.62, 0.04, 0.42), 18.0, true)
+	_slash_ctrl.draw_polyline(bolt, Color("#FACC15"), 6.5, true)
+	_slash_ctrl.draw_polyline(bolt, Color("#FEF9C3"), 2.4, true)
+
+	# Docked golden burst sparks & aura rings when QA static mode or post-slam
+	if _instant_qa:
+		var c: Vector2 = s * 0.5
+		_slash_ctrl.draw_circle(c, 132.0, Color(0.98, 0.78, 0.14, 0.12))
+		_slash_ctrl.draw_arc(c, 118.0, 0.0, TAU, 48, Color(0.98, 0.82, 0.22, 0.55), 3.0, true)
+		_slash_ctrl.draw_arc(c, 154.0, 0.0, TAU, 48, Color(0.98, 0.96, 0.78, 0.30), 2.0, true)
+		for i: int in range(SPARK_COUNT):
+			var a: float = float(i) * TAU / float(SPARK_COUNT) + 0.18
+			var dir: Vector2 = Vector2(cos(a), sin(a))
+			var dist: float = 104.0 + float((i * 29) % 58)
+			var sp: Vector2 = c + dir * dist
+			var perp: Vector2 = Vector2(-dir.y, dir.x)
+			var r_s: float = 6.5 if i % 2 == 0 else 4.5
+			var d_pts: PackedVector2Array = PackedVector2Array([
+				sp + dir * r_s * 1.9,
+				sp + perp * r_s * 0.7,
+				sp - dir * r_s * 1.4,
+				sp - perp * r_s * 0.7,
+			])
+			_slash_ctrl.draw_colored_polygon(d_pts, Color("#FEF9C3") if i % 2 == 0 else Color("#FACC15"))
+
+
+func _draw_vs_emblem() -> void:
+	var c: Vector2 = _vs_emblem.size * 0.5
+	# Crossed golden blades behind VS octagon
+	for sx: float in [-1.0, 1.0]:
+		var hilt: Vector2 = c + Vector2(-sx * 64.0, 52.0)
+		var tip: Vector2 = c + Vector2(sx * 68.0, -56.0)
+		_vs_emblem.draw_line(hilt, tip, Color("#09070F"), 11.0, true)
+		_vs_emblem.draw_line(hilt, tip, Color("#E2E8F0"), 6.0, true)
+		_vs_emblem.draw_circle(hilt, 7.5, Color("#FACC15"))
+
+	var box_r: Rect2 = Rect2(c - Vector2(60.0, 52.0), Vector2(120.0, 104.0))
+	CcDraw.draw_beveled_octagon(
+		_vs_emblem,
+		box_r,
+		22.0,
+		Color("#B91C1C"),
+		Color("#FEF08A"),
+		Color("#450A0A"),
+		Color("#FACC15"),
+		4.0,
+		false,
+	)
+	var f_bold: Font = ThemeFactory.font_bold()
+	if f_bold != null:
+		_vs_emblem.draw_string_outline(f_bold, Vector2(0.0, c.y + 18.0), "VS", HORIZONTAL_ALIGNMENT_CENTER, _vs_emblem.size.x, 52, 8, Color("#09070F"))
+		_vs_emblem.draw_string(f_bold, Vector2(0.0, c.y + 18.0), "VS", HORIZONTAL_ALIGNMENT_CENTER, _vs_emblem.size.x, 52, Color("#FEF08A"))
+
+
+static func _draw_vn_flag(ci: CanvasItem, rect: Rect2) -> void:
+	ci.draw_rect(Rect2(rect.position + Vector2(0.0, 2.0), rect.size), Color(0.0, 0.0, 0.0, 0.5))
+	ci.draw_rect(rect, Color("#DA251D"))
+	ci.draw_rect(rect, Color("#FACC15"), false, 1.6)
+	var c: Vector2 = rect.get_center()
+	var r_out: float = minf(rect.size.x, rect.size.y) * 0.34
+	var r_in: float = r_out * 0.39
+	var star: PackedVector2Array = PackedVector2Array()
+	for i: int in range(10):
+		var ang: float = -PI * 0.5 + float(i) * (PI / 5.0)
+		var rad: float = r_out if i % 2 == 0 else r_in
+		star.append(c + Vector2(cos(ang), sin(ang)) * rad)
+	ci.draw_colored_polygon(star, Color("#FFFF00"))
+
+
+func _on_portrait_ready(hid: String, tex: Texture2D) -> void:
+	for k_var: Variant in _portrait_rects.keys():
+		var pair: Array = _portrait_rects[k_var] as Array
+		if pair.size() == 2 and str(pair[0]) == hid:
+			var tr: TextureRect = pair[1] as TextureRect
+			if tr != null and is_instance_valid(tr):
+				tr.texture = tex
+
+
+static func _pick_top_heroes(cards: Array, fallback: Array) -> Array[String]:
+	var unique_ids: Array[String] = []
+	for src: Array in [cards, fallback]:
+		for item: Variant in src:
+			var cid: String = str((item as Dictionary).get("id", "")) if item is Dictionary else str(item)
+			if cid == "" or DrawDeck.is_spell_id(cid) or unique_ids.has(cid):
+				continue
+			if GameData != null and GameData.get_hero(cid).is_empty():
+				continue
+			unique_ids.append(cid)
+		if unique_ids.size() >= 3:
+			break
+	unique_ids.sort_custom(func(a: String, b: String) -> bool:
+		var ca: int = int(GameData.get_hero(a).get("cost", 0)) if GameData != null else 0
+		var cb: int = int(GameData.get_hero(b).get("cost", 0)) if GameData != null else 0
+		return ca > cb
+	)
+	var out: Array[String] = []
+	for i: int in range(mini(3, unique_ids.size())):
+		out.append(unique_ids[i])
+	return out
+
+
+static func _rank_title_for_lp(lp: int) -> String:
+	var tiers: Array[Array] = [
+		[1500, "Thách Đấu"],
+		[1200, "Cao Thủ"],
+		[1000, "Tinh Anh"],
+		[800, "Kim Cương"],
+		[600, "Bạch Kim"],
+		[400, "Vàng"],
+		[200, "Bạc"],
+		[0, "Đồng"],
+	]
+	for t: Array in tiers:
+		if lp >= int(t[0]):
+			return str(t[1])
+	return "Đồng"

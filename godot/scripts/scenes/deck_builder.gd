@@ -18,11 +18,19 @@ var _toast_lbl: Label
 var _toast_tw: Tween
 var _tooltip: CardTooltip
 var _filter_btns: Dictionary = {}
+var _slot_btns: Array[CcBevelButton] = []
+var _mana_lbl: Label
+var _meta_presets: Array[Dictionary] = []
+var _meta_btns: Array[CcBevelButton] = []
+var _meta_info_lbl: Label
+var _apply_meta_btn: CcBevelButton
+var _selected_meta_idx: int = 0
 
 
 func _ready() -> void:
 	theme = ThemeFactory.build()
 	_cards = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
+	_meta_presets = Session.get_meta_presets() if Session != null else []
 	_build_ui()
 	_populate_catalog()
 	_refresh_all()
@@ -31,12 +39,22 @@ func _ready() -> void:
 		vp.size_changed.connect(_update_grid_cols)
 	call_deferred("_update_grid_cols")
 
-	if QA != null and QA.active and (QA.scenario == "card-detail" or QA.scenario == "forge-upgrade"):
-		call_deferred("_open_qa_card_detail")
+	if QA != null and QA.active:
+		if QA.scenario == "card-detail" or QA.scenario == "forge-upgrade":
+			call_deferred("_open_qa_card_detail")
+		elif QA.scenario == "deck-slots":
+			_selected_meta_idx = 0
+			if _apply_meta_btn != null:
+				_apply_meta_btn.set_sparkle(true)
+			_update_slot_and_meta_ui()
 
 
 func _open_qa_card_detail() -> void:
 	if _tooltip != null:
+		if QA != null and QA.scenario == "forge-upgrade" and Session != null:
+			var lv_map: Dictionary = Session.save_data.get("cardLevels", {}) as Dictionary
+			lv_map["vesper"] = 2
+			Session.save_data["cardLevels"] = lv_map
 		_tooltip.show_for("vesper")
 		if QA != null and QA.scenario == "forge-upgrade":
 			_tooltip.play_forge_ceremony("vesper", 2)
@@ -128,19 +146,102 @@ func _build_ui() -> void:
 	_grid.add_theme_constant_override("v_separation", 10)
 	_scroll_left.add_child(_grid)
 
+	var right_col_vb: VBoxContainer = VBoxContainer.new()
+	right_col_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col_vb.size_flags_stretch_ratio = 0.38
+	right_col_vb.custom_minimum_size = Vector2(356.0, 0.0)
+	right_col_vb.add_theme_constant_override("separation", 6)
+	body_hb.add_child(right_col_vb)
+
+	# 3 Deck Slot Tabs (BỘ 1 / BỘ 2 / BỘ 3) + Average Mana Pill above right active deck panel
+	var slot_tabs_hb: HBoxContainer = HBoxContainer.new()
+	slot_tabs_hb.add_theme_constant_override("separation", 6)
+	right_col_vb.add_child(slot_tabs_hb)
+
+	_slot_btns.clear()
+	for s_idx: int in range(3):
+		var sb_tab: CcBevelButton = CcBevelButton.new("BỘ %d" % (s_idx + 1), "stone", 8.0)
+		sb_tab.custom_minimum_size = Vector2(68.0, 36.0)
+		sb_tab.add_theme_font_size_override("font_size", 13)
+		var cap_s: int = s_idx
+		sb_tab.pressed.connect(func() -> void: _on_slot_tab_pressed(cap_s))
+		slot_tabs_hb.add_child(sb_tab)
+		_slot_btns.append(sb_tab)
+
+	var mana_sp: Control = Control.new()
+	mana_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot_tabs_hb.add_child(mana_sp)
+
+	var mana_pill: PanelContainer = PanelContainer.new()
+	mana_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mana_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#12263AE8"), Color("#38BDF8")))
+	slot_tabs_hb.add_child(mana_pill)
+
+	_mana_lbl = Label.new()
+	_mana_lbl.text = "⚡ Mana TB: 3.1"
+	_mana_lbl.add_theme_font_size_override("font_size", 13)
+	_mana_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	mana_pill.add_child(_mana_lbl)
+
 	var right_panel: PanelContainer = PanelContainer.new()
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.size_flags_stretch_ratio = 0.38
-	right_panel.custom_minimum_size = Vector2(336.0, 0.0)
+	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
-	body_hb.add_child(right_panel)
+	right_col_vb.add_child(right_panel)
 
 	var right_vb: VBoxContainer = VBoxContainer.new()
-	right_vb.add_theme_constant_override("separation", 6)
+	right_vb.add_theme_constant_override("separation", 4)
 	right_panel.add_child(right_vb)
 
 	_deck_ribbon = CcRibbonHeader.new("Bộ Bài Ra Trận (14/14)", "gold")
 	right_vb.add_child(_deck_ribbon)
+
+	# Meta Preset Bar (3 curated 14-card meta decks + ÁP DỤNG META)
+	var meta_panel: PanelContainer = PanelContainer.new()
+	meta_panel.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#241A38"), Color("#A855F7"), 2, 8, 6, 4))
+	right_vb.add_child(meta_panel)
+
+	var meta_vb: VBoxContainer = VBoxContainer.new()
+	meta_vb.add_theme_constant_override("separation", 3)
+	meta_panel.add_child(meta_vb)
+
+	var meta_tabs_hb: HBoxContainer = HBoxContainer.new()
+	meta_tabs_hb.add_theme_constant_override("separation", 4)
+	meta_vb.add_child(meta_tabs_hb)
+
+	_meta_btns.clear()
+	var short_names: Array[String] = ["Bình Minh", "Lôi Đình", "Hư Không"]
+	for m_idx: int in range(_meta_presets.size()):
+		var p_dict: Dictionary = _meta_presets[m_idx]
+		var s_title: String = short_names[m_idx] if m_idx < short_names.size() else str(p_dict.get("name", "Meta"))
+		var mb: CcBevelButton = CcBevelButton.new(s_title, "stone", 6.0)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.custom_minimum_size = Vector2(0.0, 26.0)
+		mb.add_theme_font_size_override("font_size", 11)
+		var cap_m: int = m_idx
+		mb.pressed.connect(func() -> void:
+			_selected_meta_idx = cap_m
+			_update_slot_and_meta_ui()
+		)
+		meta_tabs_hb.add_child(mb)
+		_meta_btns.append(mb)
+
+	var meta_apply_hb: HBoxContainer = HBoxContainer.new()
+	meta_apply_hb.add_theme_constant_override("separation", 6)
+	meta_vb.add_child(meta_apply_hb)
+
+	_meta_info_lbl = Label.new()
+	_meta_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_info_lbl.add_theme_font_size_override("font_size", 11)
+	_meta_info_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	_meta_info_lbl.clip_text = true
+	meta_apply_hb.add_child(_meta_info_lbl)
+
+	_apply_meta_btn = CcBevelButton.new("ÁP DỤNG META", "amber", 8.0)
+	_apply_meta_btn.set_sheen(true)
+	_apply_meta_btn.custom_minimum_size = Vector2(124.0, 28.0)
+	_apply_meta_btn.add_theme_font_size_override("font_size", 11)
+	_apply_meta_btn.pressed.connect(_on_apply_meta_pressed)
+	meta_apply_hb.add_child(_apply_meta_btn)
 
 	var scroll_right: ScrollContainer = ScrollContainer.new()
 	scroll_right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -149,7 +250,7 @@ func _build_ui() -> void:
 
 	_deck_list = VBoxContainer.new()
 	_deck_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_deck_list.add_theme_constant_override("separation", 5)
+	_deck_list.add_theme_constant_override("separation", 3)
 	scroll_right.add_child(_deck_list)
 
 	_synergy_flow = HFlowContainer.new()
@@ -158,7 +259,7 @@ func _build_ui() -> void:
 	right_vb.add_child(_synergy_flow)
 
 	_status_lbl = Label.new()
-	_status_lbl.add_theme_font_size_override("font_size", 15)
+	_status_lbl.add_theme_font_size_override("font_size", 13)
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_vb.add_child(_status_lbl)
 
@@ -167,8 +268,8 @@ func _build_ui() -> void:
 	right_vb.add_child(btn_row)
 
 	var reset_btn: CcBevelButton = CcBevelButton.new("MẶC ĐỊNH", "stone", 10.0)
-	reset_btn.custom_minimum_size = Vector2(124.0, 54.0)
-	reset_btn.add_theme_font_size_override("font_size", 16)
+	reset_btn.custom_minimum_size = Vector2(120.0, 48.0)
+	reset_btn.add_theme_font_size_override("font_size", 15)
 	reset_btn.pressed.connect(func() -> void:
 		_cards = GameData.default_arena_deck.duplicate()
 		_refresh_all()
@@ -178,8 +279,8 @@ func _build_ui() -> void:
 	_save_btn = CcBevelButton.new("LƯU & VỀ SẢNH", "green", 12.0)
 	_save_btn.set_sparkle(true)
 	_save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_save_btn.custom_minimum_size = Vector2(180.0, 54.0)
-	_save_btn.add_theme_font_size_override("font_size", 18)
+	_save_btn.custom_minimum_size = Vector2(170.0, 48.0)
+	_save_btn.add_theme_font_size_override("font_size", 17)
 	_save_btn.pressed.connect(_on_save_pressed)
 	btn_row.add_child(_save_btn)
 
@@ -305,11 +406,15 @@ func _refresh_all() -> void:
 	var err: String = DrawDeck.deck_error(_cards, gp, GameData.heroes_by_id, true)
 	var ok: bool = (err == "")
 
+	var active_slot: int = Session.get_active_deck_slot() if Session != null else 0
 	if _deck_ribbon != null:
-		_deck_ribbon.title_text = "Bộ Bài Ra Trận (%d/14)" % _cards.size()
+		_deck_ribbon.title_text = "Bộ Bài %d (%d/14)" % [active_slot + 1, _cards.size()]
 		_deck_ribbon.queue_redraw()
 	if _header != null:
-		_header.refresh_from_session("BỘ BÀI & RÈN (%d/14)" % _cards.size())
+		_header.refresh_from_session("BỘ BÀI %d (%d/14)" % [active_slot + 1, _cards.size()])
+	if _mana_lbl != null:
+		_mana_lbl.text = "⚡ Mana TB: %.1f" % _compute_avg_mana(_cards)
+	_update_slot_and_meta_ui()
 
 	_status_lbl.text = "Bộ bài hợp lệ ✓ · Giữ lì thẻ để xem chỉ số" if ok else err
 	_status_lbl.add_theme_color_override("font_color", Color("#4ADE80") if ok else Color("#FCA5A5"))
@@ -333,25 +438,25 @@ func _refresh_all() -> void:
 		ch.queue_free()
 	for cid: String in order:
 		var row_btn: Button = Button.new()
-		row_btn.custom_minimum_size = Vector2(0.0, 58.0)
+		row_btn.custom_minimum_size = Vector2(0.0, 40.0)
 		row_btn.add_theme_stylebox_override("normal", ThemeFactory.stat_row_style())
 		var row_hb: HBoxContainer = HBoxContainer.new()
 		row_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row_hb.offset_left = 6.0
 		row_hb.offset_right = -10.0
 		row_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row_hb.add_theme_constant_override("separation", 10)
+		row_hb.add_theme_constant_override("separation", 8)
 		row_btn.add_child(row_hb)
 
 		var mini: CardView = CardView.new()
-		mini.setup(cid, -1, true, Vector2(46.0, 52.0), true)
+		mini.setup(cid, -1, true, Vector2(34.0, 38.0), true)
 		mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_hb.add_child(mini)
 
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
 		var info: Dictionary = GameData.get_spell(cid) if is_sp else GameData.get_hero(cid)
 		if not is_sp:
-			var r_ic: Control = CcIcons.make_control("role", str(info.get("role", "vanguard")), Vector2(24.0, 24.0), true)
+			var r_ic: Control = CcIcons.make_control("role", str(info.get("role", "vanguard")), Vector2(20.0, 20.0), true)
 			row_hb.add_child(r_ic)
 
 		var name_vb: VBoxContainer = VBoxContainer.new()
@@ -363,20 +468,20 @@ func _refresh_all() -> void:
 
 		var name_lbl: Label = Label.new()
 		name_lbl.text = str(info.get("name", cid))
-		name_lbl.add_theme_font_size_override("font_size", 16)
+		name_lbl.add_theme_font_size_override("font_size", 14)
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_vb.add_child(name_lbl)
 
 		var sub_lbl: Label = Label.new()
 		sub_lbl.text = "Phép Chiến Thuật" if is_sp else CcIcons.role_combat_title_vi(str(info.get("role", "vanguard"))).split(" · ")[0]
-		sub_lbl.add_theme_font_size_override("font_size", 11)
+		sub_lbl.add_theme_font_size_override("font_size", 10)
 		sub_lbl.add_theme_color_override("font_color", Color("#93C5FD") if is_sp else CcIcons.role_color(str(info.get("role", "vanguard"))).lightened(0.25))
 		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_vb.add_child(sub_lbl)
 
 		var info_btn: Button = Button.new()
 		info_btn.text = "ℹ"
-		info_btn.custom_minimum_size = Vector2(32.0, 32.0)
+		info_btn.custom_minimum_size = Vector2(28.0, 28.0)
 		info_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var inspect_id: String = cid
 		info_btn.pressed.connect(func() -> void:
@@ -420,6 +525,61 @@ func _refresh_all() -> void:
 		p.add_child(l)
 
 
+func _compute_avg_mana(cards_arr: Array) -> float:
+	if cards_arr.is_empty():
+		return 0.0
+	var total: float = 0.0
+	for cid_var: Variant in cards_arr:
+		var cid: String = str(cid_var)
+		var is_sp: bool = DrawDeck.is_spell_id(cid)
+		var info: Dictionary = GameData.get_spell(cid) if is_sp else GameData.get_hero(cid)
+		total += float(info.get("cost", 3))
+	return total / float(cards_arr.size())
+
+
+func _update_slot_and_meta_ui() -> void:
+	var active_slot: int = Session.get_active_deck_slot() if Session != null else 0
+	for i: int in range(_slot_btns.size()):
+		var sb: CcBevelButton = _slot_btns[i]
+		var is_act: bool = (i == active_slot)
+		sb.configure("amber" if is_act else "stone")
+		sb.set_sparkle(is_act)
+	for j: int in range(_meta_btns.size()):
+		var mb: CcBevelButton = _meta_btns[j]
+		var is_sel: bool = (j == _selected_meta_idx)
+		mb.configure("purple" if is_sel else "stone")
+		mb.set_sheen(is_sel)
+	if _meta_info_lbl != null and _selected_meta_idx >= 0 and _selected_meta_idx < _meta_presets.size():
+		var p: Dictionary = _meta_presets[_selected_meta_idx]
+		var avg_m: float = _compute_avg_mana(p.get("cards", []) as Array)
+		_meta_info_lbl.text = "✦ %s · %.1f⚡" % [str(p.get("name", "")), avg_m]
+
+
+func _on_slot_tab_pressed(slot_idx: int) -> void:
+	if Session != null:
+		if is_valid():
+			Session.set_deck(_cards)
+		Session.switch_deck_slot(slot_idx)
+		_cards = Session.get_deck()
+	_refresh_all()
+	_show_toast("Đã chuyển sang Bộ Bài %d" % (slot_idx + 1), Color("#86EFAC"))
+
+
+func _on_apply_meta_pressed() -> void:
+	if _selected_meta_idx < 0 or _selected_meta_idx >= _meta_presets.size():
+		return
+	var preset: Dictionary = _meta_presets[_selected_meta_idx]
+	_cards.clear()
+	for c_var: Variant in (preset.get("cards", []) as Array):
+		_cards.append(str(c_var))
+	if Session != null and is_valid():
+		Session.set_deck(_cards)
+	_refresh_all()
+	_show_toast("Đã áp dụng Meta: %s ✓" % str(preset.get("name", "")), Color("#FDE047"))
+	if AudioBus != null:
+		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -4.0)
+
+
 func _on_save_pressed() -> void:
 	if not is_valid():
 		return
@@ -430,11 +590,12 @@ func _on_save_pressed() -> void:
 		Router.go("lobby")
 
 
-func _show_toast(msg: String) -> void:
+func _show_toast(msg: String, col: Color = Color("#FB7185")) -> void:
 	_toast_lbl.text = msg
+	_toast_lbl.add_theme_color_override("font_color", col)
 	_toast_lbl.modulate.a = 1.0
 	if _toast_tw != null:
 		_toast_tw.kill()
 	_toast_tw = create_tween()
-	_toast_tw.tween_interval(0.7)
+	_toast_tw.tween_interval(0.9)
 	_toast_tw.tween_property(_toast_lbl, "modulate:a", 0.0, 0.7)

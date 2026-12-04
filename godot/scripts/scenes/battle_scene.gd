@@ -41,6 +41,8 @@ func _ready() -> void:
 		_trigger_qa_hero_drag_preview()
 	elif QA != null and QA.active and QA.scenario == "battle-vfx":
 		_trigger_qa_vfx_showcase()
+	elif QA != null and QA.active and QA.scenario == "battle-ult":
+		_trigger_qa_ult_showcase()
 	elif QA != null and QA.active and QA.scenario == "battle-perf":
 		_perf_last_usec = Time.get_ticks_usec()
 
@@ -144,6 +146,29 @@ func _setup_qa_scenario(scen: String) -> void:
 	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
 	controller.start_match(p_deck, e_deck, 2026, "normal")
 	var sim: BattleSim = controller.sim
+
+	if scen == "battle-ult":
+		for _ut: int in range(90):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+		var solan_uid: int = controller.sandbox_spawn_hero(0, "solan", 3, 1, -1.8)
+		controller.sandbox_spawn_hero(0, "ezran", 2, 2, -4.0)
+		controller.sandbox_spawn_hero(0, "kael", 2, 0, -2.8)
+		controller.sandbox_spawn_hero(1, "brann", 2, 1, 1.3)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 2.5)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 0, 2.2)
+		for u_ult: Dictionary in sim.units:
+			if int(u_ult.get("id", -1)) == solan_uid:
+				u_ult["skillCd"] = 2.5
+			elif int(u_ult.get("side", 0)) == 1:
+				u_ult["hp"] = float(u_ult.get("maxHp", 100.0)) * 0.68
+		controller.last_event_id = int((sim.events.back() as Dictionary).get("id", 0)) if not sim.events.is_empty() else 0
+		controller.sync_views(1.0)
+		if camera_rig != null:
+			camera_rig.reset_view()
+		return
 
 	if scen == "battle-perf":
 		var tick_limit: int = 0
@@ -266,6 +291,38 @@ func _fire_qa_vfx_after_frames(frames: int) -> void:
 		var tv0: StructureView = arena.tower_views["0-0"] as StructureView
 		tv0.play_fire_pulse()
 		vfx.tower_cannon_shot(tv0.turret_muzzle_world_pos(), Vector3(1.2, 0.0, LaneSpace.LANES[0]), 0)
+
+
+func _trigger_qa_ult_showcase() -> void:
+	var lead_frames: int = maxi(2, (QA.wait_frames if QA != null else 45) - 8)
+	_fire_qa_ult_after_frames(lead_frames)
+
+
+func _fire_qa_ult_after_frames(frames: int) -> void:
+	for _i: int in range(frames):
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if not is_inside_tree() or vfx == null:
+		return
+	var solan_pos: Vector3 = Vector3(-1.8, 0.0, LaneSpace.LANES[1])
+	for uv_var: Variant in controller.unit_views.values():
+		var uv: UnitView = uv_var as UnitView
+		if uv != null and is_instance_valid(uv) and uv.hero_id == "solan" and uv.star >= 3 and uv.side == 0:
+			solan_pos = uv.position
+			uv._play_ultimate_motion()
+			if uv.hp_bar != null:
+				uv.hp_bar.set_skill_ratio(0.98)
+			if uv.model != null:
+				uv.model.play_state("cast")
+				uv.model.flash_rim(Color("#FACC15"), 0.24)
+			break
+	var imp_pos: Vector3 = solan_pos + Vector3(2.5, 0.0, 0.0)
+	vfx.hero_skill_vfx("solan", solan_pos, imp_pos, 0, "Nhật Trảm")
+	vfx.damage_number(imp_pos + Vector3(-0.35, 0.15, 0.72), 285, "crit")
+	vfx.damage_number(imp_pos + Vector3(1.15, 0.10, -0.58), 192, "crit")
+	if camera_rig != null:
+		camera_rig.punch_in(solan_pos.lerp(imp_pos, 0.40), 0.94, 0.35)
 
 
 func _record_perf_frame() -> void:

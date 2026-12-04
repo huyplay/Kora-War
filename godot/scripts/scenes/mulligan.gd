@@ -3,6 +3,7 @@ extends Node3D
 ## Gold Ribbon Header, Castle Crush Rarity Cards, and Octagonal Emerald CTA.
 
 const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
+const CcVsIntro := preload("res://scripts/ui/widgets/cc_vs_intro.gd")
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var cam: Camera3D = $Camera3D
@@ -43,6 +44,8 @@ func _ready() -> void:
 		for i: int in range(mini(2, hand.size())):
 			selected_uids.append(int((hand[i] as Dictionary)["uid"]))
 	_refresh_cards()
+	if QA != null and QA.active and QA.scenario == "vs-intro":
+		_show_vs_intro(Callable(), true)
 
 
 func _process(delta: float) -> void:
@@ -359,8 +362,35 @@ func confirm() -> String:
 	_confirmed = true
 	if AudioBus != null:
 		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
-	Router.go("battle")
+	var skip_intro: bool = Router.suppress_navigation or (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+	if skip_intro:
+		Router.go("battle")
+		return ""
+	if _confirm_btn != null:
+		_confirm_btn.disabled = true
+	_show_vs_intro(func() -> void:
+		if is_inside_tree():
+			Router.go("battle")
+	, false)
 	return ""
+
+
+func _show_vs_intro(on_done: Callable, instant_qa: bool) -> void:
+	var p_cards: Array = []
+	var e_cards: Array = []
+	if _sim != null:
+		if _sim.hands.size() > 0:
+			p_cards.append_array(_sim.hands[0] as Array)
+		if _sim.decks.size() > 0:
+			p_cards.append_array(_sim.decks[0] as Array)
+		if _sim.hands.size() > 1:
+			e_cards.append_array(_sim.hands[1] as Array)
+		if _sim.decks.size() > 1:
+			e_cards.append_array(_sim.decks[1] as Array)
+	var vs: Control = CcVsIntro.new()
+	root_ui.add_child(vs)
+	vs.call("setup", p_cards, e_cards)
+	vs.call("play_intro", on_done, instant_qa)
 
 
 func _submit_pvp_mulligan() -> void:

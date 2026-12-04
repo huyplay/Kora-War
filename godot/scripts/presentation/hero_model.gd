@@ -16,6 +16,10 @@ var _facing_pivot: Node3D
 var _pivot: Node3D
 var _anim_player: AnimationPlayer
 var _ring_mesh: MeshInstance3D
+var _crown_piv: Node3D = null
+var _gold_feet_ring: MeshInstance3D = null
+var _crown_t: float = 0.0
+var _flash_tw: Tween = null
 var _clips_map: Dictionary = {}
 var _loop_state: String = "idle"
 var _current_state: String = ""
@@ -67,6 +71,17 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 			_anim_player.animation_finished.connect(_on_animation_finished)
 
 	set_team_ring(side)
+	if star >= 3:
+		_build_star_crown()
+
+
+func _process(delta: float) -> void:
+	_crown_t += delta
+	if _crown_piv != null and is_instance_valid(_crown_piv):
+		_crown_piv.rotation.y = _crown_t * 2.2
+		_crown_piv.position.y = resolved_height + 0.12 + sin(_crown_t * 3.0) * 0.03
+	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
+		_gold_feet_ring.rotation.y = -_crown_t * 1.4
 
 
 func setup_structure(struct_key: String, p_side: int, default_height: float = 4.2) -> void:
@@ -102,10 +117,45 @@ func setup_structure(struct_key: String, p_side: int, default_height: float = 4.
 
 	if not loaded_real_glb:
 		_build_structure_fallback(target_h, p_side)
+	elif struct_key == "core" and p_side == 1:
+		_tint_enemy_core_crimson()
 
 	resolved_height = target_h
 	_normalize_pivot_bounds(resolved_height)
 	_facing_pivot.rotation.y = (PI / 2.0) if p_side == 0 else (-PI / 2.0)
+
+
+func _tint_enemy_core_crimson() -> void:
+	if _pivot == null:
+		return
+	var red_mat: StandardMaterial3D = StandardMaterial3D.new()
+	red_mat.albedo_color = Color("#EF4444")
+	red_mat.emission_enabled = true
+	red_mat.emission = Color("#EF4444")
+	red_mat.emission_energy_multiplier = 1.25
+	red_mat.roughness = 0.28
+	red_mat.metallic = 0.25
+
+	var dark_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dark_stone_mat.albedo_color = Color("#3F2A32")
+	dark_stone_mat.roughness = 0.85
+
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(_pivot, meshes)
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh == null:
+			continue
+		var surf_cnt: int = mi.mesh.get_surface_count()
+		if surf_cnt <= 0:
+			mi.material_override = red_mat
+			continue
+		for s_idx: int in range(surf_cnt):
+			var orig: Material = mi.get_active_material(s_idx)
+			var mat_name: String = orig.resource_name.to_lower() if orig != null else ""
+			if mat_name.contains("destroyed"):
+				mi.set_surface_override_material(s_idx, dark_stone_mat)
+			else:
+				mi.set_surface_override_material(s_idx, red_mat)
 
 
 func set_team_ring(p_side: int) -> void:
@@ -135,6 +185,102 @@ func set_team_ring(p_side: int) -> void:
 	_ring_mesh.material_override = mat
 	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)]
 	_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
+
+
+func _build_star_crown() -> void:
+	_crown_piv = Node3D.new()
+	_crown_piv.name = "StarCrownPivot"
+	_crown_piv.position = Vector3(0.0, resolved_height + 0.12, 0.0)
+	add_child(_crown_piv)
+
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#FEF08A")
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color("#FACC15")
+	gold_mat.emission_energy_multiplier = 2.4
+	gold_mat.metallic = 0.6
+	gold_mat.roughness = 0.2
+
+	var halo: MeshInstance3D = MeshInstance3D.new()
+	var halo_tm: TorusMesh = TorusMesh.new()
+	halo_tm.inner_radius = 0.30
+	halo_tm.outer_radius = 0.34
+	halo_tm.rings = 24
+	halo_tm.ring_segments = 6
+	halo.mesh = halo_tm
+	halo.scale = Vector3(1.0, 0.22, 1.0)
+	halo.material_override = gold_mat
+	_crown_piv.add_child(halo)
+
+	var gem_mesh: SphereMesh = SphereMesh.new()
+	gem_mesh.radial_segments = 4
+	gem_mesh.rings = 2
+	gem_mesh.radius = 0.085
+	gem_mesh.height = 0.21
+	for i: int in range(4):
+		var ang: float = float(i) * (TAU / 4.0)
+		var gem: MeshInstance3D = MeshInstance3D.new()
+		gem.mesh = gem_mesh
+		gem.position = Vector3(cos(ang) * 0.36, 0.02, sin(ang) * 0.36)
+		gem.rotation = Vector3(0.0, -ang, 0.22)
+		gem.material_override = gold_mat
+		_crown_piv.add_child(gem)
+
+	_gold_feet_ring = MeshInstance3D.new()
+	_gold_feet_ring.name = "GoldRuneRing"
+	var gtm: TorusMesh = TorusMesh.new()
+	gtm.inner_radius = 0.68
+	gtm.outer_radius = 0.76
+	gtm.rings = 24
+	gtm.ring_segments = 8
+	_gold_feet_ring.mesh = gtm
+	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)]
+	_gold_feet_ring.scale = Vector3(ring_s, 0.18, ring_s)
+	_gold_feet_ring.position = Vector3(0.0, 0.036, 0.0)
+	var gmat: StandardMaterial3D = StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.98, 0.80, 0.08, 0.78)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.emission_enabled = true
+	gmat.emission = Color("#FACC15")
+	gmat.emission_energy_multiplier = 1.9
+	gmat.roughness = 0.25
+	_gold_feet_ring.material_override = gmat
+	add_child(_gold_feet_ring)
+
+
+func flash_rim(col: Color = Color("#FFFFFF"), duration: float = 0.16) -> void:
+	if _pivot == null or not is_instance_valid(_pivot) or not is_inside_tree():
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(_pivot, meshes)
+	if meshes.is_empty():
+		return
+	if _flash_tw != null and _flash_tw.is_valid():
+		_flash_tw.kill()
+
+	var reduce_flash: bool = false
+	if Session != null:
+		reduce_flash = bool(Session.get_settings().get("reduceFlash", false))
+	var max_alpha: float = 0.28 if reduce_flash else 0.52
+
+	var fmat: StandardMaterial3D = StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fmat.albedo_color = Color(col.r, col.g, col.b, max_alpha)
+
+	for mi: MeshInstance3D in meshes:
+		if is_instance_valid(mi):
+			mi.material_overlay = fmat
+
+	var dur: float = maxf(0.04, duration)
+	_flash_tw = create_tween()
+	_flash_tw.tween_property(fmat, "albedo_color:a", 0.0, dur).set_ease(Tween.EASE_OUT)
+	_flash_tw.tween_callback(func() -> void:
+		for mi: MeshInstance3D in meshes:
+			if is_instance_valid(mi) and mi.material_overlay == fmat:
+				mi.material_overlay = null
+	)
 
 
 func play_state(state: String) -> void:
@@ -336,9 +482,14 @@ func _build_structure_fallback(h: float, p_side: int) -> void:
 
 
 func _clear_children() -> void:
+	if _flash_tw != null and _flash_tw.is_valid():
+		_flash_tw.kill()
+	_flash_tw = null
 	for ch: Node in get_children():
 		ch.queue_free()
 	_ring_mesh = null
+	_crown_piv = null
+	_gold_feet_ring = null
 	_anim_player = null
 	loaded_real_glb = false
 

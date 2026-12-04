@@ -187,7 +187,7 @@ func _finish_drag(pos: Vector2) -> void:
 	if over_field and world is Vector3 and uid >= 0:
 		var err: String = controller.command_play_card(uid, world as Vector3)
 		if err == "":
-			_clear_ghost()
+			_animate_valid_drop_ghost(pos, cv)
 			return
 		if hud_toast.is_valid():
 			hud_toast.call(err)
@@ -224,6 +224,29 @@ func _hide_previews() -> void:
 		arena.highlight_lane(-1)
 		arena.hide_spell_preview()
 		arena.hide_hero_preview()
+
+
+func _animate_valid_drop_ghost(drop_pos: Vector2, src_cv: CardView) -> void:
+	var accent_col: Color = Color("#38BDF8")
+	if src_cv != null and is_instance_valid(src_cv) and GameData != null:
+		if src_cv.is_spell:
+			var sp: Dictionary = GameData.get_spell(src_cv.card_id)
+			accent_col = Color(str(sp.get("color", "#38BDF8")))
+		else:
+			var h: Dictionary = GameData.get_hero(src_cv.card_id)
+			var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
+			accent_col = Color(str(org.get("color", "#38BDF8")))
+	if ghost_layer != null and is_instance_valid(ghost_layer):
+		UiFx.spawn_shockwave_sparks(ghost_layer, drop_pos, accent_col, 16)
+	if _ghost != null and is_instance_valid(_ghost):
+		var g: CardView = _ghost
+		_ghost = null
+		g.pivot_offset = g.custom_minimum_size * 0.5
+		var tw: Tween = g.create_tween().set_parallel(true)
+		tw.tween_property(g, "position", drop_pos - g.custom_minimum_size * 0.5, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(g, "scale", Vector2(0.08, 0.08), 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(g, "modulate:a", 0.0, 0.13)
+		tw.chain().tween_callback(g.queue_free)
 
 
 func _clear_ghost() -> void:

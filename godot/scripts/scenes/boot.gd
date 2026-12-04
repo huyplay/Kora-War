@@ -14,12 +14,14 @@ const QA_ROUTES: Dictionary = {
 	"clan": "res://scenes/lobby.tscn",
 	"event": "res://scenes/lobby.tscn",
 	"deck": "res://scenes/deck_builder.tscn",
+	"deck-slots": "res://scenes/deck_builder.tscn",
 	"card-detail": "res://scenes/deck_builder.tscn",
 	"forge-upgrade": "res://scenes/deck_builder.tscn",
 	"sandbox": "res://scenes/battle.tscn",
 	"draft-ban": "res://scenes/draft.tscn",
 	"draft-pick": "res://scenes/draft.tscn",
 	"mulligan": "res://scenes/mulligan.tscn",
+	"vs-intro": "res://scenes/mulligan.tscn",
 	"result": "res://scenes/result.tscn",
 	"settings": "res://scenes/lobby.tscn",
 }
@@ -34,6 +36,7 @@ var _pending_paths: Array[String] = []
 var _elapsed: float = 0.0
 var _routed: bool = false
 var _crest_ctrl: Control = null
+var _bar_sheen: Control = null
 
 
 func _ready() -> void:
@@ -95,6 +98,12 @@ func _decorate_castle_boot() -> void:
 		progress_bar.custom_minimum_size = Vector2(480.0, 26.0)
 		progress_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FE8"), Color("#D97706")))
 		progress_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#F59E0B"), Color("#FEF9C3")))
+		progress_bar.clip_contents = true
+		_bar_sheen = Control.new()
+		_bar_sheen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bar_sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bar_sheen.draw.connect(_draw_bar_sheen)
+		progress_bar.add_child(_bar_sheen)
 
 
 func _route_qa() -> void:
@@ -141,6 +150,8 @@ func _process(delta: float) -> void:
 	var total_count: int = maxi(1, done_count + still_waiting.size())
 	if progress_bar != null:
 		progress_bar.value = clampf((float(done_count) / float(total_count)) * 100.0, 15.0, 100.0)
+	if _bar_sheen != null:
+		_bar_sheen.queue_redraw()
 	_pending_paths = still_waiting
 
 	var timed_out: bool = _elapsed >= 6.0
@@ -149,7 +160,36 @@ func _process(delta: float) -> void:
 		_routed = true
 		if progress_bar != null:
 			progress_bar.value = 100.0
+		if _bar_sheen != null:
+			_bar_sheen.queue_redraw()
 		if status_lbl != null:
 			status_lbl.text = "Sẵn sàng!"
 		if ResourceLoader.exists(str(Router.SCENES.get("lobby", ""))):
 			Router.go("lobby")
+
+
+func _draw_bar_sheen() -> void:
+	if progress_bar == null or _bar_sheen == null:
+		return
+	var s: Vector2 = _bar_sheen.size
+	var ratio: float = clampf(progress_bar.value / maxf(1.0, progress_bar.max_value), 0.0, 1.0)
+	var fill_w: float = (s.x - 6.0) * ratio
+	if fill_w <= 12.0:
+		return
+	# Upper metallic specular bevel strip along filled progress
+	_bar_sheen.draw_rect(Rect2(4.0, 3.0, fill_w - 2.0, 5.0), Color(1.0, 0.98, 0.82, 0.34))
+	# Sweeping warm gold-white sheen ribbon
+	var cycle: float = fposmod(_elapsed * 1.15, 1.35)
+	var sx: float = lerpf(-48.0, fill_w + 36.0, clampf(cycle / 1.35, 0.0, 1.0))
+	var x0: float = clampf(sx - 24.0, 3.0, fill_w)
+	var x1: float = clampf(sx + 16.0, 3.0, fill_w)
+	var x2: float = clampf(sx + 34.0, 3.0, fill_w)
+	var x3: float = clampf(sx - 6.0, 3.0, fill_w)
+	if x1 > x0 + 2.0:
+		var sheen_poly: PackedVector2Array = PackedVector2Array([
+			Vector2(x3, 2.0),
+			Vector2(x2, 2.0),
+			Vector2(x1, s.y - 2.0),
+			Vector2(x0, s.y - 2.0),
+		])
+		_bar_sheen.draw_colored_polygon(sheen_poly, Color(1.0, 0.96, 0.72, 0.45))

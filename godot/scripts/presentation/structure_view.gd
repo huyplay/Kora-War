@@ -21,6 +21,7 @@ var _base_ring: MeshInstance3D = null
 var _ring_mat: StandardMaterial3D = null
 var _smoke_particles: CPUParticles3D = null
 var _fire_particles: CPUParticles3D = null
+var _crater_node: Node3D = null
 var _recoil_tw: Tween = null
 
 
@@ -56,10 +57,13 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 
 	# Floating Rotating Arcane Turret Crystal at crown of Tower / Core
 	_turret_orb = MeshInstance3D.new()
-	var pm: PrismMesh = PrismMesh.new()
-	var orb_s: float = 0.62 if struct_key == "core" else 0.44
-	pm.size = Vector3(orb_s, orb_s * 1.45, orb_s)
-	_turret_orb.mesh = pm
+	var sm: SphereMesh = SphereMesh.new()
+	var orb_s: float = 0.42 if struct_key == "core" else 0.30
+	sm.radius = orb_s
+	sm.height = orb_s * 2.5
+	sm.radial_segments = 6
+	sm.rings = 2
+	_turret_orb.mesh = sm
 	_turret_orb.position = Vector3(0.0, target_height - 0.32, 0.0)
 	_orb_mat = StandardMaterial3D.new()
 	_orb_mat.albedo_color = team_col.lightened(0.25)
@@ -81,7 +85,8 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	hp_bar = HpBar3D.new()
 	hp_bar.name = "HpBar"
 	var bar_y: float = (target_height + 0.42) if struct_key == "core" else (target_height + 0.34)
-	hp_bar.position = Vector3(0.0, bar_y, 0.0)
+	var bar_x: float = (0.6 if p_side == 0 else -0.6) if struct_key == "core" else 0.0
+	hp_bar.position = Vector3(bar_x, bar_y, 0.0)
 	add_child(hp_bar)
 	hp_bar.setup(2.25 if struct_key == "core" else 1.85, 0.20, p_side, 0)
 
@@ -144,11 +149,68 @@ func update_hp(hp: float, max_hp: float) -> void:
 			hp_bar.visible = false
 		if vfx != null:
 			vfx.big_burst(global_position)
+			vfx.tower_collapse_debris(global_position)
+		_show_crater_decal()
 		if model != null:
 			var tw: Tween = create_tween().set_parallel(true)
-			tw.tween_property(model, "position:y", -1.35, 0.62).set_ease(Tween.EASE_IN)
+			tw.tween_property(model, "position:y", -1.05, 0.62).set_ease(Tween.EASE_IN)
 			tw.tween_property(model, "rotation:z", 0.22 if _side == 0 else -0.22, 0.62)
-			tw.tween_property(model, "scale:y", 0.32, 0.62).set_ease(Tween.EASE_OUT)
+			tw.tween_property(model, "scale:y", 0.26, 0.62).set_ease(Tween.EASE_OUT)
+
+
+func _show_crater_decal() -> void:
+	if _crater_node != null and is_instance_valid(_crater_node):
+		_crater_node.visible = true
+		return
+	_crater_node = Node3D.new()
+	_crater_node.name = "ScorchedCrater"
+	add_child(_crater_node)
+
+	var base_rad: float = 1.65 if _struct_key == "core" else 1.25
+	var scorch: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = base_rad
+	cm.bottom_radius = base_rad * 1.08
+	cm.height = 0.03
+	scorch.mesh = cm
+	scorch.position = Vector3(0.0, 0.025, 0.0)
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color(0.08, 0.07, 0.07, 0.82)
+	scorch.material_override = smat
+	_crater_node.add_child(scorch)
+
+	var rim: MeshInstance3D = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = base_rad * 0.72
+	tm.outer_radius = base_rad * 1.02
+	tm.rings = 18
+	tm.ring_segments = 6
+	rim.mesh = tm
+	rim.scale = Vector3(1.0, 0.22, 1.0)
+	rim.position = Vector3(0.0, 0.045, 0.0)
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.albedo_color = Color("#334155")
+	rmat.roughness = 0.92
+	rim.material_override = rmat
+	_crater_node.add_child(rim)
+
+	var ember: MeshInstance3D = MeshInstance3D.new()
+	var etm: TorusMesh = TorusMesh.new()
+	etm.inner_radius = base_rad * 0.34
+	etm.outer_radius = base_rad * 0.56
+	etm.rings = 16
+	etm.ring_segments = 6
+	ember.mesh = etm
+	ember.scale = Vector3(1.0, 0.14, 1.0)
+	ember.position = Vector3(0.0, 0.048, 0.0)
+	var emat: StandardMaterial3D = StandardMaterial3D.new()
+	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	emat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	emat.albedo_color = Color(0.96, 0.45, 0.09, 0.55)
+	ember.material_override = emat
+	_crater_node.add_child(ember)
 
 
 func _play_hit_recoil(dmg: int) -> void:

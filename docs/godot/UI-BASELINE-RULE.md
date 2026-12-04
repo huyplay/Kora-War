@@ -200,10 +200,26 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Sảnh Chính gắn trực tiếp nút **`📜 NHIỆM VỤ`** và ô dock **`NHIỆM VỤ`** có huy hiệu đếm số phần thưởng sẵn sàng nhận (`claimable_quest_count`) cho 5 Nhiệm Vụ Ngày + 5 Thành Tựu Chiến Trường, hỗ trợ nút **`ĐẾN NGAY ▶`** điều hướng thẳng tới hoạt động tương ứng.
    - Nút **`🎯 TẬP LUYỆN`** ở Sảnh mở thẳng **Phòng Tập Sandbox 3D**: Mana & Lõi Cộng Hưởng tự hồi đầy `10/10` (`100%`), bảng điều khiển góc phải cho phép chọn `★ / ★★ / ★★★`, phe Ta / Địch, 3 làn đường, thả tự do mọi tướng trong 20 tướng + 4 phép, gọi **Cọc Thử Đam 5000 Máu**, bật/tắt AI, hồi đầy máu Trụ/Thành và xoá sân đo sát thương trực tiếp cùng bảng `⚔ DPS`.
 
+---
 
+## 11. Nâng Cấp Trải Nghiệm Chiến Đấu & Meta Từ TFT / Liên Quân / Castle Crush (`v11`)
 
+1. **VFX Chiến Đấu Đa Tầng 3D (`VfxPool` + `UnitView` + `HeroModel` + `HpBar3D` + `CameraRig` + `StructureView`):**
+   - **Thả Quân Kiểu Castle Crush:** Tướng mới ra sân rơi từ trên cao kèm nén giãn đàn hồi, vòng khói bụi mặt đất (`deploy_dust`) và âm thanh `deploy_drop`.
+   - **Hợp Thể Sao Kiểu TFT (`2★` / `3★`):** Trụ sáng thăng sao xoay + vương miện sao vàng 3D quay liên tục trên đầu tướng `3★` (`_crown_piv`) kèm `star_up_3`.
+   - **Tuyệt Kỹ Kiểu Liên Quân:** `CameraRig.punch_in` thu nhẹ góc máy hướng tâm giao tranh kết hợp vòng tụ năng lượng, `HeroModel.flash_rim` ánh kim và âm thanh `ult_cast`; đồng thời phát hiệu ứng nổ linh hồn khi tướng ngã xuống (`death_soul_burst`), mảnh vỡ sập trụ + hố cháy (`StructureView`) và chữ sát thương chí mạng parabol vàng viền mượt (`outline_modulate` đồng bộ `modulate`).
+   - **Thanh Máu `HpBar3D` Tức Thời & Lõi Thù Địch Đỏ:** Dải máu trễ màu vàng nhạt (`#FEF9C3`) giữ dấu sát thương vừa nhận, chia vạch `250 / 1000 HP`, thanh kỹ năng đầy nhấp nháy, và tinh thể Core địch (`Core_1`) đồng bộ sắc đỏ (`#EF4444`) rõ ràng hai bên chiến tuyến.
 
+2. **HUD Chiến Đấu & Điều Khiển Rút Bài (`BattleHUD` + `CardDrag` + `CardView`):**
+   - **Thông Báo Hạ Gục / Đa Sát Liên Quân:** Dải băng trượt ngang 4 giây kèm huy hiệu khiên-kiếm vàng-đỏ (`TAM SÁT!`, `SIÊU VIỆT!`, v.v.) và âm thanh `kill_stinger` / `multikill_rise`.
+   - **Cut-In Tuyệt Kỹ & Cảnh Báo Core Yếu:** Khung chân dung cut-in góc trái khi tướng tung chiêu lớn (`ult_cast`), viền đỏ nhấp nháy 4 cạnh khi Core dưới `30%` máu, ánh hổ phách vào giờ tăng tốc Overtime, nhãn ghép sao phát sáng trên lá bài cầm tay (`▲2★` / `★3★`), đường bay rút bài Bezier + hiệu ứng thu gọn thả quân `CardDrag`.
 
+3. **Màn Hình Meta & Chuyển Cảnh Hoàng Gia (`CcVsIntro` + `Router` + `Result` + `Draft` + `Boot`):**
+   - **VS Confrontation Splash (`CcVsIntro`):** Màn đối đầu chia chéo phe Đỏ/Lam hiển thị 3 tướng chủ lực mỗi đội (`<= 1.15s`, chạm để bỏ qua, route QA `vs-intro`).
+   - **Cổng Sắt Portcullis (`Router`):** Lớp chuyển cảnh `CanvasLayer` cổng sắt-sồi `0.35s` kèm âm thanh `gate_close` giữa các màn (tự bỏ qua ở chế độ headless/QA).
+   - **Bảng Kết Quả (`Result`):** Thanh tiến trình hạng/LP chạy mượt với `count_tick` / `rank_up`, thanh DPS so sánh bậc thang và đôi cột spotlight mềm chiếu hậu cảnh tướng MVP.
 
-
-
+4. **3 Bộ Bài Lưu Sẵn, Đề Xuất Meta & Bộ 9 `SFX` Bổ Sung (`Session` + `DeckBuilder` + `Lobby` + `AudioBus` + `PortraitCache`):**
+   - `Session.save_data` lưu `deckSlots` (3 bộ bài hợp lệ 14 lá) kèm 3 đội hình mẫu `get_meta_presets()` (`Bình Minh`, `Lôi Đình`, `Hư Không`) áp dụng nhanh một chạm trong `DeckBuilder`; Sảnh bổ sung xoay 3D tương tác, tự trình diễn tư thế sau `6s` và đồng hồ mở khóa rương theo thời gian thực.
+   - `AudioBus` bổ sung 9 âm thanh tổng hợp 16-bit mới: `ult_cast`, `kill_stinger`, `multikill_rise`, `star_up_3`, `vs_slam`, `gate_close`, `count_tick`, `rank_up`, `deploy_drop`.
+   - **Hiệu Chỉnh Visual QA v11 (Round 1 & Round 2):** Tách khoảng hở tab kéo sảnh & badge nút nhỏ, căn giữa dọc chữ hạng sảnh, đồng bộ độ mờ viền FCT `Label3D`, loại trừ xương overhead/vũ khí khi đóng khung chân dung 20 tướng + render theo lô `PortraitCache` cho bảng 5 cột Sandbox 3D không cắt đầu, tăng khoảng trống giữa khiên thắng và bảng rank ở `Result`, mở khóa cấp rèn `Cấp 2` đồng bộ hộp thoại `CardTooltip` và thay lõi rương mở bằng hào quang vàng đa tầng.

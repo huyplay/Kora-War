@@ -1,0 +1,398 @@
+class_name BattleController
+extends Node
+## Fixed-20Hz combat coordinator bridging pure BattleSim with 3D ArenaBuilder, UnitViews, VfxPool, CameraRig & AudioBus.
+
+signal state_changed
+signal hand_changed
+signal match_ended(winner: int)
+signal toast(msg: String)
+signal event_dispatched(ev: Dictionary)
+
+const SFX_DEPLOY := "res://assets/audio/sfx/deploy.wav"
+const SFX_HIT := "res://assets/audio/sfx/hit.wav"
+const SFX_MERGE := "res://assets/audio/sfx/merge.wav"
+const SFX_TOWER_BOOM := "res://assets/audio/sfx/tower_boom.wav"
+const SFX_VICTORY := "res://assets/audio/sfx/victory.wav"
+const SFX_SKILL_HERO := "res://assets/audio/sfx/magical_2.ogg"
+const SFX_SKILL_SPELL := "res://assets/audio/sfx/magical_3.ogg"
+
+var sim: BattleSim = null
+var arena: ArenaBuilder = null
+var units_root: Node3D = null
+var vfx: VfxPool = null
+var camera_rig: CameraRig = null
+
+var speed: float = 1.0
+var acc: float = 0.0
+var last_event_id: int = 0
+var unit_views: Dictionary = {}
+
+var highest_star: int = 1
+var deploy_counts: Dictionary = {}
+var max_star_by_hero: Dictionary = {}
+
+var _hit_stop_id: int = 0
+var _last_hit_sfx_msec: int = 0
+var _ended_reported: bool = false
+
+
+func bind_scene(p_arena: ArenaBuilder, p_units: Node3D, p_vfx: VfxPool, p_cam: CameraRig) -> void:
+	arena = p_arena
+	units_root = p_units
+	vfx = p_vfx
+	camera_rig = p_cam
+
+
+func start_match(
+	player_cards: Array = [],
+	enemy_cards: Array = [],
+	p_seed: int = -1,
+	difficulty: String = "",
+) -> void:
+	_clear_unit_views()
+	if vfx != null:
+		vfx.clear_all_spell_zones()
+	acc = 0.0
+	last_event_id = 0
+	highest_star = 1
+	deploy_counts.clear()
+	max_star_by_hero.clear()
+	_ended_reported = false
+
+	if Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
+		sim = Session.active_battle
+		if sim.phase == "ready":
+			if not sim.mulligan_done[0]:
+				sim.mulligan(0, [])
+			if not sim.mulligan_done[1]:
+				sim.mulligan(1, [])
+			sim.start()
+	else:
+		var p_deck: Array = player_cards if not player_cards.is_empty() else (Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate())
+		var e_deck: Array = enemy_cards if not enemy_cards.is_empty() else GameData.enemy_arena_deck.duplicate()
+		var use_seed: int = p_seed if p_seed >= 0 else (Session.match_seed if Session != null else 20261013)
+		var use_diff: String = difficulty if difficulty != "" else (Session.match_difficulty if Session != null else "normal")
+		sim = BattleFactory.arena_battle(p_deck, GameData.content, use_seed, e_deck, use_diff)
+		sim.mulligan(0, [])
+		sim.mulligan(1, [])
+		sim.start()
+		if Session != null:
+			Session.active_battle = sim
+
+	if arena != null:
+		var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+		arena.build(board, vfx)
+
+	sync_views(1.0)
+	state_changed.emit()
+	hand_changed.emit()
+
+
+func advance(delta: float) -> void:
+	if sim == null or sim.phase != "playing":
+		return
+	acc += delta * speed
+	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
+		sim.step()
+		acc = maxf(0.0, acc - sim.step_dt)
+		_consume_events()
+	var alpha: float = clampf(acc / sim.step_dt, 0.0, 1.0)
+	sync_views(alpha)
+	state_changed.emit()
+	if sim.phase == "ended" and not _ended_reported:
+		_finish_match()
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func sync_views(alpha: float) -> void:
+	if sim == null:
+		return
+	if units_root != null:
+		var active_ids: Dictionary = {}
+		for u: Dictionary in sim.units:
+			var uid: int = int(u.get("id", 0))
+			active_ids[uid] = true
+			if not unit_views.has(uid):
+				var uv: UnitView = UnitView.new()
+				uv.name = "Unit_%d" % uid
+				units_root.add_child(uv)
+				uv.bind(u)
+				unit_views[uid] = uv
+			else:
+				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes)
+
+		for existing_id: Variant in unit_views.keys():
+			if not active_ids.has(existing_id):
+				var dying_uv: UnitView = unit_views[existing_id] as UnitView
+				unit_views.erase(existing_id)
+				if dying_uv != null and is_instance_valid(dying_uv):
+					dying_uv.die()
+
+	if arena != null:
+		for t: Dictionary in sim.towers:
+			var tid: String = str(t.get("id", ""))
+			if arena.tower_views.has(tid):
+				var tv: StructureView = arena.tower_views[tid] as StructureView
+				tv.update_hp(float(t.get("hp", 0.0)), float(t.get("maxHp", 400.0)))
+		for side: int in [0, 1]:
+			if arena.core_views.has(side):
+				var cv: StructureView = arena.core_views[side] as StructureView
+				cv.update_hp(sim.cores[side], sim.max_core)
+
+	if vfx != null:
+		var live_zones: Dictionary = {}
+		for z: Dictionary in sim.spell_zones:
+			var zid: int = int(z.get("id", 0))
+			live_zones[zid] = z
+			var sp_id: String = str(z.get("spellId", "wind"))
+			var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(sp_id, {}) as Dictionary
+			var col: Color = Color(str(sp_cfg.get("color", "#38BDF8")))
+			var z_lane: int = clampi(int(z.get("lane", 1)), 0, sim.lanes.size() - 1)
+			var pos: Vector3 = Vector3(float(z.get("x", 0.0)), 0.0, sim.lanes[z_lane])
+			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, float(sp_cfg.get("warning", 0.4)))
+			if sim.time + 1e-8 >= float(z.get("starts", 0.0)):
+				vfx.spell_activate(zid, sp_id)
+		for old_zid: Variant in vfx.active_spell_zone_ids():
+			if not live_zones.has(old_zid):
+				vfx.spell_clear(int(old_zid))
+
+
+func command_play_card(uid: int, world: Vector3) -> String:
+	if sim == null or sim.phase != "playing":
+		return "Trận đấu chưa sẵn sàng."
+	var card: Dictionary = _find_hand_card(0, uid)
+	if card.is_empty():
+		return "Thẻ không còn trên tay."
+	var cid: String = str(card.get("id", ""))
+	var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+	var err: String = ""
+	if DrawDeck.is_spell_id(cid):
+		var lane: int = LaneSpace.nearest_lane(world.z)
+		var min_x: float = float(board.get("minX", -14.0))
+		var max_x: float = float(board.get("maxX", 14.0))
+		var cx: float = clampf(world.x, min_x, max_x)
+		err = sim.cast(0, cid, lane, cx, uid)
+	else:
+		var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
+		if not bool(pick_res.get("valid", false)):
+			return "Triển khai trong vùng sáng bên mình."
+		err = sim.play(0, cid, int(pick_res["lane"]), world.x, uid)
+		if err == "":
+			deploy_counts[cid] = int(deploy_counts.get(cid, 0)) + 1
+			if not max_star_by_hero.has(cid):
+				max_star_by_hero[cid] = 1
+
+	if err == "":
+		_consume_events()
+		sync_views(clampf(acc / sim.step_dt, 0.0, 1.0))
+		hand_changed.emit()
+		state_changed.emit()
+	return err
+
+
+func command_pulse(world: Vector3) -> String:
+	if sim == null or sim.phase != "playing":
+		return "Trận đấu chưa sẵn sàng."
+	var lane: int = LaneSpace.nearest_lane(world.z)
+	var err: String = sim.pulse(0, lane)
+	if err == "":
+		_consume_events()
+		state_changed.emit()
+	return err
+
+
+func preview_card(uid: int, world: Vector3) -> Dictionary:
+	if sim == null:
+		return { "valid": false, "lane": 1, "x": 0.0, "error": "Chưa có trận.", "radius": 0.0, "is_spell": false }
+	var card: Dictionary = _find_hand_card(0, uid)
+	if card.is_empty():
+		return { "valid": false, "lane": 1, "x": 0.0, "error": "Không tìm thấy thẻ.", "radius": 0.0, "is_spell": false }
+	var cid: String = str(card.get("id", ""))
+	var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+	if DrawDeck.is_spell_id(cid):
+		var lane: int = LaneSpace.nearest_lane(world.z)
+		var min_x: float = float(board.get("minX", -14.0))
+		var max_x: float = float(board.get("maxX", 14.0))
+		var cx: float = clampf(world.x, min_x, max_x)
+		var err: String = sim.can_cast(0, cid, lane, cx, uid)
+		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(cid, {}) as Dictionary
+		return {
+			"valid": err == "",
+			"lane": lane,
+			"x": cx,
+			"error": err,
+			"radius": float(sp_cfg.get("radius", 2.5)),
+			"color": Color(str(sp_cfg.get("color", "#38BDF8"))),
+			"is_spell": true,
+		}
+	var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
+	var h_err: String = "Triển khai trong vùng sáng bên mình." if not bool(pick_res["valid"]) else sim.can_play(0, cid, int(pick_res["lane"]), world.x, uid)
+	return {
+		"valid": h_err == "",
+		"lane": int(pick_res["lane"]),
+		"x": world.x,
+		"error": h_err,
+		"radius": 0.0,
+		"is_spell": false,
+	}
+
+
+func surrender() -> void:
+	if sim == null or _ended_reported:
+		return
+	sim.winner = 1
+	sim.phase = "ended"
+	_finish_match()
+
+
+func _find_hand_card(side: int, uid: int) -> Dictionary:
+	if sim == null or side >= sim.hands.size():
+		return {}
+	for c_var: Variant in sim.hands[side]:
+		var c: Dictionary = c_var as Dictionary
+		if int(c.get("uid", -1)) == uid:
+			return c
+	return {}
+
+
+func _consume_events() -> void:
+	if sim == null:
+		return
+	for ev: Dictionary in sim.events:
+		var ev_id: int = int(ev.get("id", 0))
+		if ev_id <= last_event_id:
+			continue
+		last_event_id = ev_id
+		_dispatch_event(ev)
+		event_dispatched.emit(ev)
+
+
+func _dispatch_event(ev: Dictionary) -> void:
+	var kind: String = str(ev.get("type", ""))
+	var ev_side: int = int(ev.get("side", 0))
+	var ev_lane: int = clampi(int(ev.get("lane", 1)), 0, sim.lanes.size() - 1)
+	var lane_z: float = sim.lanes[ev_lane]
+	var pos: Vector3 = Vector3(float(ev.get("x", 0.0)), 0.0, lane_z)
+	var hero_id: String = str(ev.get("heroId", ""))
+	var team_col: Color = Color("#38BDF8") if ev_side == 0 else Color("#FB7185")
+
+	match kind:
+		"spawn":
+			if vfx != null:
+				vfx.spawn_ring(pos, team_col)
+			if AudioBus != null:
+				AudioBus.play_sfx(SFX_DEPLOY)
+		"hit":
+			if vfx != null:
+				vfx.damage_number(pos, int(ev.get("value", 0)), "damage")
+				vfx.hit_spark(pos, Color("#FDE68A"))
+			var now_ms: int = Time.get_ticks_msec()
+			if AudioBus != null and now_ms - _last_hit_sfx_msec >= 100:
+				_last_hit_sfx_msec = now_ms
+				AudioBus.play_sfx(SFX_HIT, 0.1, -8.0)
+		"heal":
+			if vfx != null:
+				vfx.damage_number(pos, int(ev.get("value", 0)), "heal")
+		"projectile":
+			if vfx != null:
+				var p_col: Color = Color("#FFFFFF")
+				if hero_id != "":
+					var h: Dictionary = GameData.get_hero(hero_id)
+					var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
+					p_col = Color(str(org.get("color", "#38BDF8")))
+				var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
+				vfx.projectile(pos, to_pos, p_col)
+		"skill":
+			if AudioBus != null:
+				AudioBus.play_sfx(SFX_SKILL_HERO if hero_id != "" else SFX_SKILL_SPELL, 0.06, -5.0)
+		"merge":
+			var new_star: int = int(ev.get("value", 2))
+			if ev_side == 0:
+				highest_star = maxi(highest_star, new_star)
+				if hero_id != "":
+					max_star_by_hero[hero_id] = maxi(int(max_star_by_hero.get(hero_id, 1)), new_star)
+			var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
+			if vfx != null:
+				vfx.merge_beam(pos, to_pos)
+				vfx.star_burst(to_pos)
+			if AudioBus != null:
+				AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
+			if camera_rig != null:
+				camera_rig.add_trauma(0.35)
+		"tower":
+			if vfx != null:
+				vfx.big_burst(pos)
+			if AudioBus != null:
+				AudioBus.play_sfx(SFX_TOWER_BOOM, 0.05, -2.0)
+			if camera_rig != null:
+				camera_rig.add_trauma(0.8)
+			_trigger_hit_stop(0.08)
+		"core":
+			if vfx != null:
+				vfx.damage_number(pos, int(ev.get("value", 0)), "core")
+			if camera_rig != null:
+				camera_rig.add_trauma(0.15)
+		"pulse":
+			if vfx != null:
+				vfx.pulse_wave(lane_z, ev_side)
+			if camera_rig != null:
+				camera_rig.add_trauma(0.4)
+			if AudioBus != null:
+				AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -2.0)
+		"finish":
+			if AudioBus != null and ev_side == 0:
+				AudioBus.play_sfx(SFX_VICTORY, 0.0, -2.0)
+
+
+func _trigger_hit_stop(dur: float) -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if not is_inside_tree():
+		return
+	_hit_stop_id += 1
+	var my_id: int = _hit_stop_id
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(dur, true, false, true).timeout
+	if is_inside_tree() and my_id == _hit_stop_id:
+		Engine.time_scale = 1.0
+
+
+func _finish_match() -> void:
+	_ended_reported = true
+	Engine.time_scale = 1.0
+	var win_side: int = int(sim.winner) if sim.winner != null else 1
+	var mvp_hero: String = _pick_mvp_hero()
+	var tiers: Array[Dictionary] = SynergySystem.active_arena_tiers(sim, 0)
+	var dmg0: float = float((sim.stats[0] as Dictionary).get("damage", 0.0))
+	if Session != null:
+		Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, dmg0, tiers)
+	match_ended.emit(win_side)
+
+
+func _pick_mvp_hero() -> String:
+	var best_id: String = ""
+	var best_star: int = 0
+	var best_cnt: int = -1
+	for hid_var: Variant in sim.decks[0]:
+		var hid: String = str(hid_var)
+		var st: int = int(max_star_by_hero.get(hid, 1))
+		var cnt: int = int(deploy_counts.get(hid, 0))
+		if cnt > 0 and (st > best_star or (st == best_star and cnt > best_cnt)):
+			best_star = st
+			best_cnt = cnt
+			best_id = hid
+	if best_id == "" and not (sim.decks[0] as Array).is_empty():
+		best_id = str(sim.decks[0][0])
+	return best_id
+
+
+func _clear_unit_views() -> void:
+	for k: Variant in unit_views.keys():
+		var uv: UnitView = unit_views[k] as UnitView
+		if uv != null and is_instance_valid(uv):
+			uv.queue_free()
+	unit_views.clear()
+

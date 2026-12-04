@@ -3,6 +3,9 @@ extends Control
 
 const QA_ROUTES: Dictionary = {
 	"models": "res://scenes/qa/model_gallery.tscn",
+	"battle": "res://scenes/battle.tscn",
+	"battle-spell": "res://scenes/battle.tscn",
+	"battle-perf": "res://scenes/battle.tscn",
 }
 
 

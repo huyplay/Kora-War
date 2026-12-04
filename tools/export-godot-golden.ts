@@ -164,3 +164,4 @@ for (const b of golden.battles) {
     `  ${b.mode} seed=${b.seed}: tick=${b.expected.snapshot.tick} phase=${b.expected.snapshot.phase} cores=${b.expected.snapshot.cores} rng=${b.expected.snapshot.rng} merges=${b.expected.mergeCount} events=${b.expected.eventsCount}`,
   );
 }
+

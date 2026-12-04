@@ -51,3 +51,4 @@
 
 ### ADR-005: Cơ chế Chụp ảnh QA tự động không cần Editor/Chrome
 - **Quyết định:** Autoload `QA` đọc cờ `-- --qa=<kịch_bản> --qa-out=<đường_dẫn.png> --qa-frames=<N>`, dựng trạng thái màn hình tương ứng, chờ `N` khung hình (chạy chế độ cửa sổ Metal/OpenGL3), chụp `get_viewport().get_texture().get_image().save_png()` và thoát sạch. Điều này cho phép kiểm tra thị giác tự động trên cả 4 tỷ lệ màn hình mobile/tablet mà không cần thao tác thủ công.
+

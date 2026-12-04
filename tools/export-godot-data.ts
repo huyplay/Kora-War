@@ -47,3 +47,4 @@ writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 console.log(
   `Exported Godot content.json (${payload.heroes.length} heroes, ${Object.keys(payload.abilities).length} abilities) -> ${outPath}`,
 );
+

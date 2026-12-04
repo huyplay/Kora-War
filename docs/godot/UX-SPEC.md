@@ -76,3 +76,4 @@ Mọi màn hình phải vượt qua `test_ui_layout.gd` và kiểm tra trực qu
 2. `844×390` (2.16:1 iPhone 14/15/16 ngang — kiểm tra tai thỏ & nút >= 44pt)
 3. `1536×720` (21:9 siêu rộng — kiểm tra neo HUD 2 cạnh & nền 3D tràn)
 4. `1024×768` (4:3 iPad — kiểm tra tay bài không che sân đấu)
+

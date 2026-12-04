@@ -78,10 +78,10 @@ func _bake_one(hero_id: String) -> Texture2D:
 
 	var h: float = maxf(1.2, model.resolved_height)
 	var cam: Camera3D = Camera3D.new()
-	cam.fov = 34.0
+	cam.fov = 40.0
 	cam.current = true
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, h * 0.72, 2.05), Vector3(0.0, h * 0.64, 0.0), Vector3.UP)
+	cam.look_at_from_position(Vector3(0.0, h * 0.66, 2.55), Vector3(0.0, h * 0.58, 0.0), Vector3.UP)
 
 	add_child(vp)
 	await get_tree().process_frame

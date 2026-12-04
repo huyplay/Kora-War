@@ -1,0 +1,195 @@
+extends Node3D
+## Root scene script for Kora War 3D Battle, wiring Environment, Arena, Controller, CameraRig, HUD & QA scenarios.
+
+const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
+
+@onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var sun: DirectionalLight3D = $Sun
+@onready var camera_rig: CameraRig = $CameraRig
+@onready var arena: ArenaBuilder = $Arena
+@onready var units_root: Node3D = $Units
+@onready var vfx: VfxPool = $Vfx
+@onready var controller: BattleController = $Controller
+@onready var hud: BattleHud = $HudLayer/Hud
+
+var card_drag: CardDrag
+var battle_paused: bool = false
+
+var _perf_samples: PackedFloat64Array = PackedFloat64Array()
+var _perf_last_usec: int = 0
+var _perf_reported: bool = false
+
+
+func _ready() -> void:
+	_setup_environment()
+	card_drag = CardDrag.new()
+	card_drag.name = "CardDrag"
+	add_child(card_drag)
+
+	controller.bind_scene(arena, units_root, vfx, camera_rig)
+	if QA != null and QA.active and QA.scenario.begins_with("battle"):
+		_setup_qa_scenario(QA.scenario)
+	else:
+		controller.start_match()
+
+	hud.bind(controller, card_drag, camera_rig, arena)
+	if QA != null and QA.active and QA.scenario == "battle-spell":
+		_trigger_qa_spell_preview()
+	elif QA != null and QA.active and QA.scenario == "battle-perf":
+		_perf_last_usec = Time.get_ticks_usec()
+
+
+func _process(delta: float) -> void:
+	if QA != null and QA.active and QA.scenario == "battle-perf" and not _perf_reported:
+		_top_up_perf_units()
+		_record_perf_frame()
+	if not battle_paused:
+		controller.advance(delta)
+
+
+func _top_up_perf_units() -> void:
+	var sim: BattleSim = controller.sim
+	if sim == null or sim.units.size() >= 34:
+		return
+	sim.mana[0] = 10.0
+	sim.mana[1] = 10.0
+	var lane0: int = sim.tick % 3
+	for c_var: Variant in sim.hands[0]:
+		var cid0: String = str((c_var as Dictionary).get("id", ""))
+		if not DrawDeck.is_spell_id(cid0):
+			sim.cooldowns[0].clear()
+			sim.play(0, cid0, lane0, -10.5, int((c_var as Dictionary).get("uid", -1)))
+			break
+	for c_var1: Variant in sim.hands[1]:
+		var cid1: String = str((c_var1 as Dictionary).get("id", ""))
+		if not DrawDeck.is_spell_id(cid1):
+			sim.cooldowns[1].clear()
+			sim.play(1, cid1, (lane0 + 1) % 3, 10.5, int((c_var1 as Dictionary).get("uid", -1)))
+			break
+
+
+func set_battle_paused(paused: bool) -> void:
+	battle_paused = paused
+
+
+func _setup_environment() -> void:
+	if world_env != null and world_env.environment != null:
+		var env: Environment = world_env.environment
+		if ResourceLoader.exists(HDRI_PATH):
+			var hdr_tex: Texture2D = load(HDRI_PATH) as Texture2D
+			if hdr_tex != null:
+				var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
+				pano.panorama = hdr_tex
+				env.sky.sky_material = pano
+			else:
+				env.sky.sky_material = ProceduralSkyMaterial.new()
+		else:
+			env.sky.sky_material = ProceduralSkyMaterial.new()
+
+	if sun != null and Session != null:
+		var low_q: bool = str(Session.get_settings().get("quality", "high")) == "low"
+		sun.shadow_enabled = not low_q
+
+
+func _setup_qa_scenario(scen: String) -> void:
+	if Session != null:
+		Session.active_battle = null
+	var p_deck: Array = GameData.default_arena_deck.duplicate()
+	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
+	controller.start_match(p_deck, e_deck, 2026, "normal")
+	var sim: BattleSim = controller.sim
+
+	if scen == "battle-perf":
+		var tick_limit: int = 0
+		while sim.units.size() < 32 and tick_limit < 800:
+			sim.step()
+			tick_limit += 1
+			if sim.tick % 20 == 0:
+				sim.mana[0] = 10.0
+				sim.mana[1] = 10.0
+				var lane0: int = (sim.tick / 20) % 3
+				for c_var: Variant in sim.hands[0]:
+					var cid0: String = str((c_var as Dictionary).get("id", ""))
+					var uid0: int = int((c_var as Dictionary).get("uid", -1))
+					if not DrawDeck.is_spell_id(cid0):
+						sim.cooldowns[0].clear()
+						sim.play(0, cid0, lane0, -10.5, uid0)
+						break
+				for c_var1: Variant in sim.hands[1]:
+					var cid1: String = str((c_var1 as Dictionary).get("id", ""))
+					var uid1: int = int((c_var1 as Dictionary).get("uid", -1))
+					if not DrawDeck.is_spell_id(cid1):
+						sim.cooldowns[1].clear()
+						sim.play(1, cid1, (lane0 + 1) % 3, 10.5, uid1)
+						break
+		controller.sync_views(1.0)
+		return
+
+	# "battle" & "battle-spell": 700 ticks deterministic golden script
+	for _t: int in range(700):
+		if sim.phase != "playing":
+			break
+		sim.step()
+		if sim.tick % 35 == 0:
+			var lane: int = (sim.tick / 35) % 3
+			var played: bool = false
+			for c_var: Variant in sim.hands[0]:
+				var c: Dictionary = c_var as Dictionary
+				var cid: String = str(c.get("id", ""))
+				var cuid: int = int(c.get("uid", -1))
+				if not DrawDeck.is_spell_id(cid) and sim.can_play(0, cid, lane, -10.5, cuid) == "":
+					sim.play(0, cid, lane, -10.5, cuid)
+					played = true
+					break
+			if not played:
+				for c_var: Variant in sim.hands[0]:
+					var c: Dictionary = c_var as Dictionary
+					var cid: String = str(c.get("id", ""))
+					var cuid: int = int(c.get("uid", -1))
+					if DrawDeck.is_spell_id(cid) and sim.can_cast(0, cid, lane, 2.0, cuid) == "":
+						sim.cast(0, cid, lane, 2.0, cuid)
+						break
+	controller.last_event_id = int((sim.events.back() as Dictionary).get("id", 0)) if not sim.events.is_empty() else 0
+	controller.sync_views(1.0)
+
+
+func _trigger_qa_spell_preview() -> void:
+	if controller.sim == null:
+		return
+	var hand: Array = controller.sim.hands[0]
+	var sp_idx: int = -1
+	for i: int in range(hand.size()):
+		var cid: String = str((hand[i] as Dictionary).get("id", ""))
+		if DrawDeck.is_spell_id(cid):
+			sp_idx = i
+			break
+	if sp_idx >= 0:
+		controller.sim.mana[0] = 10.0
+		card_drag.debug_preview(sp_idx, Vector3(3.0, 0.0, LaneSpace.LANES[1]))
+	elif not hand.is_empty():
+		controller.sim.mana[0] = 10.0
+		card_drag.debug_preview(0, Vector3(-9.0, 0.0, 0.0))
+
+
+func _record_perf_frame() -> void:
+	var now: int = Time.get_ticks_usec()
+	if _perf_last_usec > 0:
+		_perf_samples.append(float(now - _perf_last_usec) / 1000.0)
+	_perf_last_usec = now
+	if _perf_samples.size() >= 180:
+		_perf_reported = true
+		var sorted: Array[float] = []
+		var total_ms: float = 0.0
+		for v: float in _perf_samples:
+			sorted.append(v)
+			total_ms += v
+		sorted.sort()
+		var avg_ms: float = total_ms / float(sorted.size())
+		var fps_avg: float = 1000.0 / maxf(0.01, avg_ms)
+		var p95: float = sorted[int(float(sorted.size()) * 0.95)]
+		var draw_calls: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var prims: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		print("PERF units=%d fps_avg=%.1f frame_ms_p95=%.2f draw_calls=%d primitives=%d" % [
+			controller.sim.units.size(), fps_avg, p95, draw_calls, prims
+		])
+

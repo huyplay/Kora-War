@@ -36,3 +36,4 @@
 - `godot --headless --path godot --script res://tests/run_all.gd` đạt 100% PASS, bao gồm **Parity Test** khớp từng tick, RNG, máu trụ và danh sách sự kiện với Node/TS `arenaBattle` & `cycleBattle`.
 - Toàn bộ 9 kịch bản QA chụp ảnh màn hình tự động (`models`, `battle`, `battle-spell`, `lobby`, `deck`, `draft-ban`, `draft-pick`, `mulligan`, `result`, `settings`) hiển thị sắc nét trên cả 4 độ phân giải `1280×720`, `844×390`, `1536×720`, `1024×768` không chồng lấp UI hay khung đen.
 - Chạy ≥ 60 FPS trên macOS với ~30 đơn vị đang giao tranh đồng thời.
+

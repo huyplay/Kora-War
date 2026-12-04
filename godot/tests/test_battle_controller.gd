@@ -1,0 +1,73 @@
+class_name TestBattleController
+extends RefCounted
+## Verifies battle scene initialization, fixed-step progression, card commands, events, and HUD layout.
+
+
+static func run(t: TestContext, tree: SceneTree) -> bool:
+	var packed: PackedScene = load("res://scenes/battle.tscn") as PackedScene
+	t.assert_true(packed != null, "battle_ctrl: battle.tscn loads")
+	if packed == null:
+		return false
+
+	if Session != null:
+		Session.active_battle = null
+
+	var vp: SubViewport = SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	tree.root.add_child(vp)
+
+	var scene_root: Node3D = packed.instantiate() as Node3D
+	vp.add_child(scene_root)
+	scene_root.call("set_battle_paused", true)
+	await tree.process_frame
+	await tree.process_frame
+
+	var ctrl: BattleController = scene_root.get_node("Controller") as BattleController
+	var arena: ArenaBuilder = scene_root.get_node("Arena") as ArenaBuilder
+	var hud: BattleHud = scene_root.get_node("HudLayer/Hud") as BattleHud
+
+	t.assert_eq(ctrl.sim.phase, "playing", "battle_ctrl: phase is playing")
+	t.assert_eq(arena.tower_views.size(), 6, "battle_ctrl: 6 tower views created")
+	t.assert_eq(arena.core_views.size(), 2, "battle_ctrl: 2 core views created")
+
+	ctrl.advance(1.0)
+	t.assert_eq(ctrl.sim.tick, 20, "battle_ctrl: advance(1.0) gives 20 ticks")
+
+	# Pick first two hero cards in hand
+	var hero_uid: int = -1
+	var hero_uid_2: int = -1
+	for c_var: Variant in ctrl.sim.hands[0]:
+		var c: Dictionary = c_var as Dictionary
+		if not DrawDeck.is_spell_id(str(c["id"])):
+			if hero_uid < 0:
+				hero_uid = int(c["uid"])
+			elif hero_uid_2 < 0:
+				hero_uid_2 = int(c["uid"])
+	ctrl.sim.mana[0] = 10.0
+	t.assert_eq(ctrl.command_play_card(hero_uid, Vector3(-10.0, 0.0, 0.0)), "", "battle_ctrl: legal hero deploy succeeds")
+	ctrl.advance(0.05)
+	t.assert_eq(ctrl.unit_views.size(), ctrl.sim.units.size(), "battle_ctrl: unit_views matches sim.units")
+
+	if hero_uid_2 >= 0:
+		ctrl.sim.mana[0] = 10.0
+		t.assert_true(ctrl.command_play_card(hero_uid_2, Vector3(5.0, 0.0, 0.0)) != "", "battle_ctrl: enemy-side hero deploy fails")
+
+	var before_ticks: int = ctrl.sim.tick
+	ctrl.speed = 2.0
+	ctrl.advance(1.0)
+	t.assert_eq(ctrl.sim.tick - before_ticks, 40, "battle_ctrl: speed 2.0 adds 40 ticks in 1s")
+
+	if not ctrl.sim.events.is_empty():
+		var last_id: int = int((ctrl.sim.events.back() as Dictionary).get("id", 0))
+		t.assert_eq(ctrl.last_event_id, last_id, "battle_ctrl: last_event_id matches tail event")
+
+	var screen_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(1280.0, 720.0))
+	for i: int in range(hud._hand_cards.size()):
+		var cv: CardView = hud._hand_cards[i]
+		if cv.visible:
+			var gr: Rect2 = cv.get_global_rect()
+			t.assert_true(screen_rect.encloses(gr), "battle_ctrl: hand CardView %d enclosed in 1280x720 (%s)" % [i, str(gr)])
+
+	vp.queue_free()
+	await tree.process_frame
+	return true

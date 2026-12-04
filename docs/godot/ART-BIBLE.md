@@ -45,3 +45,4 @@ Kế thừa trực tiếp bảng màu Tộc/Hệ từ `src/data/traits.ts` để
 - Tổng đơn vị hiển thị tối đa đồng thời trên sân: **≤ 40 units**.
 - Tổng Draw Calls mục tiêu trong trận: **≤ 120 calls** (dùng chung material PBR cho mặt sân, MultiMesh/Pool cho thanh máu & hạt VFX).
 - Thời gian dựng khung hình mục tiêu: **≤ 16.6 ms (60 FPS)** trên macOS Apple Silicon & iPhone đời mới; preset **"Thấp"** tắt shadow mềm & giảm hạt VFX xuống 50% để bảo đảm pin/nhiệt trên thiết bị yếu.
+

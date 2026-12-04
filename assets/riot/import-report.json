@@ -81,13 +81,14 @@
     "hero": "nyx",
     "champion": "katarina",
     "url": "https://cdn.modelviewer.lol/lol/models/katarina/55000/model.glb",
-    "sha256": "2d55de8f50606e88ba108b718431187866accd26fd4249a442fb7ee21976a41f",
+    "sha256": "1103b6162cda18e698d21805a5b979da9cc270c8a1d8cd694da4f2dfe6d86b89",
     "sourceSha256": "87fd6ff254aa4670e414fc005e4fff4604b94623491a9545905ab0b7a3118262",
     "sourceBytes": 2329348,
-    "bytes": 1119920,
+    "bytes": 1211840,
     "clips": [
       "Death",
       "Idle1",
+      "Run1",
       "Spell1",
       "Attack1"
     ],

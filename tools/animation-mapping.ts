@@ -8,7 +8,7 @@ export function selectAnimationClips(names: string[]): ModelBinding['clips'] {
   return Object.fromEntries(
     Object.entries({
       idle,
-      walk: find(/(?:^|_)run(?:_base)?(?:\.anm)?$/i, /(?:^|_)(?:run|walk)(?:_|\.|$)/i),
+      walk: find(/(?:^|_)run(?:_base)?(?:\.anm)?$/i, /(?:^|_)(?:run|walk)(?:_|\d|\.|$)/i),
       attack: find(/(?:^|_)attack1(?:_base)?(?:\.anm)?$/i, /(?:^|_)attack/i),
       cast: find(/(?:^|_)spell1(?:_base)?(?:\.anm)?$/i, /(?:^|_)spell/i),
       stunned: find(/stun/i) || idle,

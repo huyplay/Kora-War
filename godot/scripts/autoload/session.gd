@@ -46,6 +46,7 @@ func default_save() -> Dictionary:
 	var chest_cfg: Dictionary = get_chests_config()
 	var init_chests: Array = (chest_cfg.get("initialUnlockSeconds", [6852, 10800, 14400]) as Array).duplicate()
 	var sp: Dictionary = get_starter_profile()
+	var ev_cfg: Dictionary = get_events_config()
 	return {
 		"version": SAVE_VERSION,
 		"playerName": "Chiến Tướng",
@@ -54,6 +55,7 @@ func default_save() -> Dictionary:
 		"activeDeckSlot": 0,
 		"rankPoints": int(sp["rankPoints"]),
 		"chestUnlockRemainingSec": init_chests,
+		"victoryCrowns": 1,
 		"wins": 0,
 		"losses": 0,
 		"highestStar": 1,
@@ -61,6 +63,23 @@ func default_save() -> Dictionary:
 		"gems": int(sp["gems"]),
 		"xp": int(sp["xp"]),
 		"cardLevels": {},
+		"cardCopies": {},
+		"vault": {
+			"tier": 1,
+			"gold": 480,
+			"xp": 160,
+			"fillPoints": 40,
+			"crackedCount": 0,
+		},
+		"clan": {
+			"messages": [],
+			"lastRequestUnix": 0,
+		},
+		"eventProgress": {
+			"seasonId": str(ev_cfg.get("seasonId", "elyndra-w1")),
+			"wins": 1,
+			"claimed": {},
+		},
 		"matchHistory": [],
 		"pvpToken": "",
 		"tutorialSeen": false,
@@ -155,6 +174,7 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		for ci: int in range(mini(3, raw_ch.size())):
 			def_ch[ci] = maxi(0, int(raw_ch[ci]))
 	out["highestStar"] = int(raw.get("highestStar", 1))
+	out["victoryCrowns"] = maxi(0, int(raw.get("victoryCrowns", out["victoryCrowns"])))
 	out["gold"] = maxi(0, int(raw.get("gold", out["gold"])))
 	out["gems"] = maxi(0, int(raw.get("gems", out["gems"])))
 	out["xp"] = maxi(0, int(raw.get("xp", out["xp"])))
@@ -166,6 +186,55 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		for ck: Variant in raw_lv.keys():
 			clean_lv[str(ck)] = clampi(int(raw_lv[ck]), 0, max_lv_mig)
 		out["cardLevels"] = clean_lv
+	if raw.get("cardCopies", null) is Dictionary:
+		var clean_cp: Dictionary = {}
+		var raw_cp: Dictionary = raw["cardCopies"] as Dictionary
+		for cpk: Variant in raw_cp.keys():
+			clean_cp[str(cpk)] = maxi(0, int(raw_cp[cpk]))
+		out["cardCopies"] = clean_cp
+	if raw.get("vault", null) is Dictionary:
+		var v_cfg_m: Dictionary = get_vault_config()
+		var v_raw: Dictionary = raw["vault"] as Dictionary
+		var v_out: Dictionary = out["vault"] as Dictionary
+		v_out["tier"] = clampi(int(v_raw.get("tier", 1)), 1, int(v_cfg_m["maxTier"]))
+		v_out["gold"] = maxi(0, int(v_raw.get("gold", v_out["gold"])))
+		v_out["xp"] = maxi(0, int(v_raw.get("xp", v_out["xp"])))
+		v_out["fillPoints"] = clampi(int(v_raw.get("fillPoints", v_out["fillPoints"])), 0, 100)
+		v_out["crackedCount"] = maxi(0, int(v_raw.get("crackedCount", 0)))
+	if raw.get("clan", null) is Dictionary:
+		var cl_raw_d: Dictionary = raw["clan"] as Dictionary
+		var cl_out_d: Dictionary = out["clan"] as Dictionary
+		cl_out_d["lastRequestUnix"] = maxi(0, int(cl_raw_d.get("lastRequestUnix", 0)))
+		var clean_msgs: Array = []
+		if cl_raw_d.get("messages", null) is Array:
+			for msg_v: Variant in (cl_raw_d["messages"] as Array):
+				if msg_v is Dictionary and clean_msgs.size() < 16:
+					clean_msgs.append((msg_v as Dictionary).duplicate(true))
+		cl_out_d["messages"] = clean_msgs
+	var ev_cfg_m: Dictionary = get_events_config()
+	var ev_season_m: String = str(ev_cfg_m.get("seasonId", "elyndra-w1"))
+	var ev_out_m: Dictionary = out["eventProgress"] as Dictionary
+	if raw.get("eventProgress", null) is Dictionary:
+		var ev_raw_m: Dictionary = raw["eventProgress"] as Dictionary
+		var raw_sid: String = str(ev_raw_m.get("seasonId", ""))
+		if raw_sid == ev_season_m:
+			ev_out_m["seasonId"] = ev_season_m
+			ev_out_m["wins"] = maxi(0, int(ev_raw_m.get("wins", 0)))
+			var ev_cl_clean: Dictionary = {}
+			if ev_raw_m.get("claimed", null) is Dictionary:
+				var ev_cl_raw: Dictionary = ev_raw_m["claimed"] as Dictionary
+				for ek: Variant in ev_cl_raw.keys():
+					if bool(ev_cl_raw[ek]):
+						ev_cl_clean[str(ek)] = true
+			ev_out_m["claimed"] = ev_cl_clean
+		else:
+			ev_out_m["seasonId"] = ev_season_m
+			ev_out_m["wins"] = 0
+			ev_out_m["claimed"] = {}
+	else:
+		ev_out_m["seasonId"] = ev_season_m
+		ev_out_m["wins"] = mini(int(out.get("wins", 0)), 2)
+		ev_out_m["claimed"] = {}
 	if raw.get("matchHistory", null) is Array:
 		var clean_hist: Array = []
 		for h_item: Variant in (raw["matchHistory"] as Array):
@@ -419,30 +488,128 @@ func get_events_config() -> Dictionary:
 	var milestones: Array = []
 	var raw_ms: Variant = ev.get("milestones", null)
 	if raw_ms is Array and not (raw_ms as Array).is_empty():
-		for m_var: Variant in (raw_ms as Array):
+		for m_idx: int in range((raw_ms as Array).size()):
+			var m_var: Variant = (raw_ms as Array)[m_idx]
 			if m_var is Dictionary:
 				var md: Dictionary = m_var as Dictionary
+				var rw_raw: Variant = md.get("reward", null)
+				var rw: Dictionary = (rw_raw as Dictionary) if rw_raw is Dictionary else {}
 				milestones.append({
+					"id": str(md.get("id", "ev_m%d" % (m_idx + 1))),
 					"iconKey": str(md.get("iconKey", "silver")),
 					"label": str(md.get("label", "1x")),
 					"highlight": bool(md.get("highlight", false)),
+					"requiredWins": maxi(1, int(md.get("requiredWins", (m_idx + 1) * 2))),
+					"reward": {
+						"gold": maxi(0, int(rw.get("gold", 150))),
+						"gems": maxi(0, int(rw.get("gems", 10))),
+						"xp": maxi(0, int(rw.get("xp", 80))),
+						"cardCopies": maxi(0, int(rw.get("cardCopies", 1))),
+					},
 				})
 	if milestones.is_empty():
 		milestones = [
-			{ "iconKey": "silver", "label": "1x", "highlight": true },
-			{ "iconKey": "gold", "label": "1x", "highlight": false },
-			{ "iconKey": "card", "label": "86x", "highlight": false },
-			{ "iconKey": "card_gold", "label": "11x", "highlight": false },
-			{ "iconKey": "coin", "label": "550x", "highlight": false },
-			{ "iconKey": "card_epic", "label": "2x", "highlight": false },
-			{ "iconKey": "magic", "label": "Chọn", "highlight": false },
+			{ "id": "ev_m1", "iconKey": "silver", "label": "1x", "highlight": true, "requiredWins": 1, "reward": { "gold": 150, "gems": 10, "xp": 80, "cardCopies": 1 } },
+			{ "id": "ev_m2", "iconKey": "gold", "label": "1x", "highlight": false, "requiredWins": 2, "reward": { "gold": 250, "gems": 20, "xp": 120, "cardCopies": 2 } },
+			{ "id": "ev_m3", "iconKey": "card", "label": "86x", "highlight": false, "requiredWins": 4, "reward": { "gold": 100, "gems": 0, "xp": 100, "cardCopies": 3 } },
+			{ "id": "ev_m4", "iconKey": "card_gold", "label": "11x", "highlight": false, "requiredWins": 6, "reward": { "gold": 200, "gems": 10, "xp": 140, "cardCopies": 4 } },
+			{ "id": "ev_m5", "iconKey": "coin", "label": "550x", "highlight": false, "requiredWins": 8, "reward": { "gold": 550, "gems": 0, "xp": 80, "cardCopies": 0 } },
+			{ "id": "ev_m6", "iconKey": "card_epic", "label": "2x", "highlight": false, "requiredWins": 10, "reward": { "gold": 300, "gems": 25, "xp": 180, "cardCopies": 5 } },
+			{ "id": "ev_m7", "iconKey": "magic", "label": "Chọn", "highlight": false, "requiredWins": 14, "reward": { "gold": 500, "gems": 50, "xp": 250, "cardCopies": 6 } },
 		]
 	return {
+		"seasonId": str(ev.get("seasonId", "elyndra-w1")),
 		"title": str(ev.get("title", "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA")),
 		"subtitle": str(ev.get("subtitle", "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!")),
 		"resetLabel": str(ev.get("resetLabel", "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p")),
+		"modeBadge": str(ev.get("modeBadge", "5★")),
+		"modeTitle": str(ev.get("modeTitle", "Đấu Trường Cấm & Chọn")),
 		"milestones": milestones,
 	}
+
+
+func get_vault_config() -> Dictionary:
+	var raw_v: Variant = _meta_dict().get("vault", null)
+	var v: Dictionary = (raw_v as Dictionary) if raw_v is Dictionary else {}
+	var bw_raw: Variant = v.get("bankPerWin", null)
+	var bw: Dictionary = (bw_raw as Dictionary) if bw_raw is Dictionary else {}
+	var bl_raw: Variant = v.get("bankPerLoss", null)
+	var bl: Dictionary = (bl_raw as Dictionary) if bl_raw is Dictionary else {}
+	return {
+		"enabled": bool(v.get("enabled", true)),
+		"title": str(v.get("title", "Kho Tinh Hoa")),
+		"maxTier": maxi(1, int(v.get("maxTier", 10))),
+		"baseCapacityGold": maxi(100, int(v.get("baseCapacityGold", 1500))),
+		"goldCapacityPerTier": maxi(0, int(v.get("goldCapacityPerTier", 500))),
+		"baseCapacityXp": maxi(50, int(v.get("baseCapacityXp", 400))),
+		"xpCapacityPerTier": maxi(0, int(v.get("xpCapacityPerTier", 150))),
+		"baseGemCost": maxi(1, int(v.get("baseGemCost", 120))),
+		"gemCostPerTier": maxi(0, int(v.get("gemCostPerTier", 30))),
+		"bonusCardCopies": maxi(0, int(v.get("bonusCardCopies", 3))),
+		"minCrackRatio": clampf(float(v.get("minCrackRatio", 0.25)), 0.0, 1.0),
+		"bankPerWin": {
+			"gold": maxi(0, int(bw.get("gold", 180))),
+			"xp": maxi(0, int(bw.get("xp", 60))),
+			"fillPoints": maxi(0, int(bw.get("fillPoints", 25))),
+		},
+		"bankPerLoss": {
+			"gold": maxi(0, int(bl.get("gold", 60))),
+			"xp": maxi(0, int(bl.get("xp", 20))),
+			"fillPoints": maxi(0, int(bl.get("fillPoints", 10))),
+		},
+	}
+
+
+func get_clan_config() -> Dictionary:
+	var raw_c: Variant = _meta_dict().get("clan", null)
+	var c: Dictionary = (raw_c as Dictionary) if raw_c is Dictionary else {}
+	var seeds: Array = []
+	var raw_s: Variant = c.get("seedMessages", null)
+	if raw_s is Array and not (raw_s as Array).is_empty():
+		for sv: Variant in (raw_s as Array):
+			if sv is Dictionary:
+				seeds.append((sv as Dictionary).duplicate(true))
+	if seeds.is_empty():
+		seeds = [
+			{ "sender": "Chiến Tướng", "role": "Trưởng Lão", "text": "Vừa ghép Solan 3★ chiến thắng hoàn hảo!", "color": "#4ADE80", "timeLabel": "2 phút" },
+			{ "sender": "ToBi MG", "role": "Phó Bang", "text": "Có anh em nào test đội hình Bình Minh 6 không?", "color": "#FFFFFF", "timeLabel": "15 phút" },
+			{ "sender": "LyraMain", "role": "Thành Viên", "text": "Đã hiến tặng 3 thẻ Lyra cho kho bang hội", "color": "#FACC15", "timeLabel": "1 giờ" },
+			{ "sender": "Nami369", "role": "Thành Viên", "text": "Đã gia nhập bang hội Viet Nam No.1", "color": "#4ADE80", "timeLabel": "3 giờ" },
+		]
+	return {
+		"defaultName": str(c.get("defaultName", "Viet Nam No.1")),
+		"tag": str(c.get("tag", "VN1")),
+		"description": str(c.get("description", "Bang hội Chiến Tướng Elyndra · Hỗ trợ mảnh tướng mỗi ngày!")),
+		"memberCount": maxi(1, int(c.get("memberCount", 38))),
+		"maxMembers": maxi(1, int(c.get("maxMembers", 50))),
+		"minRankPoints": maxi(0, int(c.get("minRankPoints", 800))),
+		"requestCooldownSec": maxi(1, int(c.get("requestCooldownSec", 14400))),
+		"requestCardCopies": maxi(1, int(c.get("requestCardCopies", 2))),
+		"requestXpBonus": maxi(0, int(c.get("requestXpBonus", 35))),
+		"donateGoldReward": maxi(0, int(c.get("donateGoldReward", 25))),
+		"donateXpReward": maxi(0, int(c.get("donateXpReward", 15))),
+		"seedMessages": seeds,
+	}
+
+
+func get_news_items() -> Array:
+	var raw_n: Variant = _meta_dict().get("news", null)
+	var out: Array = []
+	if raw_n is Array and not (raw_n as Array).is_empty():
+		for nv: Variant in (raw_n as Array):
+			if nv is Dictionary:
+				var nd: Dictionary = nv as Dictionary
+				out.append({
+					"title": str(nd.get("title", "")),
+					"body": str(nd.get("body", "")),
+				})
+	if out.is_empty():
+		out = [
+			{ "title": "ĐẤU ONLINE PvP & CẤM CHỌN 1v1", "body": "Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!" },
+			{ "title": "RẠP PHÁT LẠI REPLAY 3D", "body": "Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×." },
+			{ "title": "LÒ RÈN & LƯU TRỮ NGUYÊN TỬ", "body": "Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu." },
+		]
+	return out
 
 
 func get_chests_config() -> Dictionary:
@@ -606,10 +773,13 @@ func record_match_result(
 	if winner_side == 0:
 		var win_r: Dictionary = mr["win"] as Dictionary
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
+		save_data["victoryCrowns"] = maxi(0, int(save_data.get("victoryCrowns", 1)) + 1)
 		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", int(sp["rankPoints"]))) + int(win_r.get("rankPoints", 28)))
 		save_data["gold"] = int(save_data.get("gold", int(sp["gold"]))) + int(win_r.get("gold", 150))
 		save_data["gems"] = int(save_data.get("gems", int(sp["gems"]))) + int(win_r.get("gems", 15))
 		save_data["xp"] = int(save_data.get("xp", int(sp["xp"]))) + int(win_r.get("xp", 120))
+		var ev_m: Dictionary = _ensure_event_progress()
+		ev_m["wins"] = int(ev_m.get("wins", 0)) + 1
 	else:
 		var loss_r: Dictionary = mr["loss"] as Dictionary
 		save_data["losses"] = int(save_data.get("losses", 0)) + 1
@@ -617,6 +787,7 @@ func record_match_result(
 		save_data["gold"] = int(save_data.get("gold", int(sp["gold"]))) + int(loss_r.get("gold", 45))
 		save_data["gems"] = int(save_data.get("gems", int(sp["gems"]))) + int(loss_r.get("gems", 0))
 		save_data["xp"] = int(save_data.get("xp", int(sp["xp"]))) + int(loss_r.get("xp", 40))
+	_bank_vault_from_match(winner_side == 0)
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)
 	var q_st: Dictionary = _ensure_quest_stats()
 	q_st["matchesPlayed"] = int(q_st.get("matchesPlayed", 0)) + 1
@@ -672,6 +843,344 @@ func spend_gems(cost: int) -> bool:
 func get_card_level(card_id: String) -> int:
 	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
 	return int(lv_map.get(card_id, 1))
+
+
+func get_card_copies(hero_id: String) -> int:
+	var cp_map: Dictionary = save_data.get("cardCopies", {}) as Dictionary
+	return maxi(0, int(cp_map.get(hero_id, 0)))
+
+
+func add_card_copies(copies_by_hero: Dictionary) -> void:
+	if not (save_data.get("cardCopies", null) is Dictionary):
+		save_data["cardCopies"] = {}
+	var cp_map: Dictionary = save_data["cardCopies"] as Dictionary
+	var any_added: bool = false
+	for k_var: Variant in copies_by_hero.keys():
+		var hid: String = str(k_var)
+		var delta: int = int(copies_by_hero[k_var])
+		if hid != "" and delta > 0:
+			cp_map[hid] = maxi(0, int(cp_map.get(hid, 0))) + delta
+			any_added = true
+	if any_added:
+		save_to_disk()
+		stats_changed.emit()
+
+
+func _distribute_card_copies(total_copies: int, single_hero: bool = false) -> Dictionary:
+	var awarded: Dictionary = {}
+	if total_copies <= 0:
+		return awarded
+	var pool: Array[String] = []
+	for cid: String in get_deck():
+		if not DrawDeck.is_spell_id(cid) and not pool.has(cid):
+			pool.append(cid)
+	for fb_id: String in ["solan", "lyra", "seren"]:
+		if pool.size() < 3 and not pool.has(fb_id):
+			pool.append(fb_id)
+	if pool.is_empty():
+		return awarded
+	if single_hero:
+		var chosen: String = pool[randi() % pool.size()]
+		awarded[chosen] = total_copies
+	else:
+		for i: int in range(total_copies):
+			var hid: String = pool[i % pool.size()]
+			awarded[hid] = int(awarded.get(hid, 0)) + 1
+	add_card_copies(awarded)
+	return awarded
+
+
+func get_victory_crown_progress() -> Dictionary:
+	var crowns: int = maxi(0, int(save_data.get("victoryCrowns", 1)))
+	var target: int = maxi(1, int(get_chests_config().get("victoryCrowns", 8)))
+	return {
+		"crowns": crowns,
+		"target": target,
+		"ready": crowns >= target,
+	}
+
+
+func consume_victory_chest() -> bool:
+	var prog: Dictionary = get_victory_crown_progress()
+	if not bool(prog.get("ready", false)):
+		return false
+	save_data["victoryCrowns"] = maxi(0, int(prog["crowns"]) - int(prog["target"]))
+	save_to_disk()
+	stats_changed.emit()
+	return true
+
+
+func _ensure_vault_save() -> Dictionary:
+	if not (save_data.get("vault", null) is Dictionary):
+		save_data["vault"] = {
+			"tier": 1,
+			"gold": 480,
+			"xp": 160,
+			"fillPoints": 40,
+			"crackedCount": 0,
+		}
+	return save_data["vault"] as Dictionary
+
+
+func _bank_vault_from_match(won: bool) -> void:
+	var cfg: Dictionary = get_vault_config()
+	if not bool(cfg.get("enabled", true)):
+		return
+	var v: Dictionary = _ensure_vault_save()
+	var tier: int = clampi(int(v.get("tier", 1)), 1, int(cfg["maxTier"]))
+	var cap_gold: int = int(cfg["baseCapacityGold"]) + (tier - 1) * int(cfg["goldCapacityPerTier"])
+	var cap_xp: int = int(cfg["baseCapacityXp"]) + (tier - 1) * int(cfg["xpCapacityPerTier"])
+	var bank: Dictionary = (cfg["bankPerWin"] if won else cfg["bankPerLoss"]) as Dictionary
+	v["gold"] = mini(cap_gold, maxi(0, int(v.get("gold", 0))) + int(bank.get("gold", 0)))
+	v["xp"] = mini(cap_xp, maxi(0, int(v.get("xp", 0))) + int(bank.get("xp", 0)))
+	v["fillPoints"] = clampi(int(v.get("fillPoints", 0)) + int(bank.get("fillPoints", 0)), 0, 100)
+
+
+func get_vault_state() -> Dictionary:
+	var cfg: Dictionary = get_vault_config()
+	var v: Dictionary = _ensure_vault_save()
+	var tier: int = clampi(int(v.get("tier", 1)), 1, int(cfg["maxTier"]))
+	var cap_gold: int = int(cfg["baseCapacityGold"]) + (tier - 1) * int(cfg["goldCapacityPerTier"])
+	var cap_xp: int = int(cfg["baseCapacityXp"]) + (tier - 1) * int(cfg["xpCapacityPerTier"])
+	var banked_gold: int = clampi(int(v.get("gold", 0)), 0, cap_gold)
+	var banked_xp: int = clampi(int(v.get("xp", 0)), 0, cap_xp)
+	var fill_pts: int = clampi(int(v.get("fillPoints", 0)), 0, 100)
+	var fill_ratio: float = clampf(float(fill_pts) / 100.0, 0.0, 1.0)
+	var gem_cost: int = int(cfg["baseGemCost"]) + (tier - 1) * int(cfg["gemCostPerTier"])
+	var min_ratio: float = float(cfg["minCrackRatio"])
+	var crackable: bool = bool(cfg["enabled"]) and fill_ratio >= min_ratio and (banked_gold > 0 or banked_xp > 0)
+	return {
+		"enabled": bool(cfg["enabled"]),
+		"title": str(cfg["title"]),
+		"tier": tier,
+		"maxTier": int(cfg["maxTier"]),
+		"gold": banked_gold,
+		"xp": banked_xp,
+		"fillPoints": fill_pts,
+		"capacityGold": cap_gold,
+		"capacityXp": cap_xp,
+		"fillRatio": fill_ratio,
+		"fillPercent": int(round(fill_ratio * 100.0)),
+		"gemCost": gem_cost,
+		"bonusCardCopies": int(cfg["bonusCardCopies"]),
+		"minCrackRatio": min_ratio,
+		"crackable": crackable,
+		"crackedCount": maxi(0, int(v.get("crackedCount", 0))),
+	}
+
+
+func crack_vault() -> Dictionary:
+	var vst: Dictionary = get_vault_state()
+	if not bool(vst.get("crackable", false)):
+		return {}
+	var gem_cost: int = int(vst.get("gemCost", 120))
+	var cur_gems: int = int(save_data.get("gems", 0))
+	if cur_gems < gem_cost:
+		return {}
+	var cfg: Dictionary = get_vault_config()
+	var v: Dictionary = _ensure_vault_save()
+	var banked_gold: int = int(vst["gold"])
+	var banked_xp: int = int(vst["xp"])
+	var bonus_copies: int = int(vst["bonusCardCopies"])
+	var new_tier: int = mini(int(cfg["maxTier"]), int(vst["tier"]) + 1)
+	save_data["gems"] = cur_gems - gem_cost
+	save_data["gold"] = maxi(0, int(save_data.get("gold", 0)) + banked_gold)
+	save_data["xp"] = maxi(0, int(save_data.get("xp", 0)) + banked_xp)
+	v["tier"] = new_tier
+	v["gold"] = 0
+	v["xp"] = 0
+	v["fillPoints"] = 0
+	v["crackedCount"] = maxi(0, int(v.get("crackedCount", 0))) + 1
+	var awarded_copies: Dictionary = _distribute_card_copies(bonus_copies, false)
+	save_to_disk()
+	stats_changed.emit()
+	return {
+		"gold": banked_gold,
+		"xp": banked_xp,
+		"gemCost": gem_cost,
+		"copies": awarded_copies,
+		"totalCopies": bonus_copies,
+		"newTier": new_tier,
+	}
+
+
+func _ensure_clan_save() -> Dictionary:
+	if not (save_data.get("clan", null) is Dictionary):
+		save_data["clan"] = {
+			"messages": [],
+			"lastRequestUnix": 0,
+		}
+	var c: Dictionary = save_data["clan"] as Dictionary
+	if not (c.get("messages", null) is Array):
+		c["messages"] = []
+	return c
+
+
+func get_clan_state() -> Dictionary:
+	var cfg: Dictionary = get_clan_config()
+	var c: Dictionary = _ensure_clan_save()
+	var now_u: int = int(Time.get_unix_time_from_system())
+	var last_u: int = maxi(0, int(c.get("lastRequestUnix", 0)))
+	var cd_sec: int = maxi(1, int(cfg["requestCooldownSec"]))
+	var rem_sec: int = 0
+	if last_u > 0:
+		rem_sec = maxi(0, cd_sec - maxi(0, now_u - last_u))
+	var merged: Array = []
+	for mv: Variant in (c["messages"] as Array):
+		if mv is Dictionary:
+			merged.append((mv as Dictionary).duplicate(true))
+	for sv: Variant in (cfg["seedMessages"] as Array):
+		if sv is Dictionary:
+			merged.append((sv as Dictionary).duplicate(true))
+	return {
+		"name": str(cfg["defaultName"]),
+		"tag": str(cfg["tag"]),
+		"description": str(cfg["description"]),
+		"memberCount": int(cfg["memberCount"]),
+		"maxMembers": int(cfg["maxMembers"]),
+		"minRankPoints": int(cfg["minRankPoints"]),
+		"requestCooldownSec": cd_sec,
+		"requestCardCopies": int(cfg["requestCardCopies"]),
+		"requestXpBonus": int(cfg["requestXpBonus"]),
+		"lastRequestUnix": last_u,
+		"cooldownRemainingSec": rem_sec,
+		"canRequest": rem_sec == 0,
+		"messages": merged,
+	}
+
+
+func post_clan_chat(text: String) -> bool:
+	var clean: String = text.strip_edges().substr(0, 140)
+	if clean == "":
+		return false
+	var c: Dictionary = _ensure_clan_save()
+	var msgs: Array = c["messages"] as Array
+	msgs.push_front({
+		"sender": str(save_data.get("playerName", "Chiến Tướng")),
+		"role": "Thành Viên",
+		"text": clean,
+		"color": "#FFFFFF",
+		"timeLabel": "Vừa xong",
+	})
+	while msgs.size() > 12:
+		msgs.pop_back()
+	save_to_disk()
+	return true
+
+
+func request_clan_card(hero_id: String) -> Dictionary:
+	if hero_id == "":
+		return {}
+	var st: Dictionary = get_clan_state()
+	if not bool(st.get("canRequest", false)):
+		return {}
+	var cfg: Dictionary = get_clan_config()
+	var copies: int = int(cfg["requestCardCopies"])
+	var xp_bonus: int = int(cfg["requestXpBonus"])
+	var cd_sec: int = int(cfg["requestCooldownSec"])
+	var c: Dictionary = _ensure_clan_save()
+	c["lastRequestUnix"] = int(Time.get_unix_time_from_system())
+	var h_info: Dictionary = GameData.get_hero(hero_id) if GameData != null else {}
+	var h_name: String = str(h_info.get("name", hero_id))
+	var msgs: Array = c["messages"] as Array
+	msgs.push_front({
+		"sender": str(save_data.get("playerName", "Chiến Tướng")),
+		"role": "Thành Viên",
+		"text": "Đã xin & nhận +%d mảnh %s từ kho bang hội!" % [copies, h_name],
+		"color": "#4ADE80",
+		"timeLabel": "Vừa xong",
+	})
+	while msgs.size() > 12:
+		msgs.pop_back()
+	save_data["xp"] = maxi(0, int(save_data.get("xp", 0)) + xp_bonus)
+	add_card_copies({ hero_id: copies })
+	save_to_disk()
+	stats_changed.emit()
+	return {
+		"heroId": hero_id,
+		"copies": copies,
+		"xp": xp_bonus,
+		"cooldownSec": cd_sec,
+	}
+
+
+func _ensure_event_progress() -> Dictionary:
+	var cfg: Dictionary = get_events_config()
+	var cur_sid: String = str(cfg.get("seasonId", "elyndra-w1"))
+	if not (save_data.get("eventProgress", null) is Dictionary):
+		save_data["eventProgress"] = {
+			"seasonId": cur_sid,
+			"wins": mini(int(save_data.get("wins", 0)), 2),
+			"claimed": {},
+		}
+	var ep: Dictionary = save_data["eventProgress"] as Dictionary
+	if str(ep.get("seasonId", "")) != cur_sid:
+		ep["seasonId"] = cur_sid
+		ep["wins"] = 0
+		ep["claimed"] = {}
+	if not (ep.get("claimed", null) is Dictionary):
+		ep["claimed"] = {}
+	return ep
+
+
+func get_event_progress() -> Dictionary:
+	var cfg: Dictionary = get_events_config()
+	var ep: Dictionary = _ensure_event_progress()
+	var cur_wins: int = maxi(0, int(ep.get("wins", 0)))
+	var claimed_map: Dictionary = ep["claimed"] as Dictionary
+	var ms_out: Array = []
+	for mv: Variant in (cfg["milestones"] as Array):
+		var md: Dictionary = (mv as Dictionary).duplicate(true)
+		var ms_id: String = str(md.get("id", ""))
+		var req_w: int = maxi(1, int(md.get("requiredWins", 1)))
+		var is_cl: bool = bool(claimed_map.get(ms_id, false))
+		var is_un: bool = cur_wins >= req_w
+		md["claimed"] = is_cl
+		md["unlocked"] = is_un
+		md["claimable"] = is_un and not is_cl
+		ms_out.append(md)
+	return {
+		"seasonId": str(ep.get("seasonId", "")),
+		"wins": cur_wins,
+		"claimed": claimed_map.duplicate(true),
+		"milestones": ms_out,
+	}
+
+
+func claimable_event_count() -> int:
+	var ep: Dictionary = get_event_progress()
+	var cnt: int = 0
+	for mv: Variant in (ep["milestones"] as Array):
+		if bool((mv as Dictionary).get("claimable", false)):
+			cnt += 1
+	return cnt
+
+
+func claim_event_milestone(ms_id: String) -> Dictionary:
+	var prog: Dictionary = get_event_progress()
+	var ep: Dictionary = _ensure_event_progress()
+	for mv: Variant in (prog["milestones"] as Array):
+		var md: Dictionary = mv as Dictionary
+		if str(md.get("id", "")) == ms_id:
+			if not bool(md.get("claimable", false)):
+				return {}
+			(ep["claimed"] as Dictionary)[ms_id] = true
+			var rw: Dictionary = md.get("reward", {}) as Dictionary
+			var g: int = maxi(0, int(rw.get("gold", 0)))
+			var gm: int = maxi(0, int(rw.get("gems", 0)))
+			var xp_v: int = maxi(0, int(rw.get("xp", 0)))
+			var cp: int = maxi(0, int(rw.get("cardCopies", 0)))
+			var awarded_h: Dictionary = _distribute_card_copies(cp, true)
+			add_currency(g, gm, xp_v)
+			return {
+				"id": ms_id,
+				"gold": g,
+				"gems": gm,
+				"xp": xp_v,
+				"cardCopies": cp,
+				"awardedHeroes": awarded_h,
+			}
+	return {}
 
 
 func set_player_name(new_name: String) -> void:
@@ -1423,6 +1932,11 @@ func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionar
 			}
 			add_currency(int(rwd["gold"]), int(rwd["gems"]), int(rwd["xp"]))
 
+	if won:
+		save_data["victoryCrowns"] = maxi(0, int(save_data.get("victoryCrowns", 1)) + 1)
+		var ev_c: Dictionary = _ensure_event_progress()
+		ev_c["wins"] = int(ev_c.get("wins", 0)) + 1
+	_bank_vault_from_match(won)
 	var res: Dictionary = {
 		"stage": idx,
 		"mode": campaign_mode,

@@ -21,7 +21,8 @@ var _pivot: Node3D
 var _anim_player: AnimationPlayer
 var _ring_mesh: MeshInstance3D
 var _crown_piv: Node3D = null
-var _gold_feet_ring: MeshInstance3D = null
+var feet_rune_ring: MeshInstance3D = null
+var _feet_ring_external: bool = false
 var _crown_t: float = 0.0
 var _crown_base_y: float = 1.65
 var _head_skel: Skeleton3D = null
@@ -80,9 +81,15 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 			_anim_player.animation_finished.connect(_on_animation_finished)
 
 	set_team_ring(side)
+	if star >= 2:
+		_build_feet_rune_ring()
 	if star >= 3:
 		_find_head_bone()
 		_build_star_crown()
+
+
+func set_feet_ring_external(enabled: bool) -> void:
+	_feet_ring_external = enabled
 
 
 func _process(delta: float) -> void:
@@ -94,8 +101,8 @@ func _process(delta: float) -> void:
 		var ring_piv: Node3D = _crown_piv.get_node_or_null("CrownHaloRing") as Node3D
 		if ring_piv != null and is_instance_valid(ring_piv):
 			ring_piv.rotation.y = -_crown_t * 1.35
-	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
-		_gold_feet_ring.rotation.y = -_crown_t * 1.4
+	if not _feet_ring_external and feet_rune_ring != null and is_instance_valid(feet_rune_ring):
+		feet_rune_ring.rotation.y = -_crown_t * 1.4
 
 
 static func boss_visual_scale() -> float:
@@ -117,8 +124,8 @@ func set_boss_mode(enabled: bool) -> void:
 	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)] * mult
 	if _ring_mesh != null and is_instance_valid(_ring_mesh):
 		_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
-	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
-		_gold_feet_ring.scale = Vector3(ring_s, 0.18, ring_s)
+	if feet_rune_ring != null and is_instance_valid(feet_rune_ring):
+		feet_rune_ring.scale = Vector3(ring_s, 0.18, ring_s)
 	if _crown_piv != null and is_instance_valid(_crown_piv):
 		_crown_base_y = _compute_target_crown_y()
 		_crown_piv.position.y = _crown_base_y
@@ -358,26 +365,33 @@ func _build_star_crown() -> void:
 		gem.material_override = gold_mat
 		_crown_piv.add_child(gem)
 
-	_gold_feet_ring = MeshInstance3D.new()
-	_gold_feet_ring.name = "GoldRuneRing"
+
+func _build_feet_rune_ring() -> void:
+	feet_rune_ring = MeshInstance3D.new()
+	feet_rune_ring.name = "GoldRuneRing" if star >= 3 else "SilverRuneRing"
 	var gtm: TorusMesh = TorusMesh.new()
 	gtm.inner_radius = 0.68
 	gtm.outer_radius = 0.76
 	gtm.rings = 24
 	gtm.ring_segments = 8
-	_gold_feet_ring.mesh = gtm
+	feet_rune_ring.mesh = gtm
 	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)]
-	_gold_feet_ring.scale = Vector3(ring_s, 0.18, ring_s)
-	_gold_feet_ring.position = Vector3(0.0, 0.036, 0.0)
+	feet_rune_ring.scale = Vector3(ring_s, 0.18, ring_s)
+	feet_rune_ring.position = Vector3(0.0, 0.036, 0.0)
 	var gmat: StandardMaterial3D = StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.98, 0.80, 0.08, 0.78)
+	if star >= 3:
+		gmat.albedo_color = Color(0.98, 0.80, 0.08, 0.78)
+		gmat.emission = Color("#FACC15")
+		gmat.emission_energy_multiplier = 1.9
+	else:
+		gmat.albedo_color = Color(0.89, 0.91, 0.94, 0.72)
+		gmat.emission = Color("#38BDF8")
+		gmat.emission_energy_multiplier = 1.6
 	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gmat.emission_enabled = true
-	gmat.emission = Color("#FACC15")
-	gmat.emission_energy_multiplier = 1.9
 	gmat.roughness = 0.25
-	_gold_feet_ring.material_override = gmat
-	add_child(_gold_feet_ring)
+	feet_rune_ring.material_override = gmat
+	add_child(feet_rune_ring)
 
 
 func flash_rim(col: Color = Color("#FFFFFF"), duration: float = 0.16) -> void:
@@ -621,7 +635,7 @@ func _clear_children() -> void:
 		ch.queue_free()
 	_ring_mesh = null
 	_crown_piv = null
-	_gold_feet_ring = null
+	feet_rune_ring = null
 	_head_skel = null
 	_head_bone_idx = -1
 	_anim_player = null

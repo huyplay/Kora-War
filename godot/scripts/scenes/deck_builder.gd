@@ -20,6 +20,8 @@ var _tooltip: CardTooltip
 var _filter_btns: Dictionary = {}
 var _slot_btns: Array[CcBevelButton] = []
 var _mana_lbl: Label
+var _mana_curve_ctrl: Control
+var _mana_buckets: Array[int] = [0, 0, 0, 0]
 var _meta_presets: Array[Dictionary] = []
 var _meta_btns: Array[CcBevelButton] = []
 var _meta_info_lbl: Label
@@ -87,11 +89,11 @@ func _build_ui() -> void:
 
 	# Filter Folder Tabs Row (matching Castle Crush "Regular / Ascended Collection" tabs!)
 	var filter_hb: HBoxContainer = HBoxContainer.new()
-	filter_hb.add_theme_constant_override("separation", 6)
+	filter_hb.add_theme_constant_override("separation", 4)
 	main_vb.add_child(filter_hb)
 
 	var rib_cat: CcRibbonHeader = CcRibbonHeader.new("Kho Thẻ Elyndra", "crimson")
-	rib_cat.custom_minimum_size = Vector2(220.0, 38.0)
+	rib_cat.custom_minimum_size = Vector2(196.0, 38.0)
 	filter_hb.add_child(rib_cat)
 
 	var sp_f: Control = Control.new()
@@ -99,19 +101,24 @@ func _build_ui() -> void:
 	filter_hb.add_child(sp_f)
 
 	var filters: Array[Array] = [
-		["ALL", "TẤT CẢ"],
-		["guardian", "ĐỠ ĐÒN"],
-		["vanguard", "CẬN CHIẾN"],
-		["ranger", "ĐÁNH XA"],
-		["mage", "PHÁP SƯ"],
-		["support", "HỖ TRỢ"],
-		["SPELL", "PHÉP"],
+		["ALL", "TẤT CẢ", 70.0],
+		["guardian", "ĐỠ ĐÒN", 72.0],
+		["vanguard", "CẬN CHIẾN", 78.0],
+		["ranger", "ĐÁNH XA", 72.0],
+		["mage", "PHÁP SƯ", 72.0],
+		["support", "HỖ TRỢ", 68.0],
+		["SPELL", "PHÉP", 56.0],
+		["1-2", "1-2⚡", 50.0],
+		["3", "3⚡", 42.0],
+		["4", "4⚡", 42.0],
+		["5+", "5+⚡", 48.0],
 	]
 	for f_pair: Array in filters:
 		var fid: String = str(f_pair[0])
+		var fb_w: float = float(f_pair[2])
 		var fb: CcBevelButton = CcBevelButton.new(str(f_pair[1]), "purple" if fid == "ALL" else "stone", 8.0)
-		fb.custom_minimum_size = Vector2(84.0, 38.0)
-		fb.add_theme_font_size_override("font_size", 13)
+		fb.custom_minimum_size = Vector2(fb_w, 36.0)
+		fb.add_theme_font_size_override("font_size", 12)
 		fb.pressed.connect(func() -> void:
 			_active_filter = fid
 			_update_filter_tabs()
@@ -149,20 +156,20 @@ func _build_ui() -> void:
 	var right_col_vb: VBoxContainer = VBoxContainer.new()
 	right_col_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col_vb.size_flags_stretch_ratio = 0.38
-	right_col_vb.custom_minimum_size = Vector2(356.0, 0.0)
+	right_col_vb.custom_minimum_size = Vector2(380.0, 0.0)
 	right_col_vb.add_theme_constant_override("separation", 6)
 	body_hb.add_child(right_col_vb)
 
-	# 3 Deck Slot Tabs (BỘ 1 / BỘ 2 / BỘ 3) + Average Mana Pill above right active deck panel
+	# 3 Deck Slot Tabs (BỘ 1 / BỘ 2 / BỘ 3) + Mana Curve Mini Bar Chart + Avg Mana/Split Pill
 	var slot_tabs_hb: HBoxContainer = HBoxContainer.new()
-	slot_tabs_hb.add_theme_constant_override("separation", 6)
+	slot_tabs_hb.add_theme_constant_override("separation", 4)
 	right_col_vb.add_child(slot_tabs_hb)
 
 	_slot_btns.clear()
 	for s_idx: int in range(3):
 		var sb_tab: CcBevelButton = CcBevelButton.new("BỘ %d" % (s_idx + 1), "stone", 8.0)
-		sb_tab.custom_minimum_size = Vector2(68.0, 36.0)
-		sb_tab.add_theme_font_size_override("font_size", 13)
+		sb_tab.custom_minimum_size = Vector2(56.0, 34.0)
+		sb_tab.add_theme_font_size_override("font_size", 12)
 		var cap_s: int = s_idx
 		sb_tab.pressed.connect(func() -> void: _on_slot_tab_pressed(cap_s))
 		slot_tabs_hb.add_child(sb_tab)
@@ -172,14 +179,25 @@ func _build_ui() -> void:
 	mana_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_tabs_hb.add_child(mana_sp)
 
+	var curve_pill: PanelContainer = PanelContainer.new()
+	curve_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	curve_pill.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#12263AE8"), Color("#38BDF8"), 1, 6, 5, 2))
+	slot_tabs_hb.add_child(curve_pill)
+
+	_mana_curve_ctrl = Control.new()
+	_mana_curve_ctrl.custom_minimum_size = Vector2(88.0, 28.0)
+	_mana_curve_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mana_curve_ctrl.draw.connect(_draw_mana_curve)
+	curve_pill.add_child(_mana_curve_ctrl)
+
 	var mana_pill: PanelContainer = PanelContainer.new()
 	mana_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mana_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#12263AE8"), Color("#38BDF8")))
 	slot_tabs_hb.add_child(mana_pill)
 
 	_mana_lbl = Label.new()
-	_mana_lbl.text = "⚡ Mana TB: 3.1"
-	_mana_lbl.add_theme_font_size_override("font_size", 13)
+	_mana_lbl.text = "⚡3.1 · 10T/4P"
+	_mana_lbl.add_theme_font_size_override("font_size", 12)
 	_mana_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 	mana_pill.add_child(_mana_lbl)
 
@@ -420,8 +438,29 @@ func _refresh_all() -> void:
 		_deck_ribbon.queue_redraw()
 	if _header != null:
 		_header.refresh_from_session("BỘ BÀI %d (%d/%d)" % [active_slot + 1, _cards.size(), deck_size])
+	var hero_cnt_d: int = 0
+	var spell_cnt_d: int = 0
+	_mana_buckets = [0, 0, 0, 0]
+	for c_m: String in _cards:
+		var is_sp_m: bool = DrawDeck.is_spell_id(c_m)
+		if is_sp_m:
+			spell_cnt_d += 1
+		else:
+			hero_cnt_d += 1
+		var info_m: Dictionary = GameData.arena_spell(c_m) if is_sp_m else GameData.get_hero(c_m)
+		var cst_m: int = int(info_m.get("cost", 3))
+		if cst_m <= 2:
+			_mana_buckets[0] += 1
+		elif cst_m == 3:
+			_mana_buckets[1] += 1
+		elif cst_m == 4:
+			_mana_buckets[2] += 1
+		else:
+			_mana_buckets[3] += 1
 	if _mana_lbl != null:
-		_mana_lbl.text = "⚡ Mana TB: %.1f" % _compute_avg_mana(_cards)
+		_mana_lbl.text = "⚡%.1f · %dT/%dP" % [_compute_avg_mana(_cards), hero_cnt_d, spell_cnt_d]
+	if _mana_curve_ctrl != null:
+		_mana_curve_ctrl.queue_redraw()
 	_update_slot_and_meta_ui()
 
 	_status_lbl.text = "Bộ bài hợp lệ ✓ · Giữ lì thẻ để xem chỉ số" if ok else err
@@ -523,19 +562,50 @@ func _refresh_all() -> void:
 		var tid: String = str(k_var)
 		var cnt: int = int(syn[tid])
 		var min_req: int = _synergy_min_required(tid, tiers_cfg, syn_cfg)
-		if cnt < min_req:
+		var is_active_syn: bool = cnt >= min_req
+		var is_near_syn: bool = (not is_active_syn) and min_req >= 2 and cnt == min_req - 1
+		if not is_active_syn and not is_near_syn:
 			continue
 		var is_org: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_org else GameData.traits_roles.get(tid, {})) as Dictionary
 		var t_col: Color = Color(str(meta.get("color", "#CBD5E1")))
 		var p: PanelContainer = PanelContainer.new()
-		p.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#1E1B2EE8"), t_col))
+		var pill_border: Color = t_col if is_active_syn else t_col.lerp(Color("#475569"), 0.55)
+		var pill_bg: Color = Color("#1E1B2EE8") if is_active_syn else Color("#14111FB8")
+		p.add_theme_stylebox_override("panel", ThemeFactory.pill(pill_bg, pill_border))
 		_synergy_flow.add_child(p)
 		var l: Label = Label.new()
-		l.text = "%s %d" % [str(meta.get("name", tid)), cnt]
-		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", t_col)
+		l.text = ("%s %d" % [str(meta.get("name", tid)), cnt]) if is_active_syn else ("%s %d/%d" % [str(meta.get("name", tid)), cnt, min_req])
+		l.add_theme_font_size_override("font_size", 13 if is_active_syn else 11)
+		l.add_theme_color_override("font_color", t_col if is_active_syn else Color("#94A3B8"))
 		p.add_child(l)
+
+
+func _draw_mana_curve() -> void:
+	if _mana_curve_ctrl == null:
+		return
+	var sz: Vector2 = _mana_curve_ctrl.size
+	if sz.x < 20.0 or sz.y < 16.0:
+		return
+	var max_b: int = 1
+	for b_v: int in _mana_buckets:
+		max_b = maxi(max_b, b_v)
+	var labels: Array[String] = ["≤2", "3", "4", "5+"]
+	var col_w: float = sz.x / 4.0
+	var bar_max_h: float = sz.y - 11.0
+	var f: Font = ThemeFactory.font_bold()
+	for i: int in range(4):
+		var v: int = _mana_buckets[i]
+		var bx: float = float(i) * col_w + 3.0
+		var bw: float = col_w - 6.0
+		var bh: float = maxf(2.0, bar_max_h * (float(v) / float(max_b))) if v > 0 else 2.0
+		var by: float = bar_max_h - bh + 1.0
+		var bcol: Color = Color("#38BDF8") if v > 0 else Color("#334155")
+		_mana_curve_ctrl.draw_rect(Rect2(bx, by, bw, bh), bcol)
+		if f != null:
+			if v > 0:
+				_mana_curve_ctrl.draw_string(f, Vector2(float(i) * col_w, by + 7.0 if bh > 9.0 else bar_max_h - 1.0), str(v), HORIZONTAL_ALIGNMENT_CENTER, col_w, 8, Color("#09070F") if bh > 9.0 else Color("#BAE6FD"))
+			_mana_curve_ctrl.draw_string(f, Vector2(float(i) * col_w, sz.y - 1.0), labels[i], HORIZONTAL_ALIGNMENT_CENTER, col_w, 8, Color("#94A3B8"))
 
 
 func _synergy_min_required(tid: String, tiers_cfg: Dictionary, syn_cfg: Dictionary) -> int:

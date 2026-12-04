@@ -62,7 +62,15 @@ export class GameDatabase {
       existing.draft.meta.starterProfile === undefined ||
       existing.published.meta.starterProfile === undefined ||
       existing.draft.meta.chests?.victoryCrowns === undefined ||
-      existing.published.meta.chests?.victoryCrowns === undefined
+      existing.published.meta.chests?.victoryCrowns === undefined ||
+      existing.draft.meta.vault === undefined ||
+      existing.published.meta.vault === undefined ||
+      existing.draft.meta.clan === undefined ||
+      existing.published.meta.clan === undefined ||
+      existing.draft.meta.news === undefined ||
+      existing.published.meta.news === undefined ||
+      existing.draft.meta.events?.seasonId === undefined ||
+      existing.published.meta.events?.seasonId === undefined
     ) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),

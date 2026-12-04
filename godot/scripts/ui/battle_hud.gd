@@ -110,7 +110,11 @@ var _enemy_fan_tw: Tween = null
 var _edge_vignette: Control = null
 var _vignette_t: float = 0.0
 var _core_hit_flash: float = 0.0
+var _spell_edge_col: Color = Color.WHITE
+var _spell_edge_alpha: float = 0.0
 var _vignette_was_active: bool = false
+var _prev_synergy_tiers: Dictionary = {}
+var _synergy_hud_seeded: bool = false
 var _kill_banner_wrap: CenterContainer = null
 var _kill_banner_panel: Control = null
 var _kill_banner_tw: Tween = null
@@ -181,6 +185,7 @@ var _sandbox_drawer: PanelContainer = null
 var _sandbox_star: int = 3
 var _sandbox_lane: int = 1
 var _sandbox_side: int = 0
+var _sandbox_target_mode: String = "auto"
 var _sandbox_ai_btn: CcBevelButton = null
 
 
@@ -231,6 +236,8 @@ func _process(delta: float) -> void:
 			_boss_bar_ctrl.queue_redraw()
 	if _core_hit_flash > 0.0:
 		_core_hit_flash = maxf(0.0, _core_hit_flash - delta * 2.8)
+	if _spell_edge_alpha > 0.0:
+		_spell_edge_alpha = move_toward(_spell_edge_alpha, 0.0, delta * 0.62)
 	if _edge_vignette != null:
 		var is_danger: bool = false
 		var is_overtime: bool = false
@@ -239,7 +246,7 @@ func _process(delta: float) -> void:
 			is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < 0.30
 			var overtime_at: float = float(s.rules.get("overtimeAt", 180.0))
 			is_overtime = s.time >= overtime_at
-		var active_now: bool = is_danger or is_overtime or _core_hit_flash > 0.005
+		var active_now: bool = is_danger or is_overtime or _core_hit_flash > 0.005 or _spell_edge_alpha > 0.005
 		if active_now:
 			_vignette_was_active = true
 			_edge_vignette.queue_redraw()
@@ -275,6 +282,8 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		controller.connect("boss_phase", _on_boss_phase)
 	if controller.has_signal("boss_defeated") and not controller.is_connected("boss_defeated", _on_boss_defeated):
 		controller.connect("boss_defeated", _on_boss_defeated)
+	if controller.has_signal("spell_impacted") and not controller.is_connected("spell_impacted", _on_spell_impacted):
+		controller.connect("spell_impacted", _on_spell_impacted)
 
 	_kill_timestamps.clear()
 	_first_blood_announced = false
@@ -284,6 +293,9 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 	_last_phase_pill_id = ""
 	_is_double_mana_phase = false
 	_last_bgm_intensity = -1
+	_spell_edge_alpha = 0.0
+	_prev_synergy_tiers.clear()
+	_synergy_hud_seeded = false
 	_last_known_kills = int(controller.sim.stats[0].get("kills", 0)) if controller.sim != null else 0
 
 	var is_camp: bool = bool(controller.get("is_campaign"))
@@ -2711,6 +2723,13 @@ func _open_qa_ult_splash() -> void:
 	show_ult_splash("solan", "NHẬT TRẢM!", true)
 
 
+func _on_spell_impacted(_spell_id: String, color: Color, _side: int) -> void:
+	_spell_edge_col = color
+	_spell_edge_alpha = 0.10 if _is_reduce_flash() else 0.26
+	if _edge_vignette != null:
+		_edge_vignette.queue_redraw()
+
+
 func _draw_edge_vignette() -> void:
 	if _edge_vignette == null or controller == null or controller.sim == null:
 		return
@@ -2728,6 +2747,9 @@ func _draw_edge_vignette() -> void:
 		var ot_col: Color = Color(0.96, 0.62, 0.04, ot_pulse)
 		_draw_edge_gradient_quads(_edge_vignette, s, 28.0, ot_col)
 		_edge_vignette.draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3.0, 3.0)), Color(0.98, 0.75, 0.14, ot_pulse * 1.4), false, 3.0)
+
+	if _spell_edge_alpha > 0.005:
+		_draw_edge_gradient_quads(_edge_vignette, s, 40.0, Color(_spell_edge_col.r, _spell_edge_col.g, _spell_edge_col.b, _spell_edge_alpha))
 
 	if is_danger or _core_hit_flash > 0.005:
 		var d_alpha: float = _core_hit_flash
@@ -2946,7 +2968,11 @@ func _refresh_synergies() -> void:
 	if controller == null or controller.sim == null:
 		return
 	var active: Array[Dictionary] = SynergySystem.active_arena_tiers(controller.sim, 0)
+	var new_tiers: Dictionary = {}
+	for it_all: Dictionary in active:
+		new_tiers[str(it_all["id"])] = int(it_all["tier"])
 	var shown: int = 0
+	var is_live_pop: bool = _synergy_hud_seeded and (QA == null or not QA.active)
 	for item: Dictionary in active:
 		if shown >= 3:
 			break
@@ -2954,10 +2980,11 @@ func _refresh_synergies() -> void:
 		var tid: String = str(item["id"])
 		var cnt: int = int(item["count"])
 		var tier: int = int(item["tier"])
+		var prev_tier: int = int(_prev_synergy_tiers.get(tid, 0))
+		var upgraded: bool = is_live_pop and tier > prev_tier
 		var is_orig: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_orig else GameData.traits_roles.get(tid, {})) as Dictionary
 		var t_name: String = str(meta.get("name", tid))
-		var t_col: Color = Color(str(meta.get("color", "#CBD5E1")))
 
 		var tier_bg: Color = Color("#2A1A14E8")
 		var tier_border: Color = Color("#CD7F32") # Tier 1 Bronze
@@ -2993,6 +3020,22 @@ func _refresh_synergies() -> void:
 		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.add_theme_color_override("font_color", tier_txt_col)
 		pill_hb.add_child(lbl)
+
+		if upgraded:
+			pill_panel.pivot_offset = Vector2(56.0, 12.0)
+			pill_panel.scale = Vector2(1.38, 1.38)
+			create_tween().tween_property(pill_panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			var spark_col: Color = tier_border
+			var panel_cap: PanelContainer = pill_panel
+			pill_panel.resized.connect(func() -> void:
+				if is_instance_valid(panel_cap) and _ghost_layer != null and is_instance_valid(_ghost_layer):
+					UiFx.spawn_shockwave_sparks(_ghost_layer, panel_cap.get_global_rect().get_center(), spark_col, 12)
+			, CONNECT_ONE_SHOT)
+			if tier >= 2:
+				show_herald_banner("KÍCH HOẠT TỘC/HỆ: %s (%d★)" % [t_name.to_upper(), tier], "gold")
+
+	_prev_synergy_tiers = new_tiers
+	_synergy_hud_seeded = true
 
 
 func show_toast(msg: String) -> void:
@@ -3082,10 +3125,10 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer = PanelContainer.new()
 	_sandbox_drawer.visible = false
 	_sandbox_drawer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_sandbox_drawer.offset_left = -386.0
+	_sandbox_drawer.offset_left = -420.0
 	_sandbox_drawer.offset_right = -8.0
-	_sandbox_drawer.offset_top = 70.0
-	_sandbox_drawer.offset_bottom = 534.0
+	_sandbox_drawer.offset_top = 66.0
+	_sandbox_drawer.offset_bottom = 548.0
 	_sandbox_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_sandbox_drawer)
 
@@ -3097,7 +3140,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer.add_child(sb_pad)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 3)
 	sb_pad.add_child(vb)
 
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
@@ -3118,8 +3161,8 @@ func _build_sandbox_console(parent: Control) -> void:
 	var star_btns: Array[CcBevelButton] = []
 	for st_i: int in [1, 2, 3]:
 		var sb: CcBevelButton = CcBevelButton.new("★".repeat(st_i), "amber" if st_i == _sandbox_star else "stone", 6.0)
-		sb.custom_minimum_size = Vector2(54.0, 28.0)
-		sb.add_theme_font_size_override("font_size", 12)
+		sb.custom_minimum_size = Vector2(54.0, 26.0)
+		sb.add_theme_font_size_override("font_size", 11)
 		star_btns.append(sb)
 		var cap_st: int = st_i
 		sb.pressed.connect(func() -> void:
@@ -3130,7 +3173,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		row1.add_child(sb)
 
 	var side_btn: CcBevelButton = CcBevelButton.new("PHE TA", "blue", 6.0)
-	side_btn.custom_minimum_size = Vector2(78.0, 28.0)
+	side_btn.custom_minimum_size = Vector2(78.0, 26.0)
 	side_btn.add_theme_font_size_override("font_size", 11)
 	side_btn.pressed.connect(func() -> void:
 		_sandbox_side = 1 - _sandbox_side
@@ -3140,7 +3183,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	row1.add_child(side_btn)
 
 	_sandbox_ai_btn = CcBevelButton.new("AI: TẮT", "stone", 6.0)
-	_sandbox_ai_btn.custom_minimum_size = Vector2(68.0, 28.0)
+	_sandbox_ai_btn.custom_minimum_size = Vector2(68.0, 26.0)
 	_sandbox_ai_btn.add_theme_font_size_override("font_size", 11)
 	_sandbox_ai_btn.pressed.connect(func() -> void:
 		if controller != null:
@@ -3160,7 +3203,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	for ln_i: int in range(3):
 		var lb: CcBevelButton = CcBevelButton.new(lane_names[ln_i], "purple" if ln_i == _sandbox_lane else "stone", 6.0)
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.custom_minimum_size = Vector2(88.0, 26.0)
+		lb.custom_minimum_size = Vector2(88.0, 24.0)
 		lb.add_theme_font_size_override("font_size", 11)
 		lane_btns.append(lb)
 		var cap_ln: int = ln_i
@@ -3171,18 +3214,52 @@ func _build_sandbox_console(parent: Control) -> void:
 		)
 		row2.add_child(lb)
 
-	# Scrollable 20 Heroes + 4 Spells Quick-Spawn Grid
+	# X-Target Segmented Selector (Tự Động / Phe Ta / Giữa / Trụ Địch / Thành Địch)
+	var row3: HBoxContainer = HBoxContainer.new()
+	row3.alignment = BoxContainer.ALIGNMENT_CENTER
+	row3.add_theme_constant_override("separation", 3)
+	vb.add_child(row3)
+	var target_defs: Array[Array] = [
+		["auto", "Tự Động"],
+		["ally", "Phe Ta"],
+		["mid", "Giữa"],
+		["tower", "Trụ"],
+		["core", "Thành"],
+	]
+	var target_btns: Array[CcBevelButton] = []
+	for t_pair: Array in target_defs:
+		var t_id: String = str(t_pair[0])
+		var t_lbl: String = str(t_pair[1])
+		var tb: CcBevelButton = CcBevelButton.new(t_lbl, "amber" if t_id == _sandbox_target_mode else "stone", 5.0)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(54.0, 22.0)
+		tb.add_theme_font_size_override("font_size", 10)
+		target_btns.append(tb)
+		var cap_tid: String = t_id
+		tb.pressed.connect(func() -> void:
+			_sandbox_target_mode = cap_tid
+			for b_t: CcBevelButton in target_btns:
+				b_t.configure("amber" if b_t == tb else "stone")
+		)
+		row3.add_child(tb)
+
+	# Scrollable 20 Heroes + 8 Arena Spells Quick-Spawn Grid
 	var scroll_sb: ScrollContainer = ScrollContainer.new()
 	scroll_sb.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll_sb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll_sb)
 
+	var scroll_vb: VBoxContainer = VBoxContainer.new()
+	scroll_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_vb.add_theme_constant_override("separation", 4)
+	scroll_sb.add_child(scroll_vb)
+
 	var grid_sb: GridContainer = GridContainer.new()
 	grid_sb.columns = 5
 	grid_sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_sb.add_theme_constant_override("h_separation", 4)
-	grid_sb.add_theme_constant_override("v_separation", 4)
-	scroll_sb.add_child(grid_sb)
+	grid_sb.add_theme_constant_override("v_separation", 2)
+	scroll_vb.add_child(grid_sb)
 
 	for h_dict: Dictionary in GameData.heroes_list:
 		var hid: String = str(h_dict.get("id", ""))
@@ -3190,7 +3267,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		var hcost: int = int(h_dict.get("cost", 3))
 		var bcol: Color = CardView.border_for_rarity(CardView.rarity_for_cost(hcost))
 		var cell_b: Button = Button.new()
-		cell_b.custom_minimum_size = Vector2(58.0, 51.0)
+		cell_b.custom_minimum_size = Vector2(62.0, 42.0)
 		cell_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell_b.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(Color("#241D38"), bcol, Color("#120E1D"), 2, 6, 3, 2))
 		cell_b.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(Color("#352B52"), Color("#FEF08A"), Color("#191329"), 2, 6, 3, 2))
@@ -3205,7 +3282,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		cell_b.add_child(cvb)
 		var p_slot: ColorRect = ColorRect.new()
 		p_slot.color = Color("#0F172A")
-		p_slot.custom_minimum_size = Vector2(50.0, 33.0)
+		p_slot.custom_minimum_size = Vector2(50.0, 26.0)
 		p_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		p_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(p_slot)
@@ -3237,24 +3314,60 @@ func _build_sandbox_console(parent: Control) -> void:
 		)
 		grid_sb.add_child(cell_b)
 
+	var sp_hdr: Label = Label.new()
+	sp_hdr.text = "⚡ PHÉP CHIẾN THUẬT (ARENA)"
+	sp_hdr.add_theme_font_size_override("font_size", 10)
+	sp_hdr.add_theme_color_override("font_color", Color("#FEF08A"))
+	scroll_vb.add_child(sp_hdr)
+
+	var spells_grid: GridContainer = GridContainer.new()
+	spells_grid.columns = 4
+	spells_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spells_grid.add_theme_constant_override("h_separation", 4)
+	spells_grid.add_theme_constant_override("v_separation", 3)
+	scroll_vb.add_child(spells_grid)
+
 	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
 	for sp_k: Variant in spells_map.keys():
 		var sp_id: String = str(sp_k)
-		var sp_d: Dictionary = spells_map[sp_k] as Dictionary
+		var sp_d: Dictionary = GameData.arena_spell(sp_id) if GameData != null else {}
+		if sp_d.is_empty():
+			sp_d = spells_map[sp_k] as Dictionary
 		if not bool(sp_d.get("enabled", true)):
 			continue
-		var sb_sp: CcBevelButton = CcBevelButton.new("✦ " + str(sp_d.get("name", sp_id)), "blue", 6.0)
-		sb_sp.custom_minimum_size = Vector2(56.0, 32.0)
+		var sp_name: String = str(sp_d.get("name", sp_id))
+		var sp_cost: int = int(sp_d.get("cost", 2))
+		var sp_col: Color = Color(str(sp_d.get("color", "#38BDF8")))
+		var sb_sp: Button = Button.new()
+		sb_sp.text = "%s (%d⚡)" % [sp_name, sp_cost]
+		sb_sp.custom_minimum_size = Vector2(80.0, 24.0)
 		sb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb_sp.clip_text = true
 		sb_sp.add_theme_font_size_override("font_size", 9)
+		sb_sp.add_theme_color_override("font_color", Color("#FFFFFF"))
+		sb_sp.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(sp_col.darkened(0.62), sp_col, sp_col.darkened(0.78), 2, 5, 2, 2))
+		sb_sp.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(sp_col.darkened(0.45), Color("#FEF08A"), sp_col.darkened(0.65), 2, 5, 2, 2))
+		sb_sp.add_theme_stylebox_override("pressed", ThemeFactory._bevel_box(sp_col.darkened(0.72), sp_col.lightened(0.2), Color("#09070F"), 2, 5, 2, 2))
 		var cap_sp: String = sp_id
+		var cap_target: String = str(sp_d.get("target", "enemy"))
 		sb_sp.pressed.connect(func() -> void:
 			if controller != null:
-				var tx: float = -4.0 if str(sp_d.get("target", "enemy")) == "ally" else 5.5
+				var sign_m: float = 1.0 if _sandbox_side == 0 else -1.0
+				var tx: float = 5.5 * sign_m
+				match _sandbox_target_mode:
+					"ally":
+						tx = -4.5 * sign_m
+					"mid":
+						tx = 0.0
+					"tower":
+						tx = 9.0 * sign_m
+					"core":
+						tx = 14.0 * sign_m
+					_:
+						tx = (-4.0 if cap_target == "ally" else 5.5) * sign_m
 				controller.sandbox_cast_spell(_sandbox_side, cap_sp, _sandbox_lane, tx)
 		)
-		grid_sb.add_child(sb_sp)
+		spells_grid.add_child(sb_sp)
 
 	# Bottom Utility Action Row: Dummy 5000HP | Reset Towers | Clear Field | Exit to Lobby
 	var util_hb: HBoxContainer = HBoxContainer.new()
@@ -3263,7 +3376,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	vb.add_child(util_hb)
 
 	var dum_b: CcBevelButton = CcBevelButton.new("🪵 CỌC ĐAM", "amber", 6.0)
-	dum_b.custom_minimum_size = Vector2(82.0, 32.0)
+	dum_b.custom_minimum_size = Vector2(82.0, 30.0)
 	dum_b.add_theme_font_size_override("font_size", 10)
 	dum_b.pressed.connect(func() -> void:
 		if controller != null:

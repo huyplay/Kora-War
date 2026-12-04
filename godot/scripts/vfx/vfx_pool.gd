@@ -409,13 +409,13 @@ func tower_cannon_shot(muzzle_pos: Vector3, to_pos: Vector3, side: int) -> void:
 	)
 
 
-func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float = 3.25) -> void:
+func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float = 3.25, is_spell: bool = false) -> void:
 	if skill_name == "" or _num_pool.is_empty():
 		return
 	var lbl: Label3D = _num_pool.pop_back()
 	lbl.visible = true
 	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
-	lbl.text = "★ %s!" % skill_name.to_upper()
+	lbl.text = ("[PHÉP] %s!" % skill_name.to_upper()) if is_spell else ("★ %s!" % skill_name.to_upper())
 	lbl.outline_size = 11
 	lbl.render_priority = 55
 	lbl.outline_render_priority = 54
@@ -433,20 +433,37 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 
 	var cand_x: float = pos.x
 	var cand_y: float = pos.y + y_offset
-	var stack_idx: int = 0
-	for _step: int in range(6):
-		var overlaps: bool = false
-		for c_rec2: Dictionary in kept_callouts:
-			var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
-			if absf(cp.x - cand_x) < 4.2 and absf(cp.z - pos.z) < 2.6 and absf(cp.y - cand_y) < 0.72:
-				overlaps = true
+	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+	if cam != null:
+		for step: int in range(10):
+			var sp: Vector2 = cam.unproject_position(Vector3(cand_x, cand_y, pos.z))
+			var overlaps: bool = false
+			for c_rec2: Dictionary in kept_callouts:
+				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
+				var op: Vector2 = cam.unproject_position(cp)
+				if absf(sp.x - op.x) < 176.0 and absf(sp.y - op.y) < 30.0:
+					overlaps = true
+					break
+			if not overlaps:
 				break
-		if not overlaps:
-			break
-		stack_idx += 1
-		cand_y += 0.74
-		if stack_idx >= 2:
-			cand_x = pos.x + (0.35 if stack_idx % 2 == 0 else -0.35)
+			cand_y += 0.56
+			if step >= 1:
+				cand_x = pos.x + (0.48 if step % 2 == 0 else -0.48)
+	else:
+		var stack_idx: int = 0
+		for _step: int in range(6):
+			var overlaps: bool = false
+			for c_rec2: Dictionary in kept_callouts:
+				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
+				if absf(cp.x - cand_x) < 4.2 and absf(cp.z - pos.z) < 2.6 and absf(cp.y - cand_y) < 0.72:
+					overlaps = true
+					break
+			if not overlaps:
+				break
+			stack_idx += 1
+			cand_y += 0.74
+			if stack_idx >= 2:
+				cand_x = pos.x + (0.35 if stack_idx % 2 == 0 else -0.35)
 
 	kept_callouts.append({ "pos": Vector3(cand_x, cand_y, pos.z), "time_ms": now_ms })
 	_active_callouts = kept_callouts
@@ -470,7 +487,7 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		pmat.billboard_keep_scale = true
 		pmat.no_depth_test = true
 		pmat.render_priority = 53
-		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.94)
+		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.98)
 		pill.material_override = pmat
 		lbl.add_child(pill)
 	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
@@ -480,21 +497,51 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	if pill_mat != null:
 		pill_mat.render_priority = 53
 		pill_mat.no_depth_test = true
-		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.94)
+		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.98)
+
+	var border_col: Color = Color("#FACC15") if side == 0 else Color("#EF4444")
+	var border: MeshInstance3D = lbl.get_node_or_null("BorderBg") as MeshInstance3D
+	if border == null:
+		border = MeshInstance3D.new()
+		border.name = "BorderBg"
+		var bqm: QuadMesh = QuadMesh.new()
+		bqm.size = Vector2(2.68, 0.52)
+		border.mesh = bqm
+		border.position = Vector3.ZERO
+		var bmat: StandardMaterial3D = StandardMaterial3D.new()
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		bmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		bmat.billboard_keep_scale = true
+		bmat.no_depth_test = true
+		bmat.render_priority = 52
+		bmat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95)
+		border.material_override = bmat
+		lbl.add_child(border)
+	(border.mesh as QuadMesh).size = Vector2(pill_w + 0.08, 0.52)
+	border.visible = true
+	var border_mat: StandardMaterial3D = border.material_override as StandardMaterial3D
+	if border_mat != null:
+		border_mat.render_priority = 52
+		border_mat.no_depth_test = true
+		border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95)
 
 	var sync_alpha: Callable = func(a: float) -> void:
 		lbl.modulate = Color(col.r, col.g, col.b, a)
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 		if pill_mat != null:
-			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.94 * a)
+			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.98 * a)
+		if border_mat != null:
+			border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95 * a)
 
 	var tw_alpha: Tween = create_tween()
-	tw_alpha.tween_interval(0.55)
-	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.35).set_ease(Tween.EASE_IN)
+	tw_alpha.tween_interval(0.95)
+	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.25).set_ease(Tween.EASE_IN)
 
 	var tw: Tween = create_tween().set_parallel(true)
 	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.82).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 1.20).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
 		lbl.scale = Vector3.ONE
@@ -505,6 +552,8 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 		if is_instance_valid(pill):
 			pill.visible = false
+		if is_instance_valid(border):
+			border.visible = false
 		_num_pool.append(lbl)
 	)
 
@@ -859,6 +908,34 @@ func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int, hold_dur: float
 
 func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
 	spawn_beam(from_pos, to_pos, Color("#FACC15"), 1.35, 0.45)
+	var orb: MeshInstance3D = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.24
+	sm.height = 0.48
+	orb.mesh = sm
+	var omat: StandardMaterial3D = StandardMaterial3D.new()
+	omat.albedo_color = Color("#FEF08A")
+	omat.emission_enabled = true
+	omat.emission = Color("#FACC15")
+	omat.emission_energy_multiplier = 3.0 * _flash_scale()
+	orb.material_override = omat
+	var p0: Vector3 = from_pos + Vector3(0.0, 0.95, 0.0)
+	var p1: Vector3 = to_pos + Vector3(0.0, 0.95, 0.0)
+	orb.position = p0
+	add_child(orb)
+	_register_transient_spell_fx(orb)
+	var tw: Tween = orb.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(orb):
+			return
+		var base_p: Vector3 = p0.lerp(p1, t)
+		var spiral_r: float = 0.34 * sin(t * PI)
+		var ang: float = t * TAU * 2.0
+		orb.position = base_p + Vector3(cos(ang) * spiral_r, sin(t * PI) * 1.1, sin(ang) * spiral_r)
+	, 0.0, 1.0, 0.18)
+	tw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(orb)
+	)
 
 
 func deploy_dust(pos: Vector3, team_col: Color = Color("#CBD5E1")) -> void:
@@ -906,8 +983,9 @@ func charge_ring(pos: Vector3, color: Color, radius: float = 1.9, duration: floa
 		_rune_pool.append(rmi)
 
 
-func star_up_vfx(pos: Vector3, new_star: int) -> void:
+func star_up_vfx(pos: Vector3, new_star: int = 2, announce: bool = false) -> void:
 	if new_star >= 3:
+		charge_ring(pos, Color("#FDE047"), 2.8, 0.26)
 		spawn_pillar(pos, Color("#FACC15"), 1.35, 1.65, 0.72)
 		spawn_ring(pos, Color("#FACC15"), 2.45, 0.58)
 		spawn_ring(pos, Color("#FEF08A"), 1.65, 0.42)
@@ -916,6 +994,22 @@ func star_up_vfx(pos: Vector3, new_star: int) -> void:
 		spawn_pillar(pos, Color("#E2E8F0"), 1.05, 1.15, 0.42)
 		spawn_ring(pos, Color("#38BDF8"), 1.85, 0.45)
 		_trigger_burst(pos + Vector3(0.0, 0.9, 0.0), Color("#BAE6FD"), 18)
+	if announce:
+		skill_callout(pos, "2★ THĂNG CẤP" if new_star == 2 else "3★ THÁNH HOÁ", 0, 3.65)
+
+
+func synergy_tier_pulse(unit_positions: Array, color: Color) -> void:
+	if unit_positions.is_empty():
+		return
+	var pts: Array[Vector3] = []
+	for p_var: Variant in unit_positions:
+		var p: Vector3 = p_var as Vector3
+		pts.append(p)
+		spawn_ring(p, color, 1.55, 0.36)
+		spawn_pillar(p, color, 0.52, 0.72, 0.34, 0.55)
+	var pair_cap: int = mini(6, pts.size() - 1)
+	for i: int in range(pair_cap):
+		spawn_beam(pts[i], pts[i + 1], color, 0.65, 0.32)
 
 
 func death_soul_burst(pos: Vector3, victim_side: int) -> void:
@@ -938,12 +1032,12 @@ func death_soul_burst(pos: Vector3, victim_side: int) -> void:
 		_trigger_burst(pos + Vector3(0.0, 0.75, 0.0), soul_col.lightened(0.4), 16)
 
 
-func tower_collapse_debris(pos: Vector3) -> void:
+func tower_collapse_debris(pos: Vector3, chip_count: int = 9) -> void:
 	deploy_dust(pos, Color("#94A3B8"))
 	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
 	stone_mat.albedo_color = Color("#64748B")
 	stone_mat.roughness = 0.88
-	var count: int = maxi(4, int(round(9.0 * _quality_mult())))
+	var count: int = maxi(2, int(round(float(chip_count) * _quality_mult())))
 	for i: int in range(count):
 		var chunk: MeshInstance3D = MeshInstance3D.new()
 		var bm: BoxMesh = BoxMesh.new()
@@ -1461,6 +1555,7 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 			spawn_pillar(pos, Color("#7E22CE"), rad * 0.45, 0.95, 0.58 * dm)
 			_spawn_weaken_chains(pos, rad, dm)
 		"haste":
+			spawn_dome(pos, Color("#38BDF8"), rad * 0.85, 0.55 * dm, 0.22)
 			spawn_ring(pos, Color("#38BDF8"), rad * 1.15, 0.55 * dm)
 			spawn_ring(pos, Color("#A5F3FC"), rad * 0.75, 0.46 * dm)
 			_spawn_haste_streaks(pos, dir_x, rad, dm)
@@ -1774,40 +1869,48 @@ func _spawn_haste_streaks(pos: Vector3, dir_x: float, rad: float, dm: float) -> 
 	var r_mat: StandardMaterial3D = StandardMaterial3D.new()
 	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	r_mat.albedo_color = Color(0.22, 0.74, 0.97, 0.42)
+	r_mat.albedo_color = Color(0.22, 0.74, 0.97, 0.68)
 	runway_mi.material_override = r_mat
 	haste_root.add_child(runway_mi)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color("#FDE68A")
+	gold_mat.albedo_color = Color("#F59E0B")
 	gold_mat.emission_enabled = true
-	gold_mat.emission = Color("#FBBF24")
-	gold_mat.emission_energy_multiplier = 2.6 * flash_m
+	gold_mat.emission = Color("#FACC15")
+	gold_mat.emission_energy_multiplier = 2.4 * flash_m
 
-	var cyan_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cyan_mat.albedo_color = Color("#BAE6FD")
-	cyan_mat.emission_enabled = true
-	cyan_mat.emission = Color("#38BDF8")
-	cyan_mat.emission_energy_multiplier = 2.6 * flash_m
+	var nose_mat: StandardMaterial3D = StandardMaterial3D.new()
+	nose_mat.albedo_color = Color("#FEF08A")
+	nose_mat.emission_enabled = true
+	nose_mat.emission = Color("#FEF08A")
+	nose_mat.emission_energy_multiplier = 2.6 * flash_m
 
 	var arm_bm: BoxMesh = BoxMesh.new()
-	arm_bm.size = Vector3(0.95, 0.13, 0.16)
+	arm_bm.size = Vector3(1.18, 0.20, 0.22)
+	var nose_bm: BoxMesh = BoxMesh.new()
+	nose_bm.size = Vector3(0.32, 0.22, 0.24)
 	for i: int in range(5):
 		var chev: Node3D = Node3D.new()
-		var z_off: float = (float(i % 3) - 1.0) * rad * 0.24
-		chev.position = Vector3(-dir_x * 1.1 + float(i) * dir_x * 0.42, 0.36 + float(i % 2) * 0.28, z_off)
+		var x_spread: float = dir_x * lerpf(-1.6, 1.6, float(i) / 4.0)
+		var z_off: float = (float(i % 3) - 1.0) * rad * 0.22
+		var y_off: float = 1.0 + float(i % 3) * 0.22
+		chev.position = Vector3(x_spread, y_off, z_off)
 		haste_root.add_child(chev)
-		var cmat: StandardMaterial3D = gold_mat if (i % 2 == 0) else cyan_mat
 		for sgn: float in [-1.0, 1.0]:
 			var arm: MeshInstance3D = MeshInstance3D.new()
 			arm.mesh = arm_bm
-			arm.material_override = cmat
-			arm.position = Vector3(-dir_x * 0.32, 0.0, sgn * 0.34)
+			arm.material_override = gold_mat
+			arm.position = Vector3(-dir_x * 0.36, 0.0, sgn * 0.36)
 			arm.rotation.y = dir_x * sgn * 0.66
 			chev.add_child(arm)
+		var nose: MeshInstance3D = MeshInstance3D.new()
+		nose.mesh = nose_bm
+		nose.material_override = nose_mat
+		nose.position = Vector3(dir_x * 0.08, 0.0, 0.0)
+		chev.add_child(nose)
 		var ctw: Tween = chev.create_tween().set_parallel(true)
-		ctw.tween_property(chev, "position:x", chev.position.x + dir_x * 3.6, 0.52 * dm).set_ease(Tween.EASE_OUT)
-		ctw.tween_property(chev, "scale", Vector3(0.25, 0.25, 0.25), 0.20 * dm).set_delay(0.32 * dm)
+		ctw.tween_property(chev, "position:x", chev.position.x + dir_x * 2.2, 0.60 * dm).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(chev, "scale", Vector3(0.25, 0.25, 0.25), 0.20 * dm).set_delay(0.40 * dm)
 
 	var htw: Tween = haste_root.create_tween()
 	htw.tween_interval(0.56 * dm)

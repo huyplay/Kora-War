@@ -64,25 +64,33 @@ Database chính đã được sao lưu bằng SQLite backup API trước migrati
 
 ---
 
-## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16`–`v17` — 04/12/2026)
+## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16`–`v18` — 04/12/2026)
 
-Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch/Sự kiện/Xếp hạng đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
+Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch/Kho Tinh Hoa/Bang hội/Sự kiện/Xếp hạng đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
 
-### 1. Bổ sung trình chỉnh sửa `Gameplay` → `Arena & Phép thuật`
+### 1. Bộ công cụ Power-User trên `/admin` & `Gameplay` → `Arena & Phép thuật`
+- **Thanh công cụ nhanh (`src/admin/studio-tools.ts`, `src/admin/deck-editor.ts`):**
+  - **Tìm kiếm thời gian thực (`#studio-search`):** Lọc nhanh mọi ô nhập, tướng, phép, nhiệm vụ, ải và tự mở thẻ `<details>` khớp từ khóa.
+  - **So sánh Bản nháp vs Bản Live (`#toggle-diff` / `#diff-drawer`):** Hiển thị chính xác danh sách các đường dẫn thay đổi (`path: cũ → mới`) trước khi bấm `Phát hành ↗`, kèm nút `↺ Hủy nháp`.
+  - **Xuất / Nhập JSON 1 chạm (`#export-godot`, `#import-json-btn`):** Tải xuống tệp `content.json` chuẩn Godot (dùng chung `buildGodotContentPayload()` với `tools/export-godot-data.ts`, hỗ trợ cả cờ `--from-db`) hoặc nhập lại tệp JSON đã kiểm tra hợp lệ.
+  - **Trình dựng bộ bài dùng chung (`deckCardsEditor`):** Kèm huy hiệu kiểm tra trực tiếp số bản sao, tỷ lệ Tướng/Phép và trung bình Mana cho cả `gameplay.deck` và `meta`.
 - **Pacing (`gameplay.arena.pacing.phases`):** Thêm/xoá/chỉnh trực tiếp từng giai đoạn thời gian (`fromSec`, `manaPerSecond`, `cardCooldown`, `id`, `label`).
 - **Hệ số sát thương công trình (`gameplay.arena.spellStructureMultiplier`)** và **bảng ghi đè phép (`gameplay.arena.spells`)**: Chỉnh riêng từng phép cho `arena-v2` (kế thừa từ `gameplay.spells` khi để trống, hỗ trợ `enabled` kế thừa/bật/tắt, `#hex` màu, bán kính/cảnh báo/thời lượng, và `effects` với `percentMaxHp`, `capPercentMaxHp`).
 - **`gameplay.arena.draft.bans`:** Client Godot (`draft.gd`) đọc đồng bộ trực tiếp `bans` (tự sinh số ô cấm động theo cấu hình).
 - **`gameplay.combat.levelGrowth`:** Cho phép chỉnh trực tiếp trong mục số liệu chiến đấu.
 
-### 2. Module quy tắc `meta` (`RULE_MODULES`, `schemaVersion = 2`) & mục `"Meta & Chiến dịch"` (`/admin`)
-Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự động migrate không mất dữ liệu từ `draft`/`published` cũ (`v1 -> v2`) khi khởi động server (`gameplay.migrate` trong audit log). Danh sách khóa dưới `content.meta`:
+### 2. Module quy tắc `meta` (`RULE_MODULES`, `schemaVersion = 3`) & mục `"Meta & Chiến dịch"` (`/admin`)
+Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự động migrate không mất dữ liệu từ `draft`/`published` cũ (`v1 -> v2 -> v3`) khi khởi động server (`gameplay.migrate` trong audit log). Danh sách khóa dưới `content.meta`:
 - **`starterProfile`:** Tiền tệ & điểm xếp hạng khởi đầu cho hồ sơ mới (`gold`, `gems`, `xp`, `rankPoints`).
 - **`castleLevel`:** Công thức cấp Thành chính (`baseLevel`, `xpPerLevel`, `maxLevel`).
 - **`rankTiers`:** Bảng bậc xếp hạng hợp nhất (2..16 bậc `{ id, name, minPoints, color }`, mặc định 8 bậc từ `Đồng` tới `Thách Đấu`) dùng chung cho Sảnh, Bảng Xếp Hạng và màn Kết quả.
 - **`matchRewards`:** Phần thưởng `win` / `loss` (`gold`, `gems`, `xp`, `rankPoints`).
-- **`chests`:** `initialUnlockSeconds` (3 ô ban đầu), `resetUnlockSeconds` (3 ô đặt lại), `readyOpenGems`, `speedup` (`secondsPerGem`, `minGems`, `maxGems`), `openReward` (`gold`, `gems`, `xp`), `victoryCrowns` (số vương miện mở Rương Thắng, mặc định `8`), `cardBonusCopies` (số mảnh thưởng 3 ô thẻ khi mở rương, mặc định `[2, 3, 1]`).
+- **`chests`:** `initialUnlockSeconds` (3 ô ban đầu), `resetUnlockSeconds` (3 ô đặt lại), `readyOpenGems`, `speedup` (`secondsPerGem`, `minGems`, `maxGems`), `openReward` (`gold`, `gems`, `xp`), `victoryCrowns` (số vương miện mở Rương Thắng, mặc định `8`), `cardBonusCopies` (số mảnh thưởng 3 ô thẻ khi mở rương lưu vào `cardCopies`, mặc định `[2, 3, 1]`).
+- **`vault` (Kho Tinh Hoa):** `enabled`, `title`, `maxTier`, `baseCapacityGold`, `goldCapacityPerTier`, `baseCapacityXp`, `xpCapacityPerTier`, `baseGemCost`, `gemCostPerTier`, `bonusCardCopies`, `minCrackRatio`, `bankPerWin` & `bankPerLoss` (`gold`, `xp`, `fillPoints`).
+- **`clan` (Bang Hội):** `defaultName`, `tag`, `description`, `memberCount`, `maxMembers`, `minRankPoints`, `requestCooldownSec`, `requestCardCopies`, `requestXpBonus`, `donateGoldReward`, `donateXpReward`, và `seedMessages`.
 - **`forge`:** `maxLevel`, `levelStatGrowth`, `costPerMana`, `costPerLevel`, `xpPerMana`, `dailyDeals` (`heroId`, `goldCost`, `xpGain`; Cửa hàng tự fallback sang `content.items` khi `dailyDeals` để trống).
-- **`events`:** Cấu hình Sự kiện & mốc thưởng tuần (`title`, `subtitle`, `resetLabel`, `milestones` 1..12 mốc `{ iconKey, label, highlight }`).
+- **`events`:** Cấu hình Sự kiện & mốc thưởng tuần nhận được thật (`seasonId` đổi mùa tự reset tiến độ, `title`, `subtitle`, `resetLabel`, `modeBadge`, `modeTitle`, và `milestones` 1..12 mốc `{ id, iconKey, label, highlight, requiredWins, reward: { gold, gems, xp, cardCopies } }`).
+- **`news`:** Bản tin cập nhật hiển thị trong hộp thoại Thư/Tin tức (`title`, `body`).
 - **`deckPresets`:** Bộ bài gợi ý khởi tạo (`id`, `name`, `tag`, `color`, `cards` đúng 14 lá hợp lệ).
 - **`quests`:** Danh sách nhiệm vụ (`id`, `category`: `daily` | `achieve` | `achievement`, `title`, `desc`, `iconGroup`, `iconKey`, `stat`, `target`, `gold`, `gems`, `xp`).
 - **`campaign`:**

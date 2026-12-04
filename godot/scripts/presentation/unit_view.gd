@@ -55,6 +55,7 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	model.name = "Model"
 	add_child(model)
 	model.setup(hero_id, side, star)
+	model.set_feet_ring_external(true)
 
 	# Heavy Bastion Guard Ring beneath Guardian (Đỡ Đòn) heroes so tanks stand out immediately!
 	if role_id == "guardian":
@@ -187,6 +188,8 @@ func _process(delta: float) -> void:
 	if _boss_marker != null and _boss_marker.visible:
 		_boss_marker.rotation.y = _anim_clock * 1.8
 		_boss_marker.position.y = model.resolved_height + 0.90 + sin(_anim_clock * 3.2) * 0.05
+	if model != null and model.feet_rune_ring != null and is_instance_valid(model.feet_rune_ring):
+		model.feet_rune_ring.rotation.y += delta * 1.4
 
 
 static func z_jitter(id_val: int) -> float:

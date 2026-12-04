@@ -7,772 +7,772 @@
     4.8
   ],
   "rules": {
-    "tickRate": 20,
-    "coreHp": 1500,
-    "towerHp": 400,
-    "towerDamage": 27,
-    "towerRange": 4,
-    "towerCooldown": 1.35,
-    "startingMana": 5,
-    "maxMana": 10,
-    "manaPerSecond": 1.05,
     "cardCooldown": 1.8,
+    "coreHp": 1500,
+    "eventLimit": 200,
+    "manaPerSecond": 1.05,
+    "maxMana": 10,
     "maxUnits": 100,
+    "overtimeAcceleration": 0.65,
     "overtimeAt": 180,
     "overtimeBaseDamage": 8,
-    "overtimeAcceleration": 0.65,
-    "eventLimit": 200
+    "startingMana": 5,
+    "tickRate": 20,
+    "towerCooldown": 1.35,
+    "towerDamage": 27,
+    "towerHp": 400,
+    "towerRange": 4
   },
   "heroes": [
     {
-      "id": "solan",
-      "name": "Solan",
-      "title": "Kiếm sĩ rạng đông",
-      "origin": "dawn",
-      "role": "vanguard",
-      "cost": 3,
-      "hp": 360,
-      "attack": 38,
-      "range": 1.05,
-      "speed": 1.1,
-      "interval": 1.15,
       "ability": "Nhật Trảm",
-      "description": "Chém vòng cung, gây 85 sát thương cho địch trong phạm vi 2,4m.",
-      "skillCooldown": 7,
-      "color": 15055984,
       "accent": 16770979,
-      "weapon": "sword"
-    },
-    {
-      "id": "aurelia",
-      "name": "Aurelia",
-      "title": "Người giữ bình minh",
-      "origin": "dawn",
-      "role": "support",
-      "cost": 3,
-      "hp": 230,
-      "attack": 23,
-      "range": 3.5,
-      "speed": 0.88,
-      "interval": 1.4,
-      "ability": "Ánh Sáng Hộ Mệnh",
-      "description": "Ban 70 lá chắn cho đồng minh gần nhất còn sống trong phạm vi 5m.",
-      "skillCooldown": 8,
-      "color": 15127713,
-      "accent": 16777164,
-      "weapon": "staff"
-    },
-    {
-      "id": "lyra",
-      "name": "Lyra",
-      "title": "Cung thủ tán rừng",
-      "origin": "grove",
-      "role": "ranger",
-      "cost": 2,
-      "hp": 185,
-      "attack": 31,
-      "range": 4.6,
-      "speed": 1.1,
-      "interval": 1.2,
-      "ability": "Mưa Tên",
-      "description": "Bắn một loạt tên, gây 65 sát thương lên tối đa 3 địch phía trước.",
-      "skillCooldown": 7.5,
-      "color": 5879955,
-      "accent": 11796433,
-      "weapon": "bow"
-    },
-    {
-      "id": "brann",
-      "name": "Brann",
-      "title": "Cổ thụ thức tỉnh",
-      "origin": "grove",
-      "role": "guardian",
-      "cost": 4,
-      "hp": 610,
-      "attack": 27,
-      "range": 1.25,
-      "speed": 0.66,
-      "interval": 1.65,
-      "ability": "Rễ Nguồn",
-      "description": "Hồi 95 máu cho bản thân và 55 máu cho đồng minh gần trong phạm vi 3m.",
-      "skillCooldown": 9,
-      "color": 9150053,
-      "accent": 9891242,
-      "weapon": "hammer"
-    },
-    {
-      "id": "nyx",
-      "name": "Nyx",
-      "title": "Lưỡi đao hư ảnh",
-      "origin": "void",
-      "role": "vanguard",
-      "cost": 3,
-      "hp": 260,
-      "attack": 48,
-      "range": 1.05,
-      "speed": 1.5,
-      "interval": 0.95,
-      "ability": "Ám Kích",
-      "description": "Ám Kích ưu tiên hậu tuyến theo cấu hình áp sát của kỹ năng.",
-      "skillCooldown": 8,
-      "color": 10187448,
-      "accent": 14726655,
-      "weapon": "daggers"
-    },
-    {
-      "id": "vesper",
-      "name": "Vesper",
-      "title": "Kẻ dệt tinh vân",
-      "origin": "void",
-      "role": "mage",
-      "cost": 5,
-      "hp": 245,
-      "attack": 43,
-      "range": 4.1,
-      "speed": 0.78,
-      "interval": 1.5,
-      "ability": "Hố Sao",
-      "description": "Gây 90 sát thương và làm chậm 50% toàn bộ địch trong phạm vi 3m quanh mục tiêu.",
-      "skillCooldown": 10,
-      "color": 7956403,
-      "accent": 13805055,
-      "weapon": "staff"
-    },
-    {
-      "id": "kael",
-      "name": "Kael",
-      "title": "Vệ binh sương giá",
-      "origin": "frost",
-      "role": "guardian",
-      "cost": 4,
-      "hp": 540,
-      "attack": 32,
-      "range": 1.15,
-      "speed": 0.75,
-      "interval": 1.4,
-      "ability": "Băng Giáp",
-      "description": "Nhận 140 lá chắn và đóng băng địch gần trong 1,2 giây.",
-      "skillCooldown": 10,
-      "color": 7647173,
-      "accent": 11661823,
-      "weapon": "sword"
-    },
-    {
-      "id": "mira",
-      "name": "Mira",
-      "title": "Lời thì thầm băng",
-      "origin": "frost",
-      "role": "support",
-      "cost": 3,
-      "hp": 225,
-      "attack": 25,
-      "range": 3.8,
-      "speed": 0.9,
-      "interval": 1.5,
-      "ability": "Suối Ngọc",
-      "description": "Hồi 80 máu cho tối đa 3 đồng minh bị thương trong phạm vi 5m.",
-      "skillCooldown": 8,
-      "color": 10734816,
-      "accent": 14745599,
-      "weapon": "staff"
-    },
-    {
-      "id": "raiko",
-      "name": "Raiko",
-      "title": "Sứ giả cuồng phong",
-      "origin": "storm",
-      "role": "ranger",
-      "cost": 3,
-      "hp": 230,
-      "attack": 30,
-      "range": 4.2,
-      "speed": 1.3,
-      "interval": 1,
-      "ability": "Liên Tiễn",
-      "description": "Tia sét nhảy qua tối đa 3 mục tiêu, gây 70 sát thương mỗi mục tiêu.",
-      "skillCooldown": 8,
-      "color": 6719411,
-      "accent": 16771220,
-      "weapon": "bow"
-    },
-    {
-      "id": "orin",
-      "name": "Orin",
-      "title": "Người gọi sấm",
-      "origin": "storm",
-      "role": "mage",
-      "cost": 4,
-      "hp": 280,
-      "attack": 40,
-      "range": 3.8,
-      "speed": 0.85,
-      "interval": 1.35,
-      "ability": "Thiên Lôi",
-      "description": "Gây 100 sát thương lên mục tiêu và làm choáng 1 giây.",
-      "skillCooldown": 9,
-      "color": 12425311,
-      "accent": 16769402,
-      "weapon": "hammer"
-    },
-    {
-      "id": "seren",
-      "name": "Seren",
-      "title": "Khiên Thái Dương",
-      "origin": "dawn",
-      "role": "guardian",
-      "cost": 4,
-      "hp": 580,
-      "attack": 28,
-      "range": 1.2,
-      "speed": 0.7,
-      "interval": 1.5,
-      "ability": "Thái Dương Ấn",
-      "description": "Gây 60 sát thương và làm choáng 1 giây kẻ địch trong phạm vi 2,5m.",
-      "skillCooldown": 9,
-      "color": 14657867,
-      "accent": 16773299,
-      "weapon": "sword"
-    },
-    {
-      "id": "ezran",
-      "name": "Ezran",
-      "title": "Xạ thủ Ánh Sáng",
-      "origin": "dawn",
-      "role": "ranger",
-      "cost": 3,
-      "hp": 200,
-      "attack": 33,
-      "range": 4.5,
-      "speed": 1.1,
-      "interval": 1.1,
-      "ability": "Tinh Tiễn",
-      "description": "Bắn tia năng lượng gây 110 sát thương lên mục tiêu gần nhất.",
-      "skillCooldown": 7.5,
-      "color": 15254644,
-      "accent": 16774084,
-      "weapon": "bow"
-    },
-    {
-      "id": "faelynn",
-      "name": "Faelynn",
-      "title": "Pháp sư Hoa Rừng",
-      "origin": "grove",
-      "role": "mage",
-      "cost": 4,
-      "hp": 250,
       "attack": 38,
-      "range": 3.8,
-      "speed": 0.85,
+      "color": 15055984,
+      "cost": 3,
+      "description": "Chém vòng cung, gây 85 sát thương cho địch trong phạm vi 2,4m.",
+      "hp": 360,
+      "id": "solan",
+      "interval": 1.15,
+      "name": "Solan",
+      "origin": "dawn",
+      "range": 1.05,
+      "role": "vanguard",
+      "skillCooldown": 7,
+      "speed": 1.1,
+      "title": "Kiếm sĩ rạng đông",
+      "weapon": "sword"
+    },
+    {
+      "ability": "Ánh Sáng Hộ Mệnh",
+      "accent": 16777164,
+      "attack": 23,
+      "color": 15127713,
+      "cost": 3,
+      "description": "Ban 70 lá chắn cho đồng minh gần nhất còn sống trong phạm vi 5m.",
+      "hp": 230,
+      "id": "aurelia",
       "interval": 1.4,
-      "ability": "Mộng Hoa",
-      "description": "Gây 70 sát thương và làm chậm 40% trong 2 giây kẻ địch phạm vi 3m quanh mục tiêu.",
-      "skillCooldown": 9,
-      "color": 6800538,
-      "accent": 12582880,
+      "name": "Aurelia",
+      "origin": "dawn",
+      "range": 3.5,
+      "role": "support",
+      "skillCooldown": 8,
+      "speed": 0.88,
+      "title": "Người giữ bình minh",
       "weapon": "staff"
     },
     {
-      "id": "kira",
-      "name": "Kira",
-      "title": "Thợ săn Rừng Sâu",
+      "ability": "Mưa Tên",
+      "accent": 11796433,
+      "attack": 31,
+      "color": 5879955,
+      "cost": 2,
+      "description": "Bắn một loạt tên, gây 65 sát thương lên tối đa 3 địch phía trước.",
+      "hp": 185,
+      "id": "lyra",
+      "interval": 1.2,
+      "name": "Lyra",
       "origin": "grove",
-      "role": "vanguard",
-      "cost": 3,
-      "hp": 300,
-      "attack": 44,
-      "range": 1.05,
-      "speed": 1.35,
-      "interval": 1,
-      "ability": "Vồ Mồi",
-      "description": "Gây 100 sát thương lên địch tỉ lệ máu thấp nhất trong 3m và tự hồi 40 máu.",
-      "skillCooldown": 8,
-      "color": 6137978,
-      "accent": 10941118,
-      "weapon": "daggers"
-    },
-    {
-      "id": "zhar",
-      "name": "Zhar",
-      "title": "Quái vật Hư Không",
-      "origin": "void",
-      "role": "guardian",
-      "cost": 5,
-      "hp": 680,
-      "attack": 34,
-      "range": 1.25,
-      "speed": 0.65,
-      "interval": 1.6,
-      "ability": "Nuốt Chửng",
-      "description": "Gây 140 sát thương lên địch thấp máu nhất trong 2m và tự hồi 80 máu.",
-      "skillCooldown": 10,
-      "color": 7164057,
-      "accent": 14267391,
-      "weapon": "hammer"
-    },
-    {
-      "id": "vael",
-      "name": "Vael",
-      "title": "Xạ thủ Hư Ảnh",
-      "origin": "void",
+      "range": 4.6,
       "role": "ranger",
-      "cost": 4,
-      "hp": 220,
-      "attack": 36,
-      "range": 4.4,
-      "speed": 1.15,
-      "interval": 1.05,
-      "ability": "Mưa Hư Không",
-      "description": "Bắn loạt tên hư không gây 55 sát thương lên tối đa 4 địch phía trước.",
-      "skillCooldown": 8,
-      "color": 9332415,
-      "accent": 15124479,
+      "skillCooldown": 7.5,
+      "speed": 1.1,
+      "title": "Cung thủ tán rừng",
       "weapon": "bow"
     },
     {
-      "id": "isolde",
-      "name": "Isolde",
-      "title": "Nữ hoàng Băng Giá",
-      "origin": "frost",
-      "role": "mage",
+      "ability": "Rễ Nguồn",
+      "accent": 9891242,
+      "attack": 27,
+      "color": 9150053,
       "cost": 4,
-      "hp": 260,
-      "attack": 36,
-      "range": 3.9,
-      "speed": 0.8,
-      "interval": 1.45,
-      "ability": "Ngục Băng",
-      "description": "Gây 75 sát thương và làm choáng 1,2 giây kẻ địch trong phạm vi 2,6m quanh mục tiêu.",
-      "skillCooldown": 10,
-      "color": 6594242,
-      "accent": 12776703,
-      "weapon": "staff"
-    },
-    {
-      "id": "bjorn",
-      "name": "Bjorn",
-      "title": "Kỵ sĩ Băng Tuyết",
-      "origin": "frost",
-      "role": "vanguard",
-      "cost": 3,
-      "hp": 420,
-      "attack": 34,
-      "range": 1.1,
-      "speed": 0.95,
-      "interval": 1.2,
-      "ability": "Băng Lao",
-      "description": "Gây 70 sát thương và làm chậm 35% trong 2 giây kẻ địch phạm vi 2,2m.",
-      "skillCooldown": 8,
-      "color": 8239313,
-      "accent": 13760511,
+      "description": "Hồi 95 máu cho bản thân và 55 máu cho đồng minh gần trong phạm vi 3m.",
+      "hp": 610,
+      "id": "brann",
+      "interval": 1.65,
+      "name": "Brann",
+      "origin": "grove",
+      "range": 1.25,
+      "role": "guardian",
+      "skillCooldown": 9,
+      "speed": 0.66,
+      "title": "Cổ thụ thức tỉnh",
       "weapon": "hammer"
     },
     {
-      "id": "zephyr",
-      "name": "Zephyr",
-      "title": "Thần Gió",
-      "origin": "storm",
-      "role": "support",
+      "ability": "Ám Kích",
+      "accent": 14726655,
+      "attack": 48,
+      "color": 10187448,
       "cost": 3,
-      "hp": 220,
-      "attack": 22,
-      "range": 3.8,
-      "speed": 0.95,
-      "interval": 1.45,
-      "ability": "Mắt Bão",
-      "description": "Ban 80 lá chắn cho tối đa 2 đồng minh thấp máu nhất trong phạm vi 5m.",
+      "description": "Ám Kích ưu tiên hậu tuyến theo cấu hình áp sát của kỹ năng.",
+      "hp": 260,
+      "id": "nyx",
+      "interval": 0.95,
+      "name": "Nyx",
+      "origin": "void",
+      "range": 1.05,
+      "role": "vanguard",
       "skillCooldown": 8,
-      "color": 9221071,
-      "accent": 16773288,
+      "speed": 1.5,
+      "title": "Lưỡi đao hư ảnh",
+      "weapon": "daggers"
+    },
+    {
+      "ability": "Hố Sao",
+      "accent": 13805055,
+      "attack": 43,
+      "color": 7956403,
+      "cost": 5,
+      "description": "Gây 90 sát thương và làm chậm 50% toàn bộ địch trong phạm vi 3m quanh mục tiêu.",
+      "hp": 245,
+      "id": "vesper",
+      "interval": 1.5,
+      "name": "Vesper",
+      "origin": "void",
+      "range": 4.1,
+      "role": "mage",
+      "skillCooldown": 10,
+      "speed": 0.78,
+      "title": "Kẻ dệt tinh vân",
       "weapon": "staff"
     },
     {
-      "id": "lumi",
-      "name": "Lumi",
-      "title": "Nhạc công Sấm Sét",
-      "origin": "storm",
-      "role": "support",
-      "cost": 3,
-      "hp": 210,
-      "attack": 24,
-      "range": 3.6,
-      "speed": 0.9,
+      "ability": "Băng Giáp",
+      "accent": 11661823,
+      "attack": 32,
+      "color": 7647173,
+      "cost": 4,
+      "description": "Nhận 140 lá chắn và đóng băng địch gần trong 1,2 giây.",
+      "hp": 540,
+      "id": "kael",
       "interval": 1.4,
-      "ability": "Khúc Hồi Sinh",
-      "description": "Hồi 60 máu cho tối đa 3 đồng minh bị thương trong phạm vi 5m.",
+      "name": "Kael",
+      "origin": "frost",
+      "range": 1.15,
+      "role": "guardian",
+      "skillCooldown": 10,
+      "speed": 0.75,
+      "title": "Vệ binh sương giá",
+      "weapon": "sword"
+    },
+    {
+      "ability": "Suối Ngọc",
+      "accent": 14745599,
+      "attack": 25,
+      "color": 10734816,
+      "cost": 3,
+      "description": "Hồi 80 máu cho tối đa 3 đồng minh bị thương trong phạm vi 5m.",
+      "hp": 225,
+      "id": "mira",
+      "interval": 1.5,
+      "name": "Mira",
+      "origin": "frost",
+      "range": 3.8,
+      "role": "support",
       "skillCooldown": 8,
-      "color": 7575751,
+      "speed": 0.9,
+      "title": "Lời thì thầm băng",
+      "weapon": "staff"
+    },
+    {
+      "ability": "Liên Tiễn",
+      "accent": 16771220,
+      "attack": 30,
+      "color": 6719411,
+      "cost": 3,
+      "description": "Tia sét nhảy qua tối đa 3 mục tiêu, gây 70 sát thương mỗi mục tiêu.",
+      "hp": 230,
+      "id": "raiko",
+      "interval": 1,
+      "name": "Raiko",
+      "origin": "storm",
+      "range": 4.2,
+      "role": "ranger",
+      "skillCooldown": 8,
+      "speed": 1.3,
+      "title": "Sứ giả cuồng phong",
+      "weapon": "bow"
+    },
+    {
+      "ability": "Thiên Lôi",
+      "accent": 16769402,
+      "attack": 40,
+      "color": 12425311,
+      "cost": 4,
+      "description": "Gây 100 sát thương lên mục tiêu và làm choáng 1 giây.",
+      "hp": 280,
+      "id": "orin",
+      "interval": 1.35,
+      "name": "Orin",
+      "origin": "storm",
+      "range": 3.8,
+      "role": "mage",
+      "skillCooldown": 9,
+      "speed": 0.85,
+      "title": "Người gọi sấm",
+      "weapon": "hammer"
+    },
+    {
+      "ability": "Thái Dương Ấn",
+      "accent": 16773299,
+      "attack": 28,
+      "color": 14657867,
+      "cost": 4,
+      "description": "Gây 60 sát thương và làm choáng 1 giây kẻ địch trong phạm vi 2,5m.",
+      "hp": 580,
+      "id": "seren",
+      "interval": 1.5,
+      "name": "Seren",
+      "origin": "dawn",
+      "range": 1.2,
+      "role": "guardian",
+      "skillCooldown": 9,
+      "speed": 0.7,
+      "title": "Khiên Thái Dương",
+      "weapon": "sword"
+    },
+    {
+      "ability": "Tinh Tiễn",
+      "accent": 16774084,
+      "attack": 33,
+      "color": 15254644,
+      "cost": 3,
+      "description": "Bắn tia năng lượng gây 110 sát thương lên mục tiêu gần nhất.",
+      "hp": 200,
+      "id": "ezran",
+      "interval": 1.1,
+      "name": "Ezran",
+      "origin": "dawn",
+      "range": 4.5,
+      "role": "ranger",
+      "skillCooldown": 7.5,
+      "speed": 1.1,
+      "title": "Xạ thủ Ánh Sáng",
+      "weapon": "bow"
+    },
+    {
+      "ability": "Mộng Hoa",
+      "accent": 12582880,
+      "attack": 38,
+      "color": 6800538,
+      "cost": 4,
+      "description": "Gây 70 sát thương và làm chậm 40% trong 2 giây kẻ địch phạm vi 3m quanh mục tiêu.",
+      "hp": 250,
+      "id": "faelynn",
+      "interval": 1.4,
+      "name": "Faelynn",
+      "origin": "grove",
+      "range": 3.8,
+      "role": "mage",
+      "skillCooldown": 9,
+      "speed": 0.85,
+      "title": "Pháp sư Hoa Rừng",
+      "weapon": "staff"
+    },
+    {
+      "ability": "Vồ Mồi",
+      "accent": 10941118,
+      "attack": 44,
+      "color": 6137978,
+      "cost": 3,
+      "description": "Gây 100 sát thương lên địch tỉ lệ máu thấp nhất trong 3m và tự hồi 40 máu.",
+      "hp": 300,
+      "id": "kira",
+      "interval": 1,
+      "name": "Kira",
+      "origin": "grove",
+      "range": 1.05,
+      "role": "vanguard",
+      "skillCooldown": 8,
+      "speed": 1.35,
+      "title": "Thợ săn Rừng Sâu",
+      "weapon": "daggers"
+    },
+    {
+      "ability": "Nuốt Chửng",
+      "accent": 14267391,
+      "attack": 34,
+      "color": 7164057,
+      "cost": 5,
+      "description": "Gây 140 sát thương lên địch thấp máu nhất trong 2m và tự hồi 80 máu.",
+      "hp": 680,
+      "id": "zhar",
+      "interval": 1.6,
+      "name": "Zhar",
+      "origin": "void",
+      "range": 1.25,
+      "role": "guardian",
+      "skillCooldown": 10,
+      "speed": 0.65,
+      "title": "Quái vật Hư Không",
+      "weapon": "hammer"
+    },
+    {
+      "ability": "Mưa Hư Không",
+      "accent": 15124479,
+      "attack": 36,
+      "color": 9332415,
+      "cost": 4,
+      "description": "Bắn loạt tên hư không gây 55 sát thương lên tối đa 4 địch phía trước.",
+      "hp": 220,
+      "id": "vael",
+      "interval": 1.05,
+      "name": "Vael",
+      "origin": "void",
+      "range": 4.4,
+      "role": "ranger",
+      "skillCooldown": 8,
+      "speed": 1.15,
+      "title": "Xạ thủ Hư Ảnh",
+      "weapon": "bow"
+    },
+    {
+      "ability": "Ngục Băng",
+      "accent": 12776703,
+      "attack": 36,
+      "color": 6594242,
+      "cost": 4,
+      "description": "Gây 75 sát thương và làm choáng 1,2 giây kẻ địch trong phạm vi 2,6m quanh mục tiêu.",
+      "hp": 260,
+      "id": "isolde",
+      "interval": 1.45,
+      "name": "Isolde",
+      "origin": "frost",
+      "range": 3.9,
+      "role": "mage",
+      "skillCooldown": 10,
+      "speed": 0.8,
+      "title": "Nữ hoàng Băng Giá",
+      "weapon": "staff"
+    },
+    {
+      "ability": "Băng Lao",
+      "accent": 13760511,
+      "attack": 34,
+      "color": 8239313,
+      "cost": 3,
+      "description": "Gây 70 sát thương và làm chậm 35% trong 2 giây kẻ địch phạm vi 2,2m.",
+      "hp": 420,
+      "id": "bjorn",
+      "interval": 1.2,
+      "name": "Bjorn",
+      "origin": "frost",
+      "range": 1.1,
+      "role": "vanguard",
+      "skillCooldown": 8,
+      "speed": 0.95,
+      "title": "Kỵ sĩ Băng Tuyết",
+      "weapon": "hammer"
+    },
+    {
+      "ability": "Mắt Bão",
+      "accent": 16773288,
+      "attack": 22,
+      "color": 9221071,
+      "cost": 3,
+      "description": "Ban 80 lá chắn cho tối đa 2 đồng minh thấp máu nhất trong phạm vi 5m.",
+      "hp": 220,
+      "id": "zephyr",
+      "interval": 1.45,
+      "name": "Zephyr",
+      "origin": "storm",
+      "range": 3.8,
+      "role": "support",
+      "skillCooldown": 8,
+      "speed": 0.95,
+      "title": "Thần Gió",
+      "weapon": "staff"
+    },
+    {
+      "ability": "Khúc Hồi Sinh",
       "accent": 16771993,
+      "attack": 24,
+      "color": 7575751,
+      "cost": 3,
+      "description": "Hồi 60 máu cho tối đa 3 đồng minh bị thương trong phạm vi 5m.",
+      "hp": 210,
+      "id": "lumi",
+      "interval": 1.4,
+      "name": "Lumi",
+      "origin": "storm",
+      "range": 3.6,
+      "role": "support",
+      "skillCooldown": 8,
+      "speed": 0.9,
+      "title": "Nhạc công Sấm Sét",
       "weapon": "staff"
     }
   ],
   "abilities": {
-    "solan": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "nearEnemies",
-            "radius": 2.4
-          },
-          "amount": 85
-        }
-      ]
-    },
     "aurelia": {
-      "trigger": "enemyOrAlly",
       "effects": [
         {
+          "amount": 70,
+          "cap": 220,
           "kind": "shield",
           "targets": {
             "group": "allies",
-            "order": "healthRatio",
-            "limit": 1
-          },
-          "amount": 70,
-          "cap": 220
+            "limit": 1,
+            "order": "healthRatio"
+          }
         }
-      ]
+      ],
+      "trigger": "enemyOrAlly"
     },
-    "lyra": {
-      "trigger": "enemy",
+    "bjorn": {
       "effects": [
         {
+          "amount": 70,
+          "kind": "damage",
+          "targets": {
+            "group": "nearEnemies",
+            "radius": 2.2
+          }
+        },
+        {
+          "amount": 0.65,
+          "duration": 2,
+          "kind": "slow",
+          "targets": {
+            "group": "nearEnemies",
+            "radius": 2.2
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "brann": {
+      "effects": [
+        {
+          "amount": 95,
+          "kind": "heal",
+          "targets": {
+            "group": "self"
+          }
+        },
+        {
+          "amount": 55,
+          "kind": "heal",
+          "targets": {
+            "excludeSelf": true,
+            "group": "allies",
+            "radius": 3
+          }
+        }
+      ],
+      "missingHp": 40,
+      "trigger": "woundedAllies"
+    },
+    "ezran": {
+      "effects": [
+        {
+          "amount": 110,
+          "kind": "damage",
+          "targets": {
+            "group": "nearEnemies",
+            "limit": 1
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "faelynn": {
+      "effects": [
+        {
+          "amount": 70,
+          "kind": "damage",
+          "targets": {
+            "group": "areaEnemies",
+            "radius": 3
+          }
+        },
+        {
+          "amount": 0.6,
+          "duration": 2,
+          "kind": "slow",
+          "targets": {
+            "group": "areaEnemies",
+            "radius": 3
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "isolde": {
+      "effects": [
+        {
+          "amount": 75,
+          "kind": "damage",
+          "targets": {
+            "group": "areaEnemies",
+            "radius": 2.6
+          }
+        },
+        {
+          "amount": 0,
+          "duration": 1.2,
+          "kind": "stun",
+          "targets": {
+            "group": "areaEnemies",
+            "radius": 2.6
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "kael": {
+      "effects": [
+        {
+          "amount": 140,
+          "cap": 240,
+          "kind": "shield",
+          "targets": {
+            "group": "self"
+          }
+        },
+        {
+          "amount": 0,
+          "duration": 1.2,
+          "kind": "stun",
+          "targets": {
+            "group": "nearEnemies",
+            "radius": 2.5
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "kira": {
+      "effects": [
+        {
+          "amount": 100,
+          "kind": "damage",
+          "targets": {
+            "group": "nearEnemies",
+            "limit": 1,
+            "order": "healthRatio",
+            "radius": 3
+          }
+        },
+        {
+          "amount": 40,
+          "kind": "heal",
+          "targets": {
+            "group": "self"
+          }
+        }
+      ],
+      "trigger": "enemy"
+    },
+    "lumi": {
+      "effects": [
+        {
+          "amount": 60,
+          "kind": "heal",
+          "targets": {
+            "group": "allies",
+            "limit": 3,
+            "order": "healthRatio",
+            "woundedOnly": true
+          }
+        }
+      ],
+      "missingHp": 30,
+      "trigger": "woundedAllies"
+    },
+    "lyra": {
+      "effects": [
+        {
+          "amount": 65,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
             "limit": 3
-          },
-          "amount": 65
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
     },
-    "brann": {
-      "trigger": "woundedAllies",
-      "missingHp": 40,
+    "mira": {
       "effects": [
         {
-          "kind": "heal",
-          "targets": {
-            "group": "self"
-          },
-          "amount": 95
-        },
-        {
+          "amount": 80,
           "kind": "heal",
           "targets": {
             "group": "allies",
-            "excludeSelf": true,
-            "radius": 3
-          },
-          "amount": 55
+            "limit": 3,
+            "order": "healthRatio",
+            "woundedOnly": true
+          }
         }
-      ]
+      ],
+      "missingHp": 30,
+      "trigger": "woundedAllies"
     },
     "nyx": {
-      "trigger": "enemy",
       "effects": [
         {
+          "amount": 120,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
-            "order": "health",
-            "limit": 1
-          },
-          "amount": 120
+            "limit": 1,
+            "order": "health"
+          }
         }
       ],
       "engage": {
         "enabled": true,
-        "radius": 5,
-        "offset": 0.65,
         "minRange": 2,
-        "preferredRole": "ranger"
-      }
-    },
-    "vesper": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "areaEnemies",
-            "radius": 3
-          },
-          "amount": 90
-        },
-        {
-          "kind": "slow",
-          "targets": {
-            "group": "areaEnemies",
-            "radius": 3
-          },
-          "amount": 0.5,
-          "duration": 3
-        }
-      ]
-    },
-    "kael": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "shield",
-          "targets": {
-            "group": "self"
-          },
-          "amount": 140,
-          "cap": 240
-        },
-        {
-          "kind": "stun",
-          "targets": {
-            "group": "nearEnemies",
-            "radius": 2.5
-          },
-          "amount": 0,
-          "duration": 1.2
-        }
-      ]
-    },
-    "mira": {
-      "trigger": "woundedAllies",
-      "missingHp": 30,
-      "effects": [
-        {
-          "kind": "heal",
-          "targets": {
-            "group": "allies",
-            "woundedOnly": true,
-            "order": "healthRatio",
-            "limit": 3
-          },
-          "amount": 80
-        }
-      ]
-    },
-    "raiko": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "nearEnemies",
-            "limit": 3
-          },
-          "amount": 70
-        }
-      ]
+        "offset": 0.65,
+        "preferredRole": "ranger",
+        "radius": 5
+      },
+      "trigger": "enemy"
     },
     "orin": {
-      "trigger": "enemy",
       "effects": [
         {
+          "amount": 100,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
             "limit": 1
-          },
-          "amount": 100
+          }
         },
         {
+          "amount": 0,
+          "duration": 1,
           "kind": "stun",
           "targets": {
             "group": "nearEnemies",
             "limit": 1
-          },
-          "amount": 0,
-          "duration": 1
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
+    },
+    "raiko": {
+      "effects": [
+        {
+          "amount": 70,
+          "kind": "damage",
+          "targets": {
+            "group": "nearEnemies",
+            "limit": 3
+          }
+        }
+      ],
+      "trigger": "enemy"
     },
     "seren": {
-      "trigger": "enemy",
       "effects": [
         {
+          "amount": 60,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
             "radius": 2.5
-          },
-          "amount": 60
+          }
         },
         {
+          "amount": 0,
+          "duration": 1,
           "kind": "stun",
           "targets": {
             "group": "nearEnemies",
             "radius": 2.5
-          },
-          "amount": 0,
-          "duration": 1
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
     },
-    "ezran": {
-      "trigger": "enemy",
+    "solan": {
       "effects": [
         {
+          "amount": 85,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
-            "limit": 1
-          },
-          "amount": 110
+            "radius": 2.4
+          }
         }
-      ]
-    },
-    "faelynn": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "areaEnemies",
-            "radius": 3
-          },
-          "amount": 70
-        },
-        {
-          "kind": "slow",
-          "targets": {
-            "group": "areaEnemies",
-            "radius": 3
-          },
-          "amount": 0.6,
-          "duration": 2
-        }
-      ]
-    },
-    "kira": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "nearEnemies",
-            "radius": 3,
-            "order": "healthRatio",
-            "limit": 1
-          },
-          "amount": 100
-        },
-        {
-          "kind": "heal",
-          "targets": {
-            "group": "self"
-          },
-          "amount": 40
-        }
-      ]
-    },
-    "zhar": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "nearEnemies",
-            "radius": 2,
-            "order": "health",
-            "limit": 1
-          },
-          "amount": 140
-        },
-        {
-          "kind": "heal",
-          "targets": {
-            "group": "self"
-          },
-          "amount": 80
-        }
-      ]
+      ],
+      "trigger": "enemy"
     },
     "vael": {
-      "trigger": "enemy",
       "effects": [
         {
+          "amount": 55,
           "kind": "damage",
           "targets": {
             "group": "nearEnemies",
             "limit": 4
-          },
-          "amount": 55
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
     },
-    "isolde": {
-      "trigger": "enemy",
+    "vesper": {
       "effects": [
         {
+          "amount": 90,
           "kind": "damage",
           "targets": {
             "group": "areaEnemies",
-            "radius": 2.6
-          },
-          "amount": 75
+            "radius": 3
+          }
         },
         {
-          "kind": "stun",
-          "targets": {
-            "group": "areaEnemies",
-            "radius": 2.6
-          },
-          "amount": 0,
-          "duration": 1.2
-        }
-      ]
-    },
-    "bjorn": {
-      "trigger": "enemy",
-      "effects": [
-        {
-          "kind": "damage",
-          "targets": {
-            "group": "nearEnemies",
-            "radius": 2.2
-          },
-          "amount": 70
-        },
-        {
+          "amount": 0.5,
+          "duration": 3,
           "kind": "slow",
           "targets": {
-            "group": "nearEnemies",
-            "radius": 2.2
-          },
-          "amount": 0.65,
-          "duration": 2
+            "group": "areaEnemies",
+            "radius": 3
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
     },
     "zephyr": {
-      "trigger": "enemyOrAlly",
       "effects": [
         {
+          "amount": 80,
+          "cap": 220,
           "kind": "shield",
           "targets": {
             "group": "allies",
-            "order": "healthRatio",
-            "limit": 2
-          },
-          "amount": 80,
-          "cap": 220
+            "limit": 2,
+            "order": "healthRatio"
+          }
         }
-      ]
+      ],
+      "trigger": "enemyOrAlly"
     },
-    "lumi": {
-      "trigger": "woundedAllies",
-      "missingHp": 30,
+    "zhar": {
       "effects": [
         {
+          "amount": 140,
+          "kind": "damage",
+          "targets": {
+            "group": "nearEnemies",
+            "limit": 1,
+            "order": "health",
+            "radius": 2
+          }
+        },
+        {
+          "amount": 80,
           "kind": "heal",
           "targets": {
-            "group": "allies",
-            "woundedOnly": true,
-            "order": "healthRatio",
-            "limit": 3
-          },
-          "amount": 60
+            "group": "self"
+          }
         }
-      ]
+      ],
+      "trigger": "enemy"
     }
   },
   "traits": {
@@ -906,14 +906,22 @@
     "version": 1,
     "startingMana": 4,
     "deck": {
-      "size": 14,
-      "handSize": 6,
-      "minHeroes": 4,
-      "minSpells": 1,
-      "maxCopies": 1,
-      "mulligan": 2,
-      "shuffle": true,
-      "recycle": true,
+      "aiCards": [
+        "kael",
+        "nyx",
+        "vesper",
+        "mira",
+        "raiko",
+        "orin",
+        "solan",
+        "lyra",
+        "wind",
+        "fire",
+        "ice",
+        "heal",
+        "shield",
+        "weaken"
+      ],
       "defaultCards": [
         "solan",
         "aurelia",
@@ -930,694 +938,369 @@
         "lightning",
         "ice"
       ],
-      "aiCards": [
-        "kael",
-        "nyx",
-        "vesper",
-        "mira",
-        "raiko",
-        "orin",
-        "solan",
-        "lyra",
-        "wind",
-        "fire",
-        "ice",
-        "heal",
-        "shield",
-        "weaken"
-      ]
+      "handSize": 6,
+      "maxCopies": 1,
+      "minHeroes": 4,
+      "minSpells": 1,
+      "mulligan": 2,
+      "recycle": true,
+      "shuffle": true,
+      "size": 14
     },
     "board": {
-      "minX": -14,
-      "maxX": 14,
-      "spawnMin": 5.8,
-      "spawnMax": 13.5,
-      "spawnX": 12,
-      "quickSpawnX": 11,
-      "towerX": 9,
       "coreX": 14,
-      "halfWidth": 1.55
+      "halfWidth": 1.55,
+      "maxX": 14,
+      "minX": -14,
+      "quickSpawnX": 11,
+      "spawnMax": 13.5,
+      "spawnMin": 5.8,
+      "spawnX": 12,
+      "towerX": 9
     },
     "combat": {
+      "allyRadius": 5,
       "initialAttackDelay": 0.5,
       "initialSkillDelay": 4,
+      "levelGrowth": 0.05,
       "nearEnemyBonus": 2.5,
-      "allyRadius": 5,
-      "structureReach": 0.45,
-      "levelGrowth": 0.05
+      "structureReach": 0.45
     },
     "resonance": {
-      "enabled": true,
       "cap": 100,
-      "passive": 0.75,
-      "damageGain": 0.035,
-      "killGain": 5,
-      "structureGain": 2,
       "damage": 155,
+      "damageGain": 0.035,
+      "enabled": true,
       "heal": 95,
+      "killGain": 5,
+      "passive": 0.75,
+      "structureGain": 2,
       "stun": 1.2
     },
     "synergies": {
       "dawn": {
-        "required": 2,
-        "scope": "team",
         "effects": [
           {
-            "kind": "shield",
-            "amount": 55
+            "amount": 55,
+            "kind": "shield"
           }
-        ]
-      },
-      "grove": {
+        ],
         "required": 2,
-        "scope": "team",
-        "effects": [
-          {
-            "kind": "regeneration",
-            "amount": 4
-          }
-        ]
-      },
-      "void": {
-        "required": 2,
-        "scope": "team",
-        "effects": [
-          {
-            "kind": "attack",
-            "amount": 1.15
-          }
-        ]
+        "scope": "team"
       },
       "frost": {
-        "required": 2,
-        "scope": "team",
         "effects": [
           {
-            "kind": "slowOnHit",
             "amount": 0.8,
-            "duration": 1.5
+            "duration": 1.5,
+            "kind": "slowOnHit"
           }
-        ]
-      },
-      "storm": {
+        ],
         "required": 2,
-        "scope": "team",
+        "scope": "team"
+      },
+      "grove": {
         "effects": [
           {
-            "kind": "mana",
-            "amount": 1.2
+            "amount": 4,
+            "kind": "regeneration"
           }
-        ]
-      },
-      "vanguard": {
+        ],
         "required": 2,
-        "scope": "members",
-        "effects": [
-          {
-            "kind": "attackSpeed",
-            "amount": 1.2
-          }
-        ]
-      },
-      "ranger": {
-        "required": 2,
-        "scope": "members",
-        "effects": [
-          {
-            "kind": "attack",
-            "amount": 1.2
-          }
-        ]
-      },
-      "mage": {
-        "required": 2,
-        "scope": "members",
-        "effects": [
-          {
-            "kind": "skillCooldown",
-            "amount": 0.75
-          }
-        ]
+        "scope": "team"
       },
       "guardian": {
-        "required": 2,
-        "scope": "members",
         "effects": [
           {
-            "kind": "health",
-            "amount": 1.25
+            "amount": 1.25,
+            "kind": "health"
           }
-        ]
+        ],
+        "required": 2,
+        "scope": "members"
+      },
+      "mage": {
+        "effects": [
+          {
+            "amount": 0.75,
+            "kind": "skillCooldown"
+          }
+        ],
+        "required": 2,
+        "scope": "members"
+      },
+      "ranger": {
+        "effects": [
+          {
+            "amount": 1.2,
+            "kind": "attack"
+          }
+        ],
+        "required": 2,
+        "scope": "members"
+      },
+      "storm": {
+        "effects": [
+          {
+            "amount": 1.2,
+            "kind": "mana"
+          }
+        ],
+        "required": 2,
+        "scope": "team"
       },
       "support": {
-        "required": 2,
-        "scope": "members",
         "effects": [
           {
-            "kind": "skillCooldown",
-            "amount": 0.75
+            "amount": 0.75,
+            "kind": "skillCooldown"
           }
-        ]
+        ],
+        "required": 2,
+        "scope": "members"
+      },
+      "vanguard": {
+        "effects": [
+          {
+            "amount": 1.2,
+            "kind": "attackSpeed"
+          }
+        ],
+        "required": 2,
+        "scope": "members"
+      },
+      "void": {
+        "effects": [
+          {
+            "amount": 1.15,
+            "kind": "attack"
+          }
+        ],
+        "required": 2,
+        "scope": "team"
       }
     },
     "spells": {
-      "wind": {
-        "id": "wind",
-        "name": "Gió",
-        "icon": "🌪",
-        "color": "#b7f5da",
-        "cost": 2,
-        "cooldown": 8,
-        "radius": 2.8,
-        "warning": 0.25,
-        "duration": 0,
-        "description": "Đẩy lùi địch 2m, gây 20 sát thương.",
-        "enabled": true,
-        "target": "enemy",
+      "fire": {
+        "color": "#ff9c68",
+        "cooldown": 12,
+        "cost": 4,
+        "description": "Vùng lửa gây 45 sát thương/giây trong 3 giây.",
+        "duration": 3,
         "effects": [
           {
-            "kind": "damage",
-            "amount": 20
-          },
-          {
-            "kind": "push",
-            "amount": 2
+            "amount": 45,
+            "kind": "damage"
           }
-        ]
-      },
-      "fire": {
+        ],
+        "enabled": true,
+        "icon": "🔥",
         "id": "fire",
         "name": "Lửa",
-        "icon": "🔥",
-        "color": "#ff9c68",
-        "cost": 4,
-        "cooldown": 12,
         "radius": 2.5,
-        "warning": 0.7,
-        "duration": 3,
-        "description": "Vùng lửa gây 45 sát thương/giây trong 3 giây.",
-        "enabled": true,
         "target": "enemy",
-        "effects": [
-          {
-            "kind": "damage",
-            "amount": 45
-          }
-        ]
-      },
-      "lightning": {
-        "id": "lightning",
-        "name": "Sét",
-        "icon": "⚡",
-        "color": "#f4de81",
-        "cost": 4,
-        "cooldown": 12,
-        "radius": 2.2,
-        "warning": 0.65,
-        "duration": 0,
-        "description": "110 sát thương và choáng tối đa 0,6 giây.",
-        "enabled": true,
-        "target": "enemy",
-        "effects": [
-          {
-            "kind": "damage",
-            "amount": 110
-          },
-          {
-            "kind": "stun",
-            "amount": 0,
-            "duration": 0.6,
-            "stacking": "ignore-active"
-          }
-        ]
-      },
-      "ice": {
-        "id": "ice",
-        "name": "Băng",
-        "icon": "❄",
-        "color": "#89dbff",
-        "cost": 3,
-        "cooldown": 10,
-        "radius": 2.8,
-        "warning": 0.4,
-        "duration": 0,
-        "description": "35 sát thương, đóng băng hoàn toàn trong 2 giây.",
-        "enabled": true,
-        "target": "enemy",
-        "effects": [
-          {
-            "kind": "damage",
-            "amount": 35
-          },
-          {
-            "kind": "freeze",
-            "amount": 0,
-            "duration": 2
-          }
-        ]
-      },
-      "heal": {
-        "id": "heal",
-        "name": "Hồi Sinh Lực",
-        "icon": "✚",
-        "color": "#73ffc1",
-        "cost": 3,
-        "cooldown": 10,
-        "radius": 3,
-        "warning": 0.3,
-        "duration": 0,
-        "description": "Hồi 100 HP cho đồng minh trong vùng.",
-        "enabled": true,
-        "target": "ally",
-        "effects": [
-          {
-            "kind": "heal",
-            "amount": 100
-          }
-        ]
-      },
-      "shield": {
-        "id": "shield",
-        "name": "Khiên Aether",
-        "icon": "⬡",
-        "color": "#ffe3a1",
-        "cost": 3,
-        "cooldown": 12,
-        "radius": 3,
-        "warning": 0.25,
-        "duration": 0,
-        "description": "Ban 100 lá chắn cho đồng minh trong vùng, tối đa 200.",
-        "enabled": true,
-        "target": "ally",
-        "effects": [
-          {
-            "kind": "shield",
-            "amount": 100,
-            "cap": 200
-          }
-        ]
-      },
-      "weaken": {
-        "id": "weaken",
-        "name": "Suy Yếu",
-        "icon": "◈",
-        "color": "#d8a4ff",
-        "cost": 3,
-        "cooldown": 12,
-        "radius": 2.8,
-        "warning": 0.4,
-        "duration": 0,
-        "description": "Giảm 30% sát thương địch trong vùng trong 4 giây.",
-        "enabled": true,
-        "target": "enemy",
-        "effects": [
-          {
-            "kind": "weaken",
-            "amount": 0.7,
-            "duration": 4
-          }
-        ]
+        "warning": 0.7
       },
       "haste": {
-        "id": "haste",
-        "name": "Gia Tốc",
-        "icon": "➤",
         "color": "#a7edff",
-        "cost": 2,
         "cooldown": 10,
-        "radius": 3,
-        "warning": 0.25,
-        "duration": 0,
+        "cost": 2,
         "description": "Tăng 35% tốc độ đi và đánh của đồng minh trong 4 giây.",
-        "enabled": true,
-        "target": "ally",
+        "duration": 0,
         "effects": [
           {
-            "kind": "haste",
             "amount": 1.35,
-            "duration": 4
+            "duration": 4,
+            "kind": "haste"
           }
-        ]
+        ],
+        "enabled": true,
+        "icon": "➤",
+        "id": "haste",
+        "name": "Gia Tốc",
+        "radius": 3,
+        "target": "ally",
+        "warning": 0.25
+      },
+      "heal": {
+        "color": "#73ffc1",
+        "cooldown": 10,
+        "cost": 3,
+        "description": "Hồi 100 HP cho đồng minh trong vùng.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 100,
+            "kind": "heal"
+          }
+        ],
+        "enabled": true,
+        "icon": "✚",
+        "id": "heal",
+        "name": "Hồi Sinh Lực",
+        "radius": 3,
+        "target": "ally",
+        "warning": 0.3
+      },
+      "ice": {
+        "color": "#89dbff",
+        "cooldown": 10,
+        "cost": 3,
+        "description": "35 sát thương, đóng băng hoàn toàn trong 2 giây.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 35,
+            "kind": "damage"
+          },
+          {
+            "amount": 0,
+            "duration": 2,
+            "kind": "freeze"
+          }
+        ],
+        "enabled": true,
+        "icon": "❄",
+        "id": "ice",
+        "name": "Băng",
+        "radius": 2.8,
+        "target": "enemy",
+        "warning": 0.4
+      },
+      "lightning": {
+        "color": "#f4de81",
+        "cooldown": 12,
+        "cost": 4,
+        "description": "110 sát thương và choáng tối đa 0,6 giây.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 110,
+            "kind": "damage"
+          },
+          {
+            "amount": 0,
+            "duration": 0.6,
+            "kind": "stun",
+            "stacking": "ignore-active"
+          }
+        ],
+        "enabled": true,
+        "icon": "⚡",
+        "id": "lightning",
+        "name": "Sét",
+        "radius": 2.2,
+        "target": "enemy",
+        "warning": 0.65
+      },
+      "shield": {
+        "color": "#ffe3a1",
+        "cooldown": 12,
+        "cost": 3,
+        "description": "Ban 100 lá chắn cho đồng minh trong vùng, tối đa 200.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 100,
+            "cap": 200,
+            "kind": "shield"
+          }
+        ],
+        "enabled": true,
+        "icon": "⬡",
+        "id": "shield",
+        "name": "Khiên Aether",
+        "radius": 3,
+        "target": "ally",
+        "warning": 0.25
+      },
+      "weaken": {
+        "color": "#d8a4ff",
+        "cooldown": 12,
+        "cost": 3,
+        "description": "Giảm 30% sát thương địch trong vùng trong 4 giây.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 0.7,
+            "duration": 4,
+            "kind": "weaken"
+          }
+        ],
+        "enabled": true,
+        "icon": "◈",
+        "id": "weaken",
+        "name": "Suy Yếu",
+        "radius": 2.8,
+        "target": "enemy",
+        "warning": 0.4
+      },
+      "wind": {
+        "color": "#b7f5da",
+        "cooldown": 8,
+        "cost": 2,
+        "description": "Đẩy lùi địch 2m, gây 20 sát thương.",
+        "duration": 0,
+        "effects": [
+          {
+            "amount": 20,
+            "kind": "damage"
+          },
+          {
+            "amount": 2,
+            "kind": "push"
+          }
+        ],
+        "enabled": true,
+        "icon": "🌪",
+        "id": "wind",
+        "name": "Gió",
+        "radius": 2.8,
+        "target": "enemy",
+        "warning": 0.25
       }
     },
     "ai": {
-      "firstDecision": 2.5,
-      "storyInterval": 2.6,
-      "normalInterval": 1.5,
-      "hardInterval": 0.8,
-      "jitter": 0.5,
-      "threatDistance": 18,
-      "threatWeight": 1.8,
-      "friendlyWeight": 0.5,
-      "destroyedTowerBonus": 0.7,
-      "laneRandom": 1.4,
       "cardRandom": 1,
-      "meleeRange": 2,
-      "formationHp": 300,
+      "cycleEmptySpells": true,
+      "destroyedTowerBonus": 0.7,
+      "firstDecision": 2.5,
       "formationBonus": 1,
+      "formationHp": 300,
+      "friendlyWeight": 0.5,
+      "hardInterval": 0.8,
       "healMissingHp": 60,
+      "jitter": 0.5,
+      "laneRandom": 1.4,
+      "meleeRange": 2,
+      "normalInterval": 1.5,
       "pulseEnemies": 2,
       "spellClusterRadius": 2.5,
       "spellClusterSize": 2,
-      "cycleEmptySpells": true
+      "storyInterval": 2.6,
+      "threatDistance": 18,
+      "threatWeight": 1.8
     },
     "match": {
+      "maximumSeconds": 900,
       "openingSeconds": 15,
       "reconnectSeconds": 30,
-      "maximumSeconds": 900,
       "tieBreak": "damage-seeded"
     },
     "collection": {
-      "initialGold": 300,
-      "maxLevel": 10,
+      "chestDraws": 3,
       "copiesPerLevel": 2,
-      "chestDraws": 3
+      "initialGold": 300,
+      "maxLevel": 10
     },
     "arena": {
-      "heroCopies": 3,
-      "spellCopies": 1,
-      "stars": {
-        "enabled": true,
-        "mergeCount": 3,
-        "maxStar": 3,
-        "health": [
-          1,
-          1.8,
-          3.24
-        ],
-        "attack": [
-          1,
-          1.8,
-          3.24
-        ],
-        "ability": [
-          1,
-          1.5,
-          2.25
-        ]
-      },
-      "synergyMode": "field",
-      "tiers": {
-        "dawn": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "shield",
-                "amount": 40
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "shield",
-                "amount": 90
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "shield",
-                "amount": 160
-              }
-            ]
-          }
-        ],
-        "grove": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "regeneration",
-                "amount": 3
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "regeneration",
-                "amount": 7
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "regeneration",
-                "amount": 12
-              }
-            ]
-          }
-        ],
-        "void": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.1
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.22
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.4
-              }
-            ]
-          }
-        ],
-        "frost": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "slowOnHit",
-                "amount": 0.85,
-                "duration": 1.5
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "slowOnHit",
-                "amount": 0.75,
-                "duration": 1.5
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "slowOnHit",
-                "amount": 0.6,
-                "duration": 2
-              }
-            ]
-          }
-        ],
-        "storm": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "mana",
-                "amount": 1.12
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "mana",
-                "amount": 1.25
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "mana",
-                "amount": 1.4
-              }
-            ]
-          }
-        ],
-        "vanguard": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "attackSpeed",
-                "amount": 1.15
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "attackSpeed",
-                "amount": 1.3
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "attackSpeed",
-                "amount": 1.5
-              }
-            ]
-          }
-        ],
-        "ranger": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.15
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.3
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "attack",
-                "amount": 1.5
-              }
-            ]
-          }
-        ],
-        "mage": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.85
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.72
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.6
-              }
-            ]
-          }
-        ],
-        "guardian": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "health",
-                "amount": 1.2
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "health",
-                "amount": 1.4
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "health",
-                "amount": 1.7
-              }
-            ]
-          }
-        ],
-        "support": [
-          {
-            "required": 2,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.85
-              }
-            ]
-          },
-          {
-            "required": 4,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.72
-              }
-            ]
-          },
-          {
-            "required": 6,
-            "effects": [
-              {
-                "kind": "skillCooldown",
-                "amount": 0.6
-              }
-            ]
-          }
-        ]
+      "ai": {
+        "mergeBonus": 2.5
       },
       "draft": {
-        "bans": 2,
-        "picks": 5,
-        "copiesPerPick": 2,
         "banSeconds": 20,
-        "pickSeconds": 20,
+        "bans": 2,
+        "copiesPerPick": 2,
         "order": [
           0,
           1,
@@ -1629,130 +1312,447 @@
           0,
           0,
           1
-        ]
+        ],
+        "pickSeconds": 20,
+        "picks": 5
       },
-      "ai": {
-        "mergeBonus": 2.5
-      },
+      "heroCopies": 3,
       "pacing": {
         "phases": [
           {
-            "fromSec": 0,
-            "manaPerSecond": 0.7,
             "cardCooldown": 2.6,
+            "fromSec": 0,
             "id": "opening",
-            "label": "KHAI CUỘC"
+            "label": "KHAI CUỘC",
+            "manaPerSecond": 0.7
           },
           {
-            "fromSec": 60,
-            "manaPerSecond": 1.05,
             "cardCooldown": 2,
+            "fromSec": 60,
             "id": "clash",
-            "label": "GIAO TRANH"
+            "label": "GIAO TRANH",
+            "manaPerSecond": 1.05
           },
           {
-            "fromSec": 120,
-            "manaPerSecond": 2.1,
             "cardCooldown": 1.4,
+            "fromSec": 120,
             "id": "double",
-            "label": "MANA X2"
+            "label": "MANA X2",
+            "manaPerSecond": 2.1
           }
         ]
       },
+      "spellCopies": 1,
       "spellStructureMultiplier": 0.35,
       "spells": {
-        "wind": {
-          "effects": [
-            {
-              "kind": "damage",
-              "amount": 60
-            },
-            {
-              "kind": "push",
-              "amount": 3
-            }
-          ],
-          "description": "Đẩy lùi địch 3m, gây 60 sát thương."
-        },
         "fire": {
+          "description": "Thiên thạch lửa: vùng cháy 70 sát thương/giây trong 3 giây (trụ/lõi nhận 35%).",
           "effects": [
             {
-              "kind": "damage",
-              "amount": 70
+              "amount": 70,
+              "kind": "damage"
             }
-          ],
-          "description": "Thiên thạch lửa: vùng cháy 70 sát thương/giây trong 3 giây (trụ/lõi nhận 35%)."
-        },
-        "lightning": {
-          "effects": [
-            {
-              "kind": "damage",
-              "amount": 330
-            },
-            {
-              "kind": "stun",
-              "amount": 0,
-              "duration": 0.8,
-              "stacking": "ignore-active"
-            }
-          ],
-          "description": "Sét giáng 330 sát thương, choáng 0,8 giây (trụ/lõi nhận 35%)."
-        },
-        "ice": {
-          "effects": [
-            {
-              "kind": "damage",
-              "amount": 90
-            },
-            {
-              "kind": "freeze",
-              "amount": 0,
-              "duration": 2.5
-            }
-          ],
-          "description": "90 sát thương, đóng băng 2,5 giây."
-        },
-        "heal": {
-          "effects": [
-            {
-              "kind": "heal",
-              "amount": 60,
-              "percentMaxHp": 0.3
-            }
-          ],
-          "description": "Hồi 60 + 30% máu tối đa cho đồng minh trong vùng."
-        },
-        "shield": {
-          "effects": [
-            {
-              "kind": "shield",
-              "amount": 60,
-              "percentMaxHp": 0.25,
-              "capPercentMaxHp": 0.5
-            }
-          ],
-          "description": "Lá chắn 60 + 25% máu tối đa (tối đa 50%)."
-        },
-        "weaken": {
-          "effects": [
-            {
-              "kind": "weaken",
-              "amount": 0.65,
-              "duration": 4.5
-            }
-          ],
-          "description": "Giảm 35% sát thương địch trong 4,5 giây."
+          ]
         },
         "haste": {
+          "description": "Tăng 40% tốc độ đi và đánh trong 4 giây.",
           "effects": [
             {
-              "kind": "haste",
               "amount": 1.4,
-              "duration": 4
+              "duration": 4,
+              "kind": "haste"
             }
-          ],
-          "description": "Tăng 40% tốc độ đi và đánh trong 4 giây."
+          ]
+        },
+        "heal": {
+          "description": "Hồi 60 + 30% máu tối đa cho đồng minh trong vùng.",
+          "effects": [
+            {
+              "amount": 60,
+              "kind": "heal",
+              "percentMaxHp": 0.3
+            }
+          ]
+        },
+        "ice": {
+          "description": "90 sát thương, đóng băng 2,5 giây.",
+          "effects": [
+            {
+              "amount": 90,
+              "kind": "damage"
+            },
+            {
+              "amount": 0,
+              "duration": 2.5,
+              "kind": "freeze"
+            }
+          ]
+        },
+        "lightning": {
+          "description": "Sét giáng 330 sát thương, choáng 0,8 giây (trụ/lõi nhận 35%).",
+          "effects": [
+            {
+              "amount": 330,
+              "kind": "damage"
+            },
+            {
+              "amount": 0,
+              "duration": 0.8,
+              "kind": "stun",
+              "stacking": "ignore-active"
+            }
+          ]
+        },
+        "shield": {
+          "description": "Lá chắn 60 + 25% máu tối đa (tối đa 50%).",
+          "effects": [
+            {
+              "amount": 60,
+              "capPercentMaxHp": 0.5,
+              "kind": "shield",
+              "percentMaxHp": 0.25
+            }
+          ]
+        },
+        "weaken": {
+          "description": "Giảm 35% sát thương địch trong 4,5 giây.",
+          "effects": [
+            {
+              "amount": 0.65,
+              "duration": 4.5,
+              "kind": "weaken"
+            }
+          ]
+        },
+        "wind": {
+          "description": "Đẩy lùi địch 3m, gây 60 sát thương.",
+          "effects": [
+            {
+              "amount": 60,
+              "kind": "damage"
+            },
+            {
+              "amount": 3,
+              "kind": "push"
+            }
+          ]
         }
+      },
+      "stars": {
+        "ability": [
+          1,
+          1.5,
+          2.25
+        ],
+        "attack": [
+          1,
+          1.8,
+          3.24
+        ],
+        "enabled": true,
+        "health": [
+          1,
+          1.8,
+          3.24
+        ],
+        "maxStar": 3,
+        "mergeCount": 3
+      },
+      "synergyMode": "field",
+      "tiers": {
+        "dawn": [
+          {
+            "effects": [
+              {
+                "amount": 40,
+                "kind": "shield"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 90,
+                "kind": "shield"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 160,
+                "kind": "shield"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "frost": [
+          {
+            "effects": [
+              {
+                "amount": 0.85,
+                "duration": 1.5,
+                "kind": "slowOnHit"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.75,
+                "duration": 1.5,
+                "kind": "slowOnHit"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.6,
+                "duration": 2,
+                "kind": "slowOnHit"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "grove": [
+          {
+            "effects": [
+              {
+                "amount": 3,
+                "kind": "regeneration"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 7,
+                "kind": "regeneration"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 12,
+                "kind": "regeneration"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "guardian": [
+          {
+            "effects": [
+              {
+                "amount": 1.2,
+                "kind": "health"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.4,
+                "kind": "health"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.7,
+                "kind": "health"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "mage": [
+          {
+            "effects": [
+              {
+                "amount": 0.85,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.72,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.6,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "ranger": [
+          {
+            "effects": [
+              {
+                "amount": 1.15,
+                "kind": "attack"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.3,
+                "kind": "attack"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.5,
+                "kind": "attack"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "storm": [
+          {
+            "effects": [
+              {
+                "amount": 1.12,
+                "kind": "mana"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.25,
+                "kind": "mana"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.4,
+                "kind": "mana"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "support": [
+          {
+            "effects": [
+              {
+                "amount": 0.85,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.72,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 0.6,
+                "kind": "skillCooldown"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "vanguard": [
+          {
+            "effects": [
+              {
+                "amount": 1.15,
+                "kind": "attackSpeed"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.3,
+                "kind": "attackSpeed"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.5,
+                "kind": "attackSpeed"
+              }
+            ],
+            "required": 6
+          }
+        ],
+        "void": [
+          {
+            "effects": [
+              {
+                "amount": 1.1,
+                "kind": "attack"
+              }
+            ],
+            "required": 2
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.22,
+                "kind": "attack"
+              }
+            ],
+            "required": 4
+          },
+          {
+            "effects": [
+              {
+                "amount": 1.4,
+                "kind": "attack"
+              }
+            ],
+            "required": 6
+          }
+        ]
       }
     }
   },
@@ -2162,66 +2162,66 @@
     },
     "rankTiers": [
       {
+        "color": "#B45309",
         "id": "bronze",
-        "name": "Đồng",
         "minPoints": 0,
-        "color": "#B45309"
+        "name": "Đồng"
       },
       {
+        "color": "#94A3B8",
         "id": "silver",
-        "name": "Bạc",
         "minPoints": 200,
-        "color": "#94A3B8"
+        "name": "Bạc"
       },
       {
+        "color": "#FACC15",
         "id": "gold",
-        "name": "Vàng",
         "minPoints": 400,
-        "color": "#FACC15"
+        "name": "Vàng"
       },
       {
+        "color": "#2DD4BF",
         "id": "platinum",
-        "name": "Bạch Kim",
         "minPoints": 600,
-        "color": "#2DD4BF"
+        "name": "Bạch Kim"
       },
       {
+        "color": "#38BDF8",
         "id": "diamond",
-        "name": "Kim Cương",
         "minPoints": 800,
-        "color": "#38BDF8"
+        "name": "Kim Cương"
       },
       {
+        "color": "#C084FC",
         "id": "master",
-        "name": "Tinh Anh",
         "minPoints": 1000,
-        "color": "#C084FC"
+        "name": "Tinh Anh"
       },
       {
+        "color": "#A855F7",
         "id": "grandmaster",
-        "name": "Cao Thủ",
         "minPoints": 1200,
-        "color": "#A855F7"
+        "name": "Cao Thủ"
       },
       {
+        "color": "#F43F5E",
         "id": "challenger",
-        "name": "Thách Đấu",
         "minPoints": 1500,
-        "color": "#F43F5E"
+        "name": "Thách Đấu"
       }
     ],
     "matchRewards": {
-      "win": {
-        "gold": 150,
-        "gems": 15,
-        "xp": 120,
-        "rankPoints": 28
-      },
       "loss": {
-        "gold": 45,
         "gems": 0,
-        "xp": 40,
-        "rankPoints": 16
+        "gold": 45,
+        "rankPoints": 16,
+        "xp": 40
+      },
+      "win": {
+        "gems": 15,
+        "gold": 150,
+        "rankPoints": 28,
+        "xp": 120
       }
     },
     "chests": {
@@ -2243,88 +2243,223 @@
         1
       ],
       "speedup": {
-        "secondsPerGem": 600,
+        "maxGems": 24,
         "minGems": 1,
-        "maxGems": 24
+        "secondsPerGem": 600
       },
       "openReward": {
-        "gold": 120,
         "gems": 15,
+        "gold": 120,
         "xp": 80
       }
     },
+    "vault": {
+      "enabled": true,
+      "title": "Kho Tinh Hoa",
+      "maxTier": 10,
+      "baseCapacityGold": 1500,
+      "goldCapacityPerTier": 500,
+      "baseCapacityXp": 400,
+      "xpCapacityPerTier": 150,
+      "baseGemCost": 120,
+      "gemCostPerTier": 30,
+      "bonusCardCopies": 3,
+      "minCrackRatio": 0.25,
+      "bankPerWin": {
+        "gold": 180,
+        "xp": 60,
+        "fillPoints": 25
+      },
+      "bankPerLoss": {
+        "gold": 60,
+        "xp": 20,
+        "fillPoints": 10
+      }
+    },
+    "clan": {
+      "defaultName": "Viet Nam No.1",
+      "tag": "VN1",
+      "description": "Bang hội Chiến Tướng Elyndra · Hỗ trợ mảnh tướng mỗi ngày!",
+      "memberCount": 38,
+      "maxMembers": 50,
+      "minRankPoints": 800,
+      "requestCooldownSec": 14400,
+      "requestCardCopies": 2,
+      "requestXpBonus": 35,
+      "donateGoldReward": 25,
+      "donateXpReward": 15,
+      "seedMessages": [
+        {
+          "color": "#4ADE80",
+          "role": "Trưởng Lão",
+          "sender": "Chiến Tướng",
+          "text": "Vừa ghép Solan 3★ chiến thắng hoàn hảo!",
+          "timeLabel": "2 phút"
+        },
+        {
+          "color": "#FFFFFF",
+          "role": "Phó Bang",
+          "sender": "ToBi MG",
+          "text": "Có anh em nào test đội hình Bình Minh 6 không?",
+          "timeLabel": "15 phút"
+        },
+        {
+          "color": "#FACC15",
+          "role": "Thành Viên",
+          "sender": "LyraMain",
+          "text": "Đã hiến tặng 3 thẻ Lyra cho kho bang hội",
+          "timeLabel": "1 giờ"
+        },
+        {
+          "color": "#4ADE80",
+          "role": "Thành Viên",
+          "sender": "Nami369",
+          "text": "Đã gia nhập bang hội Viet Nam No.1",
+          "timeLabel": "3 giờ"
+        }
+      ]
+    },
     "events": {
+      "seasonId": "elyndra-w1",
       "title": "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA",
       "subtitle": "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!",
       "resetLabel": "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p",
+      "modeBadge": "5★",
+      "modeTitle": "Đấu Trường Cấm & Chọn",
       "milestones": [
         {
+          "id": "ev_m1",
           "iconKey": "silver",
           "label": "1x",
-          "highlight": true
+          "highlight": true,
+          "requiredWins": 1,
+          "reward": {
+            "gold": 150,
+            "gems": 10,
+            "xp": 80,
+            "cardCopies": 1
+          }
         },
         {
+          "id": "ev_m2",
           "iconKey": "gold",
           "label": "1x",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 2,
+          "reward": {
+            "gold": 250,
+            "gems": 20,
+            "xp": 120,
+            "cardCopies": 2
+          }
         },
         {
+          "id": "ev_m3",
           "iconKey": "card",
           "label": "86x",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 4,
+          "reward": {
+            "gold": 100,
+            "gems": 0,
+            "xp": 100,
+            "cardCopies": 3
+          }
         },
         {
+          "id": "ev_m4",
           "iconKey": "card_gold",
           "label": "11x",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 6,
+          "reward": {
+            "gold": 200,
+            "gems": 10,
+            "xp": 140,
+            "cardCopies": 4
+          }
         },
         {
+          "id": "ev_m5",
           "iconKey": "coin",
           "label": "550x",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 8,
+          "reward": {
+            "gold": 550,
+            "gems": 0,
+            "xp": 80,
+            "cardCopies": 0
+          }
         },
         {
+          "id": "ev_m6",
           "iconKey": "card_epic",
           "label": "2x",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 10,
+          "reward": {
+            "gold": 300,
+            "gems": 25,
+            "xp": 180,
+            "cardCopies": 5
+          }
         },
         {
+          "id": "ev_m7",
           "iconKey": "magic",
           "label": "Chọn",
-          "highlight": false
+          "highlight": false,
+          "requiredWins": 14,
+          "reward": {
+            "gold": 500,
+            "gems": 50,
+            "xp": 250,
+            "cardCopies": 6
+          }
         }
       ]
     },
+    "news": [
+      {
+        "body": "Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!",
+        "title": "ĐẤU ONLINE PvP & CẤM CHỌN 1v1"
+      },
+      {
+        "body": "Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×.",
+        "title": "RẠP PHÁT LẠI REPLAY 3D"
+      },
+      {
+        "body": "Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu.",
+        "title": "LÒ RÈN & LƯU TRỮ NGUYÊN TỬ"
+      }
+    ],
     "forge": {
-      "maxLevel": 20,
-      "levelStatGrowth": 0.05,
-      "costPerMana": 300,
       "costPerLevel": 150,
-      "xpPerMana": 50,
+      "costPerMana": 300,
       "dailyDeals": [
         {
-          "heroId": "lyra",
           "goldCost": 200,
+          "heroId": "lyra",
           "xpGain": 60
         },
         {
-          "heroId": "solan",
           "goldCost": 600,
+          "heroId": "solan",
           "xpGain": 60
         },
         {
-          "heroId": "vesper",
           "goldCost": 1200,
+          "heroId": "vesper",
           "xpGain": 60
         }
-      ]
+      ],
+      "levelStatGrowth": 0.05,
+      "maxLevel": 20,
+      "xpPerMana": 50
     },
     "deckPresets": [
       {
-        "id": "dawn_vanguard",
-        "name": "Bình Minh Tiên Phong",
-        "tag": "Bình Minh 4 · Tiên Phong 2",
-        "color": "#F59E0B",
         "cards": [
           "solan",
           "solan",
@@ -2340,13 +2475,13 @@
           "fire",
           "heal",
           "shield"
-        ]
+        ],
+        "color": "#F59E0B",
+        "id": "dawn_vanguard",
+        "name": "Bình Minh Tiên Phong",
+        "tag": "Bình Minh 4 · Tiên Phong 2"
       },
       {
-        "id": "storm_ranger",
-        "name": "Lôi Đình Du Hiệp",
-        "tag": "Lôi Đình 4 · Du Hiệp 2",
-        "color": "#38BDF8",
         "cards": [
           "raiko",
           "raiko",
@@ -2362,13 +2497,13 @@
           "haste",
           "wind",
           "shield"
-        ]
+        ],
+        "color": "#38BDF8",
+        "id": "storm_ranger",
+        "name": "Lôi Đình Du Hiệp",
+        "tag": "Lôi Đình 4 · Du Hiệp 2"
       },
       {
-        "id": "void_mage",
-        "name": "Hư Không Thuật Sư",
-        "tag": "Hư Không 4 · Thuật Sư 2",
-        "color": "#C084FC",
         "cards": [
           "vesper",
           "vesper",
@@ -2384,155 +2519,228 @@
           "ice",
           "fire",
           "wind"
-        ]
+        ],
+        "color": "#C084FC",
+        "id": "void_mage",
+        "name": "Hư Không Thuật Sư",
+        "tag": "Hư Không 4 · Thuật Sư 2"
       }
     ],
     "quests": [
       {
-        "id": "dq_play_1",
         "category": "daily",
-        "title": "Ra Quân Đầu Ngày",
         "desc": "Hoàn thành 1 trận chiến tại Đấu Trường Elyndra",
+        "gems": 10,
+        "gold": 250,
         "iconGroup": "stat",
         "iconKey": "sword",
+        "id": "dq_play_1",
         "stat": "matchesPlayed",
         "target": 1,
-        "gold": 250,
-        "gems": 10,
+        "title": "Ra Quân Đầu Ngày",
         "xp": 60
       },
       {
-        "id": "dq_chest_1",
         "category": "daily",
-        "title": "Thợ Săn Kho Báu",
         "desc": "Mở 1 Rương Báu Vật tại Sảnh Chính",
+        "gems": 15,
+        "gold": 200,
         "iconGroup": "stat",
         "iconKey": "star",
+        "id": "dq_chest_1",
         "stat": "chestsOpened",
         "target": 1,
-        "gold": 200,
-        "gems": 15,
+        "title": "Thợ Săn Kho Báu",
         "xp": 50
       },
       {
-        "id": "dq_towers_3",
         "category": "daily",
-        "title": "Công Thành Đại Pháo",
         "desc": "Bắn sập 3 Trụ phòng thủ của đối phương",
+        "gems": 15,
+        "gold": 350,
         "iconGroup": "role",
         "iconKey": "ranger",
+        "id": "dq_towers_3",
         "stat": "towersDestroyed",
         "target": 3,
-        "gold": 350,
-        "gems": 15,
+        "title": "Công Thành Đại Pháo",
         "xp": 80
       },
       {
-        "id": "dq_forge_2",
         "category": "daily",
-        "title": "Bậc Thầy Lò Rèn",
         "desc": "Rèn thăng cấp hoặc chiêu mộ 2 thẻ tướng",
+        "gems": 20,
+        "gold": 400,
         "iconGroup": "role",
         "iconKey": "guardian",
+        "id": "dq_forge_2",
         "stat": "cardsForged",
         "target": 2,
-        "gold": 400,
-        "gems": 20,
+        "title": "Bậc Thầy Lò Rèn",
         "xp": 100
       },
       {
-        "id": "dq_sandbox_1",
         "category": "daily",
-        "title": "Thử Nghiệm Tuyệt Kỹ 3★",
         "desc": "Triển khai tướng trong Chế độ Tập Luyện Sandbox 3D",
+        "gems": 20,
+        "gold": 300,
         "iconGroup": "origin",
         "iconKey": "storm",
+        "id": "dq_sandbox_1",
         "stat": "sandboxTested",
         "target": 1,
-        "gold": 300,
-        "gems": 20,
+        "title": "Thử Nghiệm Tuyệt Kỹ 3★",
         "xp": 75
       },
       {
-        "id": "ac_wins_3",
         "category": "achieve",
-        "title": "Chiến Tướng Bất Bại I",
         "desc": "Giành 3 chiến thắng tại Đấu Trường",
+        "gems": 35,
+        "gold": 600,
         "iconGroup": "origin",
         "iconKey": "dawn",
+        "id": "ac_wins_3",
         "stat": "wins",
         "target": 3,
-        "gold": 600,
-        "gems": 35,
+        "title": "Chiến Tướng Bất Bại I",
         "xp": 180
       },
       {
-        "id": "ac_merge2_3",
         "category": "achieve",
-        "title": "Cộng Hưởng Tinh Anh",
         "desc": "Đạt Hợp Nhất 2★ trong 3 trận đấu",
+        "gems": 30,
+        "gold": 550,
         "iconGroup": "stat",
         "iconKey": "star",
+        "id": "ac_merge2_3",
         "stat": "merges2Star",
         "target": 3,
-        "gold": 550,
-        "gems": 30,
+        "title": "Cộng Hưởng Tinh Anh",
         "xp": 150
       },
       {
-        "id": "ac_merge3_1",
         "category": "achieve",
-        "title": "Thánh Hoá Hoàng Kim 3★",
         "desc": "Hợp nhất thành công tướng 3★ tối thượng",
+        "gems": 60,
+        "gold": 1000,
         "iconGroup": "role",
         "iconKey": "vanguard",
+        "id": "ac_merge3_1",
         "stat": "merges3Star",
         "target": 1,
-        "gold": 1000,
-        "gems": 60,
+        "title": "Thánh Hoá Hoàng Kim 3★",
         "xp": 300
       },
       {
-        "id": "ac_towers_10",
         "category": "achieve",
-        "title": "Kẻ Huỷ Diệt Thành Trì",
         "desc": "Phá huỷ tổng cộng 10 Trụ bảo vệ địch",
+        "gems": 50,
+        "gold": 850,
         "iconGroup": "origin",
         "iconKey": "void",
+        "id": "ac_towers_10",
         "stat": "towersDestroyed",
         "target": 10,
-        "gold": 850,
-        "gems": 50,
+        "title": "Kẻ Huỷ Diệt Thành Trì",
         "xp": 240
       },
       {
-        "id": "ac_forge_5",
         "category": "achieve",
-        "title": "Thần Thợ Rèn Elyndra",
         "desc": "Rèn nâng cấp tổng cộng 5 cấp thẻ tướng",
+        "gems": 55,
+        "gold": 900,
         "iconGroup": "role",
         "iconKey": "support",
+        "id": "ac_forge_5",
         "stat": "cardsForged",
         "target": 5,
-        "gold": 900,
-        "gems": 55,
+        "title": "Thần Thợ Rèn Elyndra",
         "xp": 250
       }
     ],
     "campaign": {
+      "boss": {
+        "defeatCoreDamageRatio": 0.15,
+        "enrageAttackMult": 1.5,
+        "enrageSpeedMult": 1.2,
+        "shockwaveHpRatio": 0.18,
+        "shockwaveRadius": 4,
+        "spawnX": 9.2,
+        "summonCount": 2,
+        "twinHpRatio": 0.5,
+        "visualScale": 1.45
+      },
+      "daily": {
+        "modifiers": [
+          {
+            "desc": "Máu trụ địch tăng 35%",
+            "id": "iron_towers",
+            "label": "Tháp Sắt",
+            "value": 1.35
+          },
+          {
+            "desc": "Công Boss tăng 30% từ đầu trận",
+            "id": "berserk_boss",
+            "label": "Trùm Cuồng Nộ",
+            "value": 1.3
+          },
+          {
+            "desc": "Tốc chạy quân địch tăng 15%",
+            "id": "swift_foes",
+            "label": "Tốc Hành Địch",
+            "value": 1.15
+          },
+          {
+            "desc": "Hai bên khởi đầu tối đa 10 Mana",
+            "id": "mana_surge",
+            "label": "Trào Dâng Mana",
+            "value": 1
+          },
+          {
+            "desc": "Lõi chính phe ta khởi đầu với 85% máu",
+            "id": "fragile_core",
+            "label": "Lõi Mong Manh",
+            "value": 0.85
+          },
+          {
+            "desc": "Xuất hiện thêm bản sao Boss ở làn trên",
+            "id": "twin_boss",
+            "label": "Song Trùng Boss",
+            "value": 1
+          }
+        ],
+        "rewards": {
+          "gems": 40,
+          "gold": 300,
+          "xp": 150
+        }
+      },
+      "nightmare": {
+        "bossAtkMult": 1.35,
+        "bossHpMult": 1.6,
+        "bossStar": 3,
+        "difficulty": "hard",
+        "extraPhase": {
+          "atHpRatio": 0.15,
+          "kind": "shockwave",
+          "label": "Ác Mộng Bùng Phát"
+        },
+        "rewardMult": {
+          "gems": 1.5,
+          "gold": 1,
+          "xp": 1.2
+        },
+        "towerHpMult": 1.25
+      },
+      "repeatRewardRatio": 0.3,
       "stages": [
         {
-          "id": "c1",
-          "index": 0,
-          "chapter": "Chương 1 · Rừng Thì Thầm",
-          "name": "Cửa Ngõ Rừng Thì Thầm",
+          "bossAtkMult": 1.2,
           "bossHero": "lyra",
+          "bossHpMult": 2.5,
           "bossName": "Nữ Xạ Thủ Tán Rừng",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 2.5,
-          "bossAtkMult": 1.2,
-          "towerHpMult": 1,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
           "difficulty": "story",
           "enemyDeck": [
             "lyra",
@@ -2550,6 +2758,10 @@
             "shield",
             "haste"
           ],
+          "id": "c1",
+          "index": 0,
+          "isMajorBoss": false,
+          "name": "Cửa Ngõ Rừng Thì Thầm",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2558,23 +2770,19 @@
             }
           ],
           "rewards": {
-            "gold": 250,
             "gems": 15,
+            "gold": 250,
             "xp": 100
-          }
+          },
+          "towerHpMult": 1
         },
         {
-          "id": "c2",
-          "index": 1,
-          "chapter": "Chương 1 · Rừng Thì Thầm",
-          "name": "Hẻm Núi Tuyết Lở",
+          "bossAtkMult": 1.28,
           "bossHero": "bjorn",
+          "bossHpMult": 2.8,
           "bossName": "Kỵ Sĩ Băng Tuyết",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 2.8,
-          "bossAtkMult": 1.28,
-          "towerHpMult": 1.06,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
           "difficulty": "story",
           "enemyDeck": [
             "bjorn",
@@ -2592,6 +2800,10 @@
             "shield",
             "heal"
           ],
+          "id": "c2",
+          "index": 1,
+          "isMajorBoss": false,
+          "name": "Hẻm Núi Tuyết Lở",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2600,23 +2812,19 @@
             }
           ],
           "rewards": {
-            "gold": 300,
             "gems": 18,
+            "gold": 300,
             "xp": 120
-          }
+          },
+          "towerHpMult": 1.06
         },
         {
-          "id": "c3",
-          "index": 2,
-          "chapter": "Chương 1 · Rừng Thì Thầm",
-          "name": "Vườn Hoa Mộng Ảo",
+          "bossAtkMult": 1.36,
           "bossHero": "faelynn",
+          "bossHpMult": 3.1,
           "bossName": "Pháp Sư Hoa Rừng",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 3.1,
-          "bossAtkMult": 1.36,
-          "towerHpMult": 1.12,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
           "difficulty": "story",
           "enemyDeck": [
             "faelynn",
@@ -2634,6 +2842,10 @@
             "haste",
             "wind"
           ],
+          "id": "c3",
+          "index": 2,
+          "isMajorBoss": false,
+          "name": "Vườn Hoa Mộng Ảo",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2642,23 +2854,19 @@
             }
           ],
           "rewards": {
-            "gold": 350,
             "gems": 20,
+            "gold": 350,
             "xp": 140
-          }
+          },
+          "towerHpMult": 1.12
         },
         {
-          "id": "c4",
-          "index": 3,
-          "chapter": "Chương 1 · Rừng Thì Thầm",
-          "name": "Tiền Đồn Sương Giá",
+          "bossAtkMult": 1.44,
           "bossHero": "kael",
+          "bossHpMult": 3.5,
           "bossName": "Vệ Binh Sương Giá",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 3.5,
-          "bossAtkMult": 1.44,
-          "towerHpMult": 1.18,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
           "difficulty": "normal",
           "enemyDeck": [
             "kael",
@@ -2676,6 +2884,10 @@
             "weaken",
             "wind"
           ],
+          "id": "c4",
+          "index": 3,
+          "isMajorBoss": false,
+          "name": "Tiền Đồn Sương Giá",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2684,23 +2896,19 @@
             }
           ],
           "rewards": {
-            "gold": 420,
             "gems": 25,
+            "gold": 420,
             "xp": 170
-          }
+          },
+          "towerHpMult": 1.18
         },
         {
-          "id": "c5",
-          "index": 4,
-          "chapter": "Chương 1 · Rừng Thì Thầm",
-          "name": "Đền Cổ Thụ Ngàn Năm",
+          "bossAtkMult": 1.58,
           "bossHero": "brann",
+          "bossHpMult": 4.2,
           "bossName": "Đại Cổ Thụ Thức Tỉnh",
           "bossStar": 3,
-          "isMajorBoss": true,
-          "bossHpMult": 4.2,
-          "bossAtkMult": 1.58,
-          "towerHpMult": 1.28,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
           "difficulty": "normal",
           "enemyDeck": [
             "brann",
@@ -2718,6 +2926,10 @@
             "haste",
             "fire"
           ],
+          "id": "c5",
+          "index": 4,
+          "isMajorBoss": true,
+          "name": "Đền Cổ Thụ Ngàn Năm",
           "phases": [
             {
               "atHpRatio": 0.75,
@@ -2736,23 +2948,19 @@
             }
           ],
           "rewards": {
-            "gold": 750,
             "gems": 50,
+            "gold": 750,
             "xp": 280
-          }
+          },
+          "towerHpMult": 1.28
         },
         {
-          "id": "c6",
-          "index": 5,
-          "chapter": "Chương 2 · Pháo Đài Hư Không",
-          "name": "Bóng Đêm Hư Ảnh",
+          "bossAtkMult": 1.64,
           "bossHero": "nyx",
+          "bossHpMult": 4.4,
           "bossName": "Sát Thủ Hư Ảnh",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 4.4,
-          "bossAtkMult": 1.64,
-          "towerHpMult": 1.34,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
           "difficulty": "normal",
           "enemyDeck": [
             "nyx",
@@ -2770,6 +2978,10 @@
             "wind",
             "fire"
           ],
+          "id": "c6",
+          "index": 5,
+          "isMajorBoss": false,
+          "name": "Bóng Đêm Hư Ảnh",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2778,23 +2990,19 @@
             }
           ],
           "rewards": {
-            "gold": 550,
             "gems": 30,
+            "gold": 550,
             "xp": 220
-          }
+          },
+          "towerHpMult": 1.34
         },
         {
-          "id": "c7",
-          "index": 6,
-          "chapter": "Chương 2 · Pháo Đài Hư Không",
-          "name": "Tháp Sấm Cuồng Phong",
+          "bossAtkMult": 1.72,
           "bossHero": "orin",
+          "bossHpMult": 4.7,
           "bossName": "Thần Sấm Cuồng Nộ",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 4.7,
-          "bossAtkMult": 1.72,
-          "towerHpMult": 1.4,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
           "difficulty": "normal",
           "enemyDeck": [
             "orin",
@@ -2812,6 +3020,10 @@
             "wind",
             "shield"
           ],
+          "id": "c7",
+          "index": 6,
+          "isMajorBoss": false,
+          "name": "Tháp Sấm Cuồng Phong",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2820,23 +3032,19 @@
             }
           ],
           "rewards": {
-            "gold": 620,
             "gems": 35,
+            "gold": 620,
             "xp": 250
-          }
+          },
+          "towerHpMult": 1.4
         },
         {
-          "id": "c8",
-          "index": 7,
-          "chapter": "Chương 2 · Pháo Đài Hư Không",
-          "name": "Cổng Vàng Thánh Điện",
+          "bossAtkMult": 1.8,
           "bossHero": "seren",
+          "bossHpMult": 5.1,
           "bossName": "Thánh Nữ Khiên Thái Dương",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 5.1,
-          "bossAtkMult": 1.8,
-          "towerHpMult": 1.46,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
           "difficulty": "hard",
           "enemyDeck": [
             "seren",
@@ -2854,6 +3062,10 @@
             "fire",
             "lightning"
           ],
+          "id": "c8",
+          "index": 7,
+          "isMajorBoss": false,
+          "name": "Cổng Vàng Thánh Điện",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2862,23 +3074,19 @@
             }
           ],
           "rewards": {
-            "gold": 720,
             "gems": 40,
+            "gold": 720,
             "xp": 290
-          }
+          },
+          "towerHpMult": 1.46
         },
         {
-          "id": "c9",
-          "index": 8,
-          "chapter": "Chương 2 · Pháo Đài Hư Không",
-          "name": "Hầm Ngục Nuốt Chửng",
+          "bossAtkMult": 1.9,
           "bossHero": "zhar",
+          "bossHpMult": 5.5,
           "bossName": "Ác Quỷ Nuốt Chửng",
           "bossStar": 2,
-          "isMajorBoss": false,
-          "bossHpMult": 5.5,
-          "bossAtkMult": 1.9,
-          "towerHpMult": 1.52,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
           "difficulty": "hard",
           "enemyDeck": [
             "zhar",
@@ -2896,6 +3104,10 @@
             "ice",
             "wind"
           ],
+          "id": "c9",
+          "index": 8,
+          "isMajorBoss": false,
+          "name": "Hầm Ngục Nuốt Chửng",
           "phases": [
             {
               "atHpRatio": 0.5,
@@ -2904,23 +3116,19 @@
             }
           ],
           "rewards": {
-            "gold": 840,
             "gems": 45,
+            "gold": 840,
             "xp": 330
-          }
+          },
+          "towerHpMult": 1.52
         },
         {
-          "id": "c10",
-          "index": 9,
-          "chapter": "Chương 2 · Pháo Đài Hư Không",
-          "name": "Ngai Vàng Tinh Vân",
+          "bossAtkMult": 2,
           "bossHero": "vesper",
+          "bossHpMult": 6,
           "bossName": "Chúa Tể Tinh Vân Hư Không",
           "bossStar": 3,
-          "isMajorBoss": true,
-          "bossHpMult": 6,
-          "bossAtkMult": 2,
-          "towerHpMult": 1.6,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
           "difficulty": "hard",
           "enemyDeck": [
             "vesper",
@@ -2938,6 +3146,10 @@
             "lightning",
             "ice"
           ],
+          "id": "c10",
+          "index": 9,
+          "isMajorBoss": true,
+          "name": "Ngai Vàng Tinh Vân",
           "phases": [
             {
               "atHpRatio": 0.75,
@@ -2956,348 +3168,275 @@
             }
           ],
           "rewards": {
-            "gold": 1500,
             "gems": 100,
+            "gold": 1500,
             "xp": 550
-          }
+          },
+          "towerHpMult": 1.6
         }
       ],
       "starThresholds": [
         0.5,
         0.9
-      ],
-      "repeatRewardRatio": 0.3,
-      "nightmare": {
-        "bossHpMult": 1.6,
-        "bossAtkMult": 1.35,
-        "towerHpMult": 1.25,
-        "difficulty": "hard",
-        "bossStar": 3,
-        "extraPhase": {
-          "atHpRatio": 0.15,
-          "kind": "shockwave",
-          "label": "Ác Mộng Bùng Phát"
-        },
-        "rewardMult": {
-          "gold": 1,
-          "gems": 1.5,
-          "xp": 1.2
-        }
-      },
-      "daily": {
-        "rewards": {
-          "gold": 300,
-          "gems": 40,
-          "xp": 150
-        },
-        "modifiers": [
-          {
-            "id": "iron_towers",
-            "label": "Tháp Sắt",
-            "desc": "Máu trụ địch tăng 35%",
-            "value": 1.35
-          },
-          {
-            "id": "berserk_boss",
-            "label": "Trùm Cuồng Nộ",
-            "desc": "Công Boss tăng 30% từ đầu trận",
-            "value": 1.3
-          },
-          {
-            "id": "swift_foes",
-            "label": "Tốc Hành Địch",
-            "desc": "Tốc chạy quân địch tăng 15%",
-            "value": 1.15
-          },
-          {
-            "id": "mana_surge",
-            "label": "Trào Dâng Mana",
-            "desc": "Hai bên khởi đầu tối đa 10 Mana",
-            "value": 1
-          },
-          {
-            "id": "fragile_core",
-            "label": "Lõi Mong Manh",
-            "desc": "Lõi chính phe ta khởi đầu với 85% máu",
-            "value": 0.85
-          },
-          {
-            "id": "twin_boss",
-            "label": "Song Trùng Boss",
-            "desc": "Xuất hiện thêm bản sao Boss ở làn trên",
-            "value": 1
-          }
-        ]
-      },
-      "boss": {
-        "spawnX": 9.2,
-        "enrageAttackMult": 1.5,
-        "enrageSpeedMult": 1.2,
-        "summonCount": 2,
-        "shockwaveRadius": 4,
-        "shockwaveHpRatio": 0.18,
-        "defeatCoreDamageRatio": 0.15,
-        "twinHpRatio": 0.5,
-        "visualScale": 1.45
-      }
+      ]
     }
   },
   "communication": {
-    "enabled": true,
     "cooldownSeconds": 2,
     "displaySeconds": 4,
+    "enabled": true,
     "maxPerMatch": 120,
     "reactions": [
       {
+        "enabled": true,
         "id": "hello",
         "kind": "phrase",
-        "text": "Xin chào!",
         "label": "Xin chào!",
-        "enabled": true
+        "text": "Xin chào!"
       },
       {
+        "enabled": true,
         "id": "luck",
         "kind": "phrase",
-        "text": "Chúc may mắn!",
         "label": "Chúc may mắn!",
-        "enabled": true
+        "text": "Chúc may mắn!"
       },
       {
+        "enabled": true,
         "id": "thanks",
         "kind": "phrase",
-        "text": "Cảm ơn!",
         "label": "Cảm ơn!",
-        "enabled": true
+        "text": "Cảm ơn!"
       },
       {
+        "enabled": true,
         "id": "oops",
         "kind": "phrase",
-        "text": "Ôi, nhầm rồi!",
         "label": "Ôi, nhầm rồi!",
-        "enabled": true
+        "text": "Ôi, nhầm rồi!"
       },
       {
+        "enabled": true,
         "id": "well-played",
         "kind": "phrase",
-        "text": "Hay lắm!",
         "label": "Hay lắm!",
-        "enabled": true
+        "text": "Hay lắm!"
       },
       {
+        "enabled": true,
         "id": "good-game",
         "kind": "phrase",
-        "text": "Trận đấu hay!",
         "label": "Trận đấu hay!",
-        "enabled": true
+        "text": "Trận đấu hay!"
       },
       {
+        "enabled": true,
         "id": "happy",
         "kind": "emoji",
-        "text": "😄",
         "label": "Vui vẻ",
-        "enabled": true
+        "text": "😄"
       },
       {
+        "enabled": true,
         "id": "cheer",
         "kind": "emoji",
-        "text": "🥳",
         "label": "Cổ vũ",
-        "enabled": true
+        "text": "🥳"
       },
       {
+        "enabled": true,
         "id": "wow",
         "kind": "emoji",
-        "text": "😮",
         "label": "Bất ngờ",
-        "enabled": true
+        "text": "😮"
       },
       {
+        "enabled": true,
         "id": "cry",
         "kind": "emoji",
-        "text": "😭",
         "label": "Buồn quá",
-        "enabled": true
+        "text": "😭"
       },
       {
+        "enabled": true,
         "id": "laugh",
         "kind": "emoji",
-        "text": "😂",
         "label": "Cười",
-        "enabled": true
+        "text": "😂"
       },
       {
+        "enabled": true,
         "id": "respect",
         "kind": "emoji",
-        "text": "👏",
         "label": "Tán thưởng",
-        "enabled": true
+        "text": "👏"
       },
       {
+        "enabled": true,
         "id": "fire",
         "kind": "emoji",
-        "text": "🔥",
         "label": "Bùng cháy",
-        "enabled": true
+        "text": "🔥"
       },
       {
+        "enabled": true,
         "id": "heart",
         "kind": "emoji",
-        "text": "💙",
         "label": "Yêu thích",
-        "enabled": true
+        "text": "💙"
       }
     ]
   },
   "presentation": {
     "formation": {
       "enabled": true,
-      "radius": 0.6,
       "laneRows": 3,
-      "spacing": 0.12,
+      "modelScale": 0.88,
+      "radius": 0.6,
       "smoothing": 14,
-      "modelScale": 0.88
+      "spacing": 0.12
     }
   },
   "items": [
     {
+      "copies": 2,
+      "heroId": "solan",
       "id": "shard-solan",
       "name": "Mảnh Solan",
-      "price": 40,
-      "heroId": "solan",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "aurelia",
       "id": "shard-aurelia",
       "name": "Mảnh Aurelia",
-      "price": 40,
-      "heroId": "aurelia",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "lyra",
       "id": "shard-lyra",
       "name": "Mảnh Lyra",
-      "price": 40,
-      "heroId": "lyra",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "brann",
       "id": "shard-brann",
       "name": "Mảnh Brann",
-      "price": 40,
-      "heroId": "brann",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "nyx",
       "id": "shard-nyx",
       "name": "Mảnh Nyx",
-      "price": 40,
-      "heroId": "nyx",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "vesper",
       "id": "shard-vesper",
       "name": "Mảnh Vesper",
-      "price": 40,
-      "heroId": "vesper",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "kael",
       "id": "shard-kael",
       "name": "Mảnh Kael",
-      "price": 40,
-      "heroId": "kael",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "mira",
       "id": "shard-mira",
       "name": "Mảnh Mira",
-      "price": 40,
-      "heroId": "mira",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "raiko",
       "id": "shard-raiko",
       "name": "Mảnh Raiko",
-      "price": 40,
-      "heroId": "raiko",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "orin",
       "id": "shard-orin",
       "name": "Mảnh Orin",
-      "price": 40,
-      "heroId": "orin",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "seren",
       "id": "shard-seren",
       "name": "Mảnh Seren",
-      "price": 40,
-      "heroId": "seren",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "ezran",
       "id": "shard-ezran",
       "name": "Mảnh Ezran",
-      "price": 40,
-      "heroId": "ezran",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "faelynn",
       "id": "shard-faelynn",
       "name": "Mảnh Faelynn",
-      "price": 40,
-      "heroId": "faelynn",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "kira",
       "id": "shard-kira",
       "name": "Mảnh Kira",
-      "price": 40,
-      "heroId": "kira",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "zhar",
       "id": "shard-zhar",
       "name": "Mảnh Zhar",
-      "price": 40,
-      "heroId": "zhar",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "vael",
       "id": "shard-vael",
       "name": "Mảnh Vael",
-      "price": 40,
-      "heroId": "vael",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "isolde",
       "id": "shard-isolde",
       "name": "Mảnh Isolde",
-      "price": 40,
-      "heroId": "isolde",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "bjorn",
       "id": "shard-bjorn",
       "name": "Mảnh Bjorn",
-      "price": 40,
-      "heroId": "bjorn",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "zephyr",
       "id": "shard-zephyr",
       "name": "Mảnh Zephyr",
-      "price": 40,
-      "heroId": "zephyr",
-      "copies": 2
+      "price": 40
     },
     {
+      "copies": 2,
+      "heroId": "lumi",
       "id": "shard-lumi",
       "name": "Mảnh Lumi",
-      "price": 40,
-      "heroId": "lumi",
-      "copies": 2
+      "price": 40
     }
   ],
   "vfx": {
@@ -3314,10 +3453,10 @@
     "props": []
   },
   "economy": {
-    "winGold": 80,
-    "lossGold": 25,
     "chestCost": 100,
     "chestGold": 30,
-    "upgradeBase": 75
+    "lossGold": 25,
+    "upgradeBase": 75,
+    "winGold": 80
   }
 }

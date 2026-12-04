@@ -1,11 +1,19 @@
 import { validateContent } from '../data/content';
 import { DEFAULT_ENGAGE } from '../data/abilities';
 import { defaultArena } from '../data/gameplay';
+import { buildGodotContentPayload } from '../data/godot-export';
 import { defaultMeta } from '../data/meta';
 import type { SpellId } from '../data/spells';
 import { api } from '../services/api';
+import { formatDeckBadgeText, summarizeDeck } from './deck-editor';
 import { esc } from './html';
 import { AssetPreview } from './preview';
+import {
+  computeDraftDiff,
+  extractImportedContent,
+  renderDiffDrawer,
+  renderStudioToolbar,
+} from './studio-tools';
 import './studio.css';
 import { type State, sections } from './types';
 import { renderStudioPage } from './views';
@@ -15,12 +23,15 @@ let state: State,
   hero = 'solan',
   selectedAsset = '',
   dirty = false,
+  diffOpen = false,
+  searchQuery = '',
   preview: AssetPreview | undefined;
 function render() {
   document.querySelector<HTMLAudioElement>('#sound-preview')?.pause();
   preview?.dispose();
   preview = undefined;
-  root.innerHTML = `<aside><a class="studio-brand" href="/">◈ <b>KORA WAR</b><small>CONTENT STUDIO</small></a><nav>${sections.map(([id, icon, name]) => `<button data-section="${id}" class="${section === id ? 'active' : ''}"><i>${icon}</i>${name}</button>`).join('')}</nav><div class="sidebar-footer"><span class="live-dot"></span> ${state.assetService?.available ? 'PostgreSQL assets · ' + esc(state.assetService.storage) : 'SQLite · Local workspace'}<small>Gameplay config · SQLite</small><small>Revision ${state.revision}</small><button id="logout">Đăng xuất ↗</button></div></aside><main><header><div><small>WORKSPACE / ${esc(sections.find((s) => s[0] === section)?.[2])}</small><h1>${esc(sections.find((s) => s[0] === section)?.[2])}</h1></div><div class="header-actions"><span id="dirty">${dirty ? '● Chưa lưu' : '✓ Đã lưu'}</span><button id="save">Lưu bản nháp</button><button id="publish" class="gold">Phát hành ↗</button></div></header><div id="notice" role="status"></div><div class="page">${renderStudioPage(state, section, hero, selectedAsset)}</div></main>`;
+  const diffs = computeDraftDiff(state.published, state.draft);
+  root.innerHTML = `<aside><a class="studio-brand" href="/">◈ <b>KORA WAR</b><small>CONTENT STUDIO</small></a><nav>${sections.map(([id, icon, name]) => `<button data-section="${id}" class="${section === id ? 'active' : ''}"><i>${icon}</i>${name}</button>`).join('')}</nav><div class="sidebar-footer"><span class="live-dot"></span> ${state.assetService?.available ? 'PostgreSQL assets · ' + esc(state.assetService.storage) : 'SQLite · Local workspace'}<small>Gameplay config · SQLite</small><small>Revision ${state.revision}</small><button id="logout">Đăng xuất ↗</button></div></aside><main><header><div><small>WORKSPACE / ${esc(sections.find((s) => s[0] === section)?.[2])}</small><h1>${esc(sections.find((s) => s[0] === section)?.[2])}</h1></div><div class="header-actions"><span id="dirty">${dirty ? '● Chưa lưu' : '✓ Đã lưu'}</span><button id="save">Lưu bản nháp</button><button id="publish" class="gold">Phát hành ↗</button></div></header>${renderStudioToolbar(diffs.length, diffs.length > 0 || dirty, searchQuery)}<div id="diff-slot">${renderDiffDrawer(diffs, diffOpen)}</div><div id="notice" role="status"></div><div class="page">${renderStudioPage(state, section, hero, selectedAsset)}</div></main>`;
   document.querySelectorAll<HTMLButtonElement>('[data-section]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -28,7 +39,7 @@ function render() {
         render();
       }),
   );
-  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-path]').forEach(
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path]').forEach(
     (el) =>
       (el.onchange = () => {
         try {
@@ -75,7 +86,7 @@ function render() {
         }
       }),
   );
-  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-path]').forEach((el) => {
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path]').forEach((el) => {
     el.oninput = () => {
       readField(el);
       if (el.dataset.path!.startsWith('abilities.')) syncAbilityJSON();
@@ -112,7 +123,7 @@ function render() {
 function $(selector: string) {
   return document.querySelector<HTMLElement>(selector)!;
 }
-function readField(el: HTMLInputElement | HTMLSelectElement) {
+function readField(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
   if (el.dataset.path!.startsWith('models.') && !state.draft.models[hero]) return;
   setPath(
     el.dataset.path!,
@@ -154,9 +165,94 @@ function syncAbilityJSON() {
     delete field.dataset.edited;
   }
 }
+function syncDiffUI() {
+  const diffs = computeDraftDiff(state.published, state.draft);
+  const toggle = document.querySelector<HTMLButtonElement>('#toggle-diff');
+  if (toggle) {
+    toggle.textContent = diffs.length > 0 ? `${diffs.length} thay đổi chờ phát hành` : '✓ Đồng bộ với bản Live';
+    toggle.classList.toggle('diff-has-changes', diffs.length > 0);
+  }
+  const discard = document.querySelector<HTMLButtonElement>('#discard-draft');
+  if (discard) discard.disabled = diffs.length === 0 && !dirty;
+  const slot = document.querySelector<HTMLElement>('#diff-slot');
+  if (slot) {
+    slot.innerHTML = renderDiffDrawer(diffs, diffOpen);
+    const close = document.querySelector<HTMLButtonElement>('#close-diff');
+    if (close)
+      close.onclick = () => {
+        diffOpen = false;
+        syncDiffUI();
+      };
+  }
+}
+function applySearchFilter(query: string) {
+  const q = query.trim().toLowerCase();
+  const countEl = document.querySelector<HTMLElement>('#search-count');
+  const page = document.querySelector<HTMLElement>('.page');
+  if (!page) return;
+  const panels = Array.from(page.querySelectorAll<HTMLElement>(':scope > .panel, :scope > .columns > .panel'));
+  const itemSelector = '.config-card, .effect-editor, .sound-row, .prop-row, .item-row';
+  if (!q) {
+    page.querySelectorAll<HTMLElement>('[data-search-hidden]').forEach((el) => {
+      el.hidden = false;
+      delete el.dataset.searchHidden;
+    });
+    if (countEl) countEl.textContent = '';
+    return;
+  }
+  let matches = 0;
+  const textMatches = (el: HTMLElement) => {
+    const text = (el.textContent || '').toLowerCase();
+    if (text.includes(q)) return true;
+    return Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path], [data-card-list]')).some(
+      (field) =>
+        (field.dataset.path || field.dataset.cardList || '').toLowerCase().includes(q) ||
+        field.value.toLowerCase().includes(q),
+    );
+  };
+  for (const panel of panels) {
+    if (panel.classList.contains('gameplay-intro')) continue;
+    const items = Array.from(panel.querySelectorAll<HTMLElement>(itemSelector));
+    if (!items.length) {
+      const ok = textMatches(panel);
+      panel.hidden = !ok;
+      if (ok) {
+        delete panel.dataset.searchHidden;
+        matches++;
+      } else {
+        panel.dataset.searchHidden = '1';
+      }
+      continue;
+    }
+    const heading = panel.querySelector('h2, h3, h4')?.textContent?.toLowerCase() ?? '';
+    const panelHeadingMatch = heading.includes(q);
+    let childMatches = 0;
+    for (const item of items) {
+      const ok = panelHeadingMatch || textMatches(item);
+      item.hidden = !ok;
+      if (ok) {
+        delete item.dataset.searchHidden;
+        if (item instanceof HTMLDetailsElement) item.open = true;
+        childMatches++;
+      } else {
+        item.dataset.searchHidden = '1';
+      }
+    }
+    if (panelHeadingMatch || childMatches > 0) {
+      panel.hidden = false;
+      delete panel.dataset.searchHidden;
+      matches += childMatches || 1;
+    } else {
+      panel.hidden = true;
+      panel.dataset.searchHidden = '1';
+    }
+  }
+  if (countEl) countEl.textContent = matches > 0 ? `${matches} kết quả` : 'Không tìm thấy mục phù hợp';
+}
 function markDirty() {
   dirty = true;
   $('#dirty').textContent = '● Chưa lưu';
+  syncDiffUI();
 }
 function notice(message: unknown) {
   const el = $('#notice');
@@ -178,7 +274,7 @@ async function load() {
   render();
 }
 async function save() {
-  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-path]').forEach(readField);
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path]').forEach(readField);
   document
     .querySelectorAll<HTMLInputElement>('[data-bool]')
     .forEach((el) => setPath(el.dataset.bool!, el.checked));
@@ -227,6 +323,7 @@ async function save() {
     delete el.dataset.edited;
   });
   dirty = false;
+  syncDiffUI();
   if (section === 'gameplay' || section === 'meta') {
     const manifest = document.querySelector('#config-modules');
     if (manifest) {
@@ -244,6 +341,85 @@ async function save() {
   notice('Đã lưu bản nháp.');
 }
 function wire() {
+  const searchEl = document.querySelector<HTMLInputElement>('#studio-search');
+  if (searchEl) {
+    searchEl.oninput = () => {
+      searchQuery = searchEl.value;
+      applySearchFilter(searchQuery);
+    };
+    if (searchQuery) applySearchFilter(searchQuery);
+  }
+  const toggleDiff = document.querySelector<HTMLButtonElement>('#toggle-diff');
+  if (toggleDiff)
+    toggleDiff.onclick = () => {
+      diffOpen = !diffOpen;
+      syncDiffUI();
+    };
+  const closeDiff = document.querySelector<HTMLButtonElement>('#close-diff');
+  if (closeDiff)
+    closeDiff.onclick = () => {
+      diffOpen = false;
+      syncDiffUI();
+    };
+  const exportGodot = document.querySelector<HTMLButtonElement>('#export-godot');
+  if (exportGodot)
+    exportGodot.onclick = () => {
+      const payload = buildGodotContentPayload(state.draft);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'content.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notice('Đã xuất content.json cho Godot.');
+    };
+  const importBtn = document.querySelector<HTMLButtonElement>('#import-json-btn');
+  const importFile = document.querySelector<HTMLInputElement>('#import-json-file');
+  if (importBtn && importFile) {
+    importBtn.onclick = () => importFile.click();
+    importFile.onchange = () => {
+      const file = importFile.files?.[0];
+      if (!file) return;
+      void task(async () => {
+        const text = await file.text();
+        let raw: unknown;
+        try {
+          raw = JSON.parse(text);
+        } catch {
+          throw new Error('File JSON không đúng cú pháp.');
+        }
+        state.draft = extractImportedContent(raw, state.draft);
+        dirty = true;
+        importFile.value = '';
+        render();
+        notice('Đã nhập JSON vào bản nháp. Nhấn Lưu bản nháp hoặc Phát hành để áp dụng.');
+      });
+    };
+  }
+  const discardDraft = document.querySelector<HTMLButtonElement>('#discard-draft');
+  if (discardDraft)
+    discardDraft.onclick = () => {
+      if (!window.confirm('Hủy toàn bộ thay đổi chưa phát hành và khôi phục bản nháp về bản Live?')) return;
+      void task(async () => {
+        state.draft = structuredClone(state.published);
+        const updated = await api<Pick<State, 'version' | 'draft' | 'revision' | 'ruleModules'>>(
+          '/api/admin/draft',
+          'PUT',
+          {
+            content: state.draft,
+            version: state.version,
+          },
+        );
+        Object.assign(state, updated);
+        dirty = false;
+        diffOpen = false;
+        render();
+        notice('Đã hủy nháp và khôi phục về bản Live.');
+      });
+    };
   const addEngage = document.querySelector<HTMLButtonElement>('#add-engage');
   if (addEngage)
     addEngage.onclick = () => {
@@ -255,8 +431,12 @@ function wire() {
     const sync = () => {
       const cards = el.value.split(/[\s,]+/).filter(Boolean);
       setPath(el.dataset.cardList!, cards);
-      const countEl = document.querySelector<HTMLElement>(`[data-card-count="${el.dataset.cardList}"]`);
-      if (countEl) countEl.textContent = `${cards.length} / 14 thẻ`;
+      const statusEl = document.querySelector<HTMLElement>(`[data-deck-status="${el.dataset.cardList}"]`);
+      if (statusEl) {
+        const summary = summarizeDeck(cards, state.draft, statusEl.dataset.deckArena === '1');
+        statusEl.textContent = formatDeckBadgeText(summary);
+        statusEl.className = `deck-badge ${summary.error ? 'invalid' : 'valid'}`;
+      }
       markDirty();
     };
     el.onchange = sync;
@@ -386,7 +566,17 @@ function wire() {
     milestoneAdd.onclick = () => {
       const milestones = ensureMeta().events.milestones;
       if (milestones.length >= 12) return;
-      milestones.push({ iconKey: 'coin', label: '100x', highlight: false });
+      const nextNum = milestones.length + 1;
+      let id = `ev_m${nextNum}`;
+      while (milestones.some((x) => x.id === id)) id = `ev_m_${Date.now()}_${nextNum}`;
+      milestones.push({
+        id,
+        iconKey: 'coin',
+        label: '100x',
+        highlight: false,
+        requiredWins: (milestones.at(-1)?.requiredWins ?? 0) + 2,
+        reward: { gold: 100, gems: 0, xp: 80, cardCopies: 1 },
+      });
       dirty = true;
       render();
     };
@@ -395,6 +585,51 @@ function wire() {
       const milestones = ensureMeta().events.milestones;
       if (milestones.length <= 1) return;
       milestones.splice(Number(button.dataset.metaMilestoneRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  const clanMsgAdd = document.querySelector<HTMLButtonElement>('[data-meta-clan-msg-add]');
+  if (clanMsgAdd)
+    clanMsgAdd.onclick = () => {
+      const msgs = ensureMeta().clan.seedMessages;
+      if (msgs.length >= 20) return;
+      msgs.push({
+        sender: 'Chiến Tướng',
+        role: 'Thành Viên',
+        text: 'Tin nhắn mới từ bang hội',
+        color: '#4ADE80',
+        timeLabel: 'Vừa xong',
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-clan-msg-remove]').forEach((button) => {
+    button.onclick = () => {
+      const msgs = ensureMeta().clan.seedMessages;
+      if (msgs.length <= 1) return;
+      msgs.splice(Number(button.dataset.metaClanMsgRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  const newsAdd = document.querySelector<HTMLButtonElement>('[data-meta-news-add]');
+  if (newsAdd)
+    newsAdd.onclick = () => {
+      const news = ensureMeta().news;
+      if (news.length >= 12) return;
+      news.push({
+        title: `Bản tin #${news.length + 1}`,
+        body: 'Cập nhật nội dung mới cho Chiến Tướng Elyndra.',
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-news-remove]').forEach((button) => {
+    button.onclick = () => {
+      const news = ensureMeta().news;
+      if (news.length <= 1) return;
+      news.splice(Number(button.dataset.metaNewsRemove), 1);
       dirty = true;
       render();
     };

@@ -26,6 +26,8 @@ var _ready_chest_btn: CcBevelButton
 var _quests_btn: CcBevelButton
 var _campaign_btn: CcBevelButton
 var _dock_event_btn: CcBevelButton
+var _event_tab: CcBevelButton
+var _store_deals_rib: CcRibbonHeader = null
 var _open_chest_visual: Control = null
 var _modal_layer: Control
 var _fx_overlay: Control
@@ -516,7 +518,7 @@ func _build_ui() -> void:
 	_ready_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_ready_chest_btn.custom_minimum_size = Vector2(200.0, 98.0)
 	_ready_chest_btn.add_theme_font_size_override("font_size", 15)
-	_ready_chest_btn.pressed.connect(_open_chest_reward)
+	_ready_chest_btn.pressed.connect(_on_ready_chest_pressed)
 	chest_vb.add_child(_ready_chest_btn)
 
 	# CENTER COLUMN: Showcase Window + League Rank Plaque + Giant Octagonal Purple BATTLE Button
@@ -635,7 +637,7 @@ func _build_ui() -> void:
 	_vic_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_vic_chest_btn.custom_minimum_size = Vector2(226.0, 86.0)
 	_vic_chest_btn.add_theme_font_size_override("font_size", 15)
-	_vic_chest_btn.pressed.connect(_open_chest_reward)
+	_vic_chest_btn.pressed.connect(_on_victory_chest_pressed)
 	right_vb.add_child(_vic_chest_btn)
 
 	var draft_plaque: CcBevelButton = CcBevelButton.new("ĐẤU DRAFT\nMỞ CẤM CHỌN", "amber", 12.0)
@@ -690,6 +692,7 @@ func _build_ui() -> void:
 	event_tab.offset_bottom = 42.0
 	event_tab.pressed.connect(_open_event_drawer)
 	root_ui.add_child(event_tab)
+	_event_tab = event_tab
 
 	# BOTTOM DOCK: Raised Bronze-and-Gold Trapezoid Pedestal + 6 Illustrated 3D Emblem Buttons!
 	var dock_center: HBoxContainer = HBoxContainer.new()
@@ -768,17 +771,29 @@ func _refresh_data() -> void:
 	if Session == null:
 		return
 	var data: Dictionary = Session.save_data
-	var wins: int = int(data.get("wins", 0))
 	var diff_val: String = str((data.get("settings", {}) as Dictionary).get("difficulty", "normal"))
 	var diff_vi: String = "Dễ" if diff_val == "story" else ("Khó" if diff_val == "hard" else "Thường")
 	var rank_tier: Dictionary = Session.get_rank_tier_for_points()
 	var rank_name: String = str(rank_tier.get("name", "Cao Thủ"))
 	if _rank_lbl != null:
 		_rank_lbl.text = "%s · AI %s" % [rank_name, diff_vi]
-	var chest_cfg_r: Dictionary = Session.get_chests_config()
-	var v_crowns: int = maxi(1, int(chest_cfg_r.get("victoryCrowns", 8)))
+	var vprog: Dictionary = Session.get_victory_crown_progress()
+	var v_crowns_cur: int = int(vprog.get("crowns", 1))
+	var v_crowns_tgt: int = int(vprog.get("target", 8))
+	var v_ready: bool = bool(vprog.get("ready", false))
 	if _vic_chest_btn != null:
-		_vic_chest_btn.text = "RƯƠNG THẮNG\nMở tại: V %d/%d" % [wins % v_crowns, v_crowns]
+		if v_ready:
+			_vic_chest_btn.text = "RƯƠNG THẮNG\nSẴN SÀNG MỞ!"
+			_vic_chest_btn.draw_chest_tier = "ready"
+			_vic_chest_btn.configure("green")
+			_vic_chest_btn.set_sparkle(true)
+			_vic_chest_btn.set_badge("!", Color("#DC2626"))
+		else:
+			_vic_chest_btn.text = "RƯƠNG THẮNG\nMở tại: V %d/%d" % [v_crowns_cur, v_crowns_tgt]
+			_vic_chest_btn.draw_chest_tier = "wood"
+			_vic_chest_btn.configure("stone")
+			_vic_chest_btn.set_sparkle(false)
+			_vic_chest_btn.set_badge("", Color("#DC2626"))
 	var q_claimable: int = Session.claimable_quest_count()
 	var badge_str: String = str(q_claimable) if q_claimable > 0 else ""
 	if _quests_btn != null:
@@ -786,15 +801,22 @@ func _refresh_data() -> void:
 		_quests_btn.set_sparkle(q_claimable > 0)
 	if _dock_event_btn != null:
 		_dock_event_btn.set_badge(badge_str, Color("#DC2626"))
+	if _event_tab != null:
+		var ev_cnt: int = Session.claimable_event_count()
+		_event_tab.set_badge(str(ev_cnt) if ev_cnt > 0 else "", Color("#DC2626"))
+		_event_tab.set_sparkle(ev_cnt > 0)
 	if _campaign_btn != null:
 		var c_prog: Dictionary = Session.campaign_progress()
 		var unlocked_st: int = clampi(int(c_prog.get("unlocked", 1)), 1, 10)
 		_campaign_btn.text = "⚔ CHIẾN DỊCH\nẢi %d" % unlocked_st
 		_campaign_btn.set_badge("!" if Session.daily_available() else "", Color("#F59E0B"))
 		_campaign_btn.queue_redraw()
+	var castle_lv: int = Session.get_castle_level()
 	if _ready_chest_btn != null:
 		var r_gems: int = int(Session.get_chests_config().get("readyOpenGems", 24))
-		_ready_chest_btn.text = "MỞ NGAY\n%d NGỌC · T9" % r_gems
+		_ready_chest_btn.text = "MỞ NGAY\n%d NGỌC · T%d" % [r_gems, castle_lv]
+		_ready_chest_btn.configure("green")
+		_ready_chest_btn.set_sparkle(true)
 		_ready_chest_btn.queue_redraw()
 	_refresh_chest_slots()
 
@@ -807,6 +829,7 @@ func _clear_modals() -> void:
 	_timed_chest_modal_lbl = null
 	_timed_chest_modal_slot = -1
 	_timed_chest_speedup_btn = null
+	_store_deals_rib = null
 	for ch: Node in _modal_layer.get_children():
 		ch.queue_free()
 
@@ -963,9 +986,16 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	ok_btn.pressed.connect(func() -> void:
 		var burst_origin: Vector2 = open_ch.global_position + open_ch.size * 0.5
 		if Session != null:
+			var copies_map: Dictionary = {}
+			for i_cp: int in range(mini(pool_ids.size(), copy_bonuses.size())):
+				var hid_cp: String = pool_ids[i_cp]
+				copies_map[hid_cp] = int(copies_map.get(hid_cp, 0)) + copy_bonuses[i_cp]
+			Session.add_card_copies(copies_map)
 			Session.bump_quest_stat("chestsOpened", 1)
 			Session.add_currency(rw_gold, rw_gems, rw_xp)
-			if reset_slot_idx >= 0 and reset_slot_idx < 3:
+			if reset_slot_idx == -2:
+				Session.consume_victory_chest()
+			elif reset_slot_idx >= 0 and reset_slot_idx < 3:
 				var reset_arr: Array = Session.get_chests_config().get("resetUnlockSeconds", CHEST_RESET_SECS) as Array
 				var rst_sec: int = int(reset_arr[reset_slot_idx]) if reset_slot_idx < reset_arr.size() else CHEST_RESET_SECS[reset_slot_idx]
 				Session.set_chest_remaining(reset_slot_idx, rst_sec, true)
@@ -1132,12 +1162,16 @@ func _open_store_modal() -> void:
 	hb.add_theme_constant_override("separation", 18)
 	vb.add_child(hb)
 
-	# Left Column: Glowing Cyan-Ice Kho Tinh Hoa (Piggy Bank)
+	# Left Column: Glowing Cyan-Ice Kho Tinh Hoa (Aether Vault from meta.vault)
+	var vst: Dictionary = Session.get_vault_state() if Session != null else {
+		"title": "Kho Tinh Hoa", "tier": 1, "maxTier": 10, "gold": 480, "xp": 160,
+		"fillPercent": 40, "gemCost": 120, "bonusCardCopies": 3, "crackable": true,
+	}
 	var left_col: VBoxContainer = VBoxContainer.new()
 	left_col.custom_minimum_size = Vector2(276.0, 0.0)
 	left_col.add_theme_constant_override("separation", 8)
 	hb.add_child(left_col)
-	left_col.add_child(CcRibbonHeader.new("Kho Tinh Hoa", "crimson"))
+	left_col.add_child(CcRibbonHeader.new(str(vst.get("title", "Kho Tinh Hoa")), "crimson"))
 
 	var piggy: PanelContainer = PanelContainer.new()
 	piggy.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1161,12 +1195,12 @@ func _open_store_modal() -> void:
 	lv_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_pig_hb.add_child(lv_vb)
 	var lv_lbl: Label = Label.new()
-	lv_lbl.text = "Cấp 5"
-	lv_lbl.add_theme_font_size_override("font_size", 22)
+	lv_lbl.text = "Cấp %d/%d" % [int(vst.get("tier", 1)), int(vst.get("maxTier", 10))]
+	lv_lbl.add_theme_font_size_override("font_size", 20)
 	lv_vb.add_child(lv_lbl)
 	var lv_bar: ProgressBar = ProgressBar.new()
-	lv_bar.custom_minimum_size = Vector2(110.0, 16.0)
-	lv_bar.value = 62.0
+	lv_bar.custom_minimum_size = Vector2(114.0, 16.0)
+	lv_bar.value = float(vst.get("fillPercent", 40))
 	lv_bar.show_percentage = false
 	lv_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#FACC15"), Color("#FEF08A")))
 	lv_vb.add_child(lv_bar)
@@ -1179,16 +1213,42 @@ func _open_store_modal() -> void:
 	top_pig_hb.add_child(pig_art)
 
 	var bonus_lbl: Label = Label.new()
-	bonus_lbl.text = "Thẻ tích luỹ: 114 Thường · 34 Hiếm · 2 Sử Thi\n+1 950 Ngọc · +3 033 Vàng"
+	bonus_lbl.text = "Tích luỹ (%d%%): +%s Vàng · +%d XP\nThưởng đập kho: +%d Mảnh Tướng" % [
+		int(vst.get("fillPercent", 40)),
+		CcHeaderBar._format_num(int(vst.get("gold", 480))),
+		int(vst.get("xp", 160)),
+		int(vst.get("bonusCardCopies", 3)),
+	]
 	bonus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bonus_lbl.add_theme_font_size_override("font_size", 13)
 	bonus_lbl.add_theme_color_override("font_color", Color("#ECFEFF"))
 	pvb.add_child(bonus_lbl)
 
-	var pbtn: CcBevelButton = CcBevelButton.new("MỞ KHO · 1 950 NGỌC", "green", 12.0)
+	var vault_gem_cost: int = int(vst.get("gemCost", 120))
+	var vault_crackable: bool = bool(vst.get("crackable", false))
+	var vault_can_afford: bool = vault_crackable and (Session == null or int(Session.save_data.get("gems", 0)) >= vault_gem_cost)
+	var pbtn: CcBevelButton = CcBevelButton.new("ĐẬP KHO · %d NGỌC" % vault_gem_cost, "green" if vault_can_afford else "silver", 12.0)
+	pbtn.set_sparkle(vault_can_afford)
 	pbtn.custom_minimum_size = Vector2(216.0, 50.0)
 	pbtn.add_theme_font_size_override("font_size", 16)
-	pbtn.pressed.connect(_clear_modals)
+	pbtn.pressed.connect(func() -> void:
+		var crack_origin: Vector2 = pbtn.global_position + pbtn.size * 0.5
+		if Session != null:
+			var crack_res: Dictionary = Session.crack_vault()
+			if not crack_res.is_empty():
+				if AudioBus != null:
+					AudioBus.play_archetype_sfx("quest_claim", 0.03, -2.5)
+				UiFx.spawn_shockwave_sparks(_fx_overlay, crack_origin, Color("#38BDF8"), 22)
+				UiFx.spawn_currency_burst(_fx_overlay, crack_origin, _header, 9, 0, 4)
+				_open_store_modal()
+				return
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+		UiFx.shake_control(pbtn, 6.0, 0.22)
+		pbtn.text = "THIẾU NGỌC" if vault_crackable else "CHƯA ĐỦ TÍCH LUỸ"
+		pbtn.set_sparkle(false)
+		pbtn.configure("silver")
+	)
 	pvb.add_child(pbtn)
 
 	# Right Column: Deals of the Day (3 Metallic Stone-Gold Pillars)
@@ -1196,7 +1256,9 @@ func _open_store_modal() -> void:
 	deals_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deals_vb.add_theme_constant_override("separation", 8)
 	hb.add_child(deals_vb)
-	deals_vb.add_child(CcRibbonHeader.new("Tướng Tinh Tuyển Hôm Nay · Làm mới sau 14g 30p", "crimson"))
+	var rem_day_sec: int = 86400 - (int(Time.get_unix_time_from_system()) % 86400)
+	_store_deals_rib = CcRibbonHeader.new("Tướng Tinh Tuyển Hôm Nay · Làm mới sau %s" % _format_hms(rem_day_sec), "crimson")
+	deals_vb.add_child(_store_deals_rib)
 
 	var cards_hb: HBoxContainer = HBoxContainer.new()
 	cards_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1278,8 +1340,10 @@ func _open_store_modal() -> void:
 		var cap_id: String = hid
 		var cap_price: int = price_gold
 		var cap_xp: int = deal_xp
+		var cap_copies: int = deal_copies
 		buy_b.pressed.connect(func() -> void:
 			if Session != null and Session.forge_card(cap_id, cap_price, cap_xp):
+				Session.add_card_copies({ cap_id: cap_copies })
 				if AudioBus != null:
 					AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
 				buy_b.text = "ĐÃ MUA ✓"
@@ -1324,6 +1388,7 @@ func _open_event_drawer() -> void:
 	drawer.add_child(vb)
 
 	var ev_cfg: Dictionary = Session.get_events_config() if Session != null else {}
+	var ev_prog: Dictionary = Session.get_event_progress() if Session != null else { "wins": 1, "milestones": ev_cfg.get("milestones", []) }
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
 	vb.add_child(hdr_hb)
 	var p_title: Label = Label.new()
@@ -1333,52 +1398,91 @@ func _open_event_drawer() -> void:
 	hdr_hb.add_child(p_title)
 	hdr_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
 
-	# 7-Step Weekly Reward Track
+	# 7-Step Weekly Reward Track with interactive Claimable Milestones
 	var track_hb: HBoxContainer = HBoxContainer.new()
 	track_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(track_hb)
-	var prizes: Array = ev_cfg.get("milestones", [
-		{ "iconKey": "silver", "label": "1x", "highlight": true },
-		{ "iconKey": "gold", "label": "1x", "highlight": false },
-		{ "iconKey": "card", "label": "86x", "highlight": false },
-		{ "iconKey": "card_gold", "label": "11x", "highlight": false },
-		{ "iconKey": "coin", "label": "550x", "highlight": false },
-		{ "iconKey": "card_epic", "label": "2x", "highlight": false },
-		{ "iconKey": "magic", "label": "Chọn", "highlight": false },
-	]) as Array
-	for pr_v: Variant in prizes:
-		var pr: Dictionary = pr_v as Dictionary
-		var sp: PanelContainer = PanelContainer.new()
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.custom_minimum_size = Vector2(74.0, 108.0)
-		var active_s: bool = bool(pr.get("highlight", false))
-		sp.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#FACC15") if active_s else Color("#64748B"), Color("#64748BE8") if active_s else Color("#334155B8")))
-		track_hb.add_child(sp)
-		var svb: VBoxContainer = VBoxContainer.new()
-		svb.alignment = BoxContainer.ALIGNMENT_CENTER
-		sp.add_child(svb)
-		var ic_c: Control = Control.new()
-		ic_c.custom_minimum_size = Vector2(52.0, 52.0)
-		var pkind: String = str(pr.get("iconKey", "silver"))
-		ic_c.draw.connect(func() -> void:
-			if pkind == "silver" or pkind == "gold" or pkind == "magic":
-				CcDraw.draw_chest(ic_c, Rect2(4, 6, 44, 40), pkind)
-			elif pkind == "coin":
-				CcDraw.draw_coin_3d(ic_c, ic_c.size * 0.5, 19.0)
+
+	var render_track: Array[Callable] = [Callable()]
+	render_track[0] = func() -> void:
+		for ch_t: Node in track_hb.get_children():
+			ch_t.queue_free()
+		var cur_ev_prog: Dictionary = Session.get_event_progress() if Session != null else ev_prog
+		var cur_wins: int = int(cur_ev_prog.get("wins", 1))
+		var prizes: Array = cur_ev_prog.get("milestones", []) as Array
+		for pr_v: Variant in prizes:
+			var pr: Dictionary = pr_v as Dictionary
+			var ms_id: String = str(pr.get("id", ""))
+			var is_cl: bool = bool(pr.get("claimed", false))
+			var is_claimable: bool = bool(pr.get("claimable", false))
+			var req_w: int = maxi(1, int(pr.get("requiredWins", 1)))
+			var sp: PanelContainer = PanelContainer.new()
+			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sp.custom_minimum_size = Vector2(74.0, 126.0)
+			var active_s: bool = is_claimable or bool(pr.get("highlight", false))
+			var border_c: Color = Color("#4ADE80") if is_cl else (Color("#FACC15") if active_s else Color("#64748B"))
+			var bg_c: Color = Color("#1F3B2E") if is_cl else (Color("#64748BE8") if is_claimable else Color("#334155B8"))
+			sp.add_theme_stylebox_override("panel", ThemeFactory.card_style(border_c, bg_c))
+			track_hb.add_child(sp)
+			var svb: VBoxContainer = VBoxContainer.new()
+			svb.alignment = BoxContainer.ALIGNMENT_CENTER
+			svb.add_theme_constant_override("separation", 3)
+			sp.add_child(svb)
+			var ic_c: Control = Control.new()
+			ic_c.custom_minimum_size = Vector2(46.0, 44.0)
+			var pkind: String = str(pr.get("iconKey", "silver"))
+			ic_c.draw.connect(func() -> void:
+				if pkind == "silver" or pkind == "gold" or pkind == "magic":
+					CcDraw.draw_chest(ic_c, Rect2(3, 4, 40, 36), pkind)
+				elif pkind == "coin":
+					CcDraw.draw_coin_3d(ic_c, ic_c.size * 0.5, 17.0)
+				else:
+					CcDraw.draw_card_back(ic_c, Rect2(9, 2, 28, 40), pkind == "card_epic")
+			)
+			svb.add_child(ic_c)
+			var ql: Label = Label.new()
+			ql.text = str(pr.get("label", "1x"))
+			ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ql.add_theme_font_size_override("font_size", 14)
+			ql.add_theme_color_override("font_color", Color("#FEF08A"))
+			svb.add_child(ql)
+			if is_cl:
+				var cl_l: Label = Label.new()
+				cl_l.text = "✓ NHẬN"
+				cl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				cl_l.add_theme_font_size_override("font_size", 11)
+				cl_l.add_theme_color_override("font_color", Color("#4ADE80"))
+				svb.add_child(cl_l)
+			elif is_claimable:
+				var claim_b: CcBevelButton = CcBevelButton.new("NHẬN", "amber", 6.0)
+				claim_b.set_sparkle(true)
+				claim_b.custom_minimum_size = Vector2(62.0, 24.0)
+				claim_b.add_theme_font_size_override("font_size", 11)
+				claim_b.pressed.connect(func() -> void:
+					var origin_ev: Vector2 = claim_b.global_position + claim_b.size * 0.5
+					if Session != null:
+						var res_ev: Dictionary = Session.claim_event_milestone(ms_id)
+						if not res_ev.is_empty():
+							if AudioBus != null:
+								AudioBus.play_archetype_sfx("quest_claim", 0.03, -2.5)
+							UiFx.spawn_shockwave_sparks(_fx_overlay, origin_ev, Color("#FACC15"), 18)
+							UiFx.spawn_currency_burst(_fx_overlay, origin_ev, _header, 6, 3, 2)
+							_refresh_data()
+							render_track[0].call()
+				)
+				svb.add_child(claim_b)
 			else:
-				CcDraw.draw_card_back(ic_c, Rect2(10, 4, 32, 44), pkind == "card_epic")
-		)
-		svb.add_child(ic_c)
-		var ql: Label = Label.new()
-		ql.text = str(pr.get("label", "1x"))
-		ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ql.add_theme_font_size_override("font_size", 15)
-		ql.add_theme_color_override("font_color", Color("#FEF08A"))
-		svb.add_child(ql)
+				var req_l: Label = Label.new()
+				req_l.text = "%d/%d T" % [mini(cur_wins, req_w), req_w]
+				req_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				req_l.add_theme_font_size_override("font_size", 11)
+				req_l.add_theme_color_override("font_color", Color("#94A3B8"))
+				svb.add_child(req_l)
+	render_track[0].call()
 
 	# Game of the Day Section: Giant Gold-Rimmed Mana Hexagon + Mode Title + 2 Big Beveled CTAs
 	var gotd_lbl: Label = Label.new()
-	gotd_lbl.text = str(ev_cfg.get("resetLabel", "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p"))
+	gotd_lbl.text = "%s · Thắng mùa này: %d" % [str(ev_cfg.get("resetLabel", "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p")), int(ev_prog.get("wins", 1))]
 	gotd_lbl.add_theme_font_size_override("font_size", 16)
 	gotd_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	vb.add_child(gotd_lbl)
@@ -1389,6 +1493,7 @@ func _open_event_drawer() -> void:
 	mid_hb.add_theme_constant_override("separation", 24)
 	vb.add_child(mid_hb)
 
+	var mode_badge_txt: String = str(ev_cfg.get("modeBadge", "5★"))
 	var big_hex: Control = Control.new()
 	big_hex.custom_minimum_size = Vector2(138.0, 138.0)
 	big_hex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1397,8 +1502,8 @@ func _open_event_drawer() -> void:
 		CcDraw.draw_mana_hex(big_hex, hc, 54.0, true, false, true)
 		var f: Font = ThemeFactory.font_bold()
 		if f != null:
-			big_hex.draw_string_outline(f, Vector2(0.0, hc.y + 13.0), "5★", HORIZONTAL_ALIGNMENT_CENTER, big_hex.size.x, 36, 7, Color("#09070F"))
-			big_hex.draw_string(f, Vector2(0.0, hc.y + 13.0), "5★", HORIZONTAL_ALIGNMENT_CENTER, big_hex.size.x, 36, Color("#FFFFFF"))
+			big_hex.draw_string_outline(f, Vector2(0.0, hc.y + 13.0), mode_badge_txt, HORIZONTAL_ALIGNMENT_CENTER, big_hex.size.x, 36, 7, Color("#09070F"))
+			big_hex.draw_string(f, Vector2(0.0, hc.y + 13.0), mode_badge_txt, HORIZONTAL_ALIGNMENT_CENTER, big_hex.size.x, 36, Color("#FFFFFF"))
 	)
 	mid_hb.add_child(big_hex)
 
@@ -1407,7 +1512,7 @@ func _open_event_drawer() -> void:
 	mode_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid_hb.add_child(mode_vb)
 	var m_h: Label = Label.new()
-	m_h.text = "Đấu Trường Cấm & Chọn"
+	m_h.text = str(ev_cfg.get("modeTitle", "Đấu Trường Cấm & Chọn"))
 	m_h.add_theme_font_size_override("font_size", 26)
 	mode_vb.add_child(m_h)
 	var m_d: Label = Label.new()
@@ -1466,6 +1571,12 @@ func _open_clan_drawer() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	drawer.add_child(vb)
 
+	var cst_init: Dictionary = Session.get_clan_state() if Session != null else {
+		"name": "Viet Nam No.1", "tag": "VN1", "description": "Bang hội Chiến Tướng Elyndra",
+		"memberCount": 38, "maxMembers": 50, "minRankPoints": 800,
+		"requestCooldownSec": 14400, "cooldownRemainingSec": 0, "canRequest": true, "messages": [],
+	}
+
 	# Clan Top Header: [i] Viet Nam No.1 [Xin Thẻ]
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 10)
@@ -1477,18 +1588,38 @@ func _open_clan_drawer() -> void:
 	top_hb.add_child(info_b)
 
 	var cname: Label = Label.new()
-	cname.text = "Viet Nam No.1"
+	cname.text = "%s (%d/%d)" % [str(cst_init.get("name", "Viet Nam No.1")), int(cst_init.get("memberCount", 38)), int(cst_init.get("maxMembers", 50))]
+	cname.clip_text = true
 	cname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cname.add_theme_font_size_override("font_size", 25)
+	cname.add_theme_font_size_override("font_size", 21)
 	cname.add_theme_color_override("font_color", Color("#FEF08A"))
 	top_hb.add_child(cname)
 
 	var req_b: CcBevelButton = CcBevelButton.new("Xin Thẻ\nBang Hội", "green", 8.0)
-	req_b.custom_minimum_size = Vector2(112.0, 48.0)
-	req_b.add_theme_font_size_override("font_size", 14)
-	req_b.pressed.connect(_clear_modals)
+	req_b.custom_minimum_size = Vector2(118.0, 48.0)
+	req_b.add_theme_font_size_override("font_size", 13)
 	top_hb.add_child(req_b)
 	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
+
+	# Toggleable Clan Info Banner
+	var info_banner: PanelContainer = PanelContainer.new()
+	info_banner.visible = false
+	info_banner.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#232B35"), Color("#38BDF8"), 2, 8, 10, 8))
+	vb.add_child(info_banner)
+	var info_lbl: Label = Label.new()
+	info_lbl.text = "Tag [%s] · %s\nYêu cầu tối thiểu: %d 🏆 · Hồi xin thẻ: %s" % [
+		str(cst_init.get("tag", "VN1")),
+		str(cst_init.get("description", "")),
+		int(cst_init.get("minRankPoints", 800)),
+		_format_hms(int(cst_init.get("requestCooldownSec", 14400))),
+	]
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_lbl.add_theme_font_size_override("font_size", 12)
+	info_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	info_banner.add_child(info_lbl)
+	info_b.pressed.connect(func() -> void:
+		info_banner.visible = not info_banner.visible
+	)
 
 	# Friendly Battle + Chat Input Row
 	var chat_hb: HBoxContainer = HBoxContainer.new()
@@ -1507,47 +1638,92 @@ func _open_clan_drawer() -> void:
 	chat_in.custom_minimum_size = Vector2(160.0, 44.0)
 	chat_hb.add_child(chat_in)
 
-	var send_b: CcBevelButton = CcBevelButton.new("•••", "blue", 8.0)
+	var send_b: CcBevelButton = CcBevelButton.new("GỬI", "blue", 8.0)
 	send_b.custom_minimum_size = Vector2(72.0, 46.0)
+	send_b.add_theme_font_size_override("font_size", 14)
 	chat_hb.add_child(send_b)
 
-	# Member Feed List
-	var feed_vb: VBoxContainer = VBoxContainer.new()
-	feed_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	feed_vb.add_theme_constant_override("separation", 8)
-	vb.add_child(feed_vb)
+	# Member Feed List inside ScrollContainer
+	var feed_scroll: ScrollContainer = ScrollContainer.new()
+	feed_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	feed_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(feed_scroll)
 
-	var entries: Array[Array] = [
-		["Chiến Tướng", "Trưởng Lão", "Vừa ghép Solan 3★ chiến thắng hoàn hảo!", "#4ADE80", "2 phút"],
-		["ToBi MG", "Phó Bang", "Có anh em nào test đội hình Bình Minh 6 không?", "#FFFFFF", "15 phút"],
-		["LyraMain", "Thành Viên", "Đã hiến tặng 3 thẻ Lyra cho kho bang hội", "#FACC15", "1 giờ"],
-		["Nami369", "Thành Viên", "Đã gia nhập bang hội Viet Nam No.1", "#4ADE80", "3 giờ"],
-	]
-	for e: Array in entries:
-		var ep: PanelContainer = PanelContainer.new()
-		ep.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#3E4650"), Color("#64748B"), 1, 6, 10, 8))
-		feed_vb.add_child(ep)
-		var evb: VBoxContainer = VBoxContainer.new()
-		evb.add_theme_constant_override("separation", 2)
-		ep.add_child(evb)
-		var eh: HBoxContainer = HBoxContainer.new()
-		evb.add_child(eh)
-		var nl: Label = Label.new()
-		nl.text = "%s · %s" % [str(e[0]), str(e[1])]
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.add_theme_font_size_override("font_size", 15)
-		nl.add_theme_color_override("font_color", Color("#FEF08A"))
-		eh.add_child(nl)
-		var tl: Label = Label.new()
-		tl.text = str(e[4])
-		tl.add_theme_font_size_override("font_size", 12)
-		tl.add_theme_color_override("font_color", Color("#94A3B8"))
-		eh.add_child(tl)
-		var ml: Label = Label.new()
-		ml.text = str(e[2])
-		ml.add_theme_font_size_override("font_size", 15)
-		ml.add_theme_color_override("font_color", Color(str(e[3])))
-		evb.add_child(ml)
+	var feed_vb: VBoxContainer = VBoxContainer.new()
+	feed_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	feed_vb.add_theme_constant_override("separation", 8)
+	feed_scroll.add_child(feed_vb)
+
+	var refresh_clan_ui: Array[Callable] = [Callable()]
+	refresh_clan_ui[0] = func() -> void:
+		var cst: Dictionary = Session.get_clan_state() if Session != null else cst_init
+		if bool(cst.get("canRequest", true)):
+			req_b.text = "Xin Thẻ\nBang Hội"
+			req_b.configure("green")
+		else:
+			req_b.text = "CHỜ\n%s" % _format_hms(int(cst.get("cooldownRemainingSec", 0)))
+			req_b.configure("silver")
+		req_b.queue_redraw()
+		for ch_f: Node in feed_vb.get_children():
+			ch_f.queue_free()
+		var entries: Array = cst.get("messages", []) as Array
+		for e_v: Variant in entries:
+			var e: Dictionary = e_v as Dictionary
+			var ep: PanelContainer = PanelContainer.new()
+			ep.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#3E4650"), Color("#64748B"), 1, 6, 10, 8))
+			feed_vb.add_child(ep)
+			var evb: VBoxContainer = VBoxContainer.new()
+			evb.add_theme_constant_override("separation", 2)
+			ep.add_child(evb)
+			var eh: HBoxContainer = HBoxContainer.new()
+			evb.add_child(eh)
+			var nl: Label = Label.new()
+			nl.text = "%s · %s" % [str(e.get("sender", "")), str(e.get("role", "Thành Viên"))]
+			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nl.add_theme_font_size_override("font_size", 15)
+			nl.add_theme_color_override("font_color", Color("#FEF08A"))
+			eh.add_child(nl)
+			var tl: Label = Label.new()
+			tl.text = str(e.get("timeLabel", ""))
+			tl.add_theme_font_size_override("font_size", 12)
+			tl.add_theme_color_override("font_color", Color("#94A3B8"))
+			eh.add_child(tl)
+			var ml: Label = Label.new()
+			ml.text = str(e.get("text", ""))
+			ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ml.add_theme_font_size_override("font_size", 14)
+			ml.add_theme_color_override("font_color", Color(str(e.get("color", "#FFFFFF"))))
+			evb.add_child(ml)
+
+	req_b.pressed.connect(func() -> void:
+		var req_origin: Vector2 = req_b.global_position + req_b.size * 0.5
+		var heroes_pool: Array[String] = _unique_deck_heroes()
+		var lead_hero: String = heroes_pool[0] if not heroes_pool.is_empty() else "solan"
+		if Session != null:
+			var req_res: Dictionary = Session.request_clan_card(lead_hero)
+			if not req_res.is_empty():
+				if AudioBus != null:
+					AudioBus.play_archetype_sfx("quest_claim", 0.03, -3.0)
+				UiFx.spawn_shockwave_sparks(_fx_overlay, req_origin, Color("#4ADE80"), 18)
+				UiFx.spawn_currency_burst(_fx_overlay, req_origin, _header, 0, 0, 3)
+				refresh_clan_ui[0].call()
+				return
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+		UiFx.shake_control(req_b, 5.0, 0.20)
+		refresh_clan_ui[0].call()
+	)
+
+	var submit_chat: Callable = func() -> void:
+		if Session != null and Session.post_clan_chat(chat_in.text):
+			chat_in.text = ""
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.04, -5.0)
+			refresh_clan_ui[0].call()
+
+	send_b.pressed.connect(submit_chat)
+	chat_in.text_submitted.connect(func(_txt: String) -> void: submit_chat.call())
+	refresh_clan_ui[0].call()
 
 
 func _open_news_modal() -> void:
@@ -1680,11 +1856,13 @@ func _open_news_modal() -> void:
 
 	news_vb.add_child(CcRibbonHeader.new("📜 BẢN TIN CẬP NHẬT", "crimson"))
 
-	for item: Array in [
-		["ĐẤU ONLINE PvP & CẤM CHỌN 1v1", "Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!"],
-		["RẠP PHÁT LẠI REPLAY 3D", "Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×."],
-		["LÒ RÈN & LƯU TRỮ NGUYÊN TỬ", "Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu."],
-	]:
+	var news_list: Array = Session.get_news_items() if Session != null else [
+		{ "title": "ĐẤU ONLINE PvP & CẤM CHỌN 1v1", "body": "Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!" },
+		{ "title": "RẠP PHÁT LẠI REPLAY 3D", "body": "Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×." },
+		{ "title": "LÒ RÈN & LƯU TRỮ NGUYÊN TỬ", "body": "Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu." },
+	]
+	for item_v: Variant in news_list:
+		var item: Dictionary = item_v as Dictionary
 		var card_p: PanelContainer = PanelContainer.new()
 		card_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		card_p.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#A855F7"), Color("#3B1B6ECC")))
@@ -1693,12 +1871,12 @@ func _open_news_modal() -> void:
 		ivb.add_theme_constant_override("separation", 3)
 		card_p.add_child(ivb)
 		var h_l: Label = Label.new()
-		h_l.text = str(item[0])
+		h_l.text = str(item.get("title", ""))
 		h_l.add_theme_font_size_override("font_size", 13)
 		h_l.add_theme_color_override("font_color", Color("#FEF08A"))
 		ivb.add_child(h_l)
 		var b_l: Label = Label.new()
-		b_l.text = str(item[1])
+		b_l.text = str(item.get("body", ""))
 		b_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b_l.add_theme_font_size_override("font_size", 11)
 		ivb.add_child(b_l)
@@ -2510,6 +2688,10 @@ func _tick_chest_timers() -> void:
 			changed = true
 	if changed:
 		_refresh_chest_slots()
+	if _store_deals_rib != null and is_instance_valid(_store_deals_rib):
+		var rem_day_sec: int = 86400 - (int(Time.get_unix_time_from_system()) % 86400)
+		_store_deals_rib.title_text = "Tướng Tinh Tuyển Hôm Nay · Làm mới sau %s" % _format_hms(rem_day_sec)
+		_store_deals_rib.queue_redraw()
 	if _timed_chest_modal_lbl != null and is_instance_valid(_timed_chest_modal_lbl) and _timed_chest_modal_slot >= 0:
 		var rem_m: int = Session.get_chest_remaining(_timed_chest_modal_slot)
 		if rem_m <= 0:
@@ -2522,8 +2704,39 @@ func _tick_chest_timers() -> void:
 				_timed_chest_speedup_btn.text = "MỞ NGAY\n%d NGỌC" % _speedup_gem_cost(rem_m)
 
 
+func _on_victory_chest_pressed() -> void:
+	if Session == null:
+		_open_chest_reward(-2)
+		return
+	var vprog: Dictionary = Session.get_victory_crown_progress()
+	if bool(vprog.get("ready", false)):
+		_open_chest_reward(-2)
+	else:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+		if _vic_chest_btn != null:
+			UiFx.shake_control(_vic_chest_btn, 6.0, 0.22)
+
+
+func _on_ready_chest_pressed() -> void:
+	if Session == null:
+		_open_chest_reward()
+		return
+	var r_gems: int = int(Session.get_chests_config().get("readyOpenGems", 24))
+	if Session.spend_gems(r_gems):
+		_open_chest_reward()
+	else:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+		if _ready_chest_btn != null:
+			UiFx.shake_control(_ready_chest_btn, 6.0, 0.22)
+			_ready_chest_btn.text = "THIẾU NGỌC"
+			_ready_chest_btn.set_sparkle(false)
+			_ready_chest_btn.configure("silver")
+
+
 func _refresh_chest_slots() -> void:
-	var castle_lv: int = _header.castle_level if _header != null else 9
+	var castle_lv: int = Session.get_castle_level() if Session != null else (_header.castle_level if _header != null else 5)
 	var defaults_t: Array = (Session.get_chests_config().get("initialUnlockSeconds", [6852, 10800, 14400]) as Array) if Session != null else [6852, 10800, 14400]
 	for i: int in range(mini(3, _chest_slot_btns.size())):
 		var b: CcBevelButton = _chest_slot_btns[i]

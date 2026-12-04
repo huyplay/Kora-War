@@ -7,6 +7,7 @@ import { eventVfxEditor } from './vfx-editor';
 import { gameplayEditor } from './gameplay-editor';
 import { metaEditor } from './meta-editor';
 import { communicationEditor } from './communication-editor';
+import { computeDraftDiff } from './studio-tools';
 export function renderStudioPage(state: State, section: string, hero: string, selectedAsset: string): string {
   if (section === 'audio') return audioEditor(state);
   if (section === 'gameplay') return gameplayEditor(state.draft, state.ruleModules);
@@ -64,7 +65,8 @@ export function renderStudioPage(state: State, section: string, hero: string, se
   }
   function content(): string {
     const c = state.draft;
-    if (section === 'overview')
+    if (section === 'overview') {
+      const diffsCount = computeDraftDiff(state.published, c).length;
       return `<div class="welcome"><div><span class="eyebrow">BUILD WORLDS. BALANCE BATTLES.</span><h2>Thế giới Elyndra,<br>trong tay bạn.</h2><p>Chỉnh nội dung, xem trước asset và phát hành<br>một phiên bản thống nhất cho Kora War.</p><button class="gold" data-go="heroes">Mở Character Studio →</button></div><div class="studio-crystal">◈</div></div><div class="metrics">${[
         [c.heroes.length, 'Nhân vật'],
         [state.assets.length, 'Assets'],
@@ -74,7 +76,8 @@ export function renderStudioPage(state: State, section: string, hero: string, se
         .map(([n, l]) => `<article><b>${n}</b><span>${l}</span></article>`)
         .join(
           '',
-        )}</div><div class="columns"><article class="panel"><h3>Luồng phát hành</h3><ol><li>Upload model và ghi nguồn</li><li>Gán tướng, clip, map và VFX</li><li>Lưu nháp → Phát hành → Mở game</li></ol><a href="/" target="_blank" rel="noopener">Mở Kora War ↗</a></article><article class="panel"><h3>Hoạt động gần đây</h3>${auditList(state.audit.slice(0, 5))}</article></div>`;
+        )}</div><div class="columns"><article class="panel"><h3>Luồng phát hành</h3><p class="muted">${diffsCount > 0 ? `${diffsCount} thay đổi chờ phát hành.` : '✓ Đồng bộ với bản Live.'}</p><ol><li>Upload model và ghi nguồn</li><li>Gán tướng, clip, map và VFX</li><li>Lưu nháp → Phát hành → Mở game</li></ol><a href="/" target="_blank" rel="noopener">Mở Kora War ↗</a></article><article class="panel"><h3>Hoạt động gần đây</h3>${auditList(state.audit.slice(0, 5))}</article></div>`;
+    }
     if (section === 'heroes') {
       const h = c.heroes.find((h) => h.id === hero)!,
         index = c.heroes.indexOf(h);

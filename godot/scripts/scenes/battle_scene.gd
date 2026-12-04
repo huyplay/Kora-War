@@ -490,11 +490,19 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 		controller.sandbox_spawn_hero(0, "kael", 2, 2, -1.6)
 		controller.sandbox_spawn_hero(1, "brann", 2, 2, 2.0)
 		controller.sandbox_spawn_hero(1, "vesper", 2, 2, 3.1)
+		# Cast weaken first (0.40s warning), step 3 ticks (0.15s), then cast wind & haste (0.25s warning)
+		# and step 6 ticks (0.30s) so all 3 spells activate right around peak impact!
+		controller.sandbox_cast_spell(0, "weaken", 2, 2.4)
+		for _sp_w: int in range(3):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
 		controller.sandbox_cast_spell(0, "wind", 0, 1.6)
 		controller.sandbox_cast_spell(0, "haste", 1, -2.6)
-		controller.sandbox_cast_spell(0, "weaken", 2, 2.4)
-		# Step 9 ticks (0.45s): past wind (0.25s), haste (0.25s), and weaken (0.40s)
-		for _sp_t5: int in range(9):
+		for _sp_t5: int in range(6):
 			if sim.phase != "playing":
 				break
 			sim.step()

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { GameDatabase } from '../server/database';
 import { createGameServer } from '../server/http';
 import { defaultContent, upgradeContent, validateContent, type ContentConfig } from '../src/data/content';
+import { buildGodotContentPayload } from '../src/data/godot-export';
 import { migrateRuleModule, RULE_MODULES } from '../src/data/rule-modules';
 
 test('meta config validation enforces 10 stages, valid arena decks, quests, bossHero, phases, and daily modifier IDs', () => {
@@ -74,6 +75,24 @@ test('meta config validation enforces 10 stages, valid arena decks, quests, boss
     (c) => {
       c.meta!.events.milestones = [];
     },
+    (c) => {
+      c.meta!.vault.minCrackRatio = 1.5;
+    },
+    (c) => {
+      c.meta!.clan.maxMembers = c.meta!.clan.memberCount - 1;
+    },
+    (c) => {
+      c.meta!.clan.seedMessages[0].color = 'green';
+    },
+    (c) => {
+      c.meta!.events.milestones[1].id = c.meta!.events.milestones[0].id;
+    },
+    (c) => {
+      c.meta!.events.milestones[0].requiredWins = 0;
+    },
+    (c) => {
+      c.meta!.news = [];
+    },
   ];
 
   for (const mutate of mutations) {
@@ -133,12 +152,15 @@ test('SQLite startup non-destructively migrates existing DB missing meta module 
   assert.deepEqual(packet.content.meta, defaultContent().meta);
 });
 
-test('meta v1 -> v2 migration preserves custom v1 fields while backfilling v17 defaults', (t) => {
+test('meta v1 -> v3 and v2 -> v3 migrations preserve custom fields while backfilling v17/v18 defaults', (t) => {
   const v16Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
   delete v16Meta.starterProfile;
   delete v16Meta.castleLevel;
   delete v16Meta.rankTiers;
   delete v16Meta.events;
+  delete v16Meta.vault;
+  delete v16Meta.clan;
+  delete v16Meta.news;
   const v16Chests = v16Meta.chests as Record<string, unknown>;
   delete v16Chests.victoryCrowns;
   delete v16Chests.cardBonusCopies;
@@ -146,7 +168,7 @@ test('meta v1 -> v2 migration preserves custom v1 fields while backfilling v17 d
   ((v16Meta.campaign as { stages: { name: string }[] }).stages[0]).name = 'Custom Stage 1';
 
   const migrated = migrateRuleModule({ id: 'meta', schemaVersion: 1, data: v16Meta });
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
   const m = migrated.data as NonNullable<ContentConfig['meta']>;
   assert.equal(m.matchRewards.win.gold, 175);
   assert.equal(m.campaign.stages[0].name, 'Custom Stage 1');
@@ -156,43 +178,69 @@ test('meta v1 -> v2 migration preserves custom v1 fields while backfilling v17 d
   assert.equal(m.chests.victoryCrowns, 8);
   assert.deepEqual(m.chests.cardBonusCopies, [2, 3, 1]);
   assert.equal(m.events.milestones.length, 7);
+  assert.equal(m.vault.title, 'Kho Tinh Hoa');
+  assert.equal(m.clan.defaultName, 'Viet Nam No.1');
+  assert.equal(m.news.length, 3);
 
-  // Also test DB startup migration from schemaVersion 1 meta row
-  const dir = mkdtempSync(join(tmpdir(), 'kora-meta-v2-'));
+  // v2 -> v3 migration preserves custom v17 events/rankTiers/starterProfile
+  const v17Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
+  delete v17Meta.vault;
+  delete v17Meta.clan;
+  delete v17Meta.news;
+  const v17Events = v17Meta.events as Record<string, unknown>;
+  delete v17Events.seasonId;
+  delete v17Events.modeBadge;
+  delete v17Events.modeTitle;
+  v17Events.title = 'Custom Weekly Event';
+  v17Events.milestones = (v17Events.milestones as Record<string, unknown>[]).map((ms, i) => ({
+    iconKey: ms.iconKey,
+    label: i === 0 ? '2x' : ms.label,
+    highlight: ms.highlight,
+  }));
+  ((v17Meta.starterProfile as Record<string, number>)).gold = 9000;
+
+  const migratedV2 = migrateRuleModule({ id: 'meta', schemaVersion: 2, data: v17Meta });
+  assert.equal(migratedV2.schemaVersion, 3);
+  const m2 = migratedV2.data as NonNullable<ContentConfig['meta']>;
+  assert.equal(m2.starterProfile.gold, 9000);
+  assert.equal(m2.events.title, 'Custom Weekly Event');
+  assert.equal(m2.events.seasonId, 'elyndra-w1');
+  assert.equal(m2.events.modeBadge, '5★');
+  assert.equal(m2.events.milestones[0].id, 'ev_m1');
+  assert.equal(m2.events.milestones[0].label, '2x');
+  assert.equal(m2.events.milestones[0].requiredWins, 1);
+  assert.equal(m2.vault.bankPerWin.gold, 180);
+  assert.equal(m2.clan.seedMessages.length, 4);
+
+  // Also test DB startup migration from schemaVersion 2 meta row
+  const dir = mkdtempSync(join(tmpdir(), 'kora-meta-v3-'));
   let db = new GameDatabase(dir, 'test-password');
   t.after(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const v16Content = defaultContent();
-  (v16Content as unknown as { meta: unknown }).meta = v16Meta;
-  const v16Json = JSON.stringify(v16Content);
-  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(v16Json, v16Json);
+  const v17Content = defaultContent();
+  (v17Content as unknown as { meta: unknown }).meta = v17Meta;
+  const v17Json = JSON.stringify(v17Content);
+  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(v17Json, v17Json);
   db.db
-    .prepare("UPDATE rule_modules SET schema_version=1, payload=? WHERE module_id='meta'")
-    .run(JSON.stringify(v16Meta));
+    .prepare("UPDATE rule_modules SET schema_version=2, payload=? WHERE module_id='meta'")
+    .run(JSON.stringify(v17Meta));
   db.close();
 
   db = new GameDatabase(dir, 'test-password');
   const pubMeta = db.config().published.meta!;
-  assert.equal(pubMeta.matchRewards.win.gold, 175);
-  assert.equal(pubMeta.campaign.stages[0].name, 'Custom Stage 1');
-  assert.equal(pubMeta.chests.victoryCrowns, 8);
-  assert.equal(pubMeta.rankTiers.length, 8);
-  assert.equal(db.ruleModules.read('published').find((mod) => mod.id === 'meta')!.schemaVersion, 2);
+  assert.equal(pubMeta.starterProfile.gold, 9000);
+  assert.equal(pubMeta.events.title, 'Custom Weekly Event');
+  assert.equal(pubMeta.vault.baseGemCost, 120);
+  assert.equal(pubMeta.clan.tag, 'VN1');
+  assert.equal(pubMeta.news.length, 3);
+  assert.equal(db.ruleModules.read('published').find((mod) => mod.id === 'meta')!.schemaVersion, 3);
 });
 
-test('exported godot/data/content.json contains exact meta, items, communication, and presentation parity', () => {
+test('buildGodotContentPayload matches exported godot/data/content.json identically', () => {
   const raw = readFileSync(resolve('godot/data/content.json'), 'utf8');
-  const parsed = JSON.parse(raw) as {
-    meta?: unknown;
-    items?: unknown;
-    communication?: unknown;
-    presentation?: unknown;
-  };
-  const def = defaultContent();
-  assert.deepEqual(parsed.meta, def.meta);
-  assert.deepEqual(parsed.items, def.items);
-  assert.deepEqual(parsed.communication, def.communication);
-  assert.deepEqual(parsed.presentation, def.presentation);
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const built = JSON.parse(JSON.stringify(buildGodotContentPayload(defaultContent()))) as Record<string, unknown>;
+  assert.deepEqual(parsed, built);
 });

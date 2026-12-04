@@ -306,6 +306,69 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 
 	gd_content["meta"] = meta_backup
 
+	# v18 Persistent Meta Loops Tests: Shards, Victory Crowns, Vault, Clan, Events, News
+	sess.set("save_data", sess.call("default_save"))
+	# 1. cardCopies
+	t.assert_eq(int(sess.call("get_card_copies", "solan")), 0, "v18: initial solan cardCopies is 0")
+	sess.call("add_card_copies", { "solan": 2, "lyra": 3 })
+	t.assert_eq(int(sess.call("get_card_copies", "solan")), 2, "v18: add_card_copies credits solan")
+	t.assert_eq(int(sess.call("get_card_copies", "lyra")), 3, "v18: add_card_copies credits lyra")
+
+	# 2. victoryCrowns gating & overflow preservation
+	var vc0: Dictionary = sess.call("get_victory_crown_progress") as Dictionary
+	t.assert_eq(int(vc0.get("crowns", 0)), 1, "v18: initial victoryCrowns == 1")
+	t.assert_true(not bool(vc0.get("ready", true)), "v18: victory chest gated when 1 < 8")
+	t.assert_true(not bool(sess.call("consume_victory_chest")), "v18: consume_victory_chest fails when not ready")
+	(sess.get("save_data") as Dictionary)["victoryCrowns"] = 10
+	var vc1: Dictionary = sess.call("get_victory_crown_progress") as Dictionary
+	t.assert_true(bool(vc1.get("ready", false)), "v18: victory chest ready when 10 >= 8")
+	t.assert_true(bool(sess.call("consume_victory_chest")), "v18: consume_victory_chest succeeds")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("victoryCrowns", 0)), 2, "v18: consume_victory_chest preserves overflow (10 - 8 == 2)")
+
+	# 3. Aether Vault banking & crack_vault()
+	var vs0: Dictionary = sess.call("get_vault_state") as Dictionary
+	t.assert_eq(int(vs0.get("fillPercent", 0)), 40, "v18: default vault starts at 40% fill")
+	t.assert_true(bool(vs0.get("crackable", false)), "v18: default vault >= 25% is crackable")
+	var pre_v_gold: int = int((sess.get("save_data") as Dictionary).get("gold", 0))
+	var pre_v_gems: int = int((sess.get("save_data") as Dictionary).get("gems", 0))
+	var crack_res: Dictionary = sess.call("crack_vault") as Dictionary
+	t.assert_eq(int(crack_res.get("gold", 0)), 480, "v18: crack_vault returns banked 480 gold")
+	t.assert_eq(int(crack_res.get("newTier", 0)), 2, "v18: crack_vault advances vault tier to 2")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), pre_v_gold + 480, "v18: crack_vault grants gold")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gems", 0)), pre_v_gems - 120, "v18: crack_vault deducts 120 gems")
+	var vs1: Dictionary = sess.call("get_vault_state") as Dictionary
+	t.assert_true(not bool(vs1.get("crackable", true)), "v18: empty vault is not crackable")
+	sess.call("record_match_result", 0, [{ "damage": 800.0 }], 2, "solan", 800.0, [])
+	var vs2: Dictionary = sess.call("get_vault_state") as Dictionary
+	t.assert_eq(int(vs2.get("gold", 0)), 180, "v18: win banks 180 gold into vault")
+
+	# 4. Clan chat & request cooldown
+	var pre_clan_solan: int = int(sess.call("get_card_copies", "solan"))
+	var cl_req1: Dictionary = sess.call("request_clan_card", "solan") as Dictionary
+	t.assert_eq(int(cl_req1.get("copies", 0)), 2, "v18: request_clan_card grants 2 copies")
+	t.assert_eq(int(sess.call("get_card_copies", "solan")), pre_clan_solan + 2, "v18: solan copies increased by +2")
+	var cl_req2: Dictionary = sess.call("request_clan_card", "solan") as Dictionary
+	t.assert_true(cl_req2.is_empty(), "v18: request_clan_card blocked by cooldown")
+	t.assert_true(bool(sess.call("post_clan_chat", "Hello clan!")), "v18: post_clan_chat succeeds")
+	t.assert_true(not bool(sess.call("post_clan_chat", "   ")), "v18: blank clan chat rejected")
+	var cl_st: Dictionary = sess.call("get_clan_state") as Dictionary
+	t.assert_eq(str(((cl_st.get("messages", []) as Array)[0] as Dictionary).get("text", "")), "Hello clan!", "v18: posted clan message appears first")
+
+	# 5. Event Milestones & Season Reset
+	var ev_cnt_before: int = int(sess.call("claimable_event_count"))
+	t.assert_true(ev_cnt_before >= 1, "v18: at least 1 event milestone claimable")
+	var ev_cl: Dictionary = sess.call("claim_event_milestone", "ev_m1") as Dictionary
+	t.assert_eq(int(ev_cl.get("gold", 0)), 150, "v18: claim_event_milestone ev_m1 grants 150 gold")
+	t.assert_true((sess.call("claim_event_milestone", "ev_m1") as Dictionary).is_empty(), "v18: duplicate milestone claim blocked")
+	var meta_s2: Dictionary = meta_backup.duplicate(true)
+	(meta_s2["events"] as Dictionary)["seasonId"] = "elyndra-w2"
+	gd_content["meta"] = meta_s2
+	var ev_s2: Dictionary = sess.call("get_event_progress") as Dictionary
+	t.assert_eq(str(ev_s2.get("seasonId", "")), "elyndra-w2", "v18: season change syncs new seasonId")
+	t.assert_eq(int(ev_s2.get("wins", -1)), 0, "v18: season change resets event wins to 0")
+	gd_content["meta"] = meta_backup
+	t.assert_true((sess.call("get_news_items") as Array).size() >= 3, "v18: get_news_items returns >= 3 items")
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

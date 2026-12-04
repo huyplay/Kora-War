@@ -10,6 +10,8 @@ var vfx: VfxPool = null
 
 var _struct_key: String = "tower"
 var _collapsed: bool = false
+var _half_damaged: bool = false
+var _core_low_danger: bool = false
 var _side: int = 0
 var _height: float = 4.2
 var _last_hp: float = -1.0
@@ -24,6 +26,7 @@ var _ring_mat: StandardMaterial3D = null
 var _smoke_particles: CPUParticles3D = null
 var _fire_particles: CPUParticles3D = null
 var _crater_node: Node3D = null
+var _crack_node: Node3D = null
 var _recoil_tw: Tween = null
 
 
@@ -34,6 +37,8 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	vfx = p_vfx
 	_last_hp = -1.0
 	_collapsed = false
+	_half_damaged = false
+	_core_low_danger = false
 
 	model = HeroModel.new()
 	model.name = "Model"
@@ -100,7 +105,16 @@ func _process(delta: float) -> void:
 	if _dot_fct_cd > 0.0:
 		_dot_fct_cd = maxf(0.0, _dot_fct_cd - delta)
 	if _turret_orb != null:
-		_turret_orb.rotation.y = _time_acc * 1.9
+		if _core_low_danger:
+			_turret_orb.rotation.y = _time_acc * 5.2
+			if _orb_mat != null:
+				var pulse: float = 0.5 + 0.5 * sin(_time_acc * 9.0)
+				var dcol: Color = Color("#EF4444").lerp(Color("#F97316"), pulse)
+				_orb_mat.albedo_color = dcol.lightened(0.2)
+				_orb_mat.emission = dcol
+				_orb_mat.emission_energy_multiplier = 2.6 + pulse * 1.4
+		else:
+			_turret_orb.rotation.y = _time_acc * 1.9
 		_turret_orb.position.y = (_height - 0.32) + sin(_time_acc * 3.2) * 0.10
 
 
@@ -139,7 +153,41 @@ func update_hp(hp: float, max_hp: float) -> void:
 				_dot_fct_cd = 0.25
 	_last_hp = hp
 
+	if hp >= max_hp * 0.99 and (_half_damaged or _core_low_danger or _collapsed):
+		_collapsed = false
+		_half_damaged = false
+		_core_low_danger = false
+		if model != null:
+			model.position.y = 0.0
+			model.rotation.z = 0.0
+			model.scale = Vector3.ONE
+		if _crack_node != null and is_instance_valid(_crack_node):
+			_crack_node.visible = false
+		if _crater_node != null and is_instance_valid(_crater_node):
+			_crater_node.visible = false
+		if _turret_orb != null:
+			_turret_orb.visible = true
+		if _base_ring != null:
+			_base_ring.visible = true
+		if hp_bar != null:
+			hp_bar.visible = true
+		if _orb_mat != null:
+			var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+			_orb_mat.albedo_color = team_col.lightened(0.25)
+			_orb_mat.emission = team_col
+			_orb_mat.emission_energy_multiplier = 2.2
+
 	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+	_core_low_danger = (_struct_key == "core" and not _collapsed and hp > 0.0 and ratio < 0.35)
+	if not _collapsed and hp > 0.0 and ratio <= 0.50 and not _half_damaged:
+		_half_damaged = true
+		if model != null:
+			model.rotation.z = 0.065 if _side == 0 else -0.065
+			model.flash_rim(Color("#F97316"), 0.28)
+		if vfx != null:
+			vfx.tower_collapse_debris(global_position, 4)
+		_show_half_damage_cracks()
+
 	if _smoke_particles != null:
 		_smoke_particles.emitting = (not _collapsed and hp > 0.0 and ratio < 0.68)
 	if _fire_particles != null:
@@ -150,6 +198,9 @@ func update_hp(hp: float, max_hp: float) -> void:
 
 	if hp <= 0.0 and not _collapsed:
 		_collapsed = true
+		_core_low_danger = false
+		if _crack_node != null and is_instance_valid(_crack_node):
+			_crack_node.visible = false
 		if _smoke_particles != null:
 			_smoke_particles.emitting = false
 		if _fire_particles != null:
@@ -224,6 +275,35 @@ func _show_crater_decal() -> void:
 	emat.albedo_color = Color(0.96, 0.45, 0.09, 0.55)
 	ember.material_override = emat
 	_crater_node.add_child(ember)
+
+
+func _show_half_damage_cracks() -> void:
+	if _crack_node != null and is_instance_valid(_crack_node):
+		_crack_node.visible = true
+		return
+	_crack_node = Node3D.new()
+	_crack_node.name = "HalfHpCracks"
+	if model != null:
+		model.add_child(_crack_node)
+	else:
+		add_child(_crack_node)
+
+	var magma_mat: StandardMaterial3D = StandardMaterial3D.new()
+	magma_mat.albedo_color = Color("#FEF08A")
+	magma_mat.emission_enabled = true
+	magma_mat.emission = Color("#F97316")
+	magma_mat.emission_energy_multiplier = 2.6
+
+	var strip_bm: BoxMesh = BoxMesh.new()
+	strip_bm.size = Vector3(1.18 if _struct_key == "core" else 0.86, 0.09, 0.12)
+	for ci: int in range(2):
+		var crack: MeshInstance3D = MeshInstance3D.new()
+		crack.mesh = strip_bm
+		crack.material_override = magma_mat
+		var y_frac: float = 0.44 if ci == 0 else 0.57
+		crack.position = Vector3(0.0, _height * y_frac, 0.36 if ci == 0 else -0.34)
+		crack.rotation_degrees = Vector3(0.0, 18.0 if ci == 0 else -24.0, 28.0 if ci == 0 else -32.0)
+		_crack_node.add_child(crack)
 
 
 func _play_hit_recoil(dmg: int) -> void:

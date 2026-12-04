@@ -155,6 +155,7 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 
 	var left_vb: VBoxContainer = VBoxContainer.new()
 	left_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_vb.add_theme_constant_override("separation", 8)
 	mid_hb.add_child(left_vb)
 
 	var big_card: CardView = CardView.new()
@@ -166,6 +167,17 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 			if c_str == card_id:
 				deck_copies += 1
 	big_card.set_marker("count:%d" % maxi(1, deck_copies))
+	if not is_sp and Session != null:
+		var owned_shards: int = Session.get_card_copies(card_id)
+		var shard_pill: PanelContainer = PanelContainer.new()
+		shard_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#1A1330E8"), Color("#FACC15")))
+		left_vb.add_child(shard_pill)
+		var shard_lbl: Label = Label.new()
+		shard_lbl.text = "Mảnh sở hữu: %d" % owned_shards
+		shard_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		shard_lbl.add_theme_font_size_override("font_size", 13)
+		shard_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+		shard_pill.add_child(shard_lbl)
 
 	var stats_vb: VBoxContainer = VBoxContainer.new()
 	stats_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

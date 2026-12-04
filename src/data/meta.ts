@@ -88,10 +88,64 @@ export interface RankTierDef {
   minPoints: number;
   color: string;
 }
+export interface EventMilestoneReward {
+  gold: number;
+  gems: number;
+  xp: number;
+  cardCopies: number;
+}
 export interface EventMilestoneDef {
+  id: string;
   iconKey: string;
   label: string;
   highlight: boolean;
+  requiredWins: number;
+  reward: EventMilestoneReward;
+}
+export interface VaultBankReward {
+  gold: number;
+  xp: number;
+  fillPoints: number;
+}
+export interface VaultConfig {
+  enabled: boolean;
+  title: string;
+  maxTier: number;
+  baseCapacityGold: number;
+  goldCapacityPerTier: number;
+  baseCapacityXp: number;
+  xpCapacityPerTier: number;
+  baseGemCost: number;
+  gemCostPerTier: number;
+  bonusCardCopies: number;
+  minCrackRatio: number;
+  bankPerWin: VaultBankReward;
+  bankPerLoss: VaultBankReward;
+}
+export interface ClanSeedMessage {
+  sender: string;
+  role: string;
+  text: string;
+  color: string;
+  timeLabel: string;
+}
+export interface ClanConfig {
+  defaultName: string;
+  tag: string;
+  description: string;
+  memberCount: number;
+  maxMembers: number;
+  minRankPoints: number;
+  requestCooldownSec: number;
+  requestCardCopies: number;
+  requestXpBonus: number;
+  donateGoldReward: number;
+  donateXpReward: number;
+  seedMessages: ClanSeedMessage[];
+}
+export interface NewsAnnouncementDef {
+  title: string;
+  body: string;
 }
 export interface MetaConfig {
   starterProfile: {
@@ -123,12 +177,18 @@ export interface MetaConfig {
     };
     openReward: RewardBundle;
   };
+  vault: VaultConfig;
+  clan: ClanConfig;
   events: {
+    seasonId: string;
     title: string;
     subtitle: string;
     resetLabel: string;
+    modeBadge: string;
+    modeTitle: string;
     milestones: EventMilestoneDef[];
   };
+  news: NewsAnnouncementDef[];
   forge: {
     maxLevel: number;
     levelStatGrowth: number;
@@ -225,20 +285,144 @@ export function defaultMeta(): MetaConfig {
       },
       openReward: { gold: 120, gems: 15, xp: 80 },
     },
+    vault: {
+      enabled: true,
+      title: 'Kho Tinh Hoa',
+      maxTier: 10,
+      baseCapacityGold: 1500,
+      goldCapacityPerTier: 500,
+      baseCapacityXp: 400,
+      xpCapacityPerTier: 150,
+      baseGemCost: 120,
+      gemCostPerTier: 30,
+      bonusCardCopies: 3,
+      minCrackRatio: 0.25,
+      bankPerWin: { gold: 180, xp: 60, fillPoints: 25 },
+      bankPerLoss: { gold: 60, xp: 20, fillPoints: 10 },
+    },
+    clan: {
+      defaultName: 'Viet Nam No.1',
+      tag: 'VN1',
+      description: 'Bang hội Chiến Tướng Elyndra · Hỗ trợ mảnh tướng mỗi ngày!',
+      memberCount: 38,
+      maxMembers: 50,
+      minRankPoints: 800,
+      requestCooldownSec: 14400,
+      requestCardCopies: 2,
+      requestXpBonus: 35,
+      donateGoldReward: 25,
+      donateXpReward: 15,
+      seedMessages: [
+        {
+          sender: 'Chiến Tướng',
+          role: 'Trưởng Lão',
+          text: 'Vừa ghép Solan 3★ chiến thắng hoàn hảo!',
+          color: '#4ADE80',
+          timeLabel: '2 phút',
+        },
+        {
+          sender: 'ToBi MG',
+          role: 'Phó Bang',
+          text: 'Có anh em nào test đội hình Bình Minh 6 không?',
+          color: '#FFFFFF',
+          timeLabel: '15 phút',
+        },
+        {
+          sender: 'LyraMain',
+          role: 'Thành Viên',
+          text: 'Đã hiến tặng 3 thẻ Lyra cho kho bang hội',
+          color: '#FACC15',
+          timeLabel: '1 giờ',
+        },
+        {
+          sender: 'Nami369',
+          role: 'Thành Viên',
+          text: 'Đã gia nhập bang hội Viet Nam No.1',
+          color: '#4ADE80',
+          timeLabel: '3 giờ',
+        },
+      ],
+    },
     events: {
+      seasonId: 'elyndra-w1',
       title: 'PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA',
       subtitle: 'Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!',
       resetLabel: 'CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p',
+      modeBadge: '5★',
+      modeTitle: 'Đấu Trường Cấm & Chọn',
       milestones: [
-        { iconKey: 'silver', label: '1x', highlight: true },
-        { iconKey: 'gold', label: '1x', highlight: false },
-        { iconKey: 'card', label: '86x', highlight: false },
-        { iconKey: 'card_gold', label: '11x', highlight: false },
-        { iconKey: 'coin', label: '550x', highlight: false },
-        { iconKey: 'card_epic', label: '2x', highlight: false },
-        { iconKey: 'magic', label: 'Chọn', highlight: false },
+        {
+          id: 'ev_m1',
+          iconKey: 'silver',
+          label: '1x',
+          highlight: true,
+          requiredWins: 1,
+          reward: { gold: 150, gems: 10, xp: 80, cardCopies: 1 },
+        },
+        {
+          id: 'ev_m2',
+          iconKey: 'gold',
+          label: '1x',
+          highlight: false,
+          requiredWins: 2,
+          reward: { gold: 250, gems: 20, xp: 120, cardCopies: 2 },
+        },
+        {
+          id: 'ev_m3',
+          iconKey: 'card',
+          label: '86x',
+          highlight: false,
+          requiredWins: 4,
+          reward: { gold: 100, gems: 0, xp: 100, cardCopies: 3 },
+        },
+        {
+          id: 'ev_m4',
+          iconKey: 'card_gold',
+          label: '11x',
+          highlight: false,
+          requiredWins: 6,
+          reward: { gold: 200, gems: 10, xp: 140, cardCopies: 4 },
+        },
+        {
+          id: 'ev_m5',
+          iconKey: 'coin',
+          label: '550x',
+          highlight: false,
+          requiredWins: 8,
+          reward: { gold: 550, gems: 0, xp: 80, cardCopies: 0 },
+        },
+        {
+          id: 'ev_m6',
+          iconKey: 'card_epic',
+          label: '2x',
+          highlight: false,
+          requiredWins: 10,
+          reward: { gold: 300, gems: 25, xp: 180, cardCopies: 5 },
+        },
+        {
+          id: 'ev_m7',
+          iconKey: 'magic',
+          label: 'Chọn',
+          highlight: false,
+          requiredWins: 14,
+          reward: { gold: 500, gems: 50, xp: 250, cardCopies: 6 },
+        },
       ],
     },
+    news: [
+      {
+        title: 'ĐẤU ONLINE PvP & CẤM CHỌN 1v1',
+        body: 'Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!',
+      },
+      {
+        title: 'RẠP PHÁT LẠI REPLAY 3D',
+        body: 'Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×.',
+      },
+      {
+        title: 'LÒ RÈN & LƯU TRỮ NGUYÊN TỬ',
+        body: 'Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu.',
+      },
+    ],
     forge: {
       maxLevel: 20,
       levelStatGrowth: 0.05,
@@ -819,7 +1003,7 @@ export function defaultMeta(): MetaConfig {
   };
 }
 
-/** Non-destructively backfill missing v17 fields onto older v16 MetaConfig objects. */
+/** Non-destructively backfill missing v17/v18 fields onto older v16/v17 MetaConfig objects. */
 export function upgradeMeta(raw: unknown): MetaConfig {
   const def = defaultMeta();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -828,7 +1012,35 @@ export function upgradeMeta(raw: unknown): MetaConfig {
   const rStarter =
     r.starterProfile && typeof r.starterProfile === 'object' ? r.starterProfile : undefined;
   const rCastle = r.castleLevel && typeof r.castleLevel === 'object' ? r.castleLevel : undefined;
-  const rEvents = r.events && typeof r.events === 'object' ? r.events : undefined;
+  const rVault = (r.vault && typeof r.vault === 'object' ? r.vault : undefined) as Partial<VaultConfig> | undefined;
+  const rClan = (r.clan && typeof r.clan === 'object' ? r.clan : undefined) as Partial<ClanConfig> | undefined;
+  const rEvents = (r.events && typeof r.events === 'object' ? r.events : undefined) as
+    | Partial<MetaConfig['events']>
+    | undefined;
+  const upgradedMilestones: EventMilestoneDef[] = Array.isArray(rEvents?.milestones)
+    ? rEvents.milestones.map((ms, idx) => {
+        const fb = def.events.milestones[idx] ?? {
+          id: `ev_m${idx + 1}`,
+          iconKey: 'silver',
+          label: '1x',
+          highlight: false,
+          requiredWins: (idx + 1) * 2,
+          reward: { gold: 150, gems: 10, xp: 80, cardCopies: 1 },
+        };
+        const mObj = (ms && typeof ms === 'object' ? ms : {}) as Partial<EventMilestoneDef>;
+        return {
+          id: mObj.id ?? fb.id,
+          iconKey: mObj.iconKey ?? fb.iconKey,
+          label: mObj.label ?? fb.label,
+          highlight: typeof mObj.highlight === 'boolean' ? mObj.highlight : fb.highlight,
+          requiredWins: mObj.requiredWins ?? fb.requiredWins,
+          reward:
+            mObj.reward && typeof mObj.reward === 'object'
+              ? { ...fb.reward, ...mObj.reward }
+              : fb.reward,
+        };
+      })
+    : def.events.milestones;
   return {
     ...def,
     ...r,
@@ -841,7 +1053,34 @@ export function upgradeMeta(raw: unknown): MetaConfig {
       victoryCrowns: rChests.victoryCrowns ?? def.chests.victoryCrowns,
       cardBonusCopies: rChests.cardBonusCopies ?? def.chests.cardBonusCopies,
     },
-    events: rEvents ? { ...def.events, ...rEvents } : def.events,
+    vault: rVault
+      ? {
+          ...def.vault,
+          ...rVault,
+          bankPerWin: rVault.bankPerWin ? { ...def.vault.bankPerWin, ...rVault.bankPerWin } : def.vault.bankPerWin,
+          bankPerLoss: rVault.bankPerLoss
+            ? { ...def.vault.bankPerLoss, ...rVault.bankPerLoss }
+            : def.vault.bankPerLoss,
+        }
+      : def.vault,
+    clan: rClan
+      ? {
+          ...def.clan,
+          ...rClan,
+          seedMessages: rClan.seedMessages ?? def.clan.seedMessages,
+        }
+      : def.clan,
+    events: rEvents
+      ? {
+          ...def.events,
+          ...rEvents,
+          seasonId: rEvents.seasonId ?? def.events.seasonId,
+          modeBadge: rEvents.modeBadge ?? def.events.modeBadge,
+          modeTitle: rEvents.modeTitle ?? def.events.modeTitle,
+          milestones: upgradedMilestones,
+        }
+      : def.events,
+    news: r.news ?? def.news,
   };
 }
 
@@ -898,7 +1137,10 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     'rankTiers',
     'matchRewards',
     'chests',
+    'vault',
+    'clan',
     'events',
+    'news',
     'forge',
     'deckPresets',
     'quests',
@@ -973,19 +1215,117 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
   num(m.chests.speedup.maxGems, 'chests.speedup.maxGems', m.chests.speedup.minGems, 10000, true);
   checkRewards(m.chests.openReward, 'chests.openReward');
 
+  // vault
+  const v = m.vault;
+  obj(v, 'vault', [
+    'enabled',
+    'title',
+    'maxTier',
+    'baseCapacityGold',
+    'goldCapacityPerTier',
+    'baseCapacityXp',
+    'xpCapacityPerTier',
+    'baseGemCost',
+    'gemCostPerTier',
+    'bonusCardCopies',
+    'minCrackRatio',
+    'bankPerWin',
+    'bankPerLoss',
+  ]);
+  if (typeof v.enabled !== 'boolean') fail('vault.enabled');
+  str(v.title, 'vault.title', 100);
+  num(v.maxTier, 'vault.maxTier', 1, 50, true);
+  num(v.baseCapacityGold, 'vault.baseCapacityGold', 0, 1000000, true);
+  num(v.goldCapacityPerTier, 'vault.goldCapacityPerTier', 0, 1000000, true);
+  num(v.baseCapacityXp, 'vault.baseCapacityXp', 0, 1000000, true);
+  num(v.xpCapacityPerTier, 'vault.xpCapacityPerTier', 0, 1000000, true);
+  num(v.baseGemCost, 'vault.baseGemCost', 0, 100000, true);
+  num(v.gemCostPerTier, 'vault.gemCostPerTier', 0, 100000, true);
+  num(v.bonusCardCopies, 'vault.bonusCardCopies', 0, 50, true);
+  num(v.minCrackRatio, 'vault.minCrackRatio', 0, 1);
+  for (const bk of ['bankPerWin', 'bankPerLoss'] as const) {
+    const br = v[bk];
+    obj(br, `vault.${bk}`, ['gold', 'xp', 'fillPoints']);
+    num(br.gold, `vault.${bk}.gold`, 0, 1000000, true);
+    num(br.xp, `vault.${bk}.xp`, 0, 1000000, true);
+    num(br.fillPoints, `vault.${bk}.fillPoints`, 0, 10000, true);
+  }
+
+  // clan
+  const cl = m.clan;
+  obj(cl, 'clan', [
+    'defaultName',
+    'tag',
+    'description',
+    'memberCount',
+    'maxMembers',
+    'minRankPoints',
+    'requestCooldownSec',
+    'requestCardCopies',
+    'requestXpBonus',
+    'donateGoldReward',
+    'donateXpReward',
+    'seedMessages',
+  ]);
+  str(cl.defaultName, 'clan.defaultName', 64);
+  str(cl.tag, 'clan.tag', 16);
+  str(cl.description, 'clan.description', 200);
+  num(cl.memberCount, 'clan.memberCount', 1, 100, true);
+  num(cl.maxMembers, 'clan.maxMembers', cl.memberCount, 100, true);
+  num(cl.minRankPoints, 'clan.minRankPoints', 0, 10000, true);
+  num(cl.requestCooldownSec, 'clan.requestCooldownSec', 60, 86400, true);
+  num(cl.requestCardCopies, 'clan.requestCardCopies', 1, 50, true);
+  num(cl.requestXpBonus, 'clan.requestXpBonus', 0, 5000, true);
+  num(cl.donateGoldReward, 'clan.donateGoldReward', 0, 5000, true);
+  num(cl.donateXpReward, 'clan.donateXpReward', 0, 5000, true);
+  if (!Array.isArray(cl.seedMessages) || cl.seedMessages.length < 1 || cl.seedMessages.length > 20)
+    fail('clan.seedMessages');
+  for (let i = 0; i < cl.seedMessages.length; i++) {
+    const msg = cl.seedMessages[i];
+    obj(msg, `clan.seedMessages[${i}]`, ['sender', 'role', 'text', 'color', 'timeLabel']);
+    str(msg.sender, `clan.seedMessages[${i}].sender`, 64);
+    str(msg.role, `clan.seedMessages[${i}].role`, 40);
+    str(msg.text, `clan.seedMessages[${i}].text`, 300);
+    if (typeof msg.color !== 'string' || !/^#[a-f\d]{6}$/i.test(msg.color))
+      fail(`clan.seedMessages[${i}].color`);
+    str(msg.timeLabel, `clan.seedMessages[${i}].timeLabel`, 40);
+  }
+
   // events
-  obj(m.events, 'events', ['title', 'subtitle', 'resetLabel', 'milestones']);
+  obj(m.events, 'events', ['seasonId', 'title', 'subtitle', 'resetLabel', 'modeBadge', 'modeTitle', 'milestones']);
+  str(m.events.seasonId, 'events.seasonId', 64);
   str(m.events.title, 'events.title', 200);
   str(m.events.subtitle, 'events.subtitle', 200);
   str(m.events.resetLabel, 'events.resetLabel', 200);
+  str(m.events.modeBadge, 'events.modeBadge', 32);
+  str(m.events.modeTitle, 'events.modeTitle', 120);
   if (!Array.isArray(m.events.milestones) || m.events.milestones.length < 1 || m.events.milestones.length > 12)
     fail('events.milestones');
+  const milestoneIds = new Set<string>();
   for (let i = 0; i < m.events.milestones.length; i++) {
     const ms = m.events.milestones[i];
-    obj(ms, `events.milestones[${i}]`, ['iconKey', 'label', 'highlight']);
+    obj(ms, `events.milestones[${i}]`, ['id', 'iconKey', 'label', 'highlight', 'requiredWins', 'reward']);
+    str(ms.id, `events.milestones[${i}].id`, 64);
+    if (milestoneIds.has(ms.id)) fail(`events.milestones[${i}].id`);
+    milestoneIds.add(ms.id);
     str(ms.iconKey, `events.milestones[${i}].iconKey`, 32);
     str(ms.label, `events.milestones[${i}].label`, 64);
     if (typeof ms.highlight !== 'boolean') fail(`events.milestones[${i}].highlight`);
+    num(ms.requiredWins, `events.milestones[${i}].requiredWins`, 1, 200, true);
+    obj(ms.reward, `events.milestones[${i}].reward`, ['gold', 'gems', 'xp', 'cardCopies']);
+    num(ms.reward.gold, `events.milestones[${i}].reward.gold`, 0, 1000000, true);
+    num(ms.reward.gems, `events.milestones[${i}].reward.gems`, 0, 1000000, true);
+    num(ms.reward.xp, `events.milestones[${i}].reward.xp`, 0, 1000000, true);
+    num(ms.reward.cardCopies, `events.milestones[${i}].reward.cardCopies`, 0, 100, true);
+  }
+
+  // news
+  if (!Array.isArray(m.news) || m.news.length < 1 || m.news.length > 12) fail('news');
+  for (let i = 0; i < m.news.length; i++) {
+    const item = m.news[i];
+    obj(item, `news[${i}]`, ['title', 'body']);
+    str(item.title, `news[${i}].title`, 120);
+    str(item.body, `news[${i}].body`, 400);
   }
 
   // forge

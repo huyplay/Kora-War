@@ -11,6 +11,7 @@ signal boss_spawned(info: Dictionary)
 signal boss_hp_changed(hp: float, max_hp: float)
 signal boss_phase(kind: String, label: String)
 signal boss_defeated()
+signal spell_impacted(spell_id: String, color: Color, side: int)
 
 const SFX_DEPLOY := "res://assets/audio/sfx/deploy.wav"
 const SFX_HIT := "res://assets/audio/sfx/hit.wav"
@@ -55,6 +56,8 @@ var _boss_dead_handled: bool = false
 var _swift_foes_applied: Dictionary = {}
 var _has_swift_foes: bool = false
 var _tracked_spell_zones: Dictionary = {}
+var _prev_ally_synergy_tiers: Dictionary = {}
+var _synergy_seeded: bool = false
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
@@ -90,6 +93,8 @@ func start_match(
 	_prev_enemy_tower_hp.clear()
 	_seen_merges.clear()
 	_tracked_spell_zones.clear()
+	_prev_ally_synergy_tiers.clear()
+	_synergy_seeded = false
 	recorded_commands.clear()
 	_replay_commands.clear()
 	_replay_cmd_idx = 0
@@ -210,6 +215,7 @@ func advance(delta: float) -> void:
 		track_tick_telemetry()
 		_consume_events()
 		_sync_spell_zones()
+		_check_synergy_tier_pulse()
 		if is_campaign:
 			_process_campaign_tick()
 		if is_sandbox and sim.phase == "ended":
@@ -299,11 +305,13 @@ func _sync_spell_zones() -> void:
 				"side": z_side,
 				"starts": float(z.get("starts", 0.0)),
 				"activated": false,
+				"color": col,
+				"pos": pos,
 			}
 			var warn_t: float = clampf(float(sp_cfg.get("warning", 0.4)), 0.18, 0.55)
 			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, warn_t, sp_id, z_side)
 			var sp_name: String = str(sp_cfg.get("name", sp_id.capitalize()))
-			vfx.skill_callout(pos, "✦ " + sp_name, z_side, 3.15)
+			vfx.skill_callout(pos, sp_name, z_side, 3.15, true)
 			if sp_id != "fire":
 				var castle_pos: Vector3 = Vector3(-13.5 if z_side == 0 else 13.5, 4.4, pos.z)
 				vfx.spell_launch_arc(castle_pos, pos + Vector3(0.0, 0.25, 0.0), sp_id, warn_t, col)
@@ -316,6 +324,11 @@ func _sync_spell_zones() -> void:
 		if not bool(rec.get("activated", false)) and sim.time + 1e-8 >= float(rec.get("starts", 0.0)):
 			rec["activated"] = true
 			if vfx.spell_activate(zid, sp_id, z_side):
+				var sp_col: Color = rec.get("color", Color("#38BDF8")) as Color
+				var z_pos: Vector3 = rec.get("pos", Vector3.ZERO) as Vector3
+				spell_impacted.emit(sp_id, sp_col, z_side)
+				if camera_rig != null and (sp_id == "fire" or sp_id == "lightning"):
+					camera_rig.punch_in(z_pos, 0.955, 0.18)
 				_apply_spell_impact_juice(sp_id)
 				_play_spell_impact_sfx(sp_id)
 		if not live_zones.has(zid) and bool(rec.get("activated", false)):
@@ -325,6 +338,45 @@ func _sync_spell_zones() -> void:
 	for old_zid: Variant in vfx.active_spell_zone_ids():
 		if not live_zones.has(old_zid) and not _tracked_spell_zones.has(old_zid):
 			vfx.spell_clear(int(old_zid))
+
+
+func _check_synergy_tier_pulse() -> void:
+	if sim == null or vfx == null or not sim.has_arena:
+		return
+	var active_list: Array[Dictionary] = SynergySystem.active_arena_tiers(sim, 0)
+	var cur_tiers: Dictionary = {}
+	for td: Dictionary in active_list:
+		var tid: String = str(td.get("id", ""))
+		if tid != "":
+			cur_tiers[tid] = int(td.get("tier", 0))
+
+	if not _synergy_seeded:
+		_synergy_seeded = true
+		_prev_ally_synergy_tiers = cur_tiers
+		return
+
+	for tid_var: Variant in cur_tiers.keys():
+		var tid: String = str(tid_var)
+		var tier_val: int = int(cur_tiers[tid])
+		if tier_val > int(_prev_ally_synergy_tiers.get(tid, 0)):
+			var positions: Array = []
+			for u: Dictionary in sim.units:
+				if int(u.get("side", -1)) != 0 or float(u.get("hp", 0.0)) <= 0.0:
+					continue
+				var hid: String = str(u.get("heroId", ""))
+				var hd: Dictionary = sim.heroes.get(hid, {}) as Dictionary
+				if str(hd.get("origin", "")) == tid or str(hd.get("role", "")) == tid:
+					var ulane: int = clampi(int(u.get("lane", 1)), 0, sim.lanes.size() - 1)
+					positions.append(Vector3(float(u.get("x", 0.0)), 0.0, sim.lanes[ulane]))
+			if not positions.is_empty():
+				var t_col: Color = Color("#FACC15")
+				if GameData != null:
+					var t_cfg: Dictionary = GameData.traits_origins.get(tid, GameData.traits_classes.get(tid, {})) as Dictionary
+					if not t_cfg.is_empty():
+						t_col = Color(str(t_cfg.get("color", "#FACC15")))
+				vfx.synergy_tier_pulse(positions, t_col)
+
+	_prev_ally_synergy_tiers = cur_tiers
 
 
 func _apply_spell_impact_juice(spell_id: String) -> void:
@@ -856,8 +908,9 @@ func _dispatch_event(ev: Dictionary) -> void:
 			if target_id > 0:
 				_seen_merges[merge_key] = true
 			if first_for_target:
+				var is_real_merge: bool = not bool(ev.get("synthetic", false))
 				if vfx != null:
-					vfx.star_up_vfx(to_pos, new_star)
+					vfx.star_up_vfx(to_pos, new_star, is_real_merge)
 				if AudioBus != null:
 					AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
 					if new_star >= 3:
@@ -870,6 +923,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 						camera_rig.punch_in(to_pos, 0.94, 0.24)
 					else:
 						camera_rig.add_trauma(0.22)
+						camera_rig.punch_in(to_pos, 0.975, 0.14)
 				if new_star >= 3:
 					_trigger_hit_stop(0.05)
 				if target_id > 0 and unit_views.has(target_id):
@@ -1155,6 +1209,7 @@ func sandbox_spawn_hero(side: int, hero_id: String, star_lv: int = 1, lane: int 
 			"heroId": hero_id,
 			"value": eff_star,
 			"targetId": new_id,
+			"synthetic": true,
 		})
 	_consume_events()
 	sync_views(1.0)
@@ -1186,17 +1241,24 @@ func sandbox_cast_spell(side: int, spell_id: String, lane: int = 1, x: float = 4
 	if sim == null:
 		return
 	var spells_cfg: Dictionary = sim.gameplay.get("spells", {}) as Dictionary
-	if not spells_cfg.has(spell_id):
+	var s: Dictionary = GameData.arena_spell(spell_id) if GameData != null else {}
+	if s.is_empty():
+		s = spells_cfg.get(spell_id, {}) as Dictionary
+	if s.is_empty():
 		return
-	var s: Dictionary = spells_cfg[spell_id] as Dictionary
-	var warn: float = float(s.get("warning", 0.3))
-	var dur: float = float(s.get("duration", 1.5))
+	# Ensure sim.gameplay.spells carries the full Arena override so SpellsSystem.update_spells executes authentic Arena rules
+	spells_cfg[spell_id] = s.duplicate(true)
+	sim.gameplay["spells"] = spells_cfg
+
+	var warn: float = float(s.get("warning", 0.0))
+	var dur: float = float(s.get("duration", 0.0))
+	var eff_lane: int = clampi(lane, 0, sim.lanes.size() - 1)
 	sim.event_id += 1
 	sim.spell_zones.append({
 		"id": sim.event_id,
 		"spellId": str(s.get("id", spell_id)),
 		"side": side,
-		"lane": clampi(lane, 0, sim.lanes.size() - 1),
+		"lane": eff_lane,
 		"x": x,
 		"starts": sim.time + warn,
 		"ends": sim.time + warn + dur,
@@ -1204,11 +1266,12 @@ func sandbox_cast_spell(side: int, spell_id: String, lane: int = 1, x: float = 4
 	sim.emit({
 		"type": "skill",
 		"side": side,
-		"lane": clampi(lane, 0, sim.lanes.size() - 1),
+		"lane": eff_lane,
 		"x": x,
 		"label": str(s.get("name", spell_id)),
 	})
 	_consume_events()
+	_sync_spell_zones()
 	sync_views(1.0)
 	state_changed.emit()
 
@@ -1243,6 +1306,8 @@ func sandbox_clear_units() -> void:
 	max_star_by_hero.clear()
 	_seen_merges.clear()
 	_tracked_spell_zones.clear()
+	_prev_ally_synergy_tiers.clear()
+	_synergy_seeded = false
 	_clear_unit_views()
 	if vfx != null:
 		vfx.clear_all_spell_zones()
@@ -1427,7 +1492,7 @@ func _process_campaign_tick() -> void:
 		sim.cores[1] = maxf(0.0, sim.cores[1] - sim.max_core * defeat_core_ratio)
 		var e_core_pos: Vector3 = Vector3(14.0, 0.0, 0.0)
 		if vfx != null:
-			vfx.star_up_vfx(e_core_pos, 3)
+			vfx.star_up_vfx(e_core_pos, 3, false)
 			vfx.big_burst(e_core_pos)
 		if camera_rig != null:
 			camera_rig.add_trauma(0.45)

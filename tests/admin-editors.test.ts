@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultContent } from '../src/data/content';
+import { buildGodotContentPayload } from '../src/data/godot-export';
 import { DAILY_MODIFIER_IDS } from '../src/data/meta';
 import { RULE_MODULES } from '../src/data/rule-modules';
 import { SPELLS } from '../src/data/spells';
 import { gameplayEditor } from '../src/admin/gameplay-editor';
 import { metaEditor } from '../src/admin/meta-editor';
+import {
+  computeDraftDiff,
+  extractImportedContent,
+  renderDiffDrawer,
+  renderStudioToolbar,
+} from '../src/admin/studio-tools';
 import { sections, type State } from '../src/admin/types';
 import { renderStudioPage } from '../src/admin/views';
 
@@ -21,10 +28,20 @@ test('gameplayEditor renders pacing phases, spellStructureMultiplier, arena.spel
   }));
   const html = gameplayEditor(c, modules);
 
-  // Rule modules manifest & combat.levelGrowth
+  // Rule modules manifest & combat.levelGrowth & shared deck badge
   assert.ok(html.includes('id="config-modules"'));
   assert.ok(html.includes('<code>meta</code>'));
   assert.ok(html.includes('data-path="gameplay.combat.levelGrowth"'));
+  assert.ok(html.includes('data-deck-status="gameplay.deck.defaultCards"'));
+  assert.ok(html.includes('data-deck-status="gameplay.deck.aiCards"'));
+  assert.ok(html.includes('Hợp lệ ✓'));
+  assert.ok(html.includes('Mana TB'));
+
+  const invalidDeckConfig = defaultContent();
+  invalidDeckConfig.gameplay!.deck.defaultCards = ['solan'];
+  const invalidHtml = gameplayEditor(invalidDeckConfig);
+  assert.ok(invalidHtml.includes('deck-badge invalid'));
+  assert.ok(invalidHtml.includes('⚠'));
 
   // Arena structure multiplier & pacing phases
   assert.ok(html.includes('data-path="gameplay.arena.spellStructureMultiplier"'));
@@ -87,7 +104,12 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   c.meta!.quests[0].title = '<script>alert(1)</script>';
   c.meta!.rankTiers[0].name = '<img src=x onerror=alert(2)>';
   c.meta!.events.title = '<b>Sự kiện</b>';
+  c.meta!.events.modeTitle = '<script>mode</script>';
   c.meta!.events.milestones[0].label = '<svg onload=alert(3)>';
+  c.meta!.vault.title = '<img src=v onerror=alert(4)>';
+  c.meta!.clan.seedMessages[0].text = '<i>clan</i>';
+  c.meta!.news[0].title = '<script>news</script>';
+  c.meta!.news[0].body = '<u>body</u>';
   const html = metaEditor(c);
 
   assert.ok(!html.includes('<script>alert(1)</script>'));
@@ -96,8 +118,18 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   assert.ok(html.includes('&lt;img src=x onerror=alert(2)&gt;'));
   assert.ok(!html.includes('<b>Sự kiện</b>'));
   assert.ok(html.includes('&lt;b&gt;Sự kiện&lt;/b&gt;'));
+  assert.ok(!html.includes('<script>mode</script>'));
+  assert.ok(html.includes('&lt;script&gt;mode&lt;/script&gt;'));
   assert.ok(!html.includes('<svg onload=alert(3)>'));
   assert.ok(html.includes('&lt;svg onload=alert(3)&gt;'));
+  assert.ok(!html.includes('<img src=v onerror=alert(4)>'));
+  assert.ok(html.includes('&lt;img src=v onerror=alert(4)&gt;'));
+  assert.ok(!html.includes('<i>clan</i>'));
+  assert.ok(html.includes('&lt;i&gt;clan&lt;/i&gt;'));
+  assert.ok(!html.includes('<script>news</script>'));
+  assert.ok(html.includes('&lt;script&gt;news&lt;/script&gt;'));
+  assert.ok(!html.includes('<u>body</u>'));
+  assert.ok(html.includes('&lt;u&gt;body&lt;/u&gt;'));
 
   // 0. starterProfile, castleLevel, rankTiers
   for (const k of ['gold', 'gems', 'xp', 'rankPoints']) {
@@ -136,16 +168,72 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
     assert.ok(html.includes(`data-path="meta.chests.openReward.${k}"`));
   }
 
-  // 2b. events & milestones
-  for (const k of ['title', 'subtitle', 'resetLabel']) {
-    assert.ok(html.includes(`data-path="meta.events.${k}"`));
+  // 2b. vault, clan, events & milestones, news (v3)
+  assert.ok(html.includes('data-bool="meta.vault.enabled"'));
+  for (const k of [
+    'title',
+    'maxTier',
+    'baseCapacityGold',
+    'goldCapacityPerTier',
+    'baseCapacityXp',
+    'xpCapacityPerTier',
+    'baseGemCost',
+    'gemCostPerTier',
+    'bonusCardCopies',
+    'minCrackRatio',
+  ]) {
+    assert.ok(html.includes(`data-path="meta.vault.${k}"`), `missing vault.${k}`);
+  }
+  for (const bk of ['bankPerWin', 'bankPerLoss'] as const) {
+    for (const k of ['gold', 'xp', 'fillPoints']) {
+      assert.ok(html.includes(`data-path="meta.vault.${bk}.${k}"`), `missing vault.${bk}.${k}`);
+    }
+  }
+
+  for (const k of [
+    'defaultName',
+    'tag',
+    'description',
+    'memberCount',
+    'maxMembers',
+    'minRankPoints',
+    'requestCooldownSec',
+    'requestCardCopies',
+    'requestXpBonus',
+    'donateGoldReward',
+    'donateXpReward',
+  ]) {
+    assert.ok(html.includes(`data-path="meta.clan.${k}"`), `missing clan.${k}`);
+  }
+  assert.ok(html.includes('data-meta-clan-msg-add'));
+  assert.ok(html.includes('data-meta-clan-msg-remove="0"'));
+  for (let i = 0; i < c.meta!.clan.seedMessages.length; i++) {
+    for (const k of ['sender', 'role', 'text', 'color', 'timeLabel']) {
+      assert.ok(html.includes(`data-path="meta.clan.seedMessages.${i}.${k}"`));
+    }
+  }
+
+  for (const k of ['seasonId', 'title', 'subtitle', 'resetLabel', 'modeBadge', 'modeTitle']) {
+    assert.ok(html.includes(`data-path="meta.events.${k}"`), `missing events.${k}`);
   }
   assert.ok(html.includes('data-meta-milestone-add'));
   assert.ok(html.includes('data-meta-milestone-remove="0"'));
   for (let i = 0; i < c.meta!.events.milestones.length; i++) {
+    assert.ok(html.includes(`data-path="meta.events.milestones.${i}.id"`));
     assert.ok(html.includes(`data-path="meta.events.milestones.${i}.iconKey"`));
     assert.ok(html.includes(`data-path="meta.events.milestones.${i}.label"`));
+    assert.ok(html.includes(`data-path="meta.events.milestones.${i}.requiredWins"`));
     assert.ok(html.includes(`data-bool="meta.events.milestones.${i}.highlight"`));
+    for (const rk of ['gold', 'gems', 'xp', 'cardCopies']) {
+      assert.ok(html.includes(`data-path="meta.events.milestones.${i}.reward.${rk}"`));
+    }
+  }
+
+  assert.ok(html.includes('data-meta-news-add'));
+  assert.ok(html.includes('data-meta-news-remove="0"'));
+  for (let i = 0; i < c.meta!.news.length; i++) {
+    assert.ok(html.includes(`data-path="meta.news.${i}.title"`));
+    assert.ok(html.includes(`data-path="meta.news.${i}.body"`));
   }
 
   // 3. forge
@@ -237,4 +325,57 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   ]) {
     assert.ok(html.includes(`data-path="meta.campaign.boss.${k}"`));
   }
+});
+
+test('studio-tools computes structural diffs, renders toolbar/drawer safely, and imports both ContentConfig and Godot JSON', () => {
+  const live = defaultContent();
+  const draft = structuredClone(live);
+  assert.deepEqual(computeDraftDiff(live, draft), []);
+
+  draft.meta!.vault.title = 'Kho <Moi>';
+  draft.gameplay!.startingMana = 6;
+  draft.meta!.news.push({ title: 'Tin moi', body: 'Chi tiet' });
+
+  const diffs = computeDraftDiff(live, draft);
+  assert.equal(diffs.length, 3);
+  assert.ok(diffs.some((d) => d.path === 'meta.vault.title' && d.after === 'Kho <Moi>'));
+  assert.ok(diffs.some((d) => d.path === 'gameplay.startingMana' && d.before === '4' && d.after === '6'));
+
+  const toolbarClean = renderStudioToolbar(0, false, '');
+  assert.ok(toolbarClean.includes('id="studio-search"'));
+  assert.ok(toolbarClean.includes('id="export-godot"'));
+  assert.ok(toolbarClean.includes('id="import-json-btn"'));
+  assert.ok(toolbarClean.includes('id="discard-draft" disabled'));
+  assert.ok(toolbarClean.includes('✓ Đồng bộ với bản Live'));
+
+  const toolbarDirty = renderStudioToolbar(diffs.length, true, 'vault');
+  assert.ok(toolbarDirty.includes('3 thay đổi chờ phát hành'));
+  assert.ok(!toolbarDirty.includes('id="discard-draft" disabled'));
+  assert.ok(toolbarDirty.includes('value="vault"'));
+
+  assert.equal(renderDiffDrawer(diffs, false), '');
+  const drawer = renderDiffDrawer(diffs, true);
+  assert.ok(drawer.includes('id="diff-drawer"'));
+  assert.ok(drawer.includes('meta.vault.title'));
+  assert.ok(!drawer.includes('Kho <Moi>'));
+  assert.ok(drawer.includes('Kho &lt;Moi&gt;'));
+
+  const manyDiffs = Array.from({ length: 120 }, (_, i) => ({
+    path: `field.${i}`,
+    before: String(i),
+    after: String(i + 1),
+  }));
+  const cappedDrawer = renderDiffDrawer(manyDiffs, true);
+  assert.ok(cappedDrawer.includes('Hiển thị 100 / 120'));
+  assert.ok(!cappedDrawer.includes('field.105'));
+
+  const godotPayload = buildGodotContentPayload(draft);
+  const importedFromGodot = extractImportedContent(godotPayload, live);
+  assert.equal(importedFromGodot.meta!.vault.title, 'Kho <Moi>');
+  assert.equal(importedFromGodot.gameplay!.startingMana, 6);
+
+  const importedFull = extractImportedContent(draft, live);
+  assert.equal(importedFull.meta!.news.length, draft.meta!.news.length);
+
+  assert.throws(() => extractImportedContent('not-an-object', live), /không hợp lệ/);
 });

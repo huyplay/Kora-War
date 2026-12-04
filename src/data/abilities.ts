@@ -90,4 +90,71 @@ export const ABILITIES: Record<string, AbilityDefinition> = {
       { kind: 'stun', targets: { group: 'nearEnemies', limit: 1 }, amount: 0, duration: 1 },
     ],
   },
+  seren: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'nearEnemies', radius: 2.5 }, amount: 60 },
+      { kind: 'stun', targets: { group: 'nearEnemies', radius: 2.5 }, amount: 0, duration: 1 },
+    ],
+  },
+  ezran: {
+    trigger: 'enemy',
+    effects: [{ kind: 'damage', targets: { group: 'nearEnemies', limit: 1 }, amount: 110 }],
+  },
+  faelynn: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'areaEnemies', radius: 3 }, amount: 70 },
+      { kind: 'slow', targets: { group: 'areaEnemies', radius: 3 }, amount: 0.6, duration: 2 },
+    ],
+  },
+  kira: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'nearEnemies', radius: 3, order: 'healthRatio', limit: 1 }, amount: 100 },
+      { kind: 'heal', targets: { group: 'self' }, amount: 40 },
+    ],
+  },
+  zhar: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'nearEnemies', radius: 2, order: 'health', limit: 1 }, amount: 140 },
+      { kind: 'heal', targets: { group: 'self' }, amount: 80 },
+    ],
+  },
+  vael: {
+    trigger: 'enemy',
+    effects: [{ kind: 'damage', targets: { group: 'nearEnemies', limit: 4 }, amount: 55 }],
+  },
+  isolde: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'areaEnemies', radius: 2.6 }, amount: 75 },
+      { kind: 'stun', targets: { group: 'areaEnemies', radius: 2.6 }, amount: 0, duration: 1.2 },
+    ],
+  },
+  bjorn: {
+    trigger: 'enemy',
+    effects: [
+      { kind: 'damage', targets: { group: 'nearEnemies', radius: 2.2 }, amount: 70 },
+      { kind: 'slow', targets: { group: 'nearEnemies', radius: 2.2 }, amount: 0.65, duration: 2 },
+    ],
+  },
+  zephyr: {
+    trigger: 'enemyOrAlly',
+    effects: [
+      { kind: 'shield', targets: { group: 'allies', order: 'healthRatio', limit: 2 }, amount: 80, cap: 220 },
+    ],
+  },
+  lumi: {
+    trigger: 'woundedAllies',
+    missingHp: 30,
+    effects: [
+      {
+        kind: 'heal',
+        targets: { group: 'allies', woundedOnly: true, order: 'healthRatio', limit: 3 },
+        amount: 60,
+      },
+    ],
+  },
 };

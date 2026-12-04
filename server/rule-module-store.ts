@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { validateContent, type ContentConfig } from '../src/data/content';
+import { upgradeContent, validateContent, type ContentConfig } from '../src/data/content';
 import {
   composeRuleModules,
   extractRuleModules,
@@ -69,7 +69,11 @@ export class RuleModuleStore {
             schemaChanged = true;
           }
           // Apply only explicit schema migrations; validate cross-module dependencies afterwards.
-          const content = composeRuleModules(config[scope], old);
+          let content = composeRuleModules(config[scope], old);
+          if (content.heroes.length === 10 && content.heroes.every((h) => config[scope].heroes.some((x) => x.id === h.id))) {
+            content = upgradeContent(content);
+            schemaChanged = true;
+          }
           validateContent(content);
           normalized[scope] = content;
           schemaChanged ||= old.some(

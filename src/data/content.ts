@@ -119,6 +119,12 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
   c.gameplay.board.quickSpawnX ??= defaultGameplay().board.quickSpawnX;
   c.communication ??= defaultCommunication();
   c.presentation ??= defaultPresentation();
+  if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {
+    const def = defaultContent();
+    for (const hero of def.heroes) if (!c.heroes.some((h) => h.id === hero.id)) c.heroes.push(hero);
+    for (const [id, ab] of Object.entries(def.abilities)) c.abilities[id] ??= ab;
+    for (const item of def.items) if (!c.items.some((i) => i.id === item.id)) c.items.push(item);
+  }
   return c;
 }
 export function validateContent(input: unknown): asserts input is ContentConfig {
@@ -130,9 +136,16 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
   const text = (s: unknown, max = 200) => typeof s === 'string' && s.length > 0 && s.length <= max;
   const asset = (s: unknown) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(s);
   const color = (s: unknown) => typeof s === 'string' && /^#[a-fA-F0-9]{6}$/.test(s);
-  if (!c || c.schema !== 1 || !Array.isArray(c.heroes) || c.heroes.length !== 10)
-    fail('Catalog phải có 10 tướng.');
-  if (new Set(c.heroes.map((h) => h.id)).size !== 10) fail('ID tướng bị trùng.');
+  if (!c || c.schema !== 1 || !Array.isArray(c.heroes))
+    fail(`Catalog phải có ${HEROES.length} tướng (hoặc 10 tướng gốc của bản cũ).`);
+  const ids = c.heroes.map((h) => h.id);
+  const uniqueIds = new Set(ids);
+  if (uniqueIds.size !== c.heroes.length) fail('ID tướng bị trùng.');
+  const legacyTen = HEROES.slice(0, 10).map((h) => h.id);
+  const validCount =
+    c.heroes.length === HEROES.length ||
+    (c.heroes.length === 10 && legacyTen.every((id) => uniqueIds.has(id)));
+  if (!validCount) fail(`Catalog phải có ${HEROES.length} tướng (hoặc 10 tướng gốc của bản cũ).`);
   for (const h of c.heroes) {
     const original = HEROES.find((o) => o.id === h.id);
     if (

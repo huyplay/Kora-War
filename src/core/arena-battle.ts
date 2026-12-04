@@ -15,6 +15,10 @@ export function arenaBattle(
   const gameplay = gameplayOf(content);
   validateCardDeck(cards, gameplay, true);
   validateCardDeck(enemyCards, gameplay, true);
+  const allowed = new Set(content.heroes.map((h) => h.id));
+  for (const id of [...cards, ...enemyCards]) {
+    if (!isSpell(id) && !allowed.has(id)) throw new Error('Tướng không có trong catalog hiện hành.');
+  }
   return new Battle(
     [...new Set(cards.filter((id) => !isSpell(id)))],
     difficulty,

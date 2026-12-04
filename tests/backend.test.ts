@@ -58,10 +58,24 @@ test('published configuration is copied per battle and player upgrade affects on
   c.heroes[0].hp = 1;
   b.play(0, 'solan', 1);
   assert.equal(b.units[0].maxHp, b.heroes.solan.hp * 1.05);
-  assert.throws(() => validateContent({ ...defaultContent(), heroes: [] }), /10/);
+  assert.throws(() => validateContent({ ...defaultContent(), heroes: [] }), /20/);
   const bad = defaultContent();
   bad.abilities.solan.effects[0].targets.limit = -1;
   assert.throws(() => validateContent(bad), /mục tiêu/);
+});
+test('existing players automatically receive card rows for newly added heroes on database startup', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kora-cards-migrate-'));
+  let db = new GameDatabase(dir, 'test-password');
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const p = db.player();
+  db.db.prepare("DELETE FROM cards WHERE player=? AND hero='seren'").run(p);
+  assert.equal(db.wallet(p).cards.some((c) => c.hero === 'seren'), false);
+  db.close();
+  db = new GameDatabase(dir, 'test-password');
+  assert.equal(db.wallet(p).cards.some((c) => c.hero === 'seren'), true);
 });
 test('server reconstructs a complete seeded match and rewards it once', (t) => {
   const db = setup(t),

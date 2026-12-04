@@ -5,7 +5,39 @@ import { COMPAT_GAMEPLAY, deckError, type GameplayConfig } from './gameplay';
 export const CARD_DECK_SIZE = 14;
 export const HAND_SIZE = 6;
 export const MAX_MULLIGAN = 2;
-export const DEFAULT_CARD_DECK = [...HEROES.map((hero) => hero.id), 'wind', 'fire', 'lightning', 'ice'];
+export const DEFAULT_CARD_DECK = [...HEROES.slice(0, 10).map((hero) => hero.id), 'wind', 'fire', 'lightning', 'ice'];
+export const DEFAULT_ARENA_DECK = [
+  'solan',
+  'solan',
+  'solan',
+  'seren',
+  'seren',
+  'lyra',
+  'lyra',
+  'ezran',
+  'ezran',
+  'aurelia',
+  'wind',
+  'fire',
+  'heal',
+  'shield',
+];
+export const ENEMY_ARENA_DECK = [
+  'nyx',
+  'nyx',
+  'nyx',
+  'vael',
+  'vael',
+  'zhar',
+  'zhar',
+  'kael',
+  'kael',
+  'bjorn',
+  'wind',
+  'fire',
+  'ice',
+  'weaken',
+];
 export const ENEMY_CARD_DECK = [
   'kael',
   'nyx',

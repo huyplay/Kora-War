@@ -35,7 +35,7 @@ export function defaultGameplay(): GameplayConfig {
       mulligan: 2,
       shuffle: true,
       recycle: true,
-      defaultCards: [...HEROES.map((h) => h.id), 'wind', 'fire', 'lightning', 'ice'],
+      defaultCards: [...HEROES.slice(0, 10).map((h) => h.id), 'wind', 'fire', 'lightning', 'ice'],
       aiCards: [
         'kael',
         'nyx',

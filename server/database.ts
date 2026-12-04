@@ -90,6 +90,8 @@ export class GameDatabase {
       this.db.close();
       throw e;
     }
+    for (const h of defaultContent().heroes)
+      this.db.prepare('INSERT OR IGNORE INTO cards(player,hero) SELECT id, ? FROM players').run(h.id);
   }
   transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');

@@ -58,6 +58,8 @@ func _ready() -> void:
 			call_deferred("_open_codex_modal")
 		elif QA.scenario == "ranking":
 			call_deferred("_open_ranking_modal")
+		elif QA.scenario == "pvp":
+			call_deferred("_open_pvp_modal")
 
 
 func _process(delta: float) -> void:
@@ -387,19 +389,30 @@ func _build_ui() -> void:
 		tap_btn.pressed.connect(func() -> void: _on_showcase_hero_tapped(cap_idx))
 		tap_hb.add_child(tap_btn)
 
-	# Stone League Rank Banner ("Cao Thủ I")
+	# Stone League Rank Banner ("Cao Thủ I") + Online PvP 1v1 Quick Room Button
+	var mid_row: HBoxContainer = HBoxContainer.new()
+	mid_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_row.add_theme_constant_override("separation", 8)
+	center_vb.add_child(mid_row)
+
 	var rank_plaque: PanelContainer = PanelContainer.new()
 	rank_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rank_plaque.custom_minimum_size = Vector2(230.0, 38.0)
+	rank_plaque.custom_minimum_size = Vector2(202.0, 38.0)
 	rank_plaque.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#94A3B8"), Color("#292536E8")))
-	center_vb.add_child(rank_plaque)
+	mid_row.add_child(rank_plaque)
 
 	_rank_lbl = Label.new()
 	_rank_lbl.text = "Cao Thủ I · Thường"
 	_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rank_lbl.add_theme_font_size_override("font_size", 17)
+	_rank_lbl.add_theme_font_size_override("font_size", 16)
 	_rank_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	rank_plaque.add_child(_rank_lbl)
+
+	var pvp_btn: CcBevelButton = CcBevelButton.new("🌐 PvP 1v1", "blue", 10.0)
+	pvp_btn.custom_minimum_size = Vector2(118.0, 38.0)
+	pvp_btn.add_theme_font_size_override("font_size", 14)
+	pvp_btn.pressed.connect(_open_pvp_modal)
+	mid_row.add_child(pvp_btn)
 
 	# Giant Chamfered Octagonal Royal Purple "CHIẾN ĐẤU" Button!
 	var battle_btn: CcBevelButton = CcBevelButton.new("CHIẾN ĐẤU", "purple", 22.0)
@@ -716,7 +729,13 @@ func _open_chest_reward() -> void:
 	ok_btn.custom_minimum_size = Vector2(220.0, 68.0)
 	ok_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ok_btn.add_theme_font_size_override("font_size", 21)
-	ok_btn.pressed.connect(_clear_modals)
+	ok_btn.pressed.connect(func() -> void:
+		if Session != null:
+			Session.add_currency(120, 15, 80)
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
+		_clear_modals()
+	)
 	bot_row.add_child(ok_btn)
 
 
@@ -801,8 +820,9 @@ func _open_store_modal() -> void:
 	deals_vb.add_child(cards_hb)
 
 	var pillar_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#646A73"), Color("#D4AF37"), Color("#2E3238"), 3, 8, 10, 10)
-	for deal_item: Array in [["lyra", "200 VÀNG"], ["solan", "600 VÀNG"], ["vesper", "1 200 VÀNG"]]:
+	for deal_item: Array in [["lyra", "200 VÀNG", 200], ["solan", "600 VÀNG", 600], ["vesper", "1 200 VÀNG", 1200]]:
 		var hid: String = str(deal_item[0])
+		var price_gold: int = int(deal_item[2])
 		var hd: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 		var rtier: int = CardView.rarity_for_cost(int(hd.get("cost", 3)))
 
@@ -840,7 +860,18 @@ func _open_store_modal() -> void:
 		buy_b.custom_minimum_size = Vector2(142.0, 42.0)
 		buy_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		buy_b.add_theme_font_size_override("font_size", 15)
-		buy_b.pressed.connect(_clear_modals)
+		var cap_id: String = hid
+		var cap_price: int = price_gold
+		buy_b.pressed.connect(func() -> void:
+			if Session != null and Session.forge_card(cap_id, cap_price, 60):
+				if AudioBus != null:
+					AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
+				buy_b.text = "ĐÃ MUA ✓"
+				buy_b.configure("green")
+				buy_b.disabled = true
+			else:
+				buy_b.text = "THIẾU VÀNG"
+		)
 		svb.add_child(buy_b)
 
 
@@ -1047,10 +1078,10 @@ func _open_clan_drawer() -> void:
 	chat_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(chat_hb)
 
-	var fb_btn: CcBevelButton = CcBevelButton.new("Giao Hữu\nNhanh", "amber", 8.0)
+	var fb_btn: CcBevelButton = CcBevelButton.new("Giao Hữu\nPvP 1v1", "amber", 8.0)
 	fb_btn.custom_minimum_size = Vector2(106.0, 46.0)
 	fb_btn.add_theme_font_size_override("font_size", 14)
-	fb_btn.pressed.connect(_on_quick_pressed)
+	fb_btn.pressed.connect(_open_pvp_modal)
 	chat_hb.add_child(fb_btn)
 
 	var chat_in: LineEdit = LineEdit.new()
@@ -1378,7 +1409,211 @@ func _next_seed() -> int:
 	return int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 
 
+func _open_pvp_modal() -> void:
+	var vb: VBoxContainer = _make_modal_shell("ĐẤU TRỰC TUYẾN PvP 1v1 · PHÒNG ĐẤU THỜI GIAN THỰC", Vector2(880.0, 520.0))
+
+	var srv_url: String = PvpClient.base_url if PvpClient != null else "http://127.0.0.1:8787"
+	var status_pill: PanelContainer = PanelContainer.new()
+	status_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#132822"), Color("#4ADE80")))
+	vb.add_child(status_pill)
+
+	var status_lbl: Label = Label.new()
+	status_lbl.text = "🟢 MÁY CHỦ PvP SẴN SÀNG · %s (ĐỒNG BỘ 20 Hz ĐỐI XỨNG)" % srv_url
+	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_lbl.add_theme_font_size_override("font_size", 13)
+	status_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+	status_pill.add_child(status_lbl)
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 14)
+	vb.add_child(cols)
+
+	# Left Card: Host / Create Room
+	var host_p: PanelContainer = PanelContainer.new()
+	host_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host_p.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#2B2344"), Color("#EAC165"), Color("#161126"), 3, 12, 16, 14))
+	cols.add_child(host_p)
+
+	var hvb: VBoxContainer = VBoxContainer.new()
+	hvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hvb.add_theme_constant_override("separation", 10)
+	host_p.add_child(hvb)
+
+	hvb.add_child(CcRibbonHeader.new("CHỦ PHÒNG · TẠO MÃ ĐẤU", "gold"))
+
+	var h_desc: Label = Label.new()
+	h_desc.text = "Tạo phòng đấu Arena 14 lá trên máy chủ và gửi mã phòng 12 ký tự cho bạn bè để giao chiến trực tiếp!"
+	h_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h_desc.add_theme_font_size_override("font_size", 13)
+	h_desc.add_theme_color_override("font_color", Color("#E2E8F0"))
+	hvb.add_child(h_desc)
+
+	var code_well: PanelContainer = PanelContainer.new()
+	code_well.custom_minimum_size = Vector2(0.0, 56.0)
+	code_well.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#120D1F"), Color("#FACC15"), 2, 10, 12, 8))
+	hvb.add_child(code_well)
+
+	var code_lbl: Label = Label.new()
+	var init_code: String = "A8F419C20E7B" if (QA != null and QA.active) else (PvpClient.room_code if (PvpClient != null and PvpClient.room_code != "") else "CHƯA TẠO PHÒNG")
+	code_lbl.text = init_code
+	code_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code_lbl.add_theme_font_size_override("font_size", 22)
+	code_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	code_well.add_child(code_lbl)
+
+	var wait_lbl: Label = Label.new()
+	wait_lbl.text = "⏳ Đang chờ Chiến Tướng thứ 2 vào phòng..." if (QA != null and QA.active) else "Nhấn [TẠO PHÒNG MỚI] để lấy mã phòng trực tuyến."
+	wait_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wait_lbl.add_theme_font_size_override("font_size", 13)
+	wait_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	hvb.add_child(wait_lbl)
+
+	var host_btns: HBoxContainer = HBoxContainer.new()
+	host_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	host_btns.add_theme_constant_override("separation", 10)
+	hvb.add_child(host_btns)
+
+	var create_b: CcBevelButton = CcBevelButton.new("TẠO PHÒNG MỚI", "green", 12.0)
+	create_b.custom_minimum_size = Vector2(184.0, 52.0)
+	create_b.add_theme_font_size_override("font_size", 16)
+	host_btns.add_child(create_b)
+
+	var copy_b: CcBevelButton = CcBevelButton.new("SAO CHÉP MÃ", "amber", 10.0)
+	copy_b.custom_minimum_size = Vector2(142.0, 52.0)
+	copy_b.add_theme_font_size_override("font_size", 14)
+	copy_b.pressed.connect(func() -> void:
+		if code_lbl.text != "" and code_lbl.text != "CHƯA TẠO PHÒNG":
+			DisplayServer.clipboard_set(code_lbl.text)
+			wait_lbl.text = "✓ Đã sao chép mã %s vào bộ nhớ tạm!" % code_lbl.text
+	)
+	host_btns.add_child(copy_b)
+
+	# Right Card: Join Room by Code
+	var join_p: PanelContainer = PanelContainer.new()
+	join_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join_p.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#2B2344"), Color("#38BDF8"), Color("#161126"), 3, 12, 16, 14))
+	cols.add_child(join_p)
+
+	var jvb: VBoxContainer = VBoxContainer.new()
+	jvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	jvb.add_theme_constant_override("separation", 10)
+	join_p.add_child(jvb)
+
+	jvb.add_child(CcRibbonHeader.new("KHÁCH MỜI · NHẬP MÃ PHÒNG", "crimson"))
+
+	var j_desc: Label = Label.new()
+	j_desc.text = "Nhập mã phòng từ người chơi khác để lập tức ghép trận đối kháng trực tuyến (hỗ trợ Đổi bài & Biểu cảm 2 chiều)."
+	j_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	j_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	j_desc.add_theme_font_size_override("font_size", 13)
+	j_desc.add_theme_color_override("font_color", Color("#E2E8F0"))
+	jvb.add_child(j_desc)
+
+	var code_in: LineEdit = LineEdit.new()
+	code_in.placeholder_text = "Nhập mã phòng 12 ký tự (VD: A8F419C20E7B)..."
+	code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_in.max_length = 24
+	code_in.custom_minimum_size = Vector2(0.0, 52.0)
+	code_in.add_theme_font_size_override("font_size", 18)
+	jvb.add_child(code_in)
+
+	var j_msg: Label = Label.new()
+	j_msg.text = "Bộ bài mang theo: 14 lá chuẩn Arena hiện tại của bạn"
+	j_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	j_msg.add_theme_font_size_override("font_size", 13)
+	j_msg.add_theme_color_override("font_color", Color("#C4B5FD"))
+	jvb.add_child(j_msg)
+
+	var join_btns: HBoxContainer = HBoxContainer.new()
+	join_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	join_btns.add_theme_constant_override("separation", 10)
+	jvb.add_child(join_btns)
+
+	var paste_b: CcBevelButton = CcBevelButton.new("DÁN MÃ", "stone", 10.0)
+	paste_b.custom_minimum_size = Vector2(116.0, 52.0)
+	paste_b.add_theme_font_size_override("font_size", 14)
+	paste_b.pressed.connect(func() -> void:
+		code_in.text = DisplayServer.clipboard_get().strip_edges().to_upper()
+	)
+	join_btns.add_child(paste_b)
+
+	var join_b: CcBevelButton = CcBevelButton.new("VÀO PHÒNG NGAY!", "purple", 12.0)
+	join_b.custom_minimum_size = Vector2(204.0, 52.0)
+	join_b.add_theme_font_size_override("font_size", 16)
+	join_btns.add_child(join_b)
+
+	create_b.pressed.connect(func() -> void:
+		if PvpClient == null:
+			return
+		create_b.disabled = true
+		wait_lbl.text = "Đang kết nối máy chủ tạo phòng..."
+		var deck_cards: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
+		var res: Dictionary = await PvpClient.create_room(deck_cards)
+		if not is_instance_valid(wait_lbl):
+			return
+		create_b.disabled = false
+		if res.has("error"):
+			wait_lbl.text = "⚠ " + str(res["error"])
+			wait_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+		else:
+			code_lbl.text = str(res.get("code", PvpClient.room_code))
+			wait_lbl.text = "⏳ Đang chờ đối thủ nhập mã %s..." % code_lbl.text
+			wait_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+	)
+
+	join_b.pressed.connect(func() -> void:
+		if PvpClient == null:
+			return
+		join_b.disabled = true
+		j_msg.text = "Đang vào phòng đấu..."
+		var deck_cards: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
+		var res: Dictionary = await PvpClient.join_room(code_in.text, deck_cards)
+		if not is_instance_valid(j_msg):
+			return
+		join_b.disabled = false
+		if res.has("error"):
+			j_msg.text = "⚠ " + str(res["error"])
+			j_msg.add_theme_color_override("font_color", Color("#FCA5A5"))
+		elif not bool(res.get("waiting", true)):
+			if Session != null:
+				Session.active_battle = null
+			Router.go("mulligan")
+	)
+
+	if PvpClient != null:
+		var on_room_pkt: Callable = func(pkt: Dictionary) -> void:
+			if not is_instance_valid(wait_lbl):
+				return
+			if not bool(pkt.get("waiting", true)) and str(pkt.get("code", "")) != "":
+				if Session != null:
+					Session.active_battle = null
+				Router.go("mulligan")
+		if not PvpClient.room_updated.is_connected(on_room_pkt):
+			PvpClient.room_updated.connect(on_room_pkt)
+		if QA == null or not QA.active:
+			_probe_pvp_health_for_label(status_lbl, status_pill, srv_url)
+
+
+func _probe_pvp_health_for_label(lbl: Label, pill: PanelContainer, srv_url: String) -> void:
+	var ok: bool = await PvpClient.check_health()
+	if not is_instance_valid(lbl) or not is_instance_valid(pill):
+		return
+	if ok:
+		lbl.text = "🟢 MÁY CHỦ PvP TRỰC TUYẾN SẴN SÀNG · %s" % srv_url
+		lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+		pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#132822"), Color("#4ADE80")))
+	else:
+		lbl.text = "🟠 MÁY CHỦ CHƯA BẬT (%s) — Chạy `npm run start` để mở PvP" % srv_url
+		lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#2E2112"), Color("#F59E0B")))
+
+
 func _on_draft_pressed() -> void:
+	if PvpClient != null and PvpClient.is_room_active():
+		PvpClient.leave_room()
 	if Session != null:
 		Session.match_seed = _next_seed()
 		Session.active_battle = null
@@ -1386,6 +1621,8 @@ func _on_draft_pressed() -> void:
 
 
 func _on_quick_pressed() -> void:
+	if PvpClient != null and PvpClient.is_room_active():
+		PvpClient.leave_room()
 	if Session != null:
 		Session.pending_player_deck = Session.get_deck()
 		Session.pending_enemy_deck = GameData.enemy_arena_deck.duplicate()

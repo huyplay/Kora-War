@@ -121,5 +121,21 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Thanh dock vàng ở Sảnh mở trực tiếp **Cẩm Nang 5 Tộc Nguyên Tố & 5 Hệ Chiến Đấu** và **Đường Danh Vọng / Bảng Xếp Hạng Cao Thủ**; chạm vào 3 tướng 3D trên bệ dung nham kích hoạt động tác chiến đấu + âm thanh vũ khí + cửa sổ `CardTooltip`.
    - `AudioBus` tổng hợp âm thanh 16-bit riêng cho từng hệ vũ khí (`guardian`, `vanguard`, `ranger`, `mage`, `support`), pháo trụ, cảnh báo lõi thành, kèn đồng chiến sự và tự động hạ nhạc nền (`duck_bgm`) khi nổ trụ hoặc tung tuyệt kỹ; `CameraRig` lia mượt theo trọng tâm giao tranh và thu phóng điện ảnh vào Lõi Thành khi kết trận.
 
+---
+
+## 6. Quy chuẩn Đấu Trực Tuyến PvP 1v1, Hướng Dẫn Tân Thủ & Lưu Trữ Nguyên Tử (`v6`)
+
+1. **Đấu Trực Tuyến PvP 1v1 Thời Gian Thực (`PvpClient` + `Lobby` + `Mulligan` + `BattleController` + `BattleHUD`):**
+   - `PvpClient` giao tiếp trực tiếp với máy chủ backend (`/api/player`, `/api/pvp/create`, `/api/pvp/join`, `/api/pvp/state`, `/api/pvp/command`, `/api/pvp/reaction`, `/api/pvp/leave`) kèm cookie phiên `kw_player`.
+   - Mọi toạ độ đơn vị, trụ, vùng phép, tay bài và biểu cảm 2 chiều được đồng bộ theo `OnlineState` đối xứng (`side = 0` luôn là người chơi cục bộ bên trái, `side = 1` là đối thủ bên phải).
+
+2. **Hướng Dẫn Tân Thủ Tương Tác Bàn Tay Vàng (`BattleHUD`):**
+   - Lần đầu vào trận (hoặc kịch bản `battle-tutorial`), bảng cố vấn chiến thuật góc phải-trên cùng **găng tay hoàng gia 3D chuyển động theo cung chấm vàng** dẫn người chơi qua 4 bước (*Thả Đỡ Đòn → Yểm trợ Đánh Xa/Pháp Sư → Hợp Nhất 2★ → Xung Kích Lõi Cộng Hưởng*), trao thưởng `+200 Vàng` khi hoàn tất và có nút `BỎ QUA` tức thì.
+
+3. **Lưu Trữ Nguyên Tử & Kinh Tế Lò Rèn Thật (`Session` + `CcHeaderBar` + `CardTooltip`):**
+   - `Session.save_to_disk` ghi ra tệp tạm `.tmp` rồi đổi tên nguyên tử sang `save.json` kèm bản sao lưu `.bak` tự động khôi phục khi tệp chính hỏng (`test_session.gd`).
+   - Toàn bộ Vàng, Ngọc, XP và `cardLevels` cập nhật trực tiếp khi mở rương, mua tướng ưu đãi hằng ngày, rèn thẻ trong `CardTooltip` và kết thúc trận đấu.
+
+
 
 

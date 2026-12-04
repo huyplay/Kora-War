@@ -38,6 +38,7 @@ var _prev_enemy_tower_hp: Dictionary = {}
 var _hit_stop_id: int = 0
 var _last_hit_sfx_msec: int = 0
 var _ended_reported: bool = false
+var is_online_pvp: bool = false
 
 
 func bind_scene(p_arena: ArenaBuilder, p_units: Node3D, p_vfx: VfxPool, p_cam: CameraRig) -> void:
@@ -66,8 +67,19 @@ func start_match(
 	hero_skills.clear()
 	_prev_enemy_tower_hp.clear()
 	_ended_reported = false
+	is_online_pvp = (PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
 
-	if Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
+	if is_online_pvp:
+		var p_deck_on: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
+		var e_deck_on: Array = GameData.enemy_arena_deck.duplicate()
+		sim = BattleFactory.arena_battle(p_deck_on, GameData.content, 1, e_deck_on, "normal")
+		sim.ai_enabled = false
+		sim.phase = "playing"
+		if not PvpClient.state_received.is_connected(_on_pvp_state_received):
+			PvpClient.state_received.connect(_on_pvp_state_received)
+		if not PvpClient.latest_state.is_empty():
+			apply_online_state(PvpClient.latest_state)
+	elif Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
 		sim = Session.active_battle
 		if sim.phase == "ready":
 			if not sim.mulligan_done[0]:
@@ -97,7 +109,15 @@ func start_match(
 
 
 func advance(delta: float) -> void:
-	if sim == null or sim.phase != "playing":
+	if sim == null:
+		return
+	if is_online_pvp:
+		sync_views(1.0)
+		state_changed.emit()
+		if sim.phase == "ended" and not _ended_reported:
+			_finish_match()
+		return
+	if sim.phase != "playing":
 		return
 	acc += delta * speed
 	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
@@ -114,6 +134,8 @@ func advance(delta: float) -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if PvpClient != null and PvpClient.state_received.is_connected(_on_pvp_state_received):
+		PvpClient.state_received.disconnect(_on_pvp_state_received)
 
 
 func sync_views(alpha: float) -> void:
@@ -196,12 +218,28 @@ func command_play_card(uid: int, world: Vector3) -> String:
 		var min_x: float = float(board.get("minX", -14.0))
 		var max_x: float = float(board.get("maxX", 14.0))
 		var cx: float = clampf(world.x, min_x, max_x)
+		if is_online_pvp:
+			var c_err: String = sim.can_cast(0, cid, lane, cx, uid)
+			if c_err != "":
+				return c_err
+			_send_online_play(cid, uid, lane, cx)
+			return ""
 		err = sim.cast(0, cid, lane, cx, uid)
 	else:
 		var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
 		if not bool(pick_res.get("valid", false)):
 			return "Triển khai trong vùng sáng bên mình."
-		err = sim.play(0, cid, int(pick_res["lane"]), world.x, uid)
+		var p_lane: int = int(pick_res["lane"])
+		if is_online_pvp:
+			var p_err: String = sim.can_play(0, cid, p_lane, world.x, uid)
+			if p_err != "":
+				return p_err
+			deploy_counts[cid] = int(deploy_counts.get(cid, 0)) + 1
+			if not max_star_by_hero.has(cid):
+				max_star_by_hero[cid] = 1
+			_send_online_play(cid, uid, p_lane, world.x)
+			return ""
+		err = sim.play(0, cid, p_lane, world.x, uid)
 		if err == "":
 			deploy_counts[cid] = int(deploy_counts.get(cid, 0)) + 1
 			if not max_star_by_hero.has(cid):
@@ -220,11 +258,103 @@ func command_pulse(world: Vector3) -> String:
 	if sim == null or sim.phase != "playing":
 		return "Trận đấu chưa sẵn sàng."
 	var lane: int = LaneSpace.nearest_lane(world.z)
+	if is_online_pvp:
+		_send_online_pulse(lane)
+		return ""
 	var err: String = sim.pulse(0, lane)
 	if err == "":
 		_consume_events()
 		state_changed.emit()
 	return err
+
+
+func _send_online_play(cid: String, uid: int, lane: int, x: float) -> void:
+	if PvpClient == null:
+		return
+	var err: String = await PvpClient.send_play(cid, uid, lane, x)
+	if err != "" and is_inside_tree():
+		toast.emit(err)
+
+
+func _send_online_pulse(lane: int) -> void:
+	if PvpClient == null:
+		return
+	var err: String = await PvpClient.send_pulse(lane)
+	if err != "" and is_inside_tree():
+		toast.emit(err)
+
+
+func _on_pvp_state_received(st: Dictionary, _pkt: Dictionary) -> void:
+	apply_online_state(st)
+
+
+func apply_online_state(st: Dictionary) -> void:
+	if sim == null or st.is_empty():
+		return
+	sim.tick = int(st.get("tick", sim.tick))
+	sim.time = float(st.get("time", sim.time))
+	sim.phase = str(st.get("phase", sim.phase))
+	sim.winner = st.get("winner", null)
+
+	var m_arr: Variant = st.get("mana", null)
+	if m_arr is Array and (m_arr as Array).size() >= 2:
+		sim.mana[0] = float((m_arr as Array)[0])
+		sim.mana[1] = float((m_arr as Array)[1])
+	var c_arr: Variant = st.get("cores", null)
+	if c_arr is Array and (c_arr as Array).size() >= 2:
+		sim.cores[0] = float((c_arr as Array)[0])
+		sim.cores[1] = float((c_arr as Array)[1])
+	var r_arr: Variant = st.get("resonance", null)
+	if r_arr is Array and (r_arr as Array).size() >= 2:
+		sim.resonance[0] = float((r_arr as Array)[0])
+		sim.resonance[1] = float((r_arr as Array)[1])
+
+	if st.get("stats", null) is Array and (st["stats"] as Array).size() >= 2:
+		sim.stats.clear()
+		sim.stats.append(((st["stats"] as Array)[0] as Dictionary).duplicate(true))
+		sim.stats.append(((st["stats"] as Array)[1] as Dictionary).duplicate(true))
+	if st.get("cooldowns", null) is Array and (st["cooldowns"] as Array).size() >= 2:
+		sim.cooldowns.clear()
+		sim.cooldowns.append(((st["cooldowns"] as Array)[0] as Dictionary).duplicate(true))
+		sim.cooldowns.append(((st["cooldowns"] as Array)[1] as Dictionary).duplicate(true))
+	if st.get("synergies", null) is Array and (st["synergies"] as Array).size() >= 2:
+		sim.synergies.clear()
+		sim.synergies.append(((st["synergies"] as Array)[0] as Dictionary).duplicate(true))
+		sim.synergies.append(((st["synergies"] as Array)[1] as Dictionary).duplicate(true))
+
+	if st.get("units", null) is Array:
+		sim.units.clear()
+		for u_var: Variant in (st["units"] as Array):
+			sim.units.append((u_var as Dictionary).duplicate(true))
+	if st.get("towers", null) is Array:
+		sim.towers.clear()
+		for t_var: Variant in (st["towers"] as Array):
+			sim.towers.append((t_var as Dictionary).duplicate(true))
+	if st.get("spellZones", null) is Array:
+		sim.spell_zones.clear()
+		for z_var: Variant in (st["spellZones"] as Array):
+			sim.spell_zones.append((z_var as Dictionary).duplicate(true))
+	if st.get("events", null) is Array:
+		sim.events.clear()
+		for ev_var: Variant in (st["events"] as Array):
+			sim.events.append((ev_var as Dictionary).duplicate(true))
+
+	if st.get("hands", null) is Array and (st["hands"] as Array).size() >= 1:
+		(sim.hands[0] as Array).clear()
+		for h_var: Variant in ((st["hands"] as Array)[0] as Array):
+			(sim.hands[0] as Array).append((h_var as Dictionary).duplicate(true))
+		var opp_cnt: int = int(st.get("opponentHandCount", 6))
+		(sim.hands[1] as Array).clear()
+		for oi: int in range(opp_cnt):
+			(sim.hands[1] as Array).append({ "id": "solan", "uid": oi })
+
+	track_tick_telemetry()
+	_consume_events()
+	sync_views(1.0)
+	hand_changed.emit()
+	state_changed.emit()
+	if sim.phase == "ended" and not _ended_reported:
+		_finish_match()
 
 
 func preview_card(uid: int, world: Vector3) -> Dictionary:
@@ -309,6 +439,8 @@ func preview_card(uid: int, world: Vector3) -> Dictionary:
 func surrender() -> void:
 	if sim == null or _ended_reported:
 		return
+	if is_online_pvp and PvpClient != null:
+		PvpClient.leave_room()
 	sim.winner = 1
 	sim.phase = "ended"
 	_finish_match()

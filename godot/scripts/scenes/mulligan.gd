@@ -70,14 +70,29 @@ func _setup_env() -> void:
 func _ensure_battle() -> void:
 	if Session != null and Session.active_battle != null and Session.active_battle.phase == "ready":
 		_sim = Session.active_battle
+		if PvpClient != null and PvpClient.is_room_active() and not PvpClient.latest_state.is_empty():
+			_sync_hand_from_pvp(PvpClient.latest_state)
 		return
 	var p_deck: Array = Session.pending_player_deck if (Session != null and not Session.pending_player_deck.is_empty()) else (Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate())
 	var e_deck: Array = Session.pending_enemy_deck if (Session != null and not Session.pending_enemy_deck.is_empty()) else GameData.enemy_arena_deck.duplicate()
 	var seed_val: int = 2026 if (QA != null and QA.active) else (Session.match_seed if Session != null else 20261013)
 	var diff: String = Session.match_difficulty if Session != null else "normal"
 	_sim = BattleFactory.arena_battle(p_deck, GameData.content, seed_val, e_deck, diff)
+	if PvpClient != null and PvpClient.is_room_active() and not PvpClient.latest_state.is_empty():
+		_sim.ai_enabled = false
+		_sync_hand_from_pvp(PvpClient.latest_state)
 	if Session != null:
 		Session.active_battle = _sim
+
+
+func _sync_hand_from_pvp(st: Dictionary) -> void:
+	if _sim == null:
+		return
+	var h_raw: Variant = st.get("hands", null)
+	if h_raw is Array and (h_raw as Array).size() > 0:
+		(_sim.hands[0] as Array).clear()
+		for c_var: Variant in ((h_raw as Array)[0] as Array):
+			(_sim.hands[0] as Array).append(c_var as Dictionary)
 
 
 func _build_ui() -> void:
@@ -178,6 +193,11 @@ func confirm() -> String:
 		return ""
 	if _sim == null:
 		return "Chưa tạo trận đấu."
+	if PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active):
+		_confirmed = true
+		_confirm_btn.text = "ĐANG ĐỒNG BỘ PvP..."
+		_submit_pvp_mulligan()
+		return ""
 	var err: String = _sim.mulligan(0, selected_uids)
 	if err != "":
 		_show_toast(err)
@@ -190,6 +210,20 @@ func confirm() -> String:
 		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
 	Router.go("battle")
 	return ""
+
+
+func _submit_pvp_mulligan() -> void:
+	var err: String = await PvpClient.send_mulligan(selected_uids)
+	if not is_inside_tree():
+		return
+	if err != "":
+		_confirmed = false
+		_confirm_btn.text = "XUẤT TRẬN NGAY!"
+		_show_toast(err)
+		return
+	if AudioBus != null:
+		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
+	Router.go("battle")
 
 
 func _show_toast(msg: String) -> void:

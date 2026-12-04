@@ -81,13 +81,14 @@ func refresh_from_session(override_title: String = "") -> void:
 		center_title = str(d.get("playerName", "Chiến Tướng"))
 		var wins: int = int(d.get("wins", 0))
 		var losses: int = int(d.get("losses", 0))
-		trophy_count = maxi(0, 1200 + wins * 28 - losses * 16)
-		castle_level = clampi(1 + int(d.get("highestStar", 1)) * 2 + wins / 3, 1, 12)
-		var cur_xp: int = 1800 + (wins * 240) % 1200
+		trophy_count = maxi(0, 1212 + wins * 28 - losses * 16)
+		var total_xp: int = int(d.get("xp", 2040))
+		castle_level = clampi(5 + total_xp / 3000, 1, 15)
+		var cur_xp: int = total_xp % 3000
 		xp_text = "%d/3000" % cur_xp
 		xp_ratio = float(cur_xp) / 3000.0
-		gems_count = 440 + wins * 15
-		gold_count = 7200 + wins * 120
+		gems_count = int(d.get("gems", 455))
+		gold_count = int(d.get("gold", 7320))
 	queue_redraw()
 
 

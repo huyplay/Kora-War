@@ -230,15 +230,23 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	xp_val.add_theme_font_size_override("font_size", 20)
 	xp_row.add_child(xp_val)
 
-	var forge_cost: int = cost * 400
-	var forge_btn: CcBevelButton = CcBevelButton.new("RÈN TINH HOA\n%d VÀNG" % forge_cost, "green" if deck_copies >= 1 else "silver", 12.0)
-	forge_btn.custom_minimum_size = Vector2(210.0, 56.0)
-	forge_btn.add_theme_font_size_override("font_size", 16)
+	var cur_lv: int = Session.get_card_level(card_id) if Session != null else 1
+	var forge_cost: int = cost * 300 + (cur_lv - 1) * 150
+	var forge_btn: CcBevelButton = CcBevelButton.new("RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if deck_copies >= 1 else "silver", 12.0)
+	forge_btn.custom_minimum_size = Vector2(216.0, 56.0)
+	forge_btn.add_theme_font_size_override("font_size", 15)
 	forge_btn.pressed.connect(func() -> void:
-		if AudioBus != null:
-			AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -2.0)
-		forge_btn.text = "ĐÃ RÈN THÀNH CÔNG ✓"
-		forge_btn.configure("amber")
+		if Session != null and Session.forge_card(card_id, forge_cost, cost * 50):
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -2.0)
+			var nlv: int = Session.get_card_level(card_id)
+			forge_btn.text = "ĐÃ RÈN CẤP %d ✓" % nlv
+			forge_btn.configure("amber")
+		else:
+			if AudioBus != null:
+				AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.02, -4.0)
+			forge_btn.text = "KHÔNG ĐỦ VÀNG"
+			forge_btn.configure("stone")
 	)
 	footer_hb.add_child(forge_btn)
 

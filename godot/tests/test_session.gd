@@ -45,7 +45,20 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_eq(int(after.get("wins", 0)), prev_wins + 1, "session: record_match_result increments wins")
 	t.assert_eq(int(after.get("highestStar", 1)), maxi(prev_star, 3), "session: record_match_result updates highestStar")
 
+	# Atomic .bak crash-recovery test + forge economy test
+	sess.call("save_to_disk", test_path)
+	t.assert_true(bool(sess.call("forge_card", "solan", 500, 100)), "session: forge_card spends gold and upgrades card")
+	t.assert_eq(int(sess.call("get_card_level", "solan")), 2, "session: solan forged to level 2")
+	sess.call("save_to_disk", test_path)
+	var bad_f: FileAccess = FileAccess.open(test_path, FileAccess.WRITE)
+	bad_f.store_string("{corrupted_json_crash")
+	bad_f.close()
+	sess.call("load_save", test_path)
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("wins", 0)), prev_wins + 1, "session: recovers from .bak when main save is corrupted")
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	if FileAccess.file_exists(test_path + ".bak"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))
 	sess.set("save_data", backup)
 	sess.call("save_to_disk")
 	return true

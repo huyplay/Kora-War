@@ -32,6 +32,11 @@ func default_save() -> Dictionary:
 		"wins": 0,
 		"losses": 0,
 		"highestStar": 1,
+		"gold": 7320,
+		"gems": 455,
+		"xp": 2040,
+		"cardLevels": {},
+		"pvpToken": "",
 		"tutorialSeen": false,
 		"settings": {
 			"masterVolume": 0.9,
@@ -42,31 +47,48 @@ func default_save() -> Dictionary:
 			"shakeStrength": 1.0,
 			"reduceFlash": false,
 			"difficulty": "normal",
+			"serverUrl": "http://127.0.0.1:8787",
 		},
 	}
 
 
 func load_save(path: String = SAVE_PATH) -> void:
 	var base: Dictionary = default_save()
-	if FileAccess.file_exists(path):
-		var raw: String = FileAccess.get_file_as_string(path)
-		var parsed: Variant = JSON.parse_string(raw)
-		if parsed is Dictionary:
-			base = _migrate_save(parsed as Dictionary, base)
+	var loaded_dict: Variant = null
+	for candidate: String in [path, path + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			var raw: String = FileAccess.get_file_as_string(candidate)
+			var j: JSON = JSON.new()
+			if j.parse(raw) == OK and j.data is Dictionary:
+				loaded_dict = j.data
+				break
+	if loaded_dict is Dictionary:
+		base = _migrate_save(loaded_dict as Dictionary, base)
 	save_data = base
 	match_difficulty = str((save_data.get("settings", {}) as Dictionary).get("difficulty", "normal"))
 
 
 func save_to_disk(path: String = SAVE_PATH) -> bool:
-	var dir_path: String = path.get_base_dir()
-	if dir_path.begins_with("user://"):
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir_path))
-	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	var abs_path: String = ProjectSettings.globalize_path(path) if path.begins_with("user://") else path
+	var dir_path: String = abs_path.get_base_dir()
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	var tmp_path: String = path + ".tmp"
+	var abs_tmp: String = abs_path + ".tmp"
+	var abs_bak: String = abs_path + ".bak"
+	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(save_data, "\t") + "\n")
+	var payload: String = JSON.stringify(save_data, "\t") + "\n"
+	if not f.store_string(payload):
+		f.close()
+		return false
 	f.flush()
-	return true
+	f.close()
+	if FileAccess.file_exists(path):
+		if FileAccess.file_exists(path + ".bak"):
+			DirAccess.remove_absolute(abs_bak)
+		DirAccess.rename_absolute(abs_path, abs_bak)
+	return DirAccess.rename_absolute(abs_tmp, abs_path) == OK
 
 
 func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
@@ -75,6 +97,16 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	out["wins"] = int(raw.get("wins", 0))
 	out["losses"] = int(raw.get("losses", 0))
 	out["highestStar"] = int(raw.get("highestStar", 1))
+	out["gold"] = maxi(0, int(raw.get("gold", out["gold"])))
+	out["gems"] = maxi(0, int(raw.get("gems", out["gems"])))
+	out["xp"] = maxi(0, int(raw.get("xp", out["xp"])))
+	out["pvpToken"] = str(raw.get("pvpToken", ""))
+	if raw.get("cardLevels", null) is Dictionary:
+		var clean_lv: Dictionary = {}
+		var raw_lv: Dictionary = raw["cardLevels"] as Dictionary
+		for ck: Variant in raw_lv.keys():
+			clean_lv[str(ck)] = clampi(int(raw_lv[ck]), 0, 20)
+		out["cardLevels"] = clean_lv
 	out["tutorialSeen"] = bool(raw.get("tutorialSeen", false))
 	var raw_deck: Variant = raw.get("deck", [])
 	if raw_deck is Array and not (raw_deck as Array).is_empty():
@@ -129,8 +161,13 @@ func record_match_result(
 ) -> void:
 	if winner_side == 0:
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
+		save_data["gold"] = int(save_data.get("gold", 7320)) + 150
+		save_data["gems"] = int(save_data.get("gems", 455)) + 15
+		save_data["xp"] = int(save_data.get("xp", 2040)) + 120
 	else:
 		save_data["losses"] = int(save_data.get("losses", 0)) + 1
+		save_data["gold"] = int(save_data.get("gold", 7320)) + 45
+		save_data["xp"] = int(save_data.get("xp", 2040)) + 40
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)
 	last_result = {
 		"winner": winner_side,
@@ -143,4 +180,51 @@ func record_match_result(
 	}
 	save_to_disk()
 	stats_changed.emit()
+
+
+func add_currency(gold_delta: int, gems_delta: int = 0, xp_delta: int = 0) -> void:
+	save_data["gold"] = maxi(0, int(save_data.get("gold", 7320)) + gold_delta)
+	save_data["gems"] = maxi(0, int(save_data.get("gems", 455)) + gems_delta)
+	save_data["xp"] = maxi(0, int(save_data.get("xp", 2040)) + xp_delta)
+	save_to_disk()
+	stats_changed.emit()
+
+
+func spend_gold(cost: int) -> bool:
+	var cur: int = int(save_data.get("gold", 7320))
+	if cost < 0 or cur < cost:
+		return false
+	save_data["gold"] = cur - cost
+	save_to_disk()
+	stats_changed.emit()
+	return true
+
+
+func spend_gems(cost: int) -> bool:
+	var cur: int = int(save_data.get("gems", 455))
+	if cost < 0 or cur < cost:
+		return false
+	save_data["gems"] = cur - cost
+	save_to_disk()
+	stats_changed.emit()
+	return true
+
+
+func get_card_level(card_id: String) -> int:
+	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
+	return int(lv_map.get(card_id, 1))
+
+
+func forge_card(card_id: String, gold_cost: int, xp_gain: int) -> bool:
+	var cur_gold: int = int(save_data.get("gold", 7320))
+	if cur_gold < gold_cost:
+		return false
+	save_data["gold"] = cur_gold - gold_cost
+	save_data["xp"] = int(save_data.get("xp", 2040)) + xp_gain
+	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
+	lv_map[card_id] = mini(20, int(lv_map.get(card_id, 1)) + 1)
+	save_data["cardLevels"] = lv_map
+	save_to_disk()
+	stats_changed.emit()
+	return true
 

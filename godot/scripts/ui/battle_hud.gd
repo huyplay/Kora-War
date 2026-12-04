@@ -29,6 +29,15 @@ const QUICK_PHRASES: Array[String] = [
 	"Trận đấu hay!",
 ]
 
+const QUICK_PHRASE_IDS: Array[String] = [
+	"hello",
+	"luck",
+	"thanks",
+	"oops",
+	"well-played",
+	"good-game",
+]
+
 var controller: BattleController
 var card_drag: CardDrag
 var camera_rig: CameraRig
@@ -64,6 +73,8 @@ var _emote_drawer: PanelContainer
 var _mute_enemy: bool = false
 var _emote_bubble: PanelContainer
 var _emote_bubble_tw: Tween
+var _enemy_emote_bubble: PanelContainer = null
+var _enemy_emote_tw: Tween = null
 
 var _toast_lbl: Label
 var _toast_tw: Tween
@@ -85,6 +96,17 @@ var _herald_rib: CcRibbonHeader = null
 var _herald_tw: Tween = null
 var _overtime_announced: bool = false
 
+var _tut_layer: Control = null
+var _tut_panel: PanelContainer = null
+var _tut_title_lbl: Label = null
+var _tut_body_lbl: Label = null
+var _tut_icon_wrap: CenterContainer = null
+var _tut_hand: Control = null
+var _tut_step: int = 0
+var _tut_spawns: int = 0
+var _tut_anim_t: float = 0.0
+var _tut_active: bool = false
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -100,6 +122,19 @@ func _ready() -> void:
 		call_deferred("_toggle_emote_drawer")
 	elif QA != null and QA.active and QA.scenario == "battle-dps":
 		call_deferred("_open_qa_dps_and_banner")
+	elif QA != null and QA.active and QA.scenario == "battle-tutorial":
+		call_deferred("_start_tutorial_coach")
+	elif (QA == null or not QA.active) and Session != null and not bool(Session.save_data.get("tutorialSeen", false)):
+		call_deferred("_start_tutorial_coach")
+
+	if PvpClient != null and not PvpClient.reaction_received.is_connected(_on_pvp_reaction_received):
+		PvpClient.reaction_received.connect(_on_pvp_reaction_received)
+
+
+func _process(delta: float) -> void:
+	if _tut_active and _tut_hand != null and _tut_hand.visible:
+		_tut_anim_t += delta
+		_tut_hand.queue_redraw()
 
 
 func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena: ArenaBuilder) -> void:
@@ -146,6 +181,7 @@ func _build_ui() -> void:
 	_build_herald_banner(root_ctrl)
 	_build_emote_drawer(root_ctrl)
 	_build_emote_bubble(root_ctrl)
+	_build_tutorial_coach(root_ctrl)
 	_build_toast(root_ctrl)
 
 	_ghost_layer = Control.new()
@@ -561,7 +597,9 @@ func _build_emote_drawer(parent: Control) -> void:
 	body_hb.add_child(phrases_vb)
 
 	var white_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#F1F5F9"), Color("#0F172A"), Color("#94A3B8"), 2, 6, 8, 6)
-	for phrase: String in QUICK_PHRASES:
+	for pi: int in range(QUICK_PHRASES.size()):
+		var phrase: String = QUICK_PHRASES[pi]
+		var pid: String = QUICK_PHRASE_IDS[pi] if pi < QUICK_PHRASE_IDS.size() else "hello"
 		var pb: Button = Button.new()
 		pb.text = phrase
 		pb.custom_minimum_size = Vector2(142.0, 48.0)
@@ -572,9 +610,12 @@ func _build_emote_drawer(parent: Control) -> void:
 		pb.add_theme_constant_override("outline_size", 0)
 		pb.add_theme_font_size_override("font_size", 15)
 		var msg_cap: String = phrase
+		var pid_cap: String = pid
 		pb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
 			_pop_emote_bubble(msg_cap, "")
+			if PvpClient != null and PvpClient.is_room_active():
+				PvpClient.send_reaction(pid_cap)
 		)
 		phrases_vb.add_child(pb)
 
@@ -585,6 +626,7 @@ func _build_emote_drawer(parent: Control) -> void:
 	body_hb.add_child(emote_grid)
 
 	for pair: Array in EMOTE_FILES:
+		var eid: String = str(pair[0])
 		var tex_path: String = str(pair[1])
 		var eb: Button = Button.new()
 		eb.custom_minimum_size = Vector2(82.0, 72.0)
@@ -603,9 +645,12 @@ func _build_emote_drawer(parent: Control) -> void:
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			eb.add_child(tr)
 		var p_cap: String = tex_path
+		var eid_cap: String = eid
 		eb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
 			_pop_emote_bubble("", p_cap)
+			if PvpClient != null and PvpClient.is_room_active():
+				PvpClient.send_reaction(eid_cap)
 		)
 		emote_grid.add_child(eb)
 
@@ -623,6 +668,56 @@ func _build_emote_bubble(parent: Control) -> void:
 	_emote_bubble.position = Vector2(96.0, 96.0)
 	_emote_bubble.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#FFFFFF"), Color("#0F172A"), Color("#CBD5E1"), 3, 14, 14, 10))
 	parent.add_child(_emote_bubble)
+
+	_enemy_emote_bubble = PanelContainer.new()
+	_enemy_emote_bubble.visible = false
+	_enemy_emote_bubble.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_enemy_emote_bubble.offset_left = -220.0
+	_enemy_emote_bubble.offset_right = -80.0
+	_enemy_emote_bubble.offset_top = 86.0
+	_enemy_emote_bubble.offset_bottom = 164.0
+	_enemy_emote_bubble.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#FFF1F2"), Color("#991B1B"), Color("#FECDD3"), 3, 14, 14, 10))
+	parent.add_child(_enemy_emote_bubble)
+
+
+func _on_pvp_reaction_received(side: int, reaction_id: String) -> void:
+	if side == 0 or _mute_enemy or _enemy_emote_bubble == null:
+		return
+	for ch: Node in _enemy_emote_bubble.get_children():
+		ch.queue_free()
+	var found_tex: String = ""
+	for pair: Array in EMOTE_FILES:
+		if str(pair[0]) == reaction_id:
+			found_tex = str(pair[1])
+			break
+	if found_tex != "" and ResourceLoader.exists(found_tex):
+		var tr: TextureRect = TextureRect.new()
+		tr.texture = load(found_tex) as Texture2D
+		tr.custom_minimum_size = Vector2(60.0, 60.0)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_enemy_emote_bubble.add_child(tr)
+	else:
+		var idx: int = QUICK_PHRASE_IDS.find(reaction_id)
+		var txt: String = QUICK_PHRASES[idx] if idx >= 0 else reaction_id
+		var l: Label = Label.new()
+		l.text = txt
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_color", Color("#7F1D1D"))
+		l.add_theme_constant_override("outline_size", 0)
+		l.add_theme_font_size_override("font_size", 16)
+		_enemy_emote_bubble.add_child(l)
+	_enemy_emote_bubble.visible = true
+	_enemy_emote_bubble.modulate.a = 1.0
+	_enemy_emote_bubble.scale = Vector2(0.3, 0.3)
+	if _enemy_emote_tw != null and _enemy_emote_tw.is_valid():
+		_enemy_emote_tw.kill()
+	_enemy_emote_tw = create_tween()
+	_enemy_emote_tw.tween_property(_enemy_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_enemy_emote_tw.tween_interval(1.8)
+	_enemy_emote_tw.tween_property(_enemy_emote_bubble, "modulate:a", 0.0, 0.35)
+	_enemy_emote_tw.tween_callback(func() -> void: _enemy_emote_bubble.visible = false)
 
 
 func _pop_emote_bubble(txt: String, icon_path: String) -> void:
@@ -997,6 +1092,8 @@ func _on_combat_event(ev: Dictionary) -> void:
 			show_herald_banner("★★★ THÁNH HOÁ 3 SAO: %s!" % m_name, "gold")
 		elif m_star == 2:
 			show_herald_banner("★★ HỢP NHẤT 2 SAO: %s!" % m_name, "blue")
+	if _tut_active:
+		_advance_tutorial_on_event(kind, ev_side)
 
 
 func _build_dps_drawer(parent: Control) -> void:
@@ -1140,6 +1237,177 @@ func _open_qa_dps_and_banner() -> void:
 		_dps_drawer.visible = true
 		_refresh_dps_drawer()
 	show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
+
+
+func _build_tutorial_coach(parent: Control) -> void:
+	_tut_layer = Control.new()
+	_tut_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tut_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_layer.visible = false
+	parent.add_child(_tut_layer)
+
+	# Animated Golden Trajectory Arc & Royal Pointing Gauntlet
+	_tut_hand = Control.new()
+	_tut_hand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tut_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_hand.draw.connect(_draw_tutorial_gauntlet)
+	_tut_layer.add_child(_tut_hand)
+
+	# Compact Royal Gold & Violet Tactical Mentor Plaque (Top-Right under Enemy Bar)
+	_tut_panel = PanelContainer.new()
+	_tut_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_tut_panel.offset_left = -466.0
+	_tut_panel.offset_right = -6.0
+	_tut_panel.offset_top = 80.0
+	_tut_panel.offset_bottom = 178.0
+	_tut_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#2D2246"), Color("#FACC15"), Color("#161026"), 3, 12, 12, 10))
+	_tut_layer.add_child(_tut_panel)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	_tut_panel.add_child(hb)
+
+	_tut_icon_wrap = CenterContainer.new()
+	_tut_icon_wrap.custom_minimum_size = Vector2(44.0, 44.0)
+	hb.add_child(_tut_icon_wrap)
+
+	var tvb: VBoxContainer = VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tvb.add_theme_constant_override("separation", 3)
+	hb.add_child(tvb)
+
+	_tut_title_lbl = Label.new()
+	_tut_title_lbl.text = "HUẤN LUYỆN TÂN THỦ · BƯỚC 1/4"
+	_tut_title_lbl.add_theme_font_size_override("font_size", 13)
+	_tut_title_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	tvb.add_child(_tut_title_lbl)
+
+	_tut_body_lbl = Label.new()
+	_tut_body_lbl.text = "Kéo thẻ tướng Đỡ Đòn (🛡) hoặc Cận Chiến (⚔) thả vào vùng sáng xanh bên trái để mở giao tranh!"
+	_tut_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tut_body_lbl.add_theme_font_size_override("font_size", 12)
+	_tut_body_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	tvb.add_child(_tut_body_lbl)
+
+	var skip_b: CcBevelButton = CcBevelButton.new("BỎ QUA", "stone", 6.0)
+	skip_b.custom_minimum_size = Vector2(72.0, 34.0)
+	skip_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	skip_b.add_theme_font_size_override("font_size", 11)
+	skip_b.pressed.connect(func() -> void: _finish_tutorial_coach(false))
+	hb.add_child(skip_b)
+
+
+func _start_tutorial_coach() -> void:
+	if _tut_layer == null:
+		return
+	_tut_active = true
+	_tut_step = 0
+	_tut_spawns = 0
+	_tut_anim_t = 0.42 if (QA != null and QA.active) else 0.0
+	_tut_layer.visible = true
+	_refresh_tutorial_step()
+
+
+func _refresh_tutorial_step() -> void:
+	if _tut_icon_wrap == null:
+		return
+	for ch: Node in _tut_icon_wrap.get_children():
+		ch.queue_free()
+	var steps_meta: Array[Array] = [
+		["role", "guardian", "HUẤN LUYỆN TÂN THỦ · BƯỚC 1/4", "Kéo thẻ tướng Đỡ Đòn (🛡) hoặc Cận Chiến (⚔) thả vào vùng sáng xanh bên trái để chắn đạn Trụ!"],
+		["role", "ranger", "HUẤN LUYỆN TÂN THỦ · BƯỚC 2/4", "Tuyệt vời! Giờ thả thêm tướng Đánh Xa (➤) hoặc Pháp Sư (✦) phía sau để bắn hạ Trụ địch!"],
+		["stat", "star", "HUẤN LUYỆN TÂN THỦ · BƯỚC 3/4", "Mẹo Đấu Trường: Thả cùng 1 tướng lên cùng làn để Hợp Nhất 2★ → 3★ bùng nổ sức mạnh!"],
+		["origin", "storm", "HUẤN LUYỆN TÂN THỦ · BƯỚC 4/4", "Khi Lõi Cộng Hưởng góc phải đạt 100%, nhấn chồng bài xanh để phóng Sóng Xung Kích toàn làn!"],
+	]
+	var idx: int = clampi(_tut_step, 0, steps_meta.size() - 1)
+	var m: Array = steps_meta[idx]
+	_tut_icon_wrap.add_child(CcIcons.make_control(str(m[0]), str(m[1]), Vector2(38.0, 38.0), true))
+	_tut_title_lbl.text = str(m[2])
+	_tut_body_lbl.text = str(m[3])
+	_tut_hand.queue_redraw()
+
+
+func _advance_tutorial_on_event(kind: String, ev_side: int) -> void:
+	if ev_side != 0:
+		return
+	if kind == "spawn":
+		_tut_spawns += 1
+		if _tut_step == 0 and _tut_spawns >= 1:
+			_tut_step = 1
+			_refresh_tutorial_step()
+		elif _tut_step == 1 and _tut_spawns >= 2:
+			_tut_step = 2
+			_refresh_tutorial_step()
+		elif _tut_step == 2 and _tut_spawns >= 4:
+			_tut_step = 3
+			_refresh_tutorial_step()
+	elif kind == "merge" and _tut_step <= 2:
+		_tut_step = 3
+		_refresh_tutorial_step()
+	elif kind == "pulse" and _tut_step >= 2:
+		_finish_tutorial_coach(true)
+
+
+func _finish_tutorial_coach(award_bonus: bool) -> void:
+	_tut_active = false
+	if _tut_layer != null:
+		_tut_layer.visible = false
+	if Session != null:
+		Session.save_data["tutorialSeen"] = true
+		if award_bonus:
+			Session.add_currency(200, 10, 100)
+			show_herald_banner("🎉 HOÀN TẤT HUẤN LUYỆN — +200 VÀNG!", "gold")
+		else:
+			Session.save_to_disk()
+
+
+func _draw_tutorial_gauntlet() -> void:
+	if not _tut_active or _tut_hand == null:
+		return
+	var sz: Vector2 = _tut_hand.size
+	var from_pt: Vector2 = Vector2(sz.x * 0.48, sz.y - 96.0)
+	var to_pt: Vector2 = Vector2(sz.x * 0.24, sz.y * 0.50)
+	if _tut_step == 3:
+		from_pt = Vector2(sz.x - 108.0, sz.y - 78.0)
+		to_pt = Vector2(sz.x * 0.45, sz.y * 0.50)
+
+	# Dotted golden trajectory guide arc
+	var segs: int = 14
+	for i: int in range(segs):
+		if i % 2 == 1:
+			continue
+		var u0: float = float(i) / float(segs)
+		var u1: float = float(i + 1) / float(segs)
+		var ctrl_pt: Vector2 = (from_pt + to_pt) * 0.5 + Vector2(0.0, -64.0)
+		var p0: Vector2 = from_pt.lerp(ctrl_pt, u0).lerp(ctrl_pt.lerp(to_pt, u0), u0)
+		var p1: Vector2 = from_pt.lerp(ctrl_pt, u1).lerp(ctrl_pt.lerp(to_pt, u1), u1)
+		_tut_hand.draw_line(p0, p1, Color(0.99, 0.88, 0.30, 0.78), 3.5, true)
+
+	# Target drop-zone pulsing golden beacon ring
+	var pulse_r: float = 22.0 + sin(_tut_anim_t * 5.0) * 5.0
+	_tut_hand.draw_arc(to_pt, pulse_r, 0.0, TAU, 28, Color(0.22, 0.85, 1.0, 0.88), 3.2, true)
+	_tut_hand.draw_circle(to_pt, 7.0, Color(0.99, 0.92, 0.45, 0.90))
+
+	# Gliding 3D Golden Royal Gauntlet Pointer
+	var cyc: float = fmod(_tut_anim_t * 0.68, 1.0)
+	var u: float = smoothstep(0.0, 0.78, cyc)
+	var mid_ctrl: Vector2 = (from_pt + to_pt) * 0.5 + Vector2(0.0, -64.0)
+	var cur: Vector2 = from_pt.lerp(mid_ctrl, u).lerp(mid_ctrl.lerp(to_pt, u), u)
+
+	var tip: Vector2 = cur
+	var palm: Vector2 = tip + Vector2(18.0, 24.0)
+	var gauntlet: PackedVector2Array = PackedVector2Array([
+		tip,
+		tip + Vector2(12.0, 6.0),
+		palm + Vector2(14.0, -4.0),
+		palm + Vector2(10.0, 16.0),
+		palm + Vector2(-10.0, 18.0),
+		tip + Vector2(-4.0, 16.0),
+	])
+	_tut_hand.draw_colored_polygon(CcDraw.shift_poly(gauntlet, Vector2(0.0, 4.0)), Color(0, 0, 0, 0.62))
+	CcDraw.draw_grad_poly(_tut_hand, gauntlet, Color("#FEF08A"), Color("#D97706"))
+	_tut_hand.draw_polyline(CcDraw.close_polyline(gauntlet), Color("#09070F"), 2.2, true)
+	_tut_hand.draw_circle(palm + Vector2(1.0, 6.0), 4.5, Color("#38BDF8"))
 
 
 func _refresh_synergies() -> void:

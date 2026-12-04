@@ -414,7 +414,9 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	lbl.visible = true
 	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
 	lbl.text = "★ %s!" % skill_name.to_upper()
-	lbl.outline_size = 9
+	lbl.outline_size = 11
+	lbl.render_priority = 45
+	lbl.outline_render_priority = 44
 	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
 	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.font_size = 46
@@ -422,20 +424,54 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	lbl.position = pos + Vector3(0.0, y_offset, 0.0)
 	lbl.scale = Vector3.ONE * 0.55
 
+	var pill: MeshInstance3D = lbl.get_node_or_null("PillBg") as MeshInstance3D
+	if pill == null:
+		pill = MeshInstance3D.new()
+		pill.name = "PillBg"
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2(2.6, 0.44)
+		pill.mesh = qm
+		pill.position = Vector3.ZERO
+		var pmat: StandardMaterial3D = StandardMaterial3D.new()
+		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		pmat.billboard_keep_scale = true
+		pmat.no_depth_test = true
+		pmat.render_priority = 43
+		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.90)
+		pill.material_override = pmat
+		lbl.add_child(pill)
+	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
+	(pill.mesh as QuadMesh).size = Vector2(pill_w, 0.44)
+	pill.visible = true
+	var pill_mat: StandardMaterial3D = pill.material_override as StandardMaterial3D
+	if pill_mat != null:
+		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.90)
+
 	var sync_alpha: Callable = func(a: float) -> void:
 		lbl.modulate = Color(col.r, col.g, col.b, a)
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
+		if pill_mat != null:
+			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.90 * a)
+
+	var tw_alpha: Tween = create_tween()
+	tw_alpha.tween_interval(0.45)
+	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.37).set_ease(Tween.EASE_IN)
 
 	var tw: Tween = create_tween().set_parallel(true)
 	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.82).set_ease(Tween.EASE_OUT)
-	tw.tween_method(sync_alpha, 1.0, 0.0, 0.42).set_delay(0.40).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
 		lbl.scale = Vector3.ONE
 		lbl.outline_size = 9
+		lbl.render_priority = 22
+		lbl.outline_render_priority = 21
 		lbl.modulate = Color.WHITE
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
+		if is_instance_valid(pill):
+			pill.visible = false
 		_num_pool.append(lbl)
 	)
 
@@ -737,7 +773,7 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 			spawn_ring(imp, o_col, 2.0, 0.5)
 
 
-func _spawn_sky_sword(pos: Vector3, col: Color) -> void:
+func _spawn_sky_sword(pos: Vector3, col: Color, hold_dur: float = 0.24) -> void:
 	var holder: Node3D = Node3D.new()
 	holder.position = Vector3(pos.x, 5.2, pos.z)
 	add_child(holder)
@@ -759,12 +795,12 @@ func _spawn_sky_sword(pos: Vector3, col: Color) -> void:
 
 	var tw: Tween = holder.create_tween()
 	tw.tween_property(holder, "position:y", 1.35, 0.14).set_ease(Tween.EASE_IN)
-	tw.tween_interval(0.24)
+	tw.tween_interval(hold_dur)
 	tw.tween_property(holder, "scale", Vector3(0.1, 1.4, 0.1), 0.18)
 	tw.tween_callback(holder.queue_free)
 
 
-func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int) -> void:
+func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int, hold_dur: float = 0.28) -> void:
 	var holder: Node3D = Node3D.new()
 	holder.position = pos
 	add_child(holder)
@@ -783,7 +819,7 @@ func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int) -> void:
 	holder.scale = Vector3(0.2, 0.1, 0.2)
 	var tw: Tween = holder.create_tween()
 	tw.tween_property(holder, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.28)
+	tw.tween_interval(hold_dur)
 	tw.tween_property(holder, "scale:y", 0.05, 0.18)
 	tw.tween_callback(holder.queue_free)
 
@@ -903,10 +939,95 @@ func tower_collapse_debris(pos: Vector3) -> void:
 		tw.chain().tween_callback(chunk.queue_free)
 
 
-func star_burst(pos: Vector3) -> void:
-	spawn_pillar(pos, Color("#FDE047"), 1.15, 1.25, 0.58)
-	spawn_ring(pos, Color("#FACC15"), 2.0, 0.52)
+func star_burst(pos: Vector3, dur_mult: float = 1.0) -> void:
+	spawn_pillar(pos, Color("#FDE047"), 1.15, 1.25, 0.58 * dur_mult)
+	spawn_ring(pos, Color("#FACC15"), 2.0, 0.52 * dur_mult)
 	_trigger_burst(pos + Vector3(0.0, 1.0, 0.0), Color("#FEF08A"), 26)
+
+
+func boss_intro_vfx(boss_hero: String, pos: Vector3) -> void:
+	var col: Color = origin_color_for_hero(boss_hero, Color("#EF4444"))
+	var dm: float = 2.0 if (QA != null and QA.active) else 1.0
+	spawn_pillar(pos, col, 1.4, 1.75, 0.72 * dm)
+	spawn_ring(pos, Color("#EF4444"), 3.0, 0.62 * dm)
+	spawn_ring(pos, Color("#FACC15"), 2.1, 0.48 * dm)
+	_trigger_burst(pos + Vector3(0.0, 1.1, 0.0), col.lightened(0.25), 28)
+
+
+func boss_signature_vfx(boss_hero: String, pos: Vector3, kind: String, lane_z: float) -> void:
+	var dm: float = 2.4 if (QA != null and QA.active) else 1.0
+	var p: Vector3 = Vector3(pos.x, 0.0, lane_z)
+	match boss_hero:
+		"lyra":
+			# Arrow rain of thin glowing emerald-gold beams falling onto target lane
+			for i: int in range(-2, 3):
+				var off: Vector3 = Vector3(float(i) * 0.62, 0.0, (float((i + 2) % 3) - 1.0) * 0.45)
+				var top_p: Vector3 = p + off + Vector3(-0.85, 6.2, 0.0)
+				var b_col: Color = Color("#4ADE80") if (i % 2 == 0) else Color("#FDE047")
+				spawn_beam(top_p, p + off, b_col, 0.42, 0.46 * dm)
+			spawn_ring(p, Color("#4ADE80"), 2.5, 0.56 * dm)
+			_trigger_burst(p + Vector3(0.0, 0.8, 0.0), Color("#86EFAC"), 22)
+		"bjorn":
+			# Frost ring of cyan/ice spikes + cold shock ring
+			_spawn_crystal_spikes(p, Color("#38BDF8"), 7, 0.52 * dm)
+			spawn_ring(p, Color("#BAE6FD"), 2.8, 0.58 * dm)
+			_trigger_burst(p + Vector3(0.0, 0.9, 0.0), Color("#7DD3FC"), 24)
+		"faelynn":
+			# Swirling green-pink spore/pollen burst + soft emerald/magenta dome
+			spawn_dome(p, Color("#E879F9"), 2.25, 0.64 * dm)
+			spawn_ring(p, Color("#4ADE80"), 2.75, 0.60 * dm)
+			_trigger_burst(p + Vector3(0.0, 1.0, 0.0), Color("#F0ABFC"), 28)
+			_trigger_burst(p + Vector3(0.3, 0.8, -0.3), Color("#4ADE80"), 20)
+		"kael":
+			# Tall frost blizzard column inside a pale-blue dome
+			spawn_pillar(p, Color("#BAE6FD"), 1.35, 1.75, 0.68 * dm)
+			spawn_dome(p, Color("#38BDF8"), 2.45, 0.70 * dm)
+			spawn_ring(p, Color("#7DD3FC"), 2.7, 0.58 * dm)
+		"brann":
+			# Ring of jagged earth-brown & vine-green root spikes + earth rings
+			_spawn_crystal_spikes(p, Color("#84CC16"), 7, 0.56 * dm)
+			_spawn_crystal_spikes(p + Vector3(0.45, 0.0, 0.35), Color("#92400E"), 5, 0.56 * dm)
+			spawn_ring(p, Color("#A16207"), 2.95, 0.62 * dm)
+			spawn_ring(p, Color("#4ADE80"), 2.05, 0.52 * dm)
+			_trigger_burst(p + Vector3(0.0, 0.8, 0.0), Color("#86EFAC"), 24)
+		"nyx":
+			# Dark violet smoke clouds + rapid magenta/purple shadow-clone flash beams
+			_trigger_burst(p + Vector3(0.0, 0.9, 0.0), Color("#7E22CE"), 26)
+			spawn_beam(p + Vector3(-1.8, 0.3, -0.7), p + Vector3(1.8, 0.3, 0.7), Color("#E879F9"), 0.85, 0.42 * dm)
+			spawn_beam(p + Vector3(-1.8, 0.3, 0.7), p + Vector3(1.8, 0.3, -0.7), Color("#9333EA"), 0.85, 0.42 * dm)
+			spawn_ring(p, Color("#C084FC"), 2.45, 0.55 * dm)
+		"orin":
+			# 3 jagged electric sky-lightning beams + cyan shock ring
+			for li: int in range(-1, 2):
+				var l_off: Vector3 = Vector3(float(li) * 0.95, 0.0, float(li) * 0.38)
+				spawn_beam(p + l_off + Vector3(0.25, 8.5, 0.0), p + l_off, Color("#60A5FA"), 1.15, 0.42 * dm)
+				spawn_beam(p + l_off + Vector3(-0.15, 6.2, 0.2), p + l_off, Color("#FEF08A"), 0.65, 0.38 * dm)
+			spawn_ring(p, Color("#38BDF8"), 2.85, 0.58 * dm)
+		"seren":
+			# Radiant holy golden pillar + crimson/gold sword rune ring
+			spawn_pillar(p, Color("#FDE047"), 1.35, 1.65, 0.65 * dm)
+			_spawn_sky_sword(p, Color("#FACC15"), 0.45 * dm)
+			spawn_ring(p, Color("#EF4444"), 2.75, 0.58 * dm)
+			spawn_ring(p, Color("#FACC15"), 1.95, 0.48 * dm)
+		"zhar":
+			# Dark void vortex rings shrinking inward with deep indigo/crimson core burst
+			charge_ring(p, Color("#6D28D9"), 3.05, 0.44 * dm)
+			charge_ring(p, Color("#DC2626"), 2.15, 0.36 * dm)
+			spawn_dome(p, Color("#7C3AED"), 1.85, 0.56 * dm)
+			_trigger_burst(p + Vector3(0.0, 0.9, 0.0), Color("#EF4444"), 26)
+		"vesper":
+			# Cosmic nebula star burst in vivid magenta & electric cyan
+			star_burst(p, dm)
+			spawn_ring(p, Color("#E879F9"), 3.15, 0.65 * dm)
+			spawn_ring(p, Color("#22D3EE"), 2.25, 0.55 * dm)
+			spawn_pillar(p + Vector3(-0.75, 0.0, 0.35), Color("#E879F9"), 0.85, 1.45, 0.65 * dm)
+			spawn_pillar(p + Vector3(0.75, 0.0, -0.35), Color("#22D3EE"), 0.85, 1.45, 0.65 * dm)
+		_:
+			var fallback_col: Color = origin_color_for_hero(boss_hero, Color("#EF4444"))
+			spawn_pillar(p, fallback_col, 1.25, 1.5, 0.60 * dm)
+			spawn_ring(p, fallback_col, 2.5, 0.55 * dm)
+	if kind == "enrage" or kind == "shockwave":
+		spawn_ring(p, Color("#FACC15"), 3.25, 0.58 * dm)
 
 
 func big_burst(pos: Vector3) -> void:

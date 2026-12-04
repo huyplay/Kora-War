@@ -8,6 +8,8 @@ var _player_name: String = "Chiến Tướng"
 var _player_rank: String = "Cao Thủ I"
 var _enemy_name: String = "Azael · AI Cao Thủ"
 var _enemy_rank: String = "Cao Thủ · AI"
+var _enemy_mode_sub: String = ""
+var _enemy_mode_kind: String = "normal"
 var _player_heroes: Array[String] = []
 var _enemy_heroes: Array[String] = []
 
@@ -49,8 +51,23 @@ func setup(
 	p_enemy_rank: String = "",
 ) -> void:
 	var camp_stage: Dictionary = {}
+	_enemy_mode_sub = ""
+	_enemy_mode_kind = "normal"
 	if Session != null and Session.campaign_stage >= 0:
-		camp_stage = Session.get_campaign_stage(Session.campaign_stage)
+		camp_stage = Session.get_active_campaign_stage()
+		if camp_stage.is_empty():
+			camp_stage = Session.get_campaign_stage(Session.campaign_stage)
+		_enemy_mode_kind = str(camp_stage.get("mode", Session.campaign_mode))
+		if _enemy_mode_kind == "nightmare":
+			_enemy_mode_sub = "☠ CHẾ ĐỘ ÁC MỘNG"
+		elif _enemy_mode_kind == "daily":
+			var mod_names: PackedStringArray = PackedStringArray()
+			for mv: Variant in (camp_stage.get("modifiers", []) as Array):
+				var md: Dictionary = mv as Dictionary
+				var lbl_m: String = str(md.get("label", ""))
+				if lbl_m != "":
+					mod_names.append(lbl_m)
+			_enemy_mode_sub = ("⚡ THỬ THÁCH NGÀY · %s" % " & ".join(mod_names)) if not mod_names.is_empty() else "⚡ THỬ THÁCH NGÀY"
 	var boss_first: String = str(camp_stage.get("bossHero", ""))
 
 	_player_heroes = _pick_top_heroes(p_player_heroes, GameData.default_arena_deck if GameData != null else [])
@@ -315,6 +332,22 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 	rank_lbl.add_theme_font_size_override("font_size", 13)
 	rank_lbl.add_theme_color_override("font_color", Color("#FEF08A") if is_left else Color("#FECACA"))
 	rank_hb.add_child(rank_lbl)
+
+	if not is_left and _enemy_mode_sub != "":
+		var is_nm: bool = (_enemy_mode_kind == "nightmare")
+		var mode_pill: PanelContainer = PanelContainer.new()
+		mode_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		mode_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mode_pill.add_theme_stylebox_override(
+			"panel",
+			ThemeFactory.pill(Color("#3B0A2A") if is_nm else Color("#0A253D"), Color("#E879F9") if is_nm else Color("#38BDF8")),
+		)
+		box.add_child(mode_pill)
+		var mode_lbl: Label = Label.new()
+		mode_lbl.text = _enemy_mode_sub
+		mode_lbl.add_theme_font_size_override("font_size", 13)
+		mode_lbl.add_theme_color_override("font_color", Color("#F5D0FE") if is_nm else Color("#FDE047"))
+		mode_pill.add_child(mode_lbl)
 
 	# Top 3 Hero Portraits Row
 	var hero_row: HBoxContainer = HBoxContainer.new()

@@ -241,3 +241,18 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Bật `audio/general/text_to_speech=true` trong `project.godot`; `AudioBus.announce(key)` luôn phát stinger tổng hợp và gọi `DisplayServer.tts_speak(...)` với giọng `"vi"` (khi bật tùy chọn `voiceAnnouncer`, chạy giao diện thật, ngoài QA, không bị chặn cooldown `0.8s` trừ `victory`/`defeat`).
    - Tinh chỉnh các mục P2 từ v11: thay emoji thiếu ký tự trên nút `NHIỆM VỤ` bằng icon cuộn thư `dock_scroll`, giữ bệ đá `Core_1` trung tính chỉ tô đỏ phần tinh thể qua shader, và nới lề phải bên trong bảng Sandbox 3D để nút `[X]` & phép thứ 5 không chạm viền vàng.
 
+---
+
+## 13. Chế Độ Ác Mộng, Thử Thách Ngày & Bộ VFX Độc Quyền 10 Boss (`v13`)
+
+1. **Chế Độ Ác Mộng & Thử Thách Ngày (`Session` + `Campaign` + `Result` + `Lobby` + `CcVsIntro`):**
+   - **Ác Mộng (`nightmare`):** Mở khóa riêng từng ải sau khi hoàn thành chế độ Thường; nhân `bossHpMult ×1.6`, `bossAtkMult ×1.35`, `towerHpMult ×1.25`, đặt độ khó `hard` (`bossStar = 3`), thêm pha thứ 4 `"15% HP: Ác Mộng Bùng Phát"`, nhân thưởng Ngọc `×1.5` & XP `×1.2` và lưu tách biệt qua `nightmareStars` / `nightmareCleared` (hiển thị huy hiệu đầu lâu đỏ trên bản đồ, tab `☠ ÁC MỘNG`, sao đỏ-tím và ẩn nút `ẢI TIẾP` tại `Result`).
+   - **Thử Thách Ngày (`daily`):** Tính tất định theo `current_day_key()` 1 ải đã mở kèm đúng 2 hiệu ứng phân biệt từ danh mục `DAILY_MODIFIERS` (`iron_towers`, `berserk_boss`, `swift_foes`, `mana_surge`, `fragile_core`, `twin_boss`), thưởng cố định `+300 Vàng · +40 Ngọc · +150 XP` một lần/ngày qua `dailyClaimedDay` (huy hiệu `"!"` trên nút `⚔ CHIẾN DỊCH` tại Sảnh và nút `⚡ THỬ THÁCH NGÀY` trên thanh đỉnh `Campaign`).
+   - **Tương Thích Lưu Trữ:** `_migrate_save()` tự bổ sung an toàn `nightmareStars`, `nightmareCleared` và `dailyClaimedDay` từ bản lưu v12 trở về trước mà không chạm `godot/scripts/core/`.
+
+2. **Bộ VFX Độc Quyền 10 Boss, Intro Splash & Tinh Chỉnh `skill_callout` (`VfxPool` + `BattleController` + `BattleHUD`):**
+   - `VfxPool.boss_signature_vfx(boss_hero, pos, kind, lane_z)` tạo 10 hiệu ứng thủ tục riêng cho `lyra` (mưa tinh tiễn), `bjorn` (vòng gai băng), `faelynn` (cầu phấn hoa), `kael` (cột bão tuyết), `brann` (gai rễ cổ thụ), `nyx` (khói hư ảnh & phân thân), `orin` (3 tia thiên lôi), `seren` (trụ thánh quang & kiếm rune), `zhar` (xoáy hư không thu vào tâm) và `vesper` (vụ nổ tinh vân lục-tím), kích hoạt ở pha Boss và chiêu thức của Boss cùng `boss_intro_vfx` khi xuất hiện.
+   - `BattleHUD` bổ sung thẻ `"BOSS XUẤT HIỆN!"` góc trên-trái, khung thanh máu Boss tím-đỏ cho `nightmare`, tối đa 2 pill hiệu ứng ngày dưới thanh Boss HP, tiêu đề `"☠ Ác Mộng / ⚡ Thử Thách · Ải N · boss"` và giãn khoảng cách cụm pip trụ `e_row2` ở `1536×720`.
+   - `VfxPool.skill_callout` nâng `render_priority = 45`, bổ sung `PillBg` tối billboarded (`0.90` alpha, giữ mờ `1.0` trong `0.45s` đầu) và đặt mốc Boss ở `y = 4.35` để chữ kỹ năng đọc sắc nét trên thanh máu lính.
+
+

@@ -169,6 +169,90 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	var c_win_low: Dictionary = sess.call("record_campaign_result", 0, true, 0.2) as Dictionary
 	t.assert_eq(int(c_win_low.get("bestStars", 0)), 3, "campaign: bestStars preserves 3 after lower-star clear")
 
+	# v13 Nightmare Mode & Daily Challenge Tests
+	# Migration of v12 save lacking nightmareStars, nightmareCleared, dailyClaimedDay
+	var v12_f: FileAccess = FileAccess.open(test_path, FileAccess.WRITE)
+	v12_f.store_string(JSON.stringify({
+		"wins": 2,
+		"campaign": {
+			"unlocked": 3,
+			"stars": [3, 2, 0, 0, 0, 0, 0, 0, 0, 0],
+			"cleared": [true, true, false, false, false, false, false, false, false, false],
+		},
+	}))
+	v12_f.close()
+	sess.call("load_save", test_path)
+	var mig_v12_prog: Dictionary = sess.call("campaign_progress") as Dictionary
+	t.assert_eq((mig_v12_prog.get("nightmareStars", []) as Array).size(), 10, "v13 mig: nightmareStars length == 10")
+	t.assert_eq((mig_v12_prog.get("nightmareCleared", []) as Array).size(), 10, "v13 mig: nightmareCleared length == 10")
+	t.assert_eq(int(mig_v12_prog.get("dailyClaimedDay", 0)), -1, "v13 mig: dailyClaimedDay defaults to -1")
+
+	# Nightmare locked until stage cleared
+	t.assert_true(not bool(sess.call("start_campaign_stage", 2, "nightmare")), "nightmare: uncleared stage 2 refuses nightmare start")
+	t.assert_true(bool(sess.call("start_campaign_stage", 0, "nightmare")), "nightmare: cleared stage 0 starts nightmare")
+	t.assert_eq(str(sess.get("campaign_mode")), "nightmare", "nightmare: campaign_mode == nightmare")
+	t.assert_eq(str(sess.call("effective_difficulty")), "hard", "nightmare: effective_difficulty == hard")
+	var base0: Dictionary = sess.call("get_campaign_stage", 0) as Dictionary
+	var nm0: Dictionary = sess.call("get_active_campaign_stage") as Dictionary
+	t.assert_near(float(nm0.get("bossHpMult", 0.0)), float(base0.get("bossHpMult", 0.0)) * 1.6, 0.001, "nightmare: bossHpMult * 1.6")
+	t.assert_near(float(nm0.get("bossAtkMult", 0.0)), float(base0.get("bossAtkMult", 0.0)) * 1.35, 0.001, "nightmare: bossAtkMult * 1.35")
+	t.assert_near(float(nm0.get("towerHpMult", 0.0)), float(base0.get("towerHpMult", 0.0)) * 1.25, 0.001, "nightmare: towerHpMult * 1.25")
+	t.assert_eq(int(nm0.get("bossStar", 0)), 3, "nightmare: bossStar == 3")
+	t.assert_true(bool(nm0.get("isNightmare", false)), "nightmare: isNightmare == true")
+	var nm_phases: Array = nm0.get("phases", []) as Array
+	t.assert_eq(nm_phases.size(), (base0.get("phases", []) as Array).size() + 1, "nightmare: appends Ác Mộng Bùng Phát phase")
+	t.assert_eq(str((nm_phases[nm_phases.size() - 1] as Dictionary).get("label", "")), "Ác Mộng Bùng Phát", "nightmare: last phase label matches")
+
+	# Nightmare separate stars & rewards without mutating normal stars/unlocked
+	var pre_norm_stars0: int = int(((sess.call("campaign_progress") as Dictionary)["stars"] as Array)[0])
+	var pre_unlocked_nm: int = int((sess.call("campaign_progress") as Dictionary).get("unlocked", 1))
+	var nm_win1: Dictionary = sess.call("record_campaign_result", 0, true, 0.6) as Dictionary
+	t.assert_eq(str(nm_win1.get("mode", "")), "nightmare", "nightmare: result mode == nightmare")
+	t.assert_true(bool(nm_win1.get("firstClear", false)), "nightmare: firstClear true on first nightmare clear")
+	t.assert_eq(int((nm_win1.get("rewards", {}) as Dictionary).get("gems", 0)), 23, "nightmare: firstClear gems = round(15 * 1.5) == 23")
+	var nm_win2: Dictionary = sess.call("record_campaign_result", 0, true, 0.95) as Dictionary
+	t.assert_true(not bool(nm_win2.get("firstClear", true)), "nightmare: repeat win sets firstClear == false")
+	t.assert_eq(int((nm_win2.get("rewards", {}) as Dictionary).get("gold", 0)), 75, "nightmare: repeat win awards 30% gold (75)")
+	var post_prog_nm: Dictionary = sess.call("campaign_progress") as Dictionary
+	t.assert_eq(int((post_prog_nm["stars"] as Array)[0]), pre_norm_stars0, "nightmare: normal stars unchanged")
+	t.assert_eq(int(post_prog_nm.get("unlocked", 0)), pre_unlocked_nm, "nightmare: unlocked unchanged")
+	t.assert_eq(int((post_prog_nm["nightmareStars"] as Array)[0]), 3, "nightmare: nightmareStars updated to 3")
+
+	# end_campaign_run resets both campaign_stage and campaign_mode
+	sess.call("end_campaign_run")
+	t.assert_eq(int(sess.get("campaign_stage")), -1, "campaign: end_campaign_run resets campaign_stage to -1")
+	t.assert_eq(str(sess.get("campaign_mode")), "normal", "campaign: end_campaign_run resets campaign_mode to normal")
+
+	# Daily Challenge determinism & once-per-day reward
+	var valid_mod_ids: Array[String] = ["iron_towers", "berserk_boss", "swift_foes", "mana_surge", "fragile_core", "twin_boss"]
+	for dk: int in [20420, 20425, 20426, 20431]:
+		var dc_a: Dictionary = sess.call("get_daily_challenge", dk) as Dictionary
+		var dc_b: Dictionary = sess.call("get_daily_challenge", dk) as Dictionary
+		t.assert_eq(JSON.stringify(dc_a), JSON.stringify(dc_b), "daily: deterministic for dayKey %d" % dk)
+		t.assert_true(int(dc_a.get("stage", -1)) >= 0 and int(dc_a.get("stage", 99)) < int(post_prog_nm.get("unlocked", 1)), "daily: stage < unlocked")
+		var d_mods: Array = dc_a.get("modifiers", []) as Array
+		t.assert_eq(d_mods.size(), 2, "daily: 2 modifiers")
+		var m1_id: String = str((d_mods[0] as Dictionary).get("id", ""))
+		var m2_id: String = str((d_mods[1] as Dictionary).get("id", ""))
+		t.assert_true(m1_id != m2_id and valid_mod_ids.has(m1_id) and valid_mod_ids.has(m2_id), "daily: 2 distinct valid modifier IDs")
+
+	sess.set("daily_day_override", 20426)
+	var dc_today: Dictionary = sess.call("get_daily_challenge") as Dictionary
+	var dc_stage: int = int(dc_today.get("stage", 0))
+	t.assert_true(bool(sess.call("daily_available")), "daily: available before claim")
+	t.assert_true(bool(sess.call("start_campaign_stage", dc_stage, "daily")), "daily: starts for today's stage")
+	var pre_d_gold: int = int((sess.get("save_data") as Dictionary).get("gold", 0))
+	var d_res1: Dictionary = sess.call("record_campaign_result", dc_stage, true, 0.8) as Dictionary
+	t.assert_true(bool(d_res1.get("firstClear", false)), "daily: first win claims reward")
+	t.assert_eq(int((d_res1.get("rewards", {}) as Dictionary).get("gold", 0)), 300, "daily: awards 300 gold")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), pre_d_gold + 300, "daily: adds 300 gold")
+	t.assert_true(not bool(sess.call("daily_available")), "daily: no longer available after claim")
+	var d_res2: Dictionary = sess.call("record_campaign_result", dc_stage, true, 1.0) as Dictionary
+	t.assert_true(not bool(d_res2.get("firstClear", true)), "daily: repeat win does not re-claim")
+	t.assert_eq(int((d_res2.get("rewards", {}) as Dictionary).get("gold", -1)), 0, "daily: repeat win awards 0 gold")
+	sess.call("end_campaign_run")
+	sess.set("daily_day_override", -1)
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

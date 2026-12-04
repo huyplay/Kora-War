@@ -51,6 +51,8 @@ var campaign_info: Dictionary = {}
 var _boss_uid: int = -1
 var _boss_phases_fired: Dictionary = {}
 var _boss_dead_handled: bool = false
+var _swift_foes_applied: Dictionary = {}
+var _has_swift_foes: bool = false
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
@@ -142,7 +144,7 @@ func start_match(
 		var e_deck: Array = enemy_cards
 		if e_deck.is_empty():
 			if is_campaign and Session != null:
-				var c_stage: Dictionary = Session.get_campaign_stage(Session.campaign_stage)
+				var c_stage: Dictionary = Session.get_active_campaign_stage()
 				e_deck = (c_stage.get("enemyDeck", GameData.enemy_arena_deck) as Array).duplicate()
 			else:
 				e_deck = GameData.enemy_arena_deck.duplicate()
@@ -638,7 +640,9 @@ func _dispatch_event(ev: Dictionary) -> void:
 				var s_to: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
 				var sk_lbl: String = str(ev.get("label", ""))
 				var is_boss_cast: bool = is_campaign and ev_side == 1 and hero_id == str(campaign_info.get("bossHero", ""))
-				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl, 3.75 if is_boss_cast else 3.25)
+				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl, 4.35 if is_boss_cast else 3.25)
+				if is_boss_cast:
+					vfx.boss_signature_vfx(hero_id, pos, "skill", lane_z)
 			if camera_rig != null and hero_id != "":
 				camera_rig.add_trauma(0.14)
 				camera_rig.punch_in(pos, 0.955, 0.24)
@@ -1070,18 +1074,40 @@ func _setup_campaign() -> void:
 	if sim == null or Session == null:
 		is_campaign = false
 		return
-	var stage: Dictionary = Session.get_campaign_stage(Session.campaign_stage)
+	var stage: Dictionary = Session.get_active_campaign_stage()
 	if stage.is_empty():
 		is_campaign = false
 		return
 
+	_swift_foes_applied.clear()
+	_has_swift_foes = false
+
+	var modifiers: Array = stage.get("modifiers", []) as Array
+	var has_mod: Dictionary = {}
+	for mod_var: Variant in modifiers:
+		var md: Dictionary = mod_var as Dictionary
+		var mid: String = str(md.get("id", ""))
+		if mid != "":
+			has_mod[mid] = true
+
 	var tower_mult: float = float(stage.get("towerHpMult", 1.0))
+	if has_mod.has("iron_towers"):
+		tower_mult *= 1.35
 	if absf(tower_mult - 1.0) > 0.001:
 		for t: Dictionary in sim.towers:
 			if int(t.get("side", 0)) == 1:
 				var new_thp: float = float(t.get("maxHp", 400.0)) * tower_mult
 				t["hp"] = new_thp
 				t["maxHp"] = new_thp
+
+	if has_mod.has("fragile_core"):
+		sim.cores[0] = maxf(1.0, sim.cores[0] * 0.85)
+	if has_mod.has("mana_surge"):
+		var max_m: float = float(sim.rules.get("maxMana", 10.0))
+		sim.mana[0] = max_m
+		sim.mana[1] = max_m
+	if has_mod.has("swift_foes"):
+		_has_swift_foes = true
 
 	var boss_hero: String = str(stage.get("bossHero", "solan"))
 	var boss_star: int = clampi(int(stage.get("bossStar", 2)), 1, 3)
@@ -1096,24 +1122,57 @@ func _setup_campaign() -> void:
 			u["maxHp"] = boss_max_hp
 			u["baseMaxHp"] = float(u.get("baseMaxHp", boss_max_hp)) * boss_hp_mult
 			var scaled_atk: float = float(u.get("attack", 15.0)) * boss_atk_mult
+			if has_mod.has("berserk_boss"):
+				scaled_atk *= 1.3
 			u["attack"] = scaled_atk
-			u["baseAttack"] = float(u.get("baseAttack", scaled_atk)) * boss_atk_mult
+			u["baseAttack"] = float(u.get("baseAttack", scaled_atk)) * boss_atk_mult * (1.3 if has_mod.has("berserk_boss") else 1.0)
 			u["boss"] = true
 			break
+
+	if has_mod.has("twin_boss"):
+		var twin_star: int = maxi(1, boss_star - 1)
+		var twin_uid: int = sandbox_spawn_hero(1, boss_hero, twin_star, 0, 9.2)
+		for u_tw: Dictionary in sim.units:
+			if int(u_tw.get("id", -1)) == twin_uid:
+				var twin_hp: float = float(u_tw.get("maxHp", 100.0)) * boss_hp_mult * 0.5
+				u_tw["hp"] = twin_hp
+				u_tw["maxHp"] = twin_hp
+				u_tw["baseMaxHp"] = float(u_tw.get("baseMaxHp", twin_hp)) * boss_hp_mult * 0.5
+				var twin_atk: float = float(u_tw.get("attack", 15.0)) * boss_atk_mult
+				u_tw["attack"] = twin_atk
+				u_tw["baseAttack"] = float(u_tw.get("baseAttack", twin_atk)) * boss_atk_mult
+				u_tw["boss"] = true
+				break
 
 	_boss_uid = uid
 	_boss_phases_fired = {}
 	_boss_dead_handled = false
 	campaign_info = stage.duplicate(true)
+	campaign_info["mode"] = str(stage.get("mode", "normal"))
+	campaign_info["modifiers"] = modifiers.duplicate(true)
 	campaign_info["uid"] = uid
 	campaign_info["maxHp"] = boss_max_hp
 	boss_spawned.emit(campaign_info)
 	sync_views(1.0)
 
+	var intro_pos: Vector3 = Vector3(9.2, 0.0, sim.lanes[1])
+	if vfx != null:
+		vfx.boss_intro_vfx(boss_hero, intro_pos)
+	if camera_rig != null and (QA == null or not QA.active):
+		camera_rig.punch_in(intro_pos, 0.94, 0.25)
+
 
 func _process_campaign_tick() -> void:
 	if not is_campaign or sim == null or _boss_uid < 0:
 		return
+	if _has_swift_foes:
+		for u_sf: Dictionary in sim.units:
+			if int(u_sf.get("side", 0)) == 1:
+				var sf_id: int = int(u_sf.get("id", -1))
+				if sf_id >= 0 and not _swift_foes_applied.has(sf_id):
+					_swift_foes_applied[sf_id] = true
+					u_sf["speed"] = float(u_sf.get("speed", 2.0)) * 1.15
+
 	var boss_u: Dictionary = {}
 	for u: Dictionary in sim.units:
 		if int(u.get("id", -1)) == _boss_uid:
@@ -1161,6 +1220,9 @@ func _trigger_boss_phase_effect(
 	p_kind: String,
 	p_label: String,
 ) -> void:
+	var boss_hero: String = str(campaign_info.get("bossHero", ""))
+	if vfx != null:
+		vfx.boss_signature_vfx(boss_hero, boss_pos, p_kind, sim.lanes[boss_lane])
 	match p_kind:
 		"enrage":
 			boss_u["attack"] = float(boss_u.get("attack", 15.0)) * 1.5
@@ -1171,7 +1233,7 @@ func _trigger_boss_phase_effect(
 				vfx.spawn_ring(boss_pos, Color("#FACC15"), 2.4, 0.55)
 				vfx.big_burst(boss_pos)
 				if p_label != "":
-					vfx.skill_callout(boss_pos, p_label, 1, 3.75)
+					vfx.skill_callout(boss_pos, p_label, 1, 4.35)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.32)
 		"summon":
@@ -1193,7 +1255,7 @@ func _trigger_boss_phase_effect(
 					vfx.spawn_ring(s_pos, Color("#A855F7"), 1.6, 0.45)
 					vfx.spawn_pillar(s_pos, Color("#FB7185"), 0.85, 1.0, 0.48)
 			if vfx != null and p_label != "":
-				vfx.skill_callout(boss_pos, p_label, 1)
+				vfx.skill_callout(boss_pos, p_label, 1, 4.1)
 		"shockwave":
 			for u_p: Dictionary in sim.units:
 				if int(u_p.get("side", -1)) != 0 or int(u_p.get("lane", -1)) != boss_lane:
@@ -1216,7 +1278,7 @@ func _trigger_boss_phase_effect(
 				vfx.spawn_ring(boss_pos, Color("#F97316"), 3.6, 0.55)
 				vfx.spawn_dome(boss_pos, Color("#EF4444"), 2.4, 0.45)
 				if p_label != "":
-					vfx.skill_callout(boss_pos, p_label, 1, 3.75)
+					vfx.skill_callout(boss_pos, p_label, 1, 4.35)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.42)
 

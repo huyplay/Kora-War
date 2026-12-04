@@ -158,6 +158,68 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	if Session != null:
 		Session.end_campaign_run()
 		Session.active_battle = null
+
+	# Wave 2 v13: Nightmare scaling & Daily Modifiers (iron_towers, fragile_core)
+	var normal_boss_hp: float = float(boss_unit.get("maxHp", 0.0))
+	if Session != null:
+		var prog: Dictionary = Session.campaign_progress()
+		var orig_camp_prog: Dictionary = prog.duplicate(true)
+		var cleared_arr: Array = prog["cleared"] as Array
+		cleared_arr[0] = true
+		Session.active_battle = null
+		t.assert_true(Session.start_campaign_stage(0, "nightmare"), "nightmare: starts cleared stage 0")
+		ctrl.start_match()
+		t.assert_eq(str(ctrl.campaign_info.get("mode", "")), "nightmare", "nightmare: campaign_info mode is nightmare")
+		var nm_boss_hp: float = float(ctrl.campaign_info.get("maxHp", 0.0))
+		t.assert_true(nm_boss_hp > normal_boss_hp, "nightmare: boss maxHp (%.1f) > normal boss maxHp (%.1f)" % [nm_boss_hp, normal_boss_hp])
+
+		# Scan dayKeys for iron_towers and fragile_core
+		var iron_day: int = -1
+		var fragile_day: int = -1
+		for dk: int in range(20400, 20500):
+			Session.daily_day_override = dk
+			var dc: Dictionary = Session.get_daily_challenge()
+			for md_var: Variant in (dc.get("modifiers", []) as Array):
+				var mid: String = str((md_var as Dictionary).get("id", ""))
+				if mid == "iron_towers" and iron_day < 0:
+					iron_day = dk
+				elif mid == "fragile_core" and fragile_day < 0:
+					fragile_day = dk
+			if iron_day >= 0 and fragile_day >= 0:
+				break
+		t.assert_true(iron_day >= 0 and fragile_day >= 0, "daily: located test days with iron_towers and fragile_core")
+
+		if iron_day >= 0:
+			Session.daily_day_override = iron_day
+			var dc_iron: Dictionary = Session.get_daily_challenge()
+			var st_iron_idx: int = int(dc_iron.get("stage", 0))
+			var base_thp_mult: float = float(Session.get_campaign_stage(st_iron_idx).get("towerHpMult", 1.0))
+			Session.active_battle = null
+			t.assert_true(Session.start_campaign_stage(st_iron_idx, "daily"), "daily iron_towers: stage starts")
+			ctrl.start_match()
+			var expected_thp: float = float(ctrl.sim.rules.get("towerHp", 400.0)) * base_thp_mult * 1.35
+			var s1_thp: float = 0.0
+			for tw_i: Dictionary in ctrl.sim.towers:
+				if int(tw_i.get("side", 0)) == 1:
+					s1_thp = float(tw_i.get("maxHp", 0.0))
+					break
+			t.assert_near(s1_thp, expected_thp, 0.5, "daily iron_towers: side-1 tower maxHp scaled 1.35x")
+
+		if fragile_day >= 0:
+			Session.daily_day_override = fragile_day
+			var dc_frag: Dictionary = Session.get_daily_challenge()
+			var st_frag_idx: int = int(dc_frag.get("stage", 0))
+			Session.active_battle = null
+			t.assert_true(Session.start_campaign_stage(st_frag_idx, "daily"), "daily fragile_core: stage starts")
+			ctrl.start_match()
+			t.assert_true(ctrl.sim.cores[0] < ctrl.sim.max_core, "daily fragile_core: player core starts reduced")
+			t.assert_near(ctrl.sim.cores[0], ctrl.sim.max_core * 0.85, 0.5, "daily fragile_core: player core is 0.85x max_core")
+
+		Session.daily_day_override = -1
+		Session.end_campaign_run()
+		Session.active_battle = null
+		Session.save_data["campaign"] = orig_camp_prog
+
 	ctrl.start_match(GameData.default_arena_deck.duplicate(), GameData.enemy_arena_deck.duplicate(), 2026, "normal")
 	t.assert_true(not ctrl.is_campaign, "non-campaign: is_campaign is false")
 	var found_boss_non_camp: bool = false

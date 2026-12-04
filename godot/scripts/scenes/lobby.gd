@@ -781,6 +781,7 @@ func _refresh_data() -> void:
 		var c_prog: Dictionary = Session.campaign_progress()
 		var unlocked_st: int = clampi(int(c_prog.get("unlocked", 1)), 1, 10)
 		_campaign_btn.text = "⚔ CHIẾN DỊCH\nẢi %d" % unlocked_st
+		_campaign_btn.set_badge("!" if Session.daily_available() else "", Color("#F59E0B"))
 		_campaign_btn.queue_redraw()
 	_refresh_chest_slots()
 

@@ -22,10 +22,13 @@ const QA_ROUTES: Dictionary = {
 	"draft-pick": "res://scenes/draft.tscn",
 	"campaign": "res://scenes/campaign.tscn",
 	"campaign-stage": "res://scenes/campaign.tscn",
+	"campaign-nightmare": "res://scenes/campaign.tscn",
+	"campaign-daily": "res://scenes/campaign.tscn",
 	"mulligan": "res://scenes/mulligan.tscn",
 	"vs-intro": "res://scenes/mulligan.tscn",
 	"result": "res://scenes/result.tscn",
 	"result-campaign": "res://scenes/result.tscn",
+	"result-nightmare": "res://scenes/result.tscn",
 	"settings": "res://scenes/lobby.tscn",
 }
 

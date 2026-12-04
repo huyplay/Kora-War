@@ -126,11 +126,24 @@ var _first_blood_announced: bool = false
 
 var _boss_bar_wrap: CenterContainer = null
 var _boss_bar_ctrl: Control = null
+var _boss_mods_wrap: CenterContainer = null
+var _boss_mods_box: HBoxContainer = null
+var _boss_splash_wrap: Control = null
+var _boss_splash_panel: Control = null
+var _boss_splash_portrait: TextureRect = null
+var _boss_splash_frame: Control = null
+var _boss_splash_tw: Tween = null
+var _boss_splash_hero_id: String = ""
+var _boss_splash_title: String = "BOSS XUẤT HIỆN!"
+var _boss_splash_tag: String = "🔥 THỦ LĨNH ẢI"
+var _boss_splash_name: String = ""
+var _boss_splash_accent: Color = Color("#FACC15")
 var _boss_name_text: String = ""
 var _boss_hp: float = 0.0
 var _boss_trail_hp: float = 0.0
 var _boss_max_hp: float = 1.0
 var _boss_phase_ratios: Array[float] = []
+var _campaign_mode: String = "normal"
 
 var _tut_layer: Control = null
 var _tut_panel: PanelContainer = null
@@ -288,6 +301,7 @@ func _build_ui() -> void:
 	_build_bottom_bar(root_ctrl)
 	_build_dps_drawer(root_ctrl)
 	_build_boss_bar(root_ctrl)
+	_build_boss_splash(root_ctrl)
 	_build_herald_banner(root_ctrl)
 	_build_kill_banner(root_ctrl)
 	_build_ult_splash(root_ctrl)
@@ -513,7 +527,7 @@ func _build_top_bar(parent: Control) -> void:
 	var e_row2: HBoxContainer = HBoxContainer.new()
 	e_row2.alignment = BoxContainer.ALIGNMENT_END
 	e_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	e_row2.add_theme_constant_override("separation", 6)
+	e_row2.add_theme_constant_override("separation", 8)
 	e_vb.add_child(e_row2)
 
 	for i: int in range(3):
@@ -523,6 +537,11 @@ func _build_top_bar(parent: Control) -> void:
 		epip.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#EF4444"), Color("#FECACA")))
 		e_row2.add_child(epip)
 		_e_pips.append(epip)
+
+	var e_pip_gap: Control = Control.new()
+	e_pip_gap.custom_minimum_size = Vector2(4.0, 1.0)
+	e_pip_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_row2.add_child(e_pip_gap)
 
 	_e_name_lbl = Label.new()
 	_e_name_lbl.text = "Azael · AI Cao Thủ"
@@ -1491,6 +1510,7 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 	var sandbox_open: bool = (_sandbox_drawer != null and _sandbox_drawer.visible)
 	var dps_open: bool = (_dps_drawer != null and _dps_drawer.visible)
 	var boss_open: bool = (_boss_bar_wrap != null and _boss_bar_wrap.visible)
+	var mods_open: bool = (_boss_mods_wrap != null and _boss_mods_wrap.visible)
 	if sandbox_open:
 		_herald_rib.custom_minimum_size = Vector2(340.0, 40.0)
 		_herald_rib.pivot_offset = Vector2(170.0, 20.0)
@@ -1503,8 +1523,9 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 		_herald_rib.pivot_offset = Vector2(215.0, 20.0)
 		_herald_wrap.offset_left = 0.0
 		_herald_wrap.offset_right = 0.0
-		_herald_wrap.offset_top = 118.0 if boss_open else 64.0
-		_herald_wrap.offset_bottom = 166.0 if boss_open else 112.0
+		var top_y: float = 144.0 if (boss_open and mods_open) else (118.0 if boss_open else 64.0)
+		_herald_wrap.offset_top = top_y
+		_herald_wrap.offset_bottom = top_y + 48.0
 	_herald_rib.title_text = msg
 	_herald_rib.style_kind = "crimson" if tone == "red" else "gold"
 	_herald_rib.queue_redraw()
@@ -1541,6 +1562,21 @@ func _build_boss_bar(parent: Control) -> void:
 	_boss_bar_ctrl.draw.connect(_draw_boss_bar)
 	_boss_bar_wrap.add_child(_boss_bar_ctrl)
 
+	_boss_mods_wrap = CenterContainer.new()
+	_boss_mods_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_boss_mods_wrap.offset_top = 116.0
+	_boss_mods_wrap.offset_bottom = 140.0
+	_boss_mods_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_mods_wrap.z_index = 24
+	_boss_mods_wrap.visible = false
+	parent.add_child(_boss_mods_wrap)
+
+	_boss_mods_box = HBoxContainer.new()
+	_boss_mods_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_boss_mods_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_mods_box.add_theme_constant_override("separation", 8)
+	_boss_mods_wrap.add_child(_boss_mods_box)
+
 
 func _draw_boss_bar() -> void:
 	if _boss_bar_ctrl == null:
@@ -1548,14 +1584,20 @@ func _draw_boss_bar() -> void:
 	var s: Vector2 = _boss_bar_ctrl.size
 	if s.x <= 8.0 or s.y <= 8.0:
 		return
+	var is_nm: bool = (_campaign_mode == "nightmare")
+	var is_daily: bool = (_campaign_mode == "daily")
 	var outer_r: Rect2 = Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0))
 	var outer_poly: PackedVector2Array = CcDraw.chamfer_poly(outer_r, 6.0)
+	if is_nm:
+		_boss_bar_ctrl.draw_colored_polygon(CcDraw.chamfer_poly(outer_r.grow(3.5), 8.0), Color(0.75, 0.25, 0.98, 0.36))
 	_boss_bar_ctrl.draw_colored_polygon(CcDraw.shift_poly(outer_poly, Vector2(0.0, 3.0)), Color(0.0, 0.0, 0.0, 0.65))
-	CcDraw.draw_grad_poly(_boss_bar_ctrl, outer_poly, Color("#FDE047"), Color("#92400E"))
+	var rim_top: Color = Color("#C084FC") if is_nm else Color("#FDE047")
+	var rim_bot: Color = Color("#DC2626") if is_nm else Color("#92400E")
+	CcDraw.draw_grad_poly(_boss_bar_ctrl, outer_poly, rim_top, rim_bot)
 
 	var track_r: Rect2 = outer_r.grow(-3.0)
 	var track_poly: PackedVector2Array = CcDraw.chamfer_poly(track_r, 4.0)
-	_boss_bar_ctrl.draw_colored_polygon(track_poly, Color("#140B14"))
+	_boss_bar_ctrl.draw_colored_polygon(track_poly, Color("#180A20") if is_nm else Color("#140B14"))
 
 	var max_v: float = maxf(1.0, _boss_max_hp)
 	var hp_ratio: float = clampf(_boss_hp / max_v, 0.0, 1.0)
@@ -1565,49 +1607,69 @@ func _draw_boss_bar() -> void:
 	if trail_ratio > hp_ratio + 0.003:
 		var tw: float = maxf(2.0, track_r.size.x * trail_ratio)
 		var tr_rect: Rect2 = Rect2(track_r.position, Vector2(tw, track_r.size.y))
-		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(tr_rect, 3.0), Color("#FEF9C3"), Color("#FDE047"))
+		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(tr_rect, 3.0), Color("#F5D0FE") if is_nm else Color("#FEF9C3"), Color("#C084FC") if is_nm else Color("#FDE047"))
 
-	# Crimson Boss HP fill
+	# Crimson (or Nightmare Purple-Crimson) Boss HP fill
 	if hp_ratio > 0.002:
 		var hw: float = maxf(4.0, track_r.size.x * hp_ratio)
 		var hp_rect: Rect2 = Rect2(track_r.position, Vector2(hw, track_r.size.y))
-		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(hp_rect, 3.0), Color("#EF4444"), Color("#7F1D1D"))
+		var fill_top: Color = Color("#DC2626") if is_nm else Color("#EF4444")
+		var fill_bot: Color = Color("#581C87") if is_nm else Color("#7F1D1D")
+		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(hp_rect, 3.0), fill_top, fill_bot)
 		_boss_bar_ctrl.draw_rect(Rect2(track_r.position + Vector2(2.0, 1.5), Vector2(maxf(2.0, hw - 4.0), track_r.size.y * 0.34)), Color(1.0, 1.0, 1.0, 0.24))
 
 	_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(track_poly), Color("#09070F"), 1.6, true)
 	_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(outer_poly), Color("#09070F"), 1.8, true)
 
-	# Compact bottom phase threshold tick marks + gold notch triangles (clear of center text)
+	# Compact bottom phase threshold tick marks + notch triangles (clear of center text)
+	var tick_col: Color = Color("#E9D5FF") if is_nm else Color("#FEF08A")
+	var tri_col: Color = Color("#C084FC") if is_nm else Color("#FDE047")
 	for ratio: float in _boss_phase_ratios:
 		var clamped_r: float = clampf(ratio, 0.03, 0.97)
 		var nx: float = track_r.position.x + track_r.size.x * clamped_r
 		_boss_bar_ctrl.draw_line(Vector2(nx, track_r.end.y - 6.0), Vector2(nx, track_r.end.y), Color("#09070F"), 3.6)
-		_boss_bar_ctrl.draw_line(Vector2(nx, track_r.end.y - 5.5), Vector2(nx, track_r.end.y - 0.5), Color("#FEF08A"), 1.8)
+		_boss_bar_ctrl.draw_line(Vector2(nx, track_r.end.y - 5.5), Vector2(nx, track_r.end.y - 0.5), tick_col, 1.8)
 		var tri: PackedVector2Array = PackedVector2Array([
 			Vector2(nx, track_r.end.y - 4.0),
 			Vector2(nx + 4.0, track_r.end.y + 2.5),
 			Vector2(nx - 4.0, track_r.end.y + 2.5),
 		])
-		_boss_bar_ctrl.draw_colored_polygon(tri, Color("#FDE047"))
+		_boss_bar_ctrl.draw_colored_polygon(tri, tri_col)
 		_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(tri), Color("#09070F"), 1.2, true)
 
 	var f: Font = ThemeFactory.font_bold()
 	if f != null:
 		var ty: float = s.y * 0.5 + 3.5
-		var title_s: String = "BOSS · %s" % _boss_name_text
+		var prefix_s: String = "☠ ÁC MỘNG · " if is_nm else ("⚡ THỬ THÁCH · " if is_daily else "BOSS · ")
+		var title_s: String = "%s%s" % [prefix_s, _boss_name_text]
 		var hp_s: String = "%d / %d" % [int(ceil(_boss_hp)), int(ceil(max_v))]
+		var title_col: Color = Color("#F5D0FE") if is_nm else Color("#FEF9C3")
 		_boss_bar_ctrl.draw_string_outline(f, Vector2(track_r.position.x + 10.0, ty), title_s, HORIZONTAL_ALIGNMENT_LEFT, track_r.size.x * 0.68, 13, 4, Color("#09070F"))
-		_boss_bar_ctrl.draw_string(f, Vector2(track_r.position.x + 10.0, ty), title_s, HORIZONTAL_ALIGNMENT_LEFT, track_r.size.x * 0.68, 13, Color("#FEF9C3"))
+		_boss_bar_ctrl.draw_string(f, Vector2(track_r.position.x + 10.0, ty), title_s, HORIZONTAL_ALIGNMENT_LEFT, track_r.size.x * 0.68, 13, title_col)
 		_boss_bar_ctrl.draw_string_outline(f, Vector2(track_r.position.x, ty), hp_s, HORIZONTAL_ALIGNMENT_RIGHT, track_r.size.x - 10.0, 12, 4, Color("#09070F"))
 		_boss_bar_ctrl.draw_string(f, Vector2(track_r.position.x, ty), hp_s, HORIZONTAL_ALIGNMENT_RIGHT, track_r.size.x - 10.0, 12, Color("#FFFFFF"))
 
 
 func _apply_campaign_boss_info(info: Dictionary, sync_from_sim: bool = false) -> void:
-	var stage_idx: int = int(info.get("index", 0))
+	var stage_num: int = int(info.get("index", 0)) + 1
 	var b_name: String = str(info.get("bossName", "Boss"))
+	var mode: String = str(info.get("mode", Session.campaign_mode if Session != null else "normal"))
+	_campaign_mode = mode
 	_boss_name_text = b_name.to_upper()
 	if _e_name_lbl != null:
-		_e_name_lbl.text = "Ải %d · %s" % [stage_idx + 1, b_name]
+		match mode:
+			"nightmare":
+				_e_name_lbl.text = "☠ Ác Mộng · Ải %d · %s" % [stage_num, b_name]
+				_e_name_lbl.add_theme_color_override("font_color", Color("#F5D0FE"))
+			"daily":
+				_e_name_lbl.text = "⚡ Thử Thách · Ải %d · %s" % [stage_num, b_name]
+				_e_name_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+			_:
+				_e_name_lbl.text = "Ải %d · %s" % [stage_num, b_name]
+				_e_name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
+
+	var mods_var: Variant = info.get("modifiers", [])
+	_refresh_boss_modifiers(mods_var as Array if mods_var is Array else [])
 
 	_boss_phase_ratios.clear()
 	var phases_var: Variant = info.get("phases", [])
@@ -1636,22 +1698,219 @@ func _apply_campaign_boss_info(info: Dictionary, sync_from_sim: bool = false) ->
 	_boss_max_hp = maxf(1.0, max_hp_val)
 	_boss_hp = cur_hp_val
 	_boss_trail_hp = cur_hp_val
+	var is_boss_qa: bool = QA != null and QA.active and QA.scenario in ["battle-boss", "battle-nightmare", "battle-daily", "battle-boss-vfx"]
 	if _boss_bar_wrap != null:
-		_boss_bar_wrap.visible = boss_alive or (QA != null and QA.active and QA.scenario == "battle-boss" and cur_hp_val > 0.0)
+		_boss_bar_wrap.visible = boss_alive or (is_boss_qa and cur_hp_val > 0.0)
 	if _boss_bar_ctrl != null:
 		_boss_bar_ctrl.queue_redraw()
+	if sync_from_sim and is_boss_qa and cur_hp_val > 0.0:
+		show_boss_appear_splash(info, true)
+
+
+func _refresh_boss_modifiers(mods: Array) -> void:
+	if _boss_mods_box == null or _boss_mods_wrap == null:
+		return
+	for ch: Node in _boss_mods_box.get_children():
+		ch.queue_free()
+	var shown: int = 0
+	for mv: Variant in mods:
+		if shown >= 2:
+			break
+		if not (mv is Dictionary):
+			continue
+		var m: Dictionary = mv as Dictionary
+		var mid: String = str(m.get("id", ""))
+		var mlabel: String = str(m.get("label", mid))
+		if mlabel == "":
+			continue
+		shown += 1
+		var dot_col: Color = Color("#F59E0B")
+		match mid:
+			"iron_towers": dot_col = Color("#94A3B8")
+			"berserk_boss": dot_col = Color("#EF4444")
+			"swift_foes": dot_col = Color("#38BDF8")
+			"mana_surge": dot_col = Color("#818CF8")
+			"fragile_core": dot_col = Color("#FB7185")
+			"twin_boss": dot_col = Color("#C084FC")
+
+		var pill_p: PanelContainer = PanelContainer.new()
+		pill_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb: StyleBoxFlat = ThemeFactory.pill(Color("#150F24EC"), dot_col)
+		sb.content_margin_left = 8.0
+		sb.content_margin_right = 8.0
+		sb.content_margin_top = 2.0
+		sb.content_margin_bottom = 2.0
+		pill_p.add_theme_stylebox_override("panel", sb)
+		_boss_mods_box.add_child(pill_p)
+
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_theme_constant_override("separation", 5)
+		pill_p.add_child(hb)
+
+		var dot: Control = Control.new()
+		dot.custom_minimum_size = Vector2(10.0, 10.0)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot_c_cap: Color = dot_col
+		dot.draw.connect(func() -> void:
+			var dc: Vector2 = dot.size * 0.5
+			dot.draw_circle(dc, 4.6, Color("#09070F"))
+			dot.draw_circle(dc, 3.6, dot_c_cap)
+			dot.draw_circle(dc + Vector2(-1.0, -1.0), 1.2, Color(1.0, 1.0, 1.0, 0.75))
+		)
+		hb.add_child(dot)
+
+		var lbl: Label = Label.new()
+		lbl.text = mlabel
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		hb.add_child(lbl)
+	_boss_mods_wrap.visible = shown > 0
+
+
+func _build_boss_splash(parent: Control) -> void:
+	_boss_splash_wrap = Control.new()
+	_boss_splash_wrap.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_boss_splash_wrap.offset_left = 4.0
+	_boss_splash_wrap.offset_top = 114.0
+	_boss_splash_wrap.offset_right = 278.0
+	_boss_splash_wrap.offset_bottom = 190.0
+	_boss_splash_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_splash_wrap.z_index = 25
+	_boss_splash_wrap.visible = false
+	parent.add_child(_boss_splash_wrap)
+
+	_boss_splash_panel = Control.new()
+	_boss_splash_panel.position = Vector2.ZERO
+	_boss_splash_panel.size = Vector2(270.0, 74.0)
+	_boss_splash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_splash_panel.draw.connect(_draw_boss_splash)
+	_boss_splash_wrap.add_child(_boss_splash_panel)
+
+	_boss_splash_portrait = TextureRect.new()
+	_boss_splash_portrait.position = Vector2(12.0, 10.0)
+	_boss_splash_portrait.size = Vector2(52.0, 54.0)
+	_boss_splash_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_boss_splash_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_boss_splash_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_splash_panel.add_child(_boss_splash_portrait)
+
+	_boss_splash_frame = Control.new()
+	_boss_splash_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_boss_splash_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_splash_frame.draw.connect(func() -> void:
+		var ps: Vector2 = _boss_splash_frame.size
+		_boss_splash_frame.draw_rect(Rect2(Vector2.ZERO, ps), Color("#09070F"), false, 2.5)
+		_boss_splash_frame.draw_rect(Rect2(Vector2(1.5, 1.5), ps - Vector2(3.0, 3.0)), _boss_splash_accent.lightened(0.22), false, 1.8)
+	)
+	_boss_splash_portrait.add_child(_boss_splash_frame)
+
+
+## Shows the compact upper-left "BOSS XUẤT HIỆN!" cut-in splash card.
+func show_boss_appear_splash(info: Dictionary, qa_static: bool = false) -> void:
+	if _boss_splash_wrap == null or _boss_splash_panel == null:
+		return
+	var mode: String = str(info.get("mode", _campaign_mode))
+	var b_hero: String = str(info.get("bossHero", ""))
+	var b_name: String = str(info.get("bossName", "Thủ Lĩnh"))
+	_boss_splash_hero_id = b_hero
+	_boss_splash_title = "BOSS XUẤT HIỆN!"
+	_boss_splash_name = b_name
+	match mode:
+		"nightmare":
+			_boss_splash_tag = "☠ ÁC MỘNG BOSS"
+			_boss_splash_accent = Color("#C084FC")
+		"daily":
+			_boss_splash_tag = "⚡ THỬ THÁCH BOSS"
+			_boss_splash_accent = Color("#F59E0B")
+		_:
+			_boss_splash_tag = "🔥 THỦ LĨNH ẢI"
+			_boss_splash_accent = Color("#EF4444")
+
+	if _boss_splash_portrait != null and Portraits != null and b_hero != "":
+		_boss_splash_portrait.texture = Portraits.get_portrait(b_hero)
+		_boss_splash_portrait.queue_redraw()
+	if _boss_splash_frame != null:
+		_boss_splash_frame.queue_redraw()
+
+	if _boss_splash_tw != null and _boss_splash_tw.is_valid():
+		_boss_splash_tw.kill()
+
+	_boss_splash_wrap.visible = true
+	_boss_splash_wrap.modulate.a = 1.0
+	_boss_splash_panel.queue_redraw()
+
+	if qa_static or (QA != null and QA.active):
+		_boss_splash_panel.position = Vector2.ZERO
+		return
+
+	_boss_splash_panel.position = Vector2(-286.0, 0.0)
+	_boss_splash_tw = create_tween()
+	_boss_splash_tw.tween_property(_boss_splash_panel, "position:x", 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_boss_splash_tw.tween_interval(1.12)
+	var exit_tw: Tween = _boss_splash_tw.parallel()
+	exit_tw.tween_property(_boss_splash_wrap, "modulate:a", 0.0, 0.26)
+	exit_tw.tween_property(_boss_splash_panel, "position:x", -90.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_boss_splash_tw.tween_callback(func() -> void: _boss_splash_wrap.visible = false)
+
+
+func _draw_boss_splash() -> void:
+	if _boss_splash_panel == null:
+		return
+	var s: Vector2 = _boss_splash_panel.size
+	var poly: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 2.0),
+		Vector2(s.x - 4.0, 2.0),
+		Vector2(s.x - 20.0, s.y - 2.0),
+		Vector2(0.0, s.y - 2.0),
+	])
+	_boss_splash_panel.draw_colored_polygon(CcDraw.shift_poly(poly, Vector2(3.0, 4.0)), Color(0.0, 0.0, 0.0, 0.65))
+	var bg_top: Color = Color("#24112E") if _campaign_mode == "nightmare" else Color("#2A1216")
+	var bg_bot: Color = Color("#0B0714")
+	CcDraw.draw_grad_poly(_boss_splash_panel, poly, bg_top, bg_bot)
+
+	# Left accent stripe + portrait dark backing plate
+	var stripe: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 2.0), Vector2(7.0, 2.0), Vector2(7.0, s.y - 2.0), Vector2(0.0, s.y - 2.0)
+	])
+	CcDraw.draw_grad_poly(_boss_splash_panel, stripe, _boss_splash_accent.lightened(0.28), _boss_splash_accent.darkened(0.25))
+	_boss_splash_panel.draw_rect(Rect2(Vector2(12.0, 10.0), Vector2(52.0, 54.0)), Color("#0F172A"))
+
+	var rim_col: Color = Color("#C084FC") if _campaign_mode == "nightmare" else Color("#FACC15")
+	_boss_splash_panel.draw_polyline(CcDraw.close_polyline(poly), rim_col, 2.0, true)
+
+	var f: Font = ThemeFactory.font_bold()
+	if f != null:
+		var tx: float = 72.0
+		var tw: float = s.x - tx - 20.0
+		_boss_splash_panel.draw_string_outline(f, Vector2(tx, 21.0), _boss_splash_tag, HORIZONTAL_ALIGNMENT_LEFT, tw, 10, 3, Color("#09070F"))
+		_boss_splash_panel.draw_string(f, Vector2(tx, 21.0), _boss_splash_tag, HORIZONTAL_ALIGNMENT_LEFT, tw, 10, _boss_splash_accent.lightened(0.32))
+		_boss_splash_panel.draw_string_outline(f, Vector2(tx, 43.0), _boss_splash_title, HORIZONTAL_ALIGNMENT_LEFT, tw, 15, 5, Color("#09070F"))
+		_boss_splash_panel.draw_string(f, Vector2(tx, 43.0), _boss_splash_title, HORIZONTAL_ALIGNMENT_LEFT, tw, 15, Color("#FEF08A"))
+		var name_fs: int = 11 if _boss_splash_name.length() > 18 else 12
+		_boss_splash_panel.draw_string_outline(f, Vector2(tx, 61.0), _boss_splash_name, HORIZONTAL_ALIGNMENT_LEFT, tw, name_fs, 3, Color("#09070F"))
+		_boss_splash_panel.draw_string(f, Vector2(tx, 61.0), _boss_splash_name, HORIZONTAL_ALIGNMENT_LEFT, tw, name_fs, Color("#F8FAFC"))
 
 
 func _reset_campaign_boss_ui() -> void:
+	_campaign_mode = "normal"
 	if _e_name_lbl != null:
 		_e_name_lbl.text = "Azael · AI Cao Thủ"
+		_e_name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
 	if _boss_bar_wrap != null:
 		_boss_bar_wrap.visible = false
+	if _boss_mods_wrap != null:
+		_boss_mods_wrap.visible = false
+	if _boss_splash_wrap != null:
+		_boss_splash_wrap.visible = false
 	_boss_phase_ratios.clear()
 
 
 func _on_boss_spawned(info: Dictionary) -> void:
 	_apply_campaign_boss_info(info, false)
+	var is_qa_boss: bool = QA != null and QA.active and QA.scenario in ["battle-boss", "battle-nightmare", "battle-daily", "battle-boss-vfx"]
+	show_boss_appear_splash(info, is_qa_boss)
 	if _is_live_combat_for_announce():
 		AudioBus.announce("boss_appear")
 
@@ -1798,8 +2057,10 @@ func show_multikill_banner(streak: int, victim_hero_id: String = "", qa_static: 
 		_herald_wrap.visible = false
 
 	var boss_open: bool = (_boss_bar_wrap != null and _boss_bar_wrap.visible)
-	_kill_banner_wrap.offset_top = 118.0 if boss_open else 100.0
-	_kill_banner_wrap.offset_bottom = 180.0 if boss_open else 162.0
+	var mods_open: bool = (_boss_mods_wrap != null and _boss_mods_wrap.visible)
+	var top_y: float = 144.0 if (boss_open and mods_open) else (118.0 if boss_open else 100.0)
+	_kill_banner_wrap.offset_top = top_y
+	_kill_banner_wrap.offset_bottom = top_y + 62.0
 	_kill_banner_wrap.visible = true
 	_kill_banner_wrap.modulate.a = 1.0
 	_kill_banner_panel.pivot_offset = Vector2(240.0, 29.0)
@@ -2103,6 +2364,8 @@ func _draw_ult_splash() -> void:
 func _on_hud_portrait_ready(p_hero_id: String, tex: Texture2D) -> void:
 	if p_hero_id == _ult_hero_id and _ult_portrait_rect != null and is_instance_valid(_ult_portrait_rect):
 		_ult_portrait_rect.texture = tex
+	if p_hero_id == _boss_splash_hero_id and _boss_splash_portrait != null and is_instance_valid(_boss_splash_portrait):
+		_boss_splash_portrait.texture = tex
 
 
 func _open_qa_ult_splash() -> void:

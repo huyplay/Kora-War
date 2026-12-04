@@ -4,6 +4,15 @@ extends Node
 const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 1
 
+const DAILY_MODIFIERS: Array[Dictionary] = [
+	{ "id": "iron_towers", "label": "Tháp Sắt", "desc": "Máu trụ địch tăng 35%" },
+	{ "id": "berserk_boss", "label": "Trùm Cuồng Nộ", "desc": "Công Boss tăng 30% từ đầu trận" },
+	{ "id": "swift_foes", "label": "Tốc Hành Địch", "desc": "Tốc chạy quân địch tăng 15%" },
+	{ "id": "mana_surge", "label": "Trào Dâng Mana", "desc": "Hai bên khởi đầu tối đa 10 Mana" },
+	{ "id": "fragile_core", "label": "Lõi Mong Manh", "desc": "Lõi chính phe ta khởi đầu với 85% máu" },
+	{ "id": "twin_boss", "label": "Song Trùng Boss", "desc": "Xuất hiện thêm bản sao Boss ở làn trên" },
+]
+
 signal deck_changed
 signal settings_changed
 signal stats_changed
@@ -21,6 +30,8 @@ var active_replay: Dictionary = {}
 var tutorial_step: int = 0
 var sandbox_mode: bool = false
 var campaign_stage: int = -1
+var campaign_mode: String = "normal"
+var daily_day_override: int = -1
 
 
 func _ready() -> void:
@@ -65,6 +76,9 @@ func default_save() -> Dictionary:
 			"unlocked": 1,
 			"stars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 			"cleared": [false, false, false, false, false, false, false, false, false, false],
+			"nightmareStars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			"nightmareCleared": [false, false, false, false, false, false, false, false, false, false],
+			"dailyClaimedDay": -1,
 		},
 		"settings": {
 			"masterVolume": 0.9,
@@ -196,6 +210,8 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	var c_out: Dictionary = out["campaign"] as Dictionary
 	var c_stars: Array = c_out["stars"] as Array
 	var c_cleared: Array = c_out["cleared"] as Array
+	var c_nstars: Array = c_out["nightmareStars"] as Array
+	var c_ncleared: Array = c_out["nightmareCleared"] as Array
 	if raw.get("campaign", null) is Dictionary:
 		var c_raw: Dictionary = raw["campaign"] as Dictionary
 		c_out["unlocked"] = clampi(int(c_raw.get("unlocked", 1)), 1, 10)
@@ -209,6 +225,17 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 			var rc_arr: Array = raw_clr as Array
 			for ci_c: int in range(mini(10, rc_arr.size())):
 				c_cleared[ci_c] = bool(rc_arr[ci_c])
+		var raw_nstars: Variant = c_raw.get("nightmareStars", null)
+		if raw_nstars is Array:
+			var rns_arr: Array = raw_nstars as Array
+			for nsi_c: int in range(mini(10, rns_arr.size())):
+				c_nstars[nsi_c] = clampi(int(rns_arr[nsi_c]), 0, 3)
+		var raw_nclr: Variant = c_raw.get("nightmareCleared", null)
+		if raw_nclr is Array:
+			var rnc_arr: Array = raw_nclr as Array
+			for nci_c: int in range(mini(10, rnc_arr.size())):
+				c_ncleared[nci_c] = bool(rnc_arr[nci_c])
+		c_out["dailyClaimedDay"] = int(c_raw.get("dailyClaimedDay", -1))
 	var raw_settings: Dictionary = raw.get("settings", {}) as Dictionary
 	var out_settings: Dictionary = out["settings"] as Dictionary
 	for key: Variant in out_settings.keys():
@@ -911,6 +938,9 @@ func campaign_progress() -> Dictionary:
 			"unlocked": 1,
 			"stars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 			"cleared": [false, false, false, false, false, false, false, false, false, false],
+			"nightmareStars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			"nightmareCleared": [false, false, false, false, false, false, false, false, false, false],
+			"dailyClaimedDay": -1,
 		}
 	var prog: Dictionary = save_data["campaign"] as Dictionary
 	prog["unlocked"] = clampi(int(prog.get("unlocked", 1)), 1, 10)
@@ -924,21 +954,113 @@ func campaign_progress() -> Dictionary:
 	var cleared_arr: Array = prog["cleared"] as Array
 	while cleared_arr.size() < 10:
 		cleared_arr.append(false)
+	if not (prog.get("nightmareStars", null) is Array):
+		prog["nightmareStars"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	var nstars_arr: Array = prog["nightmareStars"] as Array
+	while nstars_arr.size() < 10:
+		nstars_arr.append(0)
+	if not (prog.get("nightmareCleared", null) is Array):
+		prog["nightmareCleared"] = [false, false, false, false, false, false, false, false, false, false]
+	var ncleared_arr: Array = prog["nightmareCleared"] as Array
+	while ncleared_arr.size() < 10:
+		ncleared_arr.append(false)
+	if not prog.has("dailyClaimedDay"):
+		prog["dailyClaimedDay"] = -1
 	return prog
 
 
-func start_campaign_stage(idx: int) -> bool:
+func current_day_key() -> int:
+	if daily_day_override >= 0:
+		return daily_day_override
+	return int(Time.get_unix_time_from_system() / 86400.0)
+
+
+func get_daily_challenge(day_key: int = -1) -> Dictionary:
+	var eff_day: int = day_key if day_key >= 0 else current_day_key()
 	var prog: Dictionary = campaign_progress()
-	if idx < 0 or idx >= 10 or idx >= int(prog.get("unlocked", 1)):
+	var unlocked_cnt: int = clampi(int(prog.get("unlocked", 1)), 1, 10)
+	var st_idx: int = eff_day % mini(10, unlocked_cnt)
+	var mod_cnt: int = DAILY_MODIFIERS.size()
+	var idx1: int = (eff_day * 7) % mod_cnt
+	var idx2: int = (eff_day * 7 + 1 + (eff_day % 5)) % mod_cnt
+	if idx2 == idx1:
+		idx2 = (idx2 + 1) % mod_cnt
+	var mods: Array[Dictionary] = [DAILY_MODIFIERS[idx1].duplicate(), DAILY_MODIFIERS[idx2].duplicate()]
+	var claimed: bool = (int(prog.get("dailyClaimedDay", -1)) == eff_day)
+	return {
+		"dayKey": eff_day,
+		"stage": st_idx,
+		"modifiers": mods,
+		"rewards": { "gold": 300, "gems": 40, "xp": 150 },
+		"claimed": claimed,
+	}
+
+
+func daily_available() -> bool:
+	return not bool(get_daily_challenge().get("claimed", false))
+
+
+func _transform_campaign_stage(base: Dictionary, mode: String) -> Dictionary:
+	if base.is_empty():
+		return {}
+	var out: Dictionary = base.duplicate(true)
+	out["mode"] = mode
+	out["modifiers"] = []
+	out["isNightmare"] = false
+	if mode == "nightmare":
+		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * 1.6
+		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * 1.35
+		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * 1.25
+		out["difficulty"] = "hard"
+		out["bossStar"] = 3
+		out["isNightmare"] = true
+		var ph: Array = (out.get("phases", []) as Array).duplicate(true)
+		ph.append({ "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" })
+		out["phases"] = ph
+		var rwd_n: Dictionary = (out.get("rewards", {}) as Dictionary).duplicate()
+		rwd_n["gold"] = int(round(float(rwd_n.get("gold", 0)) * 1.0))
+		rwd_n["gems"] = int(round(float(rwd_n.get("gems", 0)) * 1.5))
+		rwd_n["xp"] = int(round(float(rwd_n.get("xp", 0)) * 1.2))
+		out["rewards"] = rwd_n
+	elif mode == "daily":
+		var dc: Dictionary = get_daily_challenge()
+		out["modifiers"] = (dc.get("modifiers", []) as Array).duplicate(true)
+		out["rewards"] = (dc.get("rewards", { "gold": 300, "gems": 40, "xp": 150 }) as Dictionary).duplicate(true)
+	return out
+
+
+func get_active_campaign_stage() -> Dictionary:
+	return _transform_campaign_stage(get_campaign_stage(campaign_stage), campaign_mode)
+
+
+func start_campaign_stage(idx: int, mode: String = "normal") -> bool:
+	if idx < 0 or idx >= 10:
 		return false
-	var stage: Dictionary = get_campaign_stage(idx)
-	if stage.is_empty():
+	var prog: Dictionary = campaign_progress()
+	match mode:
+		"normal":
+			if idx >= int(prog.get("unlocked", 1)):
+				return false
+		"nightmare":
+			var clr_arr: Array = prog.get("cleared", []) as Array
+			if idx >= clr_arr.size() or not bool(clr_arr[idx]):
+				return false
+		"daily":
+			var dc: Dictionary = get_daily_challenge()
+			if idx != int(dc.get("stage", -1)):
+				return false
+		_:
+			return false
+	var base: Dictionary = get_campaign_stage(idx)
+	if base.is_empty():
 		return false
 	campaign_stage = idx
+	campaign_mode = mode
+	var active_st: Dictionary = get_active_campaign_stage()
 	sandbox_mode = false
 	pending_player_deck = get_deck()
 	var e_deck: Array[String] = []
-	for c_var: Variant in (stage.get("enemyDeck", []) as Array):
+	for c_var: Variant in (active_st.get("enemyDeck", []) as Array):
 		e_deck.append(str(c_var))
 	pending_enemy_deck = e_deck
 	match_seed = (maxi(1, match_seed) + 1 + idx * 97) & 0x7FFFFFFF
@@ -950,21 +1072,20 @@ func end_campaign_run() -> void:
 	if active_battle != null and campaign_stage >= 0:
 		active_battle = null
 	campaign_stage = -1
+	campaign_mode = "normal"
 
 
 func effective_difficulty() -> String:
 	if campaign_stage >= 0:
-		var stage: Dictionary = get_campaign_stage(campaign_stage)
+		var stage: Dictionary = get_active_campaign_stage()
 		if not stage.is_empty():
 			return str(stage.get("difficulty", match_difficulty))
 	return match_difficulty
 
 
 func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionary:
-	var stage: Dictionary = get_campaign_stage(idx)
+	var active_stage: Dictionary = _transform_campaign_stage(get_campaign_stage(idx), campaign_mode)
 	var prog: Dictionary = campaign_progress()
-	var stars_arr: Array = prog["stars"] as Array
-	var cleared_arr: Array = prog["cleared"] as Array
 	var stars: int = 0
 	if won:
 		stars = 1
@@ -972,30 +1093,71 @@ func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionar
 			stars += 1
 		if core_ratio >= 0.9:
 			stars += 1
-	var prev_best: int = int(stars_arr[idx]) if (idx >= 0 and idx < stars_arr.size()) else 0
-	var best: int = maxi(prev_best, stars)
-	var prev_cleared: bool = bool(cleared_arr[idx]) if (idx >= 0 and idx < cleared_arr.size()) else false
-	var first_clear: bool = won and not prev_cleared
-	if idx >= 0 and idx < 10:
-		stars_arr[idx] = best
-		if won:
-			cleared_arr[idx] = true
 	var cur_unlocked: int = clampi(int(prog.get("unlocked", 1)), 1, 10)
-	var next_unlocked: int = maxi(cur_unlocked, mini(10, idx + 2)) if won else cur_unlocked
-	prog["unlocked"] = next_unlocked
-
-	var base_rwd: Dictionary = stage.get("rewards", { "gold": 0, "gems": 0, "xp": 0 }) as Dictionary
+	var next_unlocked: int = cur_unlocked
+	var best: int = 0
+	var first_clear: bool = false
+	var base_rwd: Dictionary = active_stage.get("rewards", { "gold": 0, "gems": 0, "xp": 0 }) as Dictionary
 	var rwd: Dictionary = { "gold": 0, "gems": 0, "xp": 0 }
-	if won:
-		var mult: float = 1.0 if first_clear else 0.3
-		rwd = {
-			"gold": int(round(float(base_rwd.get("gold", 0)) * mult)),
-			"gems": int(round(float(base_rwd.get("gems", 0)) * mult)),
-			"xp": int(round(float(base_rwd.get("xp", 0)) * mult)),
-		}
-		add_currency(int(rwd["gold"]), int(rwd["gems"]), int(rwd["xp"]))
+
+	if campaign_mode == "nightmare":
+		var n_stars: Array = prog["nightmareStars"] as Array
+		var n_cleared: Array = prog["nightmareCleared"] as Array
+		var prev_best_n: int = int(n_stars[idx]) if (idx >= 0 and idx < n_stars.size()) else 0
+		best = maxi(prev_best_n, stars)
+		var prev_clr_n: bool = bool(n_cleared[idx]) if (idx >= 0 and idx < n_cleared.size()) else false
+		first_clear = won and not prev_clr_n
+		if idx >= 0 and idx < 10:
+			n_stars[idx] = best
+			if won:
+				n_cleared[idx] = true
+		if won:
+			var mult_n: float = 1.0 if first_clear else 0.3
+			rwd = {
+				"gold": int(round(float(base_rwd.get("gold", 0)) * mult_n)),
+				"gems": int(round(float(base_rwd.get("gems", 0)) * mult_n)),
+				"xp": int(round(float(base_rwd.get("xp", 0)) * mult_n)),
+			}
+			add_currency(int(rwd["gold"]), int(rwd["gems"]), int(rwd["xp"]))
+	elif campaign_mode == "daily":
+		var cur_day: int = current_day_key()
+		var already_claimed: bool = (int(prog.get("dailyClaimedDay", -1)) == cur_day)
+		best = stars
+		if won and not already_claimed:
+			first_clear = true
+			prog["dailyClaimedDay"] = cur_day
+			rwd = {
+				"gold": int(base_rwd.get("gold", 300)),
+				"gems": int(base_rwd.get("gems", 40)),
+				"xp": int(base_rwd.get("xp", 150)),
+			}
+			add_currency(int(rwd["gold"]), int(rwd["gems"]), int(rwd["xp"]))
+	else:
+		var stars_arr: Array = prog["stars"] as Array
+		var cleared_arr: Array = prog["cleared"] as Array
+		var prev_best: int = int(stars_arr[idx]) if (idx >= 0 and idx < stars_arr.size()) else 0
+		best = maxi(prev_best, stars)
+		var prev_cleared: bool = bool(cleared_arr[idx]) if (idx >= 0 and idx < cleared_arr.size()) else false
+		first_clear = won and not prev_cleared
+		if idx >= 0 and idx < 10:
+			stars_arr[idx] = best
+			if won:
+				cleared_arr[idx] = true
+		next_unlocked = maxi(cur_unlocked, mini(10, idx + 2)) if won else cur_unlocked
+		prog["unlocked"] = next_unlocked
+		if won:
+			var mult: float = 1.0 if first_clear else 0.3
+			rwd = {
+				"gold": int(round(float(base_rwd.get("gold", 0)) * mult)),
+				"gems": int(round(float(base_rwd.get("gems", 0)) * mult)),
+				"xp": int(round(float(base_rwd.get("xp", 0)) * mult)),
+			}
+			add_currency(int(rwd["gold"]), int(rwd["gems"]), int(rwd["xp"]))
+
 	var res: Dictionary = {
 		"stage": idx,
+		"mode": campaign_mode,
+		"modifiers": (active_stage.get("modifiers", []) as Array).duplicate(true),
 		"won": won,
 		"stars": stars,
 		"bestStars": best,
@@ -1010,10 +1172,14 @@ func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionar
 
 
 func qa_seed_campaign_progress() -> void:
+	daily_day_override = 20426
 	save_data["campaign"] = {
 		"unlocked": 6,
 		"stars": [3, 3, 2, 3, 1, 0, 0, 0, 0, 0],
 		"cleared": [true, true, true, true, true, false, false, false, false, false],
+		"nightmareStars": [2, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+		"nightmareCleared": [true, true, false, false, false, false, false, false, false, false],
+		"dailyClaimedDay": -1,
 	}
 
 

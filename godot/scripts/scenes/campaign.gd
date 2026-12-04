@@ -1,6 +1,6 @@
 extends Control
 ## Castle Crush / Kingdom Rush style 10-Stage Campaign Map (2 Chapters)
-## with winding stone path, Boss Medallions, Star progress, and responsive Detail Panel.
+## with Nightmare Mode tabs & skull pips, Daily Challenge modal, and responsive Detail Panel.
 
 const MAP_COORDS: Array[Vector2] = [
 	# Chapter 1: Whispering Forest (left -> right -> Boss 5)
@@ -20,9 +20,15 @@ const MAP_COORDS: Array[Vector2] = [
 var _stages: Array[Dictionary] = []
 var _progress: Dictionary = {}
 var _selected_idx: int = 0
+var _active_mode: String = "normal"
 var _pulse_t: float = 0.0
 
 var _header_stars_lbl: Label
+var _daily_btn: CcBevelButton
+var _daily_dot: Control
+var _daily_overlay: Control = null
+var _daily_panel: PanelContainer = null
+
 var _map_scroll: ScrollContainer
 var _map_canvas: Control
 var _node_ctrls: Array[Control] = []
@@ -31,6 +37,9 @@ var _detail_scroll: ScrollContainer
 var _detail_panel: PanelContainer
 
 # Detail panel widgets
+var _tab_normal_btn: CcBevelButton
+var _tab_nightmare_btn: CcBevelButton
+var _det_nm_lock_lbl: Label
 var _det_portrait: TextureRect
 var _det_portrait_id: String = ""
 var _det_portrait_frame: PanelContainer
@@ -59,10 +68,23 @@ func _ready() -> void:
 		_progress = Session.campaign_progress()
 	else:
 		_stages = []
-		_progress = { "unlocked": 1, "stars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "cleared": [false, false, false, false, false, false, false, false, false, false] }
+		_progress = {
+			"unlocked": 1,
+			"stars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			"cleared": [false, false, false, false, false, false, false, false, false, false],
+			"nightmareStars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			"nightmareCleared": [false, false, false, false, false, false, false, false, false, false],
+			"dailyClaimedDay": -1,
+		}
 
-	if QA != null and QA.active and QA.scenario == "campaign-stage":
-		_selected_idx = 4
+	if QA != null and QA.active:
+		if QA.scenario == "campaign-stage":
+			_selected_idx = 4
+		elif QA.scenario == "campaign-nightmare":
+			_selected_idx = 4
+			_active_mode = "nightmare"
+		else:
+			_selected_idx = clampi(int(_progress.get("unlocked", 1)) - 1, 0, maxi(0, _stages.size() - 1))
 	else:
 		_selected_idx = clampi(int(_progress.get("unlocked", 1)) - 1, 0, maxi(0, _stages.size() - 1))
 
@@ -71,6 +93,8 @@ func _ready() -> void:
 
 	_build_ui()
 	_refresh_all()
+	if QA != null and QA.active and QA.scenario == "campaign-daily":
+		_open_daily_modal()
 	resized.connect(_on_viewport_resized)
 	call_deferred("_on_viewport_resized")
 
@@ -87,6 +111,8 @@ func _process(delta: float) -> void:
 	for n: Control in _node_ctrls:
 		if is_instance_valid(n):
 			n.queue_redraw()
+	if _daily_dot != null and _daily_dot.visible:
+		_daily_dot.queue_redraw()
 
 
 func _build_ui() -> void:
@@ -112,16 +138,16 @@ func _build_ui() -> void:
 	# Top Campaign Header Bar
 	var hdr_panel: PanelContainer = PanelContainer.new()
 	hdr_panel.custom_minimum_size = Vector2(0.0, 56.0)
-	hdr_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#4A3626"), Color("#FACC15"), Color("#1E140C"), 3, 0, 14, 6))
+	hdr_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#4A3626"), Color("#FACC15"), Color("#1E140C"), 3, 0, 12, 6))
 	main_vb.add_child(hdr_panel)
 
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
-	hdr_hb.add_theme_constant_override("separation", 12)
+	hdr_hb.add_theme_constant_override("separation", 8)
 	hdr_panel.add_child(hdr_hb)
 
 	var back_btn: CcBevelButton = CcBevelButton.new("← SẢNH", "purple", 10.0)
-	back_btn.custom_minimum_size = Vector2(124.0, 40.0)
-	back_btn.add_theme_font_size_override("font_size", 15)
+	back_btn.custom_minimum_size = Vector2(110.0, 40.0)
+	back_btn.add_theme_font_size_override("font_size", 14)
 	back_btn.pressed.connect(func() -> void:
 		if Session != null:
 			Session.end_campaign_run()
@@ -131,12 +157,34 @@ func _build_ui() -> void:
 
 	var title_rib: CcRibbonHeader = CcRibbonHeader.new("CHIẾN DỊCH ELYNDRA", "gold")
 	title_rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_rib.custom_minimum_size = Vector2(260.0, 40.0)
+	title_rib.custom_minimum_size = Vector2(180.0, 40.0)
 	hdr_hb.add_child(title_rib)
+
+	_daily_btn = CcBevelButton.new("⚡ THỬ THÁCH NGÀY", "amber", 10.0)
+	_daily_btn.custom_minimum_size = Vector2(204.0, 40.0)
+	_daily_btn.add_theme_font_size_override("font_size", 13)
+	_daily_btn.pressed.connect(_open_daily_modal)
+	hdr_hb.add_child(_daily_btn)
+
+	_daily_dot = Control.new()
+	_daily_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_daily_dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_daily_dot.offset_left = -18.0
+	_daily_dot.offset_top = -2.0
+	_daily_dot.offset_right = 2.0
+	_daily_dot.offset_bottom = 18.0
+	_daily_dot.draw.connect(func() -> void:
+		var pulse: float = 0.85 if (QA != null and QA.active) else (0.7 + 0.3 * sin(_pulse_t * 5.0))
+		var dc: Vector2 = _daily_dot.size * 0.5
+		_daily_dot.draw_circle(dc, 7.5 * pulse, Color(0.94, 0.27, 0.27, 0.38))
+		_daily_dot.draw_circle(dc, 5.2, Color("#EF4444"))
+		_daily_dot.draw_arc(dc, 5.2, 0.0, TAU, 14, Color("#FEF08A"), 1.5, true)
+	)
+	_daily_btn.add_child(_daily_dot)
 
 	var star_pill: PanelContainer = PanelContainer.new()
 	star_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	star_pill.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1A1330"), Color("#FACC15"), Color("#0B0816"), 2, 10, 14, 5))
+	star_pill.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1A1330"), Color("#FACC15"), Color("#0B0816"), 2, 10, 12, 5))
 	hdr_hb.add_child(star_pill)
 
 	var star_hb: HBoxContainer = HBoxContainer.new()
@@ -144,16 +192,16 @@ func _build_ui() -> void:
 	star_pill.add_child(star_hb)
 
 	var star_icon: Control = Control.new()
-	star_icon.custom_minimum_size = Vector2(20.0, 20.0)
+	star_icon.custom_minimum_size = Vector2(18.0, 18.0)
 	star_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	star_icon.draw.connect(func() -> void:
-		_draw_star_poly(star_icon, star_icon.size * 0.5, 9.0, true)
+		_draw_star_poly(star_icon, star_icon.size * 0.5, 8.5, true)
 	)
 	star_hb.add_child(star_icon)
 
 	_header_stars_lbl = Label.new()
 	_header_stars_lbl.text = "0 / 30 ★"
-	_header_stars_lbl.add_theme_font_size_override("font_size", 16)
+	_header_stars_lbl.add_theme_font_size_override("font_size", 15)
 	_header_stars_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	star_hb.add_child(_header_stars_lbl)
 
@@ -209,8 +257,36 @@ func _build_ui() -> void:
 
 	var det_vb: VBoxContainer = VBoxContainer.new()
 	det_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	det_vb.add_theme_constant_override("separation", 8)
+	det_vb.add_theme_constant_override("separation", 6)
 	_detail_scroll.add_child(det_vb)
+
+	# Mode Tabs: THƯỜNG | ☠ ÁC MỘNG
+	var mode_hb: HBoxContainer = HBoxContainer.new()
+	mode_hb.add_theme_constant_override("separation", 8)
+	det_vb.add_child(mode_hb)
+
+	_tab_normal_btn = CcBevelButton.new("THƯỜNG", "amber", 8.0)
+	_tab_normal_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_normal_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	_tab_normal_btn.add_theme_font_size_override("font_size", 13)
+	_tab_normal_btn.pressed.connect(func() -> void: set_mode("normal"))
+	mode_hb.add_child(_tab_normal_btn)
+
+	_tab_nightmare_btn = CcBevelButton.new("☠ ÁC MỘNG", "purple", 8.0)
+	_tab_nightmare_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_nightmare_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	_tab_nightmare_btn.add_theme_font_size_override("font_size", 13)
+	_tab_nightmare_btn.pressed.connect(func() -> void: set_mode("nightmare"))
+	mode_hb.add_child(_tab_nightmare_btn)
+
+	_det_nm_lock_lbl = Label.new()
+	_det_nm_lock_lbl.text = "🔒 Hoàn thành chế độ Thường để mở"
+	_det_nm_lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_det_nm_lock_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_det_nm_lock_lbl.add_theme_font_size_override("font_size", 12)
+	_det_nm_lock_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+	_det_nm_lock_lbl.visible = false
+	det_vb.add_child(_det_nm_lock_lbl)
 
 	# Detail Top: Boss Portrait + Name + Difficulty
 	var top_hb: HBoxContainer = HBoxContainer.new()
@@ -218,7 +294,7 @@ func _build_ui() -> void:
 	det_vb.add_child(top_hb)
 
 	_det_portrait_frame = PanelContainer.new()
-	_det_portrait_frame.custom_minimum_size = Vector2(88.0, 108.0)
+	_det_portrait_frame.custom_minimum_size = Vector2(84.0, 102.0)
 	_det_portrait_frame.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#120E22"), Color("#FACC15"), Color("#07050F"), 3, 10, 4, 4))
 	top_hb.add_child(_det_portrait_frame)
 
@@ -240,7 +316,7 @@ func _build_ui() -> void:
 
 	_det_stage_lbl = Label.new()
 	_det_stage_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_det_stage_lbl.add_theme_font_size_override("font_size", 17)
+	_det_stage_lbl.add_theme_font_size_override("font_size", 16)
 	_det_stage_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	meta_vb.add_child(_det_stage_lbl)
 
@@ -299,7 +375,7 @@ func _build_ui() -> void:
 	det_vb.add_child(ph_box)
 
 	_det_phases_vb = VBoxContainer.new()
-	_det_phases_vb.add_theme_constant_override("separation", 4)
+	_det_phases_vb.add_theme_constant_override("separation", 3)
 	ph_box.add_child(_det_phases_vb)
 
 	# Rewards Preview
@@ -334,8 +410,8 @@ func _build_ui() -> void:
 	det_vb.add_child(spacer)
 
 	_det_play_btn = CcBevelButton.new("XUẤT TRẬN", "green", 14.0)
-	_det_play_btn.custom_minimum_size = Vector2(0.0, 56.0)
-	_det_play_btn.add_theme_font_size_override("font_size", 21)
+	_det_play_btn.custom_minimum_size = Vector2(0.0, 52.0)
+	_det_play_btn.add_theme_font_size_override("font_size", 20)
 	_det_play_btn.pressed.connect(_on_play_pressed)
 	det_vb.add_child(_det_play_btn)
 
@@ -384,15 +460,18 @@ func _build_map_nodes() -> void:
 			badge_ov.size = node_sz
 			badge_ov.draw.connect(func() -> void:
 				var f_b: Font = ThemeFactory.font_bold()
-				if f_b == null:
-					return
-				var cx_b: float = node_sz.x * 0.5
-				var badge_r: Rect2 = Rect2(cx_b - 19.0, 58.0, 38.0, 16.0)
-				badge_ov.draw_rect(badge_r, Color("#09070FF2"))
-				badge_ov.draw_rect(badge_r, Color("#FACC15"), false, 1.4)
-				badge_ov.draw_string(f_b, badge_r.position + Vector2(0.0, 12.5), "Ải %d" % (idx_cap + 1), HORIZONTAL_ALIGNMENT_CENTER, badge_r.size.x, 10, Color("#FEF08A"))
+				if f_b != null:
+					var cx_b: float = node_sz.x * 0.5
+					var badge_r: Rect2 = Rect2(cx_b - 19.0, 58.0, 38.0, 16.0)
+					badge_ov.draw_rect(badge_r, Color("#09070FF2"))
+					badge_ov.draw_rect(badge_r, Color("#FACC15"), false, 1.4)
+					badge_ov.draw_string(f_b, badge_r.position + Vector2(0.0, 12.5), "Ải %d" % (idx_cap + 1), HORIZONTAL_ALIGNMENT_CENTER, badge_r.size.x, 10, Color("#FEF08A"))
+				var nclr: Array = _progress.get("nightmareCleared", []) as Array
+				if idx_cap < nclr.size() and bool(nclr[idx_cap]):
+					_draw_skull_pip(badge_ov, Vector2(node_sz.x * 0.5 + 27.0, 18.0), 10.0)
 			)
 			holder.add_child(badge_ov)
+			holder.set_meta("badge_ov", badge_ov)
 
 		var hit: Button = Button.new()
 		hit.flat = true
@@ -424,6 +503,8 @@ func _on_viewport_resized() -> void:
 		_map_canvas.custom_minimum_size = Vector2(target_w, target_h)
 		_map_canvas.size = _map_canvas.custom_minimum_size
 		_layout_map_nodes()
+	if _daily_panel != null and is_instance_valid(_daily_panel):
+		_daily_panel.custom_minimum_size = Vector2(610.0, 326.0) if is_compact else Vector2(680.0, 404.0)
 
 
 func _layout_map_nodes() -> void:
@@ -446,7 +527,6 @@ func _draw_map_canvas() -> void:
 	if s.x <= 10.0 or s.y <= 10.0:
 		return
 
-	# Chapter 1 (Whispering Forest) top backdrop & Chapter 2 (Void Fortress) bottom backdrop
 	var split_y: float = s.y * 0.48
 	CcDraw.draw_grad_poly(
 		_map_canvas,
@@ -460,16 +540,13 @@ func _draw_map_canvas() -> void:
 		Color("#1D1128"),
 		Color("#2A0F20"),
 	)
-	# Subtle stone divider ridge between Chapters
 	_map_canvas.draw_line(Vector2(18.0, split_y), Vector2(s.x - 18.0, split_y), Color(0.98, 0.80, 0.22, 0.22), 2.0, true)
 
-	# Chapter Banner Labels
 	var f_bold: Font = ThemeFactory.font_bold()
 	if f_bold != null:
 		_draw_chapter_tag(Vector2(16.0, 12.0), "CHƯƠNG 1 · RỪNG THÌ THẦM", Color("#22C55E"), f_bold)
 		_draw_chapter_tag(Vector2(16.0, split_y + 12.0), "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG", Color("#A855F7"), f_bold)
 
-	# Winding Stone Path between nodes 0..9
 	var unlocked: int = int(_progress.get("unlocked", 1))
 	for i: int in range(MAP_COORDS.size() - 1):
 		var p0: Vector2 = Vector2(MAP_COORDS[i].x * s.x, MAP_COORDS[i].y * s.y)
@@ -506,8 +583,10 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 	var unlocked: int = int(_progress.get("unlocked", 1))
 	var stars_arr: Array = _progress.get("stars", []) as Array
 	var cleared_arr: Array = _progress.get("cleared", []) as Array
+	var ncleared_arr: Array = _progress.get("nightmareCleared", []) as Array
 	var is_locked: bool = idx >= unlocked
 	var is_cleared: bool = bool(cleared_arr[idx]) if idx < cleared_arr.size() else false
+	var is_nm_cleared: bool = bool(ncleared_arr[idx]) if idx < ncleared_arr.size() else false
 	var earned_stars: int = clampi(int(stars_arr[idx]), 0, 3) if idx < stars_arr.size() else 0
 	var is_current: bool = (not is_locked) and (not is_cleared)
 	var is_selected: bool = (idx == _selected_idx)
@@ -515,7 +594,6 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 	var c: Vector2 = Vector2(ctrl.size.x * 0.5, 40.0 if is_major else 32.0)
 	var rad: float = 32.0 if is_major else 24.0
 
-	# Selected target halo or pulsing current-frontier aura
 	if is_selected:
 		ctrl.draw_arc(c, rad + 9.0, 0.0, TAU, 32, Color("#FDE047"), 3.2, true)
 		ctrl.draw_circle(c, rad + 6.0, Color(0.98, 0.88, 0.25, 0.18))
@@ -524,10 +602,8 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 		ctrl.draw_circle(c, rad + 8.0 + pulse * 4.0, Color(0.22, 0.74, 0.97, 0.24 * pulse))
 		ctrl.draw_arc(c, rad + 5.0 + pulse * 3.0, 0.0, TAU, 28, Color("#38BDF8"), 2.2, true)
 
-	# Drop shadow
 	ctrl.draw_circle(c + Vector2(0.0, 4.0), rad, Color(0.0, 0.0, 0.0, 0.58))
 
-	# Outer rim
 	var rim_col: Color = Color("#475569") if is_locked else (Color("#FACC15") if (is_major or is_cleared) else Color("#38BDF8"))
 	var body_top: Color = Color("#334155") if is_locked else (Color("#7C2D12") if is_major else (Color("#15803D") if is_cleared else Color("#1D4ED8")))
 	var body_bot: Color = Color("#1E293B") if is_locked else (Color("#450A0A") if is_major else (Color("#064E3B") if is_cleared else Color("#1E3A8A")))
@@ -543,7 +619,6 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 	CcDraw.draw_grad_poly(ctrl, inner_pts, body_top, body_bot)
 	ctrl.draw_polyline(CcDraw.close_polyline(rim_pts), Color("#09070F"), 2.0, true)
 
-	# Major boss portrait tint & crown spike
 	if is_major and ctrl.has_meta("boss_tex"):
 		var b_tex: TextureRect = ctrl.get_meta("boss_tex") as TextureRect
 		if b_tex != null:
@@ -556,10 +631,8 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 		CcDraw.draw_grad_poly(ctrl, crown, Color("#FEF08A"), Color("#B45309"))
 		ctrl.draw_polyline(CcDraw.close_polyline(crown), Color("#09070F"), 1.5, true)
 
-	# Stage number or lock badge
 	var f_bold: Font = ThemeFactory.font_bold()
 	if is_locked:
-		# Padlock silhouette
 		var lc: Vector2 = c + Vector2(0.0, 2.0)
 		ctrl.draw_arc(lc + Vector2(0.0, -5.0), 6.0, PI, TAU, 10, Color("#CBD5E1"), 2.4, true)
 		ctrl.draw_rect(Rect2(lc.x - 8.0, lc.y - 4.0, 16.0, 12.0), Color("#64748B"))
@@ -568,6 +641,10 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 		var num_s: String = str(idx + 1)
 		ctrl.draw_string_outline(f_bold, Vector2(0.0, c.y + 7.0), num_s, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 20, 5, Color("#09070F"))
 		ctrl.draw_string(f_bold, Vector2(0.0, c.y + 7.0), num_s, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 20, Color("#FFFFFF"))
+
+	# Crimson Skull Pip on top-right of Nightmare-cleared non-major nodes
+	if not is_major and is_nm_cleared:
+		_draw_skull_pip(ctrl, c + Vector2(rad - 1.0, -rad + 3.0), 9.5)
 
 	# 3 Stars Strip below medallion with dark pill backdrop so path lines never wash out stars
 	if is_cleared or not is_locked:
@@ -582,7 +659,18 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 			_draw_star_poly(ctrl, Vector2(sx, sy), 6.0, si < earned_stars)
 
 
-static func _draw_star_poly(ci: CanvasItem, center: Vector2, r_out: float, lit: bool) -> void:
+static func _draw_skull_pip(ci: CanvasItem, center: Vector2, r: float) -> void:
+	ci.draw_circle(center + Vector2(0.0, 1.5), r, Color(0.0, 0.0, 0.0, 0.65))
+	ci.draw_circle(center, r, Color("#7F1D1D"))
+	ci.draw_arc(center, r, 0.0, TAU, 16, Color("#F87171"), 1.6, true)
+	# Procedural crisp skull cranium + eye sockets
+	ci.draw_circle(center + Vector2(0.0, -r * 0.12), r * 0.50, Color("#F8FAFC"))
+	ci.draw_rect(Rect2(center.x - r * 0.28, center.y + r * 0.16, r * 0.56, r * 0.28), Color("#F8FAFC"))
+	ci.draw_circle(center + Vector2(-r * 0.18, -r * 0.10), r * 0.14, Color("#450A0A"))
+	ci.draw_circle(center + Vector2(r * 0.18, -r * 0.10), r * 0.14, Color("#450A0A"))
+
+
+static func _draw_star_poly(ci: CanvasItem, center: Vector2, r_out: float, lit: bool, is_nightmare: bool = false) -> void:
 	var r_in: float = r_out * 0.44
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(10):
@@ -591,8 +679,12 @@ static func _draw_star_poly(ci: CanvasItem, center: Vector2, r_out: float, lit: 
 		pts.append(center + Vector2(cos(ang), sin(ang)) * rad)
 	ci.draw_colored_polygon(CcDraw.shift_poly(pts, Vector2(0.0, 1.5)), Color(0.0, 0.0, 0.0, 0.55))
 	if lit:
-		CcDraw.draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
-		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#451A03"), 1.1, true)
+		if is_nightmare:
+			CcDraw.draw_grad_poly(ci, pts, Color("#E879F9"), Color("#991B1B"))
+			ci.draw_polyline(CcDraw.close_polyline(pts), Color("#F43F5E"), 1.2, true)
+		else:
+			CcDraw.draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
+			ci.draw_polyline(CcDraw.close_polyline(pts), Color("#451A03"), 1.1, true)
 	else:
 		ci.draw_colored_polygon(pts, Color("#334155"))
 		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#0F172A"), 1.0, true)
@@ -605,6 +697,11 @@ func select_stage(idx: int) -> void:
 	_refresh_all()
 
 
+func set_mode(mode: String) -> void:
+	_active_mode = "nightmare" if mode == "nightmare" else "normal"
+	_refresh_detail_panel()
+
+
 func _refresh_all() -> void:
 	var stars_arr: Array = _progress.get("stars", []) as Array
 	var total_stars: int = 0
@@ -613,30 +710,75 @@ func _refresh_all() -> void:
 	if _header_stars_lbl != null:
 		_header_stars_lbl.text = "%d / 30 ★" % total_stars
 
+	if _daily_dot != null:
+		_daily_dot.visible = (Session != null and Session.daily_available())
+
 	for n: Control in _node_ctrls:
 		if is_instance_valid(n):
 			n.queue_redraw()
+			if n.has_meta("badge_ov"):
+				var bov: Control = n.get_meta("badge_ov") as Control
+				if bov != null and is_instance_valid(bov):
+					bov.queue_redraw()
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
 	_refresh_detail_panel()
 
 
+static func _stage_view_data(base: Dictionary, mode: String) -> Dictionary:
+	var out: Dictionary = base.duplicate(true)
+	if mode == "nightmare":
+		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * 1.6
+		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * 1.35
+		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * 1.25
+		out["difficulty"] = "hard"
+		out["bossStar"] = 3
+		var ph: Array = (out.get("phases", []) as Array).duplicate(true)
+		ph.append({ "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" })
+		out["phases"] = ph
+		var rwd: Dictionary = (out.get("rewards", {}) as Dictionary).duplicate()
+		rwd["gems"] = int(round(float(rwd.get("gems", 0)) * 1.5))
+		rwd["xp"] = int(round(float(rwd.get("xp", 0)) * 1.2))
+		out["rewards"] = rwd
+	return out
+
+
 func _refresh_detail_panel() -> void:
 	if _stages.is_empty() or _selected_idx < 0 or _selected_idx >= _stages.size():
 		return
-	var st: Dictionary = _stages[_selected_idx]
+	var base_st: Dictionary = _stages[_selected_idx]
+	var st: Dictionary = _stage_view_data(base_st, _active_mode)
 	var unlocked: int = int(_progress.get("unlocked", 1))
 	var stars_arr: Array = _progress.get("stars", []) as Array
 	var cleared_arr: Array = _progress.get("cleared", []) as Array
-	var is_locked: bool = _selected_idx >= unlocked
+	var nstars_arr: Array = _progress.get("nightmareStars", []) as Array
+	var ncleared_arr: Array = _progress.get("nightmareCleared", []) as Array
+
+	var is_normal_locked: bool = _selected_idx >= unlocked
 	var is_cleared: bool = bool(cleared_arr[_selected_idx]) if _selected_idx < cleared_arr.size() else false
-	var best_stars: int = clampi(int(stars_arr[_selected_idx]), 0, 3) if _selected_idx < stars_arr.size() else 0
+	var is_nm_cleared: bool = bool(ncleared_arr[_selected_idx]) if _selected_idx < ncleared_arr.size() else false
+	var normal_stars: int = clampi(int(stars_arr[_selected_idx]), 0, 3) if _selected_idx < stars_arr.size() else 0
+	var nm_stars: int = clampi(int(nstars_arr[_selected_idx]), 0, 3) if _selected_idx < nstars_arr.size() else 0
+
+	var is_nm: bool = (_active_mode == "nightmare")
+	var nm_locked: bool = is_nm and not is_cleared
+	var effective_locked: bool = nm_locked if is_nm else is_normal_locked
+	var best_stars: int = nm_stars if is_nm else normal_stars
+	var mode_cleared: bool = is_nm_cleared if is_nm else is_cleared
+
+	# Mode tab styling
+	if _tab_normal_btn != null:
+		_tab_normal_btn.configure("purple" if is_nm else "amber")
+	if _tab_nightmare_btn != null:
+		_tab_nightmare_btn.configure("crimson" if is_nm else "purple")
+	if _det_nm_lock_lbl != null:
+		_det_nm_lock_lbl.visible = nm_locked
 
 	var boss_id: String = str(st.get("bossHero", "solan"))
 	_det_portrait_id = boss_id
 	if Portraits != null:
 		_det_portrait.texture = Portraits.get_portrait(boss_id)
-	var boss_col: Color = Color("#FACC15") if bool(st.get("isMajorBoss", false)) else Color("#38BDF8")
+	var boss_col: Color = Color("#DC2626") if is_nm else (Color("#FACC15") if bool(st.get("isMajorBoss", false)) else Color("#38BDF8"))
 	_det_portrait_frame.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#120E22"), boss_col, Color("#07050F"), 3, 10, 4, 4))
 
 	_det_chapter_lbl.text = str(st.get("chapter", ""))
@@ -652,13 +794,13 @@ func _refresh_detail_panel() -> void:
 	_det_diff_lbl.add_theme_color_override("font_color", diff_col.lightened(0.25))
 
 	_det_stars_lbl.text = "%s%s" % ["★".repeat(best_stars), "☆".repeat(3 - best_stars)]
+	_det_stars_lbl.add_theme_color_override("font_color", Color("#E879F9") if is_nm else Color("#FACC15"))
 	_det_mult_lbl.text = "Boss HP x%.1f · ATK x%.2f · Trụ x%.2f" % [
 		float(st.get("bossHpMult", 1.0)),
 		float(st.get("bossAtkMult", 1.0)),
 		float(st.get("towerHpMult", 1.0)),
 	]
 
-	# Enemy Deck unique mini-icons
 	for ch: Node in _det_deck_flow.get_children():
 		ch.queue_free()
 	var counts: Dictionary = {}
@@ -700,7 +842,6 @@ func _refresh_detail_panel() -> void:
 		badge.add_theme_color_override("font_color", Color("#FEF08A"))
 		slot.add_child(badge)
 
-	# Boss Phases
 	for ch: Node in _det_phases_vb.get_children():
 		ch.queue_free()
 	var phases: Array = st.get("phases", []) as Array
@@ -718,10 +859,9 @@ func _refresh_detail_panel() -> void:
 			ph_l.text = "• %d%% HP: %s" % [pct, str(ph.get("label", ""))]
 			ph_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			ph_l.add_theme_font_size_override("font_size", 12)
-			ph_l.add_theme_color_override("font_color", Color("#FED7AA"))
+			ph_l.add_theme_color_override("font_color", Color("#F5D0FE") if str(ph.get("label", "")).contains("Ác Mộng") else Color("#FED7AA"))
 			_det_phases_vb.add_child(ph_l)
 
-	# Rewards preview (First Clear vs 30% Repeat Clear)
 	var rwd: Dictionary = st.get("rewards", {}) as Dictionary
 	var g0: int = int(rwd.get("gold", 0))
 	var m0: int = int(rwd.get("gems", 0))
@@ -730,26 +870,236 @@ func _refresh_detail_panel() -> void:
 	var m1: int = int(round(float(m0) * 0.3))
 	var x1: int = int(round(float(x0) * 0.3))
 
-	_det_rwd_first_lbl.text = "%sLần đầu: +%d Vàng · +%d Ngọc · +%d XP" % ["[Chưa nhận] " if not is_cleared else "[Đã nhận] ", g0, m0, x0]
+	_det_rwd_first_lbl.text = "%sLần đầu: +%d Vàng · +%d Ngọc · +%d XP" % ["[Chưa nhận] " if not mode_cleared else "[Đã nhận] ", g0, m0, x0]
 	_det_rwd_repeat_lbl.text = "Tái đấu (30%%): +%d Vàng · +%d Ngọc · +%d XP" % [g1, m1, x1]
 
-	# Play CTA
-	_det_play_btn.disabled = is_locked
-	if is_locked:
-		_det_play_btn.text = "CHƯA MỞ KHÓA"
+	_det_play_btn.disabled = effective_locked
+	if effective_locked:
+		_det_play_btn.text = "CHƯA MỞ ÁC MỘNG" if is_nm else "CHƯA MỞ KHÓA"
 		_det_play_btn.configure("purple")
 		_det_play_btn.set_sparkle(false)
 	else:
 		_det_play_btn.text = "XUẤT TRẬN"
-		_det_play_btn.configure("green")
+		_det_play_btn.configure("crimson" if is_nm else "green")
 		_det_play_btn.set_sparkle(true)
 
 
 func _on_play_pressed() -> void:
 	if Session == null:
 		return
-	if Session.start_campaign_stage(_selected_idx):
+	if Session.start_campaign_stage(_selected_idx, _active_mode):
 		Router.go("mulligan")
+
+
+func _open_daily_modal() -> void:
+	if _daily_overlay != null and is_instance_valid(_daily_overlay):
+		_daily_overlay.queue_free()
+	var daily: Dictionary = Session.get_daily_challenge() if Session != null else {
+		"dayKey": 0,
+		"stage": 0,
+		"modifiers": [
+			{ "id": "iron_towers", "label": "Tháp Sắt", "desc": "Máu trụ địch tăng 35%" },
+			{ "id": "mana_surge", "label": "Trào Dâng Mana", "desc": "Hai bên khởi đầu tối đa 10 Mana" },
+		],
+		"rewards": { "gold": 300, "gems": 40, "xp": 150 },
+		"claimed": false,
+	}
+	var st_idx: int = int(daily.get("stage", 0))
+	var st_cfg: Dictionary = _stages[st_idx] if (st_idx >= 0 and st_idx < _stages.size()) else {}
+	var claimed: bool = bool(daily.get("claimed", false))
+	var mods: Array = daily.get("modifiers", []) as Array
+	var rwd: Dictionary = daily.get("rewards", {}) as Dictionary
+
+	_daily_overlay = Control.new()
+	_daily_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_daily_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_daily_overlay.z_index = 80
+	add_child(_daily_overlay)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color("#07050FC8")
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_daily_overlay.add_child(dim)
+
+	var cc: CenterContainer = CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_daily_overlay.add_child(cc)
+
+	var vp_sz: Vector2 = size if size.x > 100.0 else get_viewport_rect().size
+	var is_compact: bool = vp_sz.x < 980.0 or vp_sz.y < 520.0
+
+	_daily_panel = PanelContainer.new()
+	_daily_panel.custom_minimum_size = Vector2(610.0, 326.0) if is_compact else Vector2(680.0, 404.0)
+	_daily_panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	cc.add_child(_daily_panel)
+
+	var sc: ScrollContainer = ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_daily_panel.add_child(sc)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 10)
+	sc.add_child(vb)
+
+	# Modal Header + Claimed Badge + [X] Close Button
+	var m_hdr: HBoxContainer = HBoxContainer.new()
+	m_hdr.add_theme_constant_override("separation", 10)
+	vb.add_child(m_hdr)
+
+	var m_title: Label = Label.new()
+	m_title.text = "⚡ THỬ THÁCH NGÀY"
+	m_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_title.add_theme_font_size_override("font_size", 22)
+	m_title.add_theme_color_override("font_color", Color("#FEF08A"))
+	m_hdr.add_child(m_title)
+
+	if claimed:
+		var cl_pill: PanelContainer = PanelContainer.new()
+		cl_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#14532D"), Color("#4ADE80")))
+		m_hdr.add_child(cl_pill)
+		var cl_l: Label = Label.new()
+		cl_l.text = "ĐÃ NHẬN HÔM NAY"
+		cl_l.add_theme_font_size_override("font_size", 11)
+		cl_l.add_theme_color_override("font_color", Color("#BBF7D0"))
+		cl_pill.add_child(cl_l)
+
+	var close_btn: CcBevelButton = ThemeFactory.make_close_button(func() -> void:
+		if _daily_overlay != null and is_instance_valid(_daily_overlay):
+			_daily_overlay.queue_free()
+			_daily_overlay = null
+			_daily_panel = null
+	, Vector2(36.0, 36.0))
+	m_hdr.add_child(close_btn)
+
+	# Stage & Boss Banner
+	var stage_box: PanelContainer = PanelContainer.new()
+	stage_box.add_theme_stylebox_override("panel", ThemeFactory.inset_box_style())
+	vb.add_child(stage_box)
+
+	var s_hb: HBoxContainer = HBoxContainer.new()
+	s_hb.add_theme_constant_override("separation", 12)
+	stage_box.add_child(s_hb)
+
+	var b_frame: PanelContainer = PanelContainer.new()
+	b_frame.custom_minimum_size = Vector2(70.0, 84.0)
+	b_frame.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#120E22"), Color("#38BDF8"), Color("#07050F"), 2, 8, 3, 3))
+	s_hb.add_child(b_frame)
+
+	var boss_id: String = str(st_cfg.get("bossHero", "lyra"))
+	var b_tr: TextureRect = TextureRect.new()
+	b_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	b_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if Portraits != null:
+		b_tr.texture = Portraits.get_portrait(boss_id)
+		_register_portrait_watch(boss_id, b_tr)
+	b_frame.add_child(b_tr)
+
+	var s_vb: VBoxContainer = VBoxContainer.new()
+	s_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	s_vb.add_theme_constant_override("separation", 3)
+	s_hb.add_child(s_vb)
+
+	var s_name: Label = Label.new()
+	s_name.text = "ẢI %d · %s" % [st_idx + 1, str(st_cfg.get("name", ""))]
+	s_name.add_theme_font_size_override("font_size", 18)
+	s_name.add_theme_color_override("font_color", Color("#FFFFFF"))
+	s_vb.add_child(s_name)
+
+	var b_name: Label = Label.new()
+	b_name.text = "Boss: %s · %s" % [str(st_cfg.get("bossName", "")), str(st_cfg.get("chapter", ""))]
+	b_name.add_theme_font_size_override("font_size", 13)
+	b_name.add_theme_color_override("font_color", Color("#BAE6FD"))
+	s_vb.add_child(b_name)
+
+	# 2 Modifier Cards
+	var mod_hdr: Label = Label.new()
+	mod_hdr.text = "HIỆU ỨNG ĐẶC BIỆT HÔM NAY"
+	mod_hdr.add_theme_font_size_override("font_size", 12)
+	mod_hdr.add_theme_color_override("font_color", Color("#CBD5E1"))
+	vb.add_child(mod_hdr)
+
+	var mod_hb: HBoxContainer = HBoxContainer.new()
+	mod_hb.add_theme_constant_override("separation", 10)
+	vb.add_child(mod_hb)
+
+	var mod_colors: Array[Color] = [Color("#38BDF8"), Color("#F59E0B")]
+	for mi: int in range(mods.size()):
+		var md: Dictionary = mods[mi] as Dictionary
+		var mc: Color = mod_colors[mi % mod_colors.size()]
+		var m_card: PanelContainer = PanelContainer.new()
+		m_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		m_card.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#151C2E"), mc, Color("#0A0D18"), 2, 10, 12, 8))
+		mod_hb.add_child(m_card)
+
+		var mvb: VBoxContainer = VBoxContainer.new()
+		mvb.add_theme_constant_override("separation", 4)
+		m_card.add_child(mvb)
+
+		var mlbl: Label = Label.new()
+		mlbl.text = "✦ %s" % str(md.get("label", ""))
+		mlbl.add_theme_font_size_override("font_size", 15)
+		mlbl.add_theme_color_override("font_color", mc.lightened(0.28))
+		mvb.add_child(mlbl)
+
+		var mdesc: Label = Label.new()
+		mdesc.text = str(md.get("desc", ""))
+		mdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		mdesc.add_theme_font_size_override("font_size", 12)
+		mdesc.add_theme_color_override("font_color", Color("#E2E8F0"))
+		mvb.add_child(mdesc)
+
+	# Rewards Strip
+	var rwd_p: PanelContainer = PanelContainer.new()
+	rwd_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+	vb.add_child(rwd_p)
+
+	var r_hb: HBoxContainer = HBoxContainer.new()
+	r_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	r_hb.add_theme_constant_override("separation", 18)
+	rwd_p.add_child(r_hb)
+
+	var g_ic: Control = Control.new()
+	g_ic.custom_minimum_size = Vector2(20.0, 20.0)
+	g_ic.draw.connect(func() -> void: CcDraw.draw_coin_3d(g_ic, g_ic.size * 0.5, 9.0))
+	r_hb.add_child(g_ic)
+	var g_l: Label = Label.new()
+	g_l.text = "+%d Vàng" % int(rwd.get("gold", 300))
+	g_l.add_theme_font_size_override("font_size", 14)
+	g_l.add_theme_color_override("font_color", Color("#FEF08A"))
+	r_hb.add_child(g_l)
+
+	var m_ic: Control = Control.new()
+	m_ic.custom_minimum_size = Vector2(20.0, 20.0)
+	m_ic.draw.connect(func() -> void: CcDraw.draw_gem_3d(m_ic, m_ic.size * 0.5, 9.0, Color("#22C55E")))
+	r_hb.add_child(m_ic)
+	var m_l: Label = Label.new()
+	m_l.text = "+%d Ngọc" % int(rwd.get("gems", 40))
+	m_l.add_theme_font_size_override("font_size", 14)
+	m_l.add_theme_color_override("font_color", Color("#86EFAC"))
+	r_hb.add_child(m_l)
+
+	var x_l: Label = Label.new()
+	x_l.text = "+%d XP" % int(rwd.get("xp", 150))
+	x_l.add_theme_font_size_override("font_size", 14)
+	x_l.add_theme_color_override("font_color", Color("#BAE6FD"))
+	r_hb.add_child(x_l)
+
+	# Daily CTA
+	var go_btn: CcBevelButton = CcBevelButton.new("ĐÃ NHẬN HÔM NAY" if claimed else "KHIÊU CHIẾN", "purple" if claimed else "green", 14.0)
+	go_btn.custom_minimum_size = Vector2(0.0, 52.0)
+	go_btn.add_theme_font_size_override("font_size", 20)
+	go_btn.disabled = claimed
+	go_btn.set_sparkle(not claimed)
+	go_btn.pressed.connect(func() -> void:
+		if Session != null and Session.start_campaign_stage(st_idx, "daily"):
+			Router.go("mulligan")
+	)
+	vb.add_child(go_btn)
 
 
 func _register_portrait_watch(hid: String, tr: TextureRect) -> void:

@@ -49,9 +49,10 @@ func _setup_env() -> void:
 
 
 func _resolve_result() -> Dictionary:
-	if QA != null and QA.active and QA.scenario == "result-campaign":
+	if QA != null and QA.active and (QA.scenario == "result-campaign" or QA.scenario == "result-nightmare"):
 		if Session != null:
 			Session.qa_seed_campaign_progress()
+		var is_nm_qa: bool = (QA.scenario == "result-nightmare")
 		var qa_camp: Dictionary = {
 			"winner": 0,
 			"highestStar": 3,
@@ -71,12 +72,14 @@ func _resolve_result() -> Dictionary:
 				{ "heroId": "seren", "damage": 1040, "star": 2, "skills": 3 },
 			],
 			"campaign": {
-				"stage": 4,
+				"stage": 1 if is_nm_qa else 4,
+				"mode": "nightmare" if is_nm_qa else "normal",
+				"modifiers": [],
 				"won": true,
 				"stars": 3,
 				"bestStars": 3,
 				"firstClear": true,
-				"rewards": { "gold": 450, "gems": 50, "xp": 320 },
+				"rewards": { "gold": 300, "gems": 27, "xp": 144 } if is_nm_qa else { "gold": 450, "gems": 50, "xp": 320 },
 				"nextUnlocked": 6,
 			},
 		}
@@ -359,30 +362,44 @@ func _build_ui() -> void:
 	var camp_rwd_gem_lbl: Label = null
 	var camp_rwd_xp_lbl: Label = null
 
+	var camp_mode: String = str(camp_dict.get("mode", "normal")) if is_campaign else "normal"
+	var camp_mods: Array = (camp_dict.get("modifiers", []) as Array) if is_campaign else []
 	if is_campaign:
 		var camp_stage_idx: int = int(camp_dict.get("stage", 0))
 		var first_clear: bool = bool(camp_dict.get("firstClear", false))
 		var rwd: Dictionary = camp_dict.get("rewards", {}) as Dictionary
-		var camp_col: Color = Color("#FACC15") if is_win else Color("#EF4444")
+		var is_nm_res: bool = (camp_mode == "nightmare")
+		var is_daily_res: bool = (camp_mode == "daily")
+		var camp_col: Color = Color("#DC2626") if (is_nm_res or not is_win) else (Color("#38BDF8") if is_daily_res else Color("#FACC15"))
 
 		var camp_panel: PanelContainer = PanelContainer.new()
-		camp_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), camp_col, Color("#0E0A18"), 2, 10, 12, 6))
+		camp_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#24122E") if is_nm_res else Color("#1F1833"), camp_col, Color("#0E0A18"), 2, 10, 12, 6))
 		right_vb.add_child(camp_panel)
 
 		var cvb: VBoxContainer = VBoxContainer.new()
-		cvb.add_theme_constant_override("separation", 5)
+		cvb.add_theme_constant_override("separation", 4)
 		camp_panel.add_child(cvb)
 
 		var c_top: HBoxContainer = HBoxContainer.new()
-		c_top.add_theme_constant_override("separation", 8)
+		c_top.add_theme_constant_override("separation", 6)
 		cvb.add_child(c_top)
 
 		var c_title: Label = Label.new()
 		c_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c_title.text = ("ẢI %d · CHINH PHỤC!" if is_win else "ẢI %d · THẤT BẠI") % (camp_stage_idx + 1)
 		c_title.add_theme_font_size_override("font_size", 16)
-		c_title.add_theme_color_override("font_color", Color("#FEF08A") if is_win else Color("#FCA5A5"))
+		c_title.add_theme_color_override("font_color", Color("#F5D0FE") if (is_nm_res and is_win) else (Color("#FEF08A") if is_win else Color("#FCA5A5")))
 		c_top.add_child(c_title)
+
+		if is_nm_res or is_daily_res:
+			var m_pill: PanelContainer = PanelContainer.new()
+			m_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#3B0A2A") if is_nm_res else Color("#0A253D"), Color("#E879F9") if is_nm_res else Color("#38BDF8")))
+			c_top.add_child(m_pill)
+			var m_lbl: Label = Label.new()
+			m_lbl.text = "☠ ÁC MỘNG" if is_nm_res else "⚡ THỬ THÁCH NGÀY"
+			m_lbl.add_theme_font_size_override("font_size", 11)
+			m_lbl.add_theme_color_override("font_color", Color("#F5D0FE") if is_nm_res else Color("#BAE6FD"))
+			m_pill.add_child(m_lbl)
 
 		if first_clear and is_win:
 			var fc_pill: PanelContainer = PanelContainer.new()
@@ -404,14 +421,30 @@ func _build_ui() -> void:
 			st_ctrl.pivot_offset = Vector2(14.0, 14.0)
 			st_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var lit_cap: bool = lit_star
+			var nm_cap: bool = is_nm_res
 			st_ctrl.draw.connect(func() -> void:
-				_draw_campaign_star(st_ctrl, st_ctrl.size * 0.5, 12.5, lit_cap)
+				_draw_campaign_star(st_ctrl, st_ctrl.size * 0.5, 12.5, lit_cap, nm_cap)
 			)
 			if lit_star and not is_qa:
 				st_ctrl.scale = Vector2(0.1, 0.1)
 				st_ctrl.modulate.a = 0.0
 			stars_hb.add_child(st_ctrl)
 			camp_star_ctrls.append(st_ctrl)
+
+		if is_daily_res and not camp_mods.is_empty():
+			var mod_row: HBoxContainer = HBoxContainer.new()
+			mod_row.add_theme_constant_override("separation", 6)
+			cvb.add_child(mod_row)
+			for mv: Variant in camp_mods:
+				var md: Dictionary = mv as Dictionary
+				var mp: PanelContainer = PanelContainer.new()
+				mp.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#0F1A2E"), Color("#38BDF8")))
+				mod_row.add_child(mp)
+				var ml: Label = Label.new()
+				ml.text = "✦ %s" % str(md.get("label", ""))
+				ml.add_theme_font_size_override("font_size", 10)
+				ml.add_theme_color_override("font_color", Color("#BAE6FD"))
+				mp.add_child(ml)
 
 		var c_bot: HBoxContainer = HBoxContainer.new()
 		c_bot.add_theme_constant_override("separation", 12)
@@ -637,23 +670,23 @@ func _build_ui() -> void:
 
 	if is_campaign:
 		var st_idx_btn: int = int(camp_dict.get("stage", 0))
-		if is_win and st_idx_btn + 1 < 10:
+		if is_win and camp_mode == "normal" and st_idx_btn + 1 < 10:
 			var next_btn: CcBevelButton = CcBevelButton.new("ẢI TIẾP ▶", "green", 14.0)
 			next_btn.set_sparkle(true)
 			next_btn.custom_minimum_size = Vector2(168.0, 56.0)
 			next_btn.add_theme_font_size_override("font_size", 19)
 			next_btn.pressed.connect(func() -> void:
-				if Session != null and Session.start_campaign_stage(st_idx_btn + 1):
+				if Session != null and Session.start_campaign_stage(st_idx_btn + 1, "normal"):
 					Router.go("mulligan")
 			)
 			btn_row.add_child(next_btn)
-		elif not is_win:
+		else:
 			var retry_btn: CcBevelButton = CcBevelButton.new("THỬ LẠI", "green", 14.0)
 			retry_btn.set_sparkle(true)
 			retry_btn.custom_minimum_size = Vector2(168.0, 56.0)
 			retry_btn.add_theme_font_size_override("font_size", 19)
 			retry_btn.pressed.connect(func() -> void:
-				if Session != null and Session.start_campaign_stage(st_idx_btn):
+				if Session != null and Session.start_campaign_stage(st_idx_btn, camp_mode):
 					Router.go("mulligan")
 			)
 			btn_row.add_child(retry_btn)
@@ -706,6 +739,7 @@ func _build_ui() -> void:
 				mvp_name, stars_txt, mvp_dmg, mvp_lbl,
 				ally_dmg, ally_dmg_lbl, enemy_dmg, enemy_dmg_lbl,
 				bar_anims,
+				camp_mode == "nightmare",
 			)
 		else:
 			_animate_result(
@@ -724,6 +758,7 @@ func _animate_campaign_result(
 	mvp_name: String, stars_txt: String, mvp_dmg: int, mvp_lbl: Label,
 	ally_dmg: int, ally_dmg_lbl: Label, enemy_dmg: int, enemy_dmg_lbl: Label,
 	bar_anims: Array[Dictionary],
+	is_nightmare: bool = false,
 ) -> void:
 	var last_tick_step: Array[int] = [-1]
 	var tw: Tween = create_tween()
@@ -754,13 +789,13 @@ func _animate_campaign_result(
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("star_up_3" if si == 2 else "rank_up", 0.03, -3.0)
 			if is_instance_valid(sc) and is_instance_valid(root_ui):
-				UiFx.spawn_shockwave_sparks(root_ui, sc.get_global_rect().get_center(), Color("#FACC15"), 12)
+				UiFx.spawn_shockwave_sparks(root_ui, sc.get_global_rect().get_center(), Color("#C084FC") if is_nightmare else Color("#FACC15"), 12)
 		)
 
 	_animate_hero_bars(bar_anims)
 
 
-static func _draw_campaign_star(ci: CanvasItem, center: Vector2, r_out: float, lit: bool) -> void:
+static func _draw_campaign_star(ci: CanvasItem, center: Vector2, r_out: float, lit: bool, is_nightmare: bool = false) -> void:
 	var r_in: float = r_out * 0.44
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(10):
@@ -769,8 +804,12 @@ static func _draw_campaign_star(ci: CanvasItem, center: Vector2, r_out: float, l
 		pts.append(center + Vector2(cos(ang), sin(ang)) * rad)
 	ci.draw_colored_polygon(CcDraw.shift_poly(pts, Vector2(0.0, 2.0)), Color(0.0, 0.0, 0.0, 0.60))
 	if lit:
-		CcDraw.draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
-		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#451A03"), 1.4, true)
+		if is_nightmare:
+			CcDraw.draw_grad_poly(ci, pts, Color("#C084FC"), Color("#7E22CE"))
+			ci.draw_polyline(CcDraw.close_polyline(pts), Color("#DC2626"), 1.6, true)
+		else:
+			CcDraw.draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
+			ci.draw_polyline(CcDraw.close_polyline(pts), Color("#451A03"), 1.4, true)
 	else:
 		ci.draw_colored_polygon(pts, Color("#334155"))
 		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#0F172A"), 1.2, true)

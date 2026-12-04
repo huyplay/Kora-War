@@ -209,3 +209,36 @@ test('PvP HTTP authenticates both identities and rejects cross-origin, malformed
   assert.equal(state.state.winner, 0);
   assert.equal(db.wallet(db.subject(alice.split(';')[0].split('=')[1], 'player')!).gold, 300);
 });
+test('KORA_PUBLIC_ORIGIN allows configured comma-separated origins and rejects unknown origins', async (t) => {
+  const prev = process.env.KORA_PUBLIC_ORIGIN;
+  process.env.KORA_PUBLIC_ORIGIN = 'https://play.korawar.test, https://alt.korawar.test';
+  t.after(() => {
+    if (prev === undefined) delete process.env.KORA_PUBLIC_ORIGIN;
+    else process.env.KORA_PUBLIC_ORIGIN = prev;
+  });
+  const db = setup(t),
+    server = createGameServer(db);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const allowed = await fetch(base + '/api/player', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Kora-Request': '1',
+      origin: 'https://alt.korawar.test',
+    },
+    body: '{}',
+  });
+  assert.equal(allowed.status, 200);
+  const rejected = await fetch(base + '/api/player', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Kora-Request': '1',
+      origin: 'https://evil.example',
+    },
+    body: '{}',
+  });
+  assert.equal(rejected.status, 400);
+});

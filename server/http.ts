@@ -64,6 +64,10 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
       res.setHeader('Referrer-Policy', 'same-origin');
       if (!['GET', 'HEAD'].includes(req.method || '')) {
         const origin = req.headers.origin;
+        const publicOrigins = (process.env.KORA_PUBLIC_ORIGIN || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
         if (
           origin &&
           ![
@@ -73,6 +77,7 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
             'http://localhost:4173',
             `http://${req.headers.host}`,
             process.env.KORA_ORIGIN,
+            ...publicOrigins,
           ].includes(origin)
         )
           throw new Error('Origin không được phép.');

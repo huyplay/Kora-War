@@ -22,8 +22,8 @@ export const ENEMY_CARD_DECK = [
   'shield',
   'weaken',
 ];
-export function cardDeckError(value: unknown, config?: GameplayConfig): string | null {
-  if (config) return deckError(value, config);
+export function cardDeckError(value: unknown, config?: GameplayConfig, arenaMode = false): string | null {
+  if (config) return deckError(value, config, arenaMode);
   if (!Array.isArray(value) || value.length !== CARD_DECK_SIZE) return 'Deck cần đúng 14 thẻ.';
   if (new Set(value).size !== value.length) return 'Mỗi thẻ chỉ được có 1 bản trong deck.';
   if (
@@ -37,7 +37,8 @@ export function cardDeckError(value: unknown, config?: GameplayConfig): string |
 export function validateCardDeck(
   value: unknown,
   config: GameplayConfig = COMPAT_GAMEPLAY,
+  arenaMode = false,
 ): asserts value is string[] {
-  const error = cardDeckError(value, config);
+  const error = cardDeckError(value, config, arenaMode);
   if (error) throw new Error(error);
 }

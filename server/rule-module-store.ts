@@ -51,10 +51,16 @@ export class RuleModuleStore {
           this.write(scope, config[scope]);
           migrated = true;
         } else {
-          // Explicit upgrade from the complete 15-module release. Partial stores still fail.
-          const additions = ['communication', 'presentation'];
+          // Explicit upgrade from complete 15-module or 17-module releases. Partial stores still fail.
+          const additions = ['communication', 'presentation', 'arena'].filter(
+            (id) => !old.some((m) => m.id === id),
+          );
           const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
-          if (old.length === previous.length && previous.every((d) => old.some((m) => m.id === d.id))) {
+          if (
+            additions.length &&
+            old.length === previous.length &&
+            previous.every((d) => old.some((m) => m.id === d.id))
+          ) {
             old.push(
               ...extractRuleModules(config[scope])
                 .filter((m) => additions.includes(m.id))

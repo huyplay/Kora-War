@@ -30,6 +30,7 @@ export const RULE_MODULES = Object.freeze([
   define('items', 'Vật phẩm cửa hàng'),
   define('communication', 'Emoji và chat nhanh'),
   define('presentation', 'Đội hình hiển thị'),
+  define('arena', 'Arena v2: sao, liên kết trên sân, draft'),
 ]);
 export type RuleModuleId =
   | 'rules'
@@ -48,7 +49,8 @@ export type RuleModuleId =
   | 'economy'
   | 'items'
   | 'communication'
-  | 'presentation';
+  | 'presentation'
+  | 'arena';
 const CONTENT_MODULES = [
   'rules',
   'heroes',
@@ -101,7 +103,9 @@ export function extractRuleModules(content: ContentConfig): RuleModuleRecord[] {
             : content[d.id as ContentModuleId]
         : d.id === 'mana'
           ? { startingMana: g.startingMana }
-          : g[d.id as Exclude<RuleModuleId, ContentModuleId | 'mana'>],
+          : d.id === 'arena'
+            ? (g.arena ?? null)
+            : g[d.id as Exclude<RuleModuleId, ContentModuleId | 'mana' | 'arena'>],
     ),
   }));
 }
@@ -125,6 +129,9 @@ export function composeRuleModules(base: ContentConfig, records: RuleModuleRecor
       )
         throw new Error('Rule module mana không hợp lệ.');
       content.gameplay.startingMana = data.startingMana;
+    } else if (record.id === 'arena') {
+      if (record.data === null) delete content.gameplay.arena;
+      else Object.assign(content.gameplay, { arena: record.data });
     } else Object.assign(content.gameplay, { [record.id]: record.data });
   }
   return content;

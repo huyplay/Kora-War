@@ -1,6 +1,6 @@
 import { HEROES } from '../heroes';
 import { SPELLS, type SpellId } from '../spells';
-import type { GameplayConfig, SpellConfig, SpellEffect } from './types';
+import type { ArenaConfig, GameplayConfig, SpellConfig, SpellEffect } from './types';
 
 const effects: Record<SpellId, SpellEffect[]> = {
   wind: [
@@ -132,10 +132,88 @@ export function defaultGameplay(): GameplayConfig {
     },
     match: { openingSeconds: 15, reconnectSeconds: 30, maximumSeconds: 900, tieBreak: 'damage-seeded' },
     collection: { initialGold: 300, maxLevel: 10, copiesPerLevel: 2, chestDraws: 3 },
+    arena: defaultArena(),
+  };
+}
+export function defaultArena(): ArenaConfig {
+  return {
+    heroCopies: 3,
+    spellCopies: 1,
+    stars: {
+      enabled: true,
+      mergeCount: 3,
+      maxStar: 3,
+      health: [1, 1.8, 3.24],
+      attack: [1, 1.8, 3.24],
+      ability: [1, 1.5, 2.25],
+    },
+    synergyMode: 'field',
+    tiers: {
+      dawn: [
+        { required: 2, effects: [{ kind: 'shield', amount: 40 }] },
+        { required: 4, effects: [{ kind: 'shield', amount: 90 }] },
+        { required: 6, effects: [{ kind: 'shield', amount: 160 }] },
+      ],
+      grove: [
+        { required: 2, effects: [{ kind: 'regeneration', amount: 3 }] },
+        { required: 4, effects: [{ kind: 'regeneration', amount: 7 }] },
+        { required: 6, effects: [{ kind: 'regeneration', amount: 12 }] },
+      ],
+      void: [
+        { required: 2, effects: [{ kind: 'attack', amount: 1.1 }] },
+        { required: 4, effects: [{ kind: 'attack', amount: 1.22 }] },
+        { required: 6, effects: [{ kind: 'attack', amount: 1.4 }] },
+      ],
+      frost: [
+        { required: 2, effects: [{ kind: 'slowOnHit', amount: 0.85, duration: 1.5 }] },
+        { required: 4, effects: [{ kind: 'slowOnHit', amount: 0.75, duration: 1.5 }] },
+        { required: 6, effects: [{ kind: 'slowOnHit', amount: 0.6, duration: 2 }] },
+      ],
+      storm: [
+        { required: 2, effects: [{ kind: 'mana', amount: 1.12 }] },
+        { required: 4, effects: [{ kind: 'mana', amount: 1.25 }] },
+        { required: 6, effects: [{ kind: 'mana', amount: 1.4 }] },
+      ],
+      vanguard: [
+        { required: 2, effects: [{ kind: 'attackSpeed', amount: 1.15 }] },
+        { required: 4, effects: [{ kind: 'attackSpeed', amount: 1.3 }] },
+        { required: 6, effects: [{ kind: 'attackSpeed', amount: 1.5 }] },
+      ],
+      ranger: [
+        { required: 2, effects: [{ kind: 'attack', amount: 1.15 }] },
+        { required: 4, effects: [{ kind: 'attack', amount: 1.3 }] },
+        { required: 6, effects: [{ kind: 'attack', amount: 1.5 }] },
+      ],
+      mage: [
+        { required: 2, effects: [{ kind: 'skillCooldown', amount: 0.85 }] },
+        { required: 4, effects: [{ kind: 'skillCooldown', amount: 0.72 }] },
+        { required: 6, effects: [{ kind: 'skillCooldown', amount: 0.6 }] },
+      ],
+      guardian: [
+        { required: 2, effects: [{ kind: 'health', amount: 1.2 }] },
+        { required: 4, effects: [{ kind: 'health', amount: 1.4 }] },
+        { required: 6, effects: [{ kind: 'health', amount: 1.7 }] },
+      ],
+      support: [
+        { required: 2, effects: [{ kind: 'skillCooldown', amount: 0.85 }] },
+        { required: 4, effects: [{ kind: 'skillCooldown', amount: 0.72 }] },
+        { required: 6, effects: [{ kind: 'skillCooldown', amount: 0.6 }] },
+      ],
+    },
+    draft: {
+      bans: 2,
+      picks: 5,
+      copiesPerPick: 2,
+      banSeconds: 20,
+      pickSeconds: 20,
+      order: [0, 1, 1, 0, 0, 1, 1, 0, 0, 1],
+    },
+    ai: { mergeBonus: 2.5 },
   };
 }
 export const COMPAT_GAMEPLAY = defaultGameplay();
 export const LEGACY_GAMEPLAY = defaultGameplay();
+delete LEGACY_GAMEPLAY.arena;
 LEGACY_GAMEPLAY.spells.ice.effects = [
   { kind: 'damage', amount: 35 },
   { kind: 'slow', amount: 0.6, duration: 2 },

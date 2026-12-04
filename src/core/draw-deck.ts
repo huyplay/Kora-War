@@ -23,8 +23,9 @@ export class DrawDeck {
     cards: string[],
     private random: () => number,
     private config: GameplayConfig = COMPAT_GAMEPLAY,
+    arenaMode = false,
   ) {
-    validateCardDeck(cards, config);
+    validateCardDeck(cards, config, arenaMode);
     this.pile = cards.slice();
     if (config.deck.shuffle) this.shuffle(this.pile);
     // A single seeded shuffle, followed by minimal swaps to satisfy the opening composition.

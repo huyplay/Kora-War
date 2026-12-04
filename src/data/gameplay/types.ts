@@ -33,6 +33,35 @@ export interface SynergyConfig {
   scope: 'team' | 'members';
   effects: { kind: BuffKind; amount: number; duration?: number }[];
 }
+export interface ArenaTier {
+  required: number;
+  effects: { kind: BuffKind; amount: number; duration?: number }[];
+}
+export interface ArenaConfig {
+  heroCopies: number;
+  spellCopies: number;
+  stars: {
+    enabled: boolean;
+    mergeCount: number;
+    maxStar: number;
+    health: [number, number, number];
+    attack: [number, number, number];
+    ability: [number, number, number];
+  };
+  synergyMode: 'field';
+  tiers: Record<TraitId, ArenaTier[]>;
+  draft: {
+    bans: number;
+    picks: number;
+    copiesPerPick: number;
+    banSeconds: number;
+    pickSeconds: number;
+    order: number[];
+  };
+  ai: {
+    mergeBonus: number;
+  };
+}
 export interface GameplayConfig {
   version: 1;
   startingMana: number;
@@ -108,4 +137,5 @@ export interface GameplayConfig {
     tieBreak: 'damage-seeded' | 'damage-player0';
   };
   collection: { initialGold: number; maxLevel: number; copiesPerLevel: number; chestDraws: number };
+  arena?: ArenaConfig;
 }

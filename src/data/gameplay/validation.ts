@@ -125,15 +125,10 @@ export function validateGameplay(value: unknown, maxMana: number) {
         fail(`spells.${id}.effect.stacking`);
     }
   }
-  object(g.synergies, 'synergies', Object.keys(template.synergies));
-  for (const id of Object.keys(template.synergies) as TraitId[]) {
-    const s = g.synergies[id];
-    object(s, `synergies.${id}`, ['required', 'scope', 'effects']);
-    n(s.required, `synergies.${id}.required`, 1, 54, true);
-    if (!['team', 'members'].includes(s.scope) || !Array.isArray(s.effects) || s.effects.length > 10)
-      fail(`synergies.${id}`);
-    for (const e of s.effects) {
-      object(e, `synergies.${id}.effect`, ['kind', 'amount', 'duration']);
+  const validateSynergyEffects = (effects: unknown, path: string) => {
+    if (!Array.isArray(effects) || effects.length > 10) fail(path);
+    for (const e of effects as { kind: string; amount: number; duration?: number }[]) {
+      object(e, `${path}.effect`, ['kind', 'amount', 'duration']);
       if (
         ![
           'shield',
@@ -146,12 +141,64 @@ export function validateGameplay(value: unknown, maxMana: number) {
           'slowOnHit',
         ].includes(e.kind)
       )
-        fail(`synergies.${id}.effect.kind`);
-      n(e.amount, `synergies.${id}.effect.amount`, 0, e.kind === 'slowOnHit' ? 1 : 10000);
+        fail(`${path}.effect.kind`);
+      n(e.amount, `${path}.effect.amount`, 0, e.kind === 'slowOnHit' ? 1 : 10000);
       if (['health', 'attackSpeed', 'skillCooldown', 'mana'].includes(e.kind) && e.amount <= 0)
-        fail(`synergies.${id}.effect.amount`);
-      if (e.kind === 'slowOnHit') n(e.duration, `synergies.${id}.effect.duration`, 0.05, 60);
+        fail(`${path}.effect.amount`);
+      if (e.kind === 'slowOnHit') n(e.duration, `${path}.effect.duration`, 0.05, 60);
     }
+  };
+  object(g.synergies, 'synergies', Object.keys(template.synergies));
+  for (const id of Object.keys(template.synergies) as TraitId[]) {
+    const s = g.synergies[id];
+    object(s, `synergies.${id}`, ['required', 'scope', 'effects']);
+    n(s.required, `synergies.${id}.required`, 1, 54, true);
+    if (!['team', 'members'].includes(s.scope)) fail(`synergies.${id}`);
+    validateSynergyEffects(s.effects, `synergies.${id}`);
+  }
+  if (g.arena !== undefined) {
+    const a = g.arena;
+    const at = template.arena!;
+    object(a, 'arena', Object.keys(at));
+    n(a.heroCopies, 'arena.heroCopies', 1, 10, true);
+    n(a.spellCopies, 'arena.spellCopies', 1, 10, true);
+    object(a.stars, 'arena.stars', Object.keys(at.stars));
+    if (typeof a.stars.enabled !== 'boolean') fail('arena.stars.enabled');
+    n(a.stars.mergeCount, 'arena.stars.mergeCount', 2, 5, true);
+    n(a.stars.maxStar, 'arena.stars.maxStar', 2, 3, true);
+    for (const k of ['health', 'attack', 'ability'] as const) {
+      const arr = a.stars[k];
+      if (!Array.isArray(arr) || arr.length !== 3) fail(`arena.stars.${k}`);
+      for (const v of arr) n(v, `arena.stars.${k}`, 0.01, 100);
+    }
+    if (a.synergyMode !== 'field') fail('arena.synergyMode');
+    object(a.tiers, 'arena.tiers', Object.keys(template.synergies));
+    for (const id of Object.keys(template.synergies) as TraitId[]) {
+      const list = a.tiers[id];
+      if (!Array.isArray(list) || list.length < 1 || list.length > 5) fail(`arena.tiers.${id}`);
+      let prev = 0;
+      for (const tier of list) {
+        object(tier, `arena.tiers.${id}`, ['required', 'effects']);
+        n(tier.required, `arena.tiers.${id}.required`, 1, 54, true);
+        if (tier.required <= prev) fail(`arena.tiers.${id}.required`);
+        prev = tier.required;
+        validateSynergyEffects(tier.effects, `arena.tiers.${id}`);
+      }
+    }
+    object(a.draft, 'arena.draft', Object.keys(at.draft));
+    n(a.draft.bans, 'arena.draft.bans', 0, 10, true);
+    n(a.draft.picks, 'arena.draft.picks', 1, 10, true);
+    n(a.draft.copiesPerPick, 'arena.draft.copiesPerPick', 1, a.heroCopies, true);
+    n(a.draft.banSeconds, 'arena.draft.banSeconds', 5, 120);
+    n(a.draft.pickSeconds, 'arena.draft.pickSeconds', 5, 120);
+    if (
+      !Array.isArray(a.draft.order) ||
+      a.draft.order.length !== a.draft.picks * 2 ||
+      a.draft.order.some((side) => side !== 0 && side !== 1)
+    )
+      fail('arena.draft.order');
+    object(a.ai, 'arena.ai', Object.keys(at.ai));
+    n(a.ai.mergeBonus, 'arena.ai.mergeBonus', 0, 100);
   }
   for (const key of ['defaultCards', 'aiCards'] as const) {
     const error = deckError(d[key], g);

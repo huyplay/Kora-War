@@ -13,6 +13,7 @@ export function onlineState(b: Battle, viewer: Side) {
     mana: sides(b.mana),
     cores: sides(b.cores),
     resonance: sides(b.resonance),
+    synergies: sides(b.synergies),
     stats: sides(b.stats),
     cooldowns: sides(b.cooldowns),
     units: b.units.map((u) => ({ ...u, side: side(u.side), x: x(u.x), previousX: x(u.previousX) })),
@@ -30,6 +31,7 @@ export function onlineState(b: Battle, viewer: Side) {
           cardDrawInfo: [b.cardDrawInfo[viewer], { remaining: 0, discarded: 0, cycle: 0 }],
           mulliganDone: sides(b.mulliganDone),
           opponentHandCount: b.hands[1 - viewer].length,
+          ...(b.arena ? { arena: true } : {}),
         }
       : {}),
   });

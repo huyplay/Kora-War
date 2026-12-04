@@ -11,8 +11,10 @@ import { validateSpellDeck, type SpellId } from '../data/spells';
 import { castSpell, validateSpell, type SpellZone } from './systems/spells';
 import { DrawDeck, type HandCard, type DrawInfo } from './draw-deck';
 import {
+  COMPAT_GAMEPLAY,
   LEGACY_GAMEPLAY,
   gameplayOf,
+  type ArenaConfig,
   type GameplayConfig,
   type BuffKind,
   type TraitId,
@@ -59,6 +61,7 @@ export class Battle {
   readonly tactical: boolean;
   readonly cycling: boolean;
   readonly gameplay: GameplayConfig;
+  readonly arena?: ArenaConfig;
   drawDecks?: DrawDeck[];
   hands: HandCard[][] = [[], []];
   cardDrawInfo: DrawInfo[] = [];
@@ -72,7 +75,7 @@ export class Battle {
     enemyDeck = ENEMY_DECK,
     content = defaultContent(),
     levels: Record<string, number> = {},
-    options?: { spells: [SpellId[], SpellId[]]; cardDecks?: [string[], string[]] },
+    options?: { spells: [SpellId[], SpellId[]]; cardDecks?: [string[], string[]]; arena?: boolean },
   ) {
     validateContent(content);
     this.content = structuredClone(content);
@@ -83,6 +86,10 @@ export class Battle {
     this.tactical = !!options;
     this.cycling = !!options?.cardDecks;
     this.gameplay = structuredClone(this.cycling ? gameplayOf(this.content) : LEGACY_GAMEPLAY);
+    if (options?.arena) {
+      this.gameplay.arena ??= structuredClone(COMPAT_GAMEPLAY.arena!);
+      this.arena = this.gameplay.arena;
+    }
     if (this.cycling && !this.content.gameplay)
       this.content.abilities.nyx.engage ??= structuredClone(DEFAULT_ENGAGE);
     this.aiAt = this.gameplay.ai.firstDecision;
@@ -108,13 +115,13 @@ export class Battle {
       )
         throw new Error('Deck cần đúng 4 tướng khác nhau.');
     this.decks = [deck.slice(), enemyDeck.slice()];
-    this.synergies = this.decks.map(traits);
+    this.synergies = this.arena ? [{}, {}] : this.decks.map(traits);
     this.difficulty = difficulty;
     this.seed = seed >>> 0;
     this.rng = this.seed || 1;
     if (options?.cardDecks) {
       this.drawDecks = options.cardDecks.map(
-        (cards) => new DrawDeck(cards, () => this.random(), this.gameplay),
+        (cards) => new DrawDeck(cards, () => this.random(), this.gameplay, !!this.arena),
       );
       this.hands = this.drawDecks.map((deck) => deck.hand);
       this.refreshDrawInfo();
@@ -174,12 +181,29 @@ export class Battle {
       this.events.splice(0, this.events.length - this.content.rules.eventLimit);
   }
   has(side: Side, trait: string) {
+    if (this.arena) {
+      const tiers = this.arena.tiers[trait as TraitId];
+      return !!tiers?.length && (this.synergies[side][trait] || 0) >= tiers[0].required;
+    }
     return (
       (this.synergies[side][trait] || 0) >= (this.gameplay.synergies[trait as TraitId]?.required ?? Infinity)
     );
   }
   activeBuffs(side: Side, heroId?: string) {
     const hero = heroId ? this.heroes[heroId] : undefined;
+    if (this.arena) {
+      const counts = this.synergies[side] || {};
+      return (Object.entries(this.arena.tiers) as [TraitId, { required: number; effects: { kind: BuffKind; amount: number; duration?: number }[] }[]][]).flatMap(
+        ([id, tiers]) => {
+          const scope = this.gameplay.synergies[id].scope;
+          if (scope !== 'team' && !(hero && (hero.origin === id || hero.role === id))) return [];
+          const count = counts[id] || 0;
+          let matched: (typeof tiers)[number] | undefined;
+          for (const tier of tiers) if (count >= tier.required) matched = tier;
+          return matched ? matched.effects : [];
+        },
+      );
+    }
     return Object.entries(this.gameplay.synergies).flatMap(([id, rule]) =>
       this.has(side, id) && (rule.scope === 'team' || (hero && (hero.origin === id || hero.role === id)))
         ? rule.effects
@@ -259,7 +283,7 @@ export class Battle {
       stats: this.stats.map((stats) => ({ ...stats })),
       ...(this.tactical
         ? {
-            ruleset: this.cycling ? 'cycle-v1' : 'tactical-v1',
+            ruleset: this.arena ? 'arena-v2' : this.cycling ? 'cycle-v1' : 'tactical-v1',
             spellDecks: structuredClone(this.spellDecks),
             spellZones: structuredClone(this.spellZones),
             cooldowns: structuredClone(this.cooldowns),

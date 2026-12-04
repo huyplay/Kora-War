@@ -34,6 +34,10 @@ export interface Unit {
   attackAt: number;
   skillAt: number;
   state: 'move' | 'attack' | 'stunned';
+  /** Arena v2 only: star tier and unbuffed star-scaled base stats. */
+  star?: number;
+  baseMaxHp?: number;
+  baseAttack?: number;
 }
 export interface Tower {
   id: string;
@@ -47,7 +51,18 @@ export interface Tower {
 export interface GameEvent {
   id: number;
   time: number;
-  type: 'spawn' | 'hit' | 'projectile' | 'skill' | 'heal' | 'death' | 'tower' | 'core' | 'pulse' | 'finish';
+  type:
+    | 'spawn'
+    | 'hit'
+    | 'projectile'
+    | 'skill'
+    | 'heal'
+    | 'death'
+    | 'tower'
+    | 'core'
+    | 'pulse'
+    | 'finish'
+    | 'merge';
   side: Side;
   lane: number;
   x: number;

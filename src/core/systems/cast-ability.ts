@@ -89,17 +89,19 @@ export function castAbility(battle: Battle, caster: Unit, hero: Hero, enemies: U
         engaged.x + (caster.side === 0 ? 1 : -1) * definition.engage!.offset,
       ),
     );
+  const abilityMult =
+    battle.arena && caster.star ? (battle.arena.stars.ability[caster.star - 1] ?? 1) : 1;
   for (const effect of definition.effects) {
     for (const unit of selectTargets(effect.targets, ctx)) {
       switch (effect.kind) {
         case 'damage':
-          battle.damage(unit, effect.amount, caster.side, caster);
+          battle.damage(unit, effect.amount * abilityMult, caster.side, caster);
           break;
         case 'heal':
-          battle.heal(unit, effect.amount);
+          battle.heal(unit, effect.amount * abilityMult);
           break;
         case 'shield':
-          unit.shield = Math.min(effect.cap ?? Infinity, unit.shield + effect.amount);
+          unit.shield = Math.min(effect.cap ?? Infinity, unit.shield + effect.amount * abilityMult);
           break;
         case 'slow':
           if (battle.tactical)

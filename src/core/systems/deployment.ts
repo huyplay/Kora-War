@@ -1,6 +1,7 @@
 import type { Battle } from '../Battle';
 import { canDeployAt, isLane } from '../physics/lane-space';
 import type { Side, Unit } from '../types';
+import { updateFieldSynergies } from './synergies';
 export function validateDeployment(
   battle: Battle,
   side: Side,
@@ -37,9 +38,42 @@ export function deployUnit(
   const h = { ...base, hp: base.hp * multiplier, attack: base.attack * multiplier };
   battle.mana[side] -= h.cost;
   battle.cooldowns[side][heroId] = battle.time + battle.content.rules.cardCooldown;
-  const maxHp = battle.buff(side, heroId, 'health', h.hp);
+  const newId = battle.nextId++;
+  let star: number | undefined;
+  let baseMaxHp: number | undefined;
+  let baseAttack: number | undefined;
+  if (battle.arena) {
+    star = 1;
+    if (battle.arena.stars.enabled) {
+      const need = battle.arena.stars.mergeCount - 1;
+      while (star < battle.arena.stars.maxStar) {
+        const matches = battle.units
+          .filter((unit) => unit.hp > 0 && unit.side === side && unit.heroId === heroId && (unit.star ?? 1) === star)
+          .sort((a, b) => a.id - b.id);
+        if (matches.length < need) break;
+        const consumed = matches.slice(0, need);
+        const consumedIds = new Set(consumed.map((unit) => unit.id));
+        battle.units = battle.units.filter((unit) => !consumedIds.has(unit.id));
+        star++;
+        for (const old of consumed)
+          battle.emit({
+            type: 'merge',
+            side,
+            lane: old.lane,
+            x: old.x,
+            toX: x,
+            heroId,
+            value: star,
+            targetId: newId,
+          });
+      }
+    }
+    baseMaxHp = h.hp * (battle.arena.stars.health[star - 1] ?? 1);
+    baseAttack = h.attack * (battle.arena.stars.attack[star - 1] ?? 1);
+  }
+  const maxHp = battle.buff(side, heroId, 'health', baseMaxHp ?? h.hp);
   const u: Unit = {
-    id: battle.nextId++,
+    id: newId,
     heroId,
     side,
     lane,
@@ -48,7 +82,7 @@ export function deployUnit(
     hp: maxHp,
     maxHp,
     shield: battle.buff(side, heroId, 'shield', 0),
-    attack: battle.buff(side, heroId, 'attack', h.attack),
+    attack: battle.buff(side, heroId, 'attack', baseAttack ?? h.attack),
     range: h.range,
     speed: h.speed,
     attackCd: battle.gameplay.combat.initialAttackDelay,
@@ -60,8 +94,13 @@ export function deployUnit(
     attackAt: -10,
     skillAt: -10,
     state: 'move',
+    ...(battle.arena ? { star, baseMaxHp, baseAttack } : {}),
   };
   battle.units.push(u);
+  if (battle.arena) {
+    updateFieldSynergies(battle);
+    u.shield = battle.buff(side, heroId, 'shield', 0);
+  }
   battle.stats[side].deployed++;
   battle.stats[side].spent += h.cost;
   battle.emit({ type: 'spawn', side, lane, x, heroId });

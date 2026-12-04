@@ -59,12 +59,22 @@ var _e_pips: Array[Panel] = []
 var _enemy_fan_ctrl: Control
 var _enemy_hand_count: int = 6
 var _timer_lbl: Label
+var _phase_pill: PanelContainer = null
+var _phase_lbl: Label = null
+var _x2_countdown_wrap: CenterContainer = null
+var _x2_countdown_pill: PanelContainer = null
+var _x2_countdown_lbl: Label = null
 var _speed_btn: Button
 var _pause_btn: Button
 
 var _mana_big_crystal: CcManaCrystal
 var _mana_max_lbl: Label
+var _mana_gems_wrap: Control = null
+var _mana_x2_glow: Control = null
 var _mana_gems: Array[CcManaCrystal] = []
+var _last_pacing_id: String = ""
+var _last_phase_pill_id: String = ""
+var _is_double_mana_phase: bool = false
 var _hand_cards: Array[CardView] = []
 var _pulse_btn: Button
 var _deck_status_lbl: Label
@@ -204,6 +214,11 @@ func _process(delta: float) -> void:
 		_tut_anim_t += delta
 		_tut_hand.queue_redraw()
 	_vignette_t += delta
+	if _is_double_mana_phase:
+		if _mana_gems_wrap != null:
+			_mana_gems_wrap.queue_redraw()
+		if _mana_x2_glow != null:
+			_mana_x2_glow.queue_redraw()
 	if _boss_bar_wrap != null and _boss_bar_wrap.visible and _boss_trail_hp > _boss_hp:
 		_boss_trail_hp = move_toward(_boss_trail_hp, _boss_hp, maxf(1.0, _boss_max_hp) * 0.45 * delta)
 		if _boss_bar_ctrl != null:
@@ -257,6 +272,9 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 
 	_kill_timestamps.clear()
 	_first_blood_announced = false
+	_last_pacing_id = ""
+	_last_phase_pill_id = ""
+	_is_double_mana_phase = false
 	_last_known_kills = int(controller.sim.stats[0].get("kills", 0)) if controller.sim != null else 0
 
 	var is_camp: bool = bool(controller.get("is_campaign"))
@@ -455,7 +473,8 @@ func _build_top_bar(parent: Control) -> void:
 
 	var clock_vb: VBoxContainer = VBoxContainer.new()
 	clock_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	clock_vb.add_theme_constant_override("separation", 3)
+	clock_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_vb.add_theme_constant_override("separation", 2)
 	center_hb.add_child(clock_vb)
 
 	_timer_lbl = Label.new()
@@ -464,11 +483,54 @@ func _build_top_bar(parent: Control) -> void:
 	_timer_lbl.add_theme_font_size_override("font_size", 16)
 	clock_vb.add_child(_timer_lbl)
 
+	_phase_pill = PanelContainer.new()
+	_phase_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ph_sb: StyleBoxFlat = ThemeFactory.pill(Color("#0C1A2EE8"), Color("#38BDF8"))
+	ph_sb.content_margin_left = 8.0
+	ph_sb.content_margin_right = 8.0
+	ph_sb.content_margin_top = 1.0
+	ph_sb.content_margin_bottom = 2.0
+	_phase_pill.add_theme_stylebox_override("panel", ph_sb)
+	clock_vb.add_child(_phase_pill)
+
+	_phase_lbl = Label.new()
+	_phase_lbl.text = "KHAI CUỘC · 0.7/s"
+	_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_phase_lbl.add_theme_font_size_override("font_size", 11)
+	_phase_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	_phase_pill.add_child(_phase_lbl)
+
 	_speed_btn = CcBevelButton.new("1×", "stone", 6.0)
-	_speed_btn.custom_minimum_size = Vector2(56.0, 30.0)
+	_speed_btn.custom_minimum_size = Vector2(54.0, 30.0)
+	_speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_speed_btn.add_theme_font_size_override("font_size", 13)
 	_speed_btn.pressed.connect(_on_toggle_speed)
-	clock_vb.add_child(_speed_btn)
+	center_hb.add_child(_speed_btn)
+
+	_x2_countdown_wrap = CenterContainer.new()
+	_x2_countdown_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_x2_countdown_wrap.offset_top = 52.0
+	_x2_countdown_wrap.offset_bottom = 75.0
+	_x2_countdown_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_x2_countdown_wrap.visible = false
+	_top_bar.add_child(_x2_countdown_wrap)
+
+	_x2_countdown_pill = PanelContainer.new()
+	_x2_countdown_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var x2_sb: StyleBoxFlat = ThemeFactory.pill(Color("#2A0D1EE8"), Color("#F43F5E"))
+	x2_sb.content_margin_left = 10.0
+	x2_sb.content_margin_right = 10.0
+	x2_sb.content_margin_top = 1.0
+	x2_sb.content_margin_bottom = 2.0
+	_x2_countdown_pill.add_theme_stylebox_override("panel", x2_sb)
+	_x2_countdown_wrap.add_child(_x2_countdown_pill)
+
+	_x2_countdown_lbl = Label.new()
+	_x2_countdown_lbl.text = "MANA X2 sau 0:10"
+	_x2_countdown_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_x2_countdown_lbl.add_theme_font_size_override("font_size", 11)
+	_x2_countdown_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	_x2_countdown_pill.add_child(_x2_countdown_lbl)
 
 	var sp_r: Control = Control.new()
 	sp_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -639,11 +701,34 @@ func _build_bottom_bar(parent: Control) -> void:
 		_hand_cards.append(cv)
 
 	# Mana Crystal Track Row directly beneath the 6 cards!
+	var mana_row_wrap: Control = Control.new()
+	mana_row_wrap.custom_minimum_size = Vector2(312.0, 48.0)
+	mana_row_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_stack.add_child(mana_row_wrap)
+
+	_mana_x2_glow = Control.new()
+	_mana_x2_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mana_x2_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mana_x2_glow.draw.connect(func() -> void:
+		if not _is_double_mana_phase:
+			return
+		var p: float = 0.65 if _is_reduce_flash() else (0.5 + 0.5 * sin(_vignette_t * 6.5))
+		var gs: Vector2 = _mana_x2_glow.size
+		var aura_c: Color = Color("#EC4899").lerp(Color("#FACC15"), p)
+		var rim_c: Color = Color("#FACC15").lerp(Color("#F43F5E"), p)
+		var gr: Rect2 = Rect2(Vector2(-4.0, 0.0), gs + Vector2(8.0, 2.0))
+		_mana_x2_glow.draw_rect(gr, Color(aura_c.r, aura_c.g, aura_c.b, 0.14 + 0.10 * p))
+		_mana_x2_glow.draw_rect(gr, rim_c, false, 2.4)
+		_mana_x2_glow.draw_rect(gr.grow(-2.0), Color("#FEF08A", 0.45 + 0.35 * p), false, 1.2)
+	)
+	mana_row_wrap.add_child(_mana_x2_glow)
+
 	var mana_row: HBoxContainer = HBoxContainer.new()
+	mana_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mana_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	mana_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mana_row.add_theme_constant_override("separation", 4)
-	center_stack.add_child(mana_row)
+	mana_row_wrap.add_child(mana_row)
 
 	_mana_big_crystal = CcManaCrystal.new(4, true)
 	_mana_big_crystal.custom_minimum_size = Vector2(46.0, 46.0)
@@ -663,18 +748,26 @@ func _build_bottom_bar(parent: Control) -> void:
 	track_vb.add_child(_mana_max_lbl)
 
 	var gems_wrap: Control = Control.new()
+	_mana_gems_wrap = gems_wrap
 	gems_wrap.custom_minimum_size = Vector2(256.0, 24.0)
 	gems_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gems_wrap.draw.connect(func() -> void:
-		# Glowing Cyan Mana Conduit Pipe connecting Big Mana Hexagon through all 10 Crystal Gems!
+		# Glowing Cyan (or Gold-Magenta Shimmer in MANA X2) Mana Conduit Pipe connecting Big Mana Hexagon through all 10 Crystal Gems!
 		var py: float = gems_wrap.size.y * 0.5
 		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#09070F"), 7.0)
-		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#1E293B"), 3.6)
+		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#2E1025") if _is_double_mana_phase else Color("#1E293B"), 3.6)
 		var sim_m: float = controller.sim.mana[0] if (controller != null and controller.sim != null) else 3.0
 		var active_x: float = clampf(sim_m / 10.0, 0.0, 1.0) * (gems_wrap.size.x - 12.0)
 		if active_x > 2.0:
-			gems_wrap.draw_line(Vector2(-6.0, py), Vector2(active_x, py), Color("#38BDF8"), 4.0)
-			gems_wrap.draw_line(Vector2(-6.0, py - 1.0), Vector2(active_x, py - 1.0), Color("#E0F2FE"), 1.5)
+			if _is_double_mana_phase:
+				var p: float = 0.65 if _is_reduce_flash() else (0.5 + 0.5 * sin(_vignette_t * 6.5))
+				var x2_pipe: Color = Color("#F43F5E").lerp(Color("#FACC15"), p)
+				gems_wrap.draw_line(Vector2(-6.0, py), Vector2(active_x, py), Color(x2_pipe.r, x2_pipe.g, x2_pipe.b, 0.42), 7.5)
+				gems_wrap.draw_line(Vector2(-6.0, py), Vector2(active_x, py), x2_pipe, 4.2)
+				gems_wrap.draw_line(Vector2(-6.0, py - 1.0), Vector2(active_x, py - 1.0), Color("#FEF9C3"), 1.6)
+			else:
+				gems_wrap.draw_line(Vector2(-6.0, py), Vector2(active_x, py), Color("#38BDF8"), 4.0)
+				gems_wrap.draw_line(Vector2(-6.0, py - 1.0), Vector2(active_x, py - 1.0), Color("#E0F2FE"), 1.5)
 	)
 	track_vb.add_child(gems_wrap)
 
@@ -1161,7 +1254,7 @@ func _on_state_changed() -> void:
 				ThemeFactory.pill(act_col if alive else Color("#334155"), Color("#E2E8F0") if alive else Color("#475569")),
 			)
 
-	# Timer
+	# Timer & Pacing Phase Pill
 	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
 	if sim.time < overtime_at:
 		var rem: int = maxi(0, int(ceil(overtime_at - sim.time)))
@@ -1177,6 +1270,50 @@ func _on_state_changed() -> void:
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("banner_horn", 0.02, -4.0)
 
+	var phase_dict: Dictionary = PacingSystem.current_phase(sim.gameplay, sim.time) if sim.has_arena else {}
+	var phase_id: String = str(phase_dict.get("id", "clash"))
+	var phase_label: String = str(phase_dict.get("label", "GIAO TRANH"))
+	var phase_mps: float = float(phase_dict.get("manaPerSecond", sim.rules.get("manaPerSecond", 1.05)))
+	var total_cd_ref: float = float(phase_dict.get("cardCooldown", sim.rules.get("cardCooldown", 1.8)))
+	_is_double_mana_phase = (phase_id == "double")
+
+	if _phase_pill != null and _phase_lbl != null:
+		var rate_s: String = _format_rate(phase_mps)
+		_phase_lbl.text = ("⚡ %s · %s/s" if phase_id == "double" else "%s · %s/s") % [phase_label, rate_s]
+		if phase_id != _last_phase_pill_id:
+			_last_phase_pill_id = phase_id
+			var p_bg: Color = Color("#0C1A2EE8")
+			var p_bd: Color = Color("#38BDF8")
+			var p_tx: Color = Color("#BAE6FD")
+			if phase_id == "clash":
+				p_bg = Color("#261A0CE8")
+				p_bd = Color("#F59E0B")
+				p_tx = Color("#FDE68A")
+			elif phase_id == "double":
+				p_bg = Color("#2E0B22EE")
+				p_bd = Color("#F43F5E")
+				p_tx = Color("#FEF08A")
+			var ph_sb: StyleBoxFlat = ThemeFactory.pill(p_bg, p_bd)
+			ph_sb.content_margin_left = 8.0
+			ph_sb.content_margin_right = 8.0
+			ph_sb.content_margin_top = 1.0
+			ph_sb.content_margin_bottom = 2.0
+			_phase_pill.add_theme_stylebox_override("panel", ph_sb)
+			_phase_lbl.add_theme_color_override("font_color", p_tx)
+
+	if _x2_countdown_wrap != null and _x2_countdown_lbl != null:
+		var show_x2_cd: bool = sim.has_arena and sim.phase == "playing" and sim.time >= 110.0 and sim.time < 120.0
+		_x2_countdown_wrap.visible = show_x2_cd
+		if show_x2_cd:
+			var rem_x2: int = clampi(int(ceil(120.0 - sim.time)), 1, 10)
+			_x2_countdown_lbl.text = "MANA X2 sau 0:%02d" % rem_x2
+
+	if _last_pacing_id != "" and _last_pacing_id != "double" and phase_id == "double":
+		show_herald_banner("⚡ MANA X2!", "gold")
+		if _is_live_combat_for_announce():
+			AudioBus.announce("mana_double")
+	_last_pacing_id = phase_id
+
 	# Mana Hexagon + 10 Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
 	var whole: int = int(floor(cur_mana))
@@ -1189,7 +1326,16 @@ func _on_state_changed() -> void:
 	elif whole < _last_whole_mana:
 		_last_whole_mana = whole
 	_mana_big_crystal.set_state(whole, whole > 0, false)
-	_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
+	if _is_double_mana_phase:
+		_mana_max_lbl.text = "⚡ MANA X2 · TỐI ĐA: %d" % max_m
+		_mana_max_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	else:
+		_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
+		_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	if _mana_gems_wrap != null:
+		_mana_gems_wrap.queue_redraw()
+	if _mana_x2_glow != null:
+		_mana_x2_glow.queue_redraw()
 
 	for i: int in range(_mana_gems.size()):
 		var filled: bool = i < whole
@@ -1198,7 +1344,6 @@ func _on_state_changed() -> void:
 
 	# Hand affordability (grayscale shader when unaffordable, lift first affordable card as Castle Crush cue!)
 	var cd_map: Dictionary = sim.cooldowns[0]
-	var total_cd_ref: float = float(sim.rules.get("cardCooldown", 1.8))
 	var lifted_one: bool = false
 	for i: int in range(_hand_cards.size()):
 		var cv: CardView = _hand_cards[i]
@@ -1511,6 +1656,7 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 	var dps_open: bool = (_dps_drawer != null and _dps_drawer.visible)
 	var boss_open: bool = (_boss_bar_wrap != null and _boss_bar_wrap.visible)
 	var mods_open: bool = (_boss_mods_wrap != null and _boss_mods_wrap.visible)
+	var x2_cd_open: bool = (_x2_countdown_wrap != null and _x2_countdown_wrap.visible)
 	if sandbox_open:
 		_herald_rib.custom_minimum_size = Vector2(340.0, 40.0)
 		_herald_rib.pivot_offset = Vector2(170.0, 20.0)
@@ -1523,7 +1669,7 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 		_herald_rib.pivot_offset = Vector2(215.0, 20.0)
 		_herald_wrap.offset_left = 0.0
 		_herald_wrap.offset_right = 0.0
-		var top_y: float = 144.0 if (boss_open and mods_open) else (118.0 if boss_open else 64.0)
+		var top_y: float = 144.0 if (boss_open and mods_open) else (118.0 if boss_open else (80.0 if x2_cd_open else 64.0))
 		_herald_wrap.offset_top = top_y
 		_herald_wrap.offset_bottom = top_y + 48.0
 	_herald_rib.title_text = msg
@@ -1540,6 +1686,16 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 	_herald_tw.tween_interval(1.45)
 	_herald_tw.tween_property(_herald_wrap, "modulate:a", 0.0, 0.35)
 	_herald_tw.tween_callback(func() -> void: _herald_wrap.visible = false)
+
+
+static func _format_rate(v: float) -> String:
+	var s: String = "%.2f" % v
+	while s.contains(".") and (s.ends_with("0") or s.ends_with(".")):
+		var drop_dot: bool = s.ends_with(".")
+		s = s.substr(0, s.length() - 1)
+		if drop_dot:
+			break
+	return s
 
 
 func _is_live_combat_for_announce() -> bool:

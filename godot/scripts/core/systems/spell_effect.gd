@@ -20,12 +20,23 @@ static func apply_spell_effect(
 	if kind == "damage":
 		DamageSystem.apply_damage(battle, unit, amount * scale, side)
 	elif kind == "heal":
-		DamageSystem.apply_healing(battle, unit, amount * scale)
+		var pct_hp: float = float(effect.get("percentMaxHp", 0.0))
+		var max_hp: float = float(unit.get("maxHp", 0.0))
+		DamageSystem.apply_healing(battle, unit, (amount + pct_hp * max_hp) * scale)
 	elif kind == "shield":
 		var cur_sh: float = float(unit.get("shield", 0.0))
-		var new_sh: float = cur_sh + amount * scale
-		if effect.has("cap") and effect["cap"] != null:
-			new_sh = minf(float(effect["cap"]), new_sh)
+		var pct_hp: float = float(effect.get("percentMaxHp", 0.0))
+		var max_hp: float = float(unit.get("maxHp", 0.0))
+		var new_sh: float = cur_sh + (amount + pct_hp * max_hp) * scale
+		var has_cap: bool = effect.has("cap") and effect["cap"] != null
+		var has_cap_pct: bool = effect.has("capPercentMaxHp") and effect["capPercentMaxHp"] != null
+		if has_cap or has_cap_pct:
+			var cap_val: float = INF
+			if has_cap:
+				cap_val = minf(cap_val, float(effect["cap"]))
+			if has_cap_pct:
+				cap_val = minf(cap_val, float(effect["capPercentMaxHp"]) * max_hp)
+			new_sh = minf(cap_val, new_sh)
 		unit["shield"] = new_sh
 	elif kind == "push":
 		var dir: float = 1.0 if side == 0 else -1.0

@@ -147,6 +147,9 @@ func _setup_qa_scenario(scen: String) -> void:
 	if scen in ["battle-boss", "battle-nightmare", "battle-daily", "battle-boss-vfx"]:
 		_setup_qa_campaign_showcase(scen)
 		return
+	if scen in ["battle-spells", "battle-spells-support", "battle-x2"]:
+		_setup_qa_v14_showcase(scen)
+		return
 	var p_deck: Array = GameData.default_arena_deck.duplicate()
 	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
 	controller.start_match(p_deck, e_deck, 2026, "normal")
@@ -347,6 +350,98 @@ func _setup_qa_campaign_showcase(scen: String) -> void:
 			break
 	controller._process_campaign_tick()
 	controller.sync_views(1.0)
+
+
+func _setup_qa_v14_showcase(scen: String) -> void:
+	var p_deck: Array = GameData.default_arena_deck.duplicate()
+	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
+	controller.start_match(p_deck, e_deck, 2026, "normal")
+	var sim: BattleSim = controller.sim
+	if sim == null:
+		return
+
+	if scen == "battle-spells":
+		for _st: int in range(60):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		# Enemy targets across all 3 lanes including lane-1 tower vicinity (x=9.0)
+		controller.sandbox_spawn_hero(1, "solan", 2, 0, 1.8)
+		controller.sandbox_spawn_hero(1, "lyra", 1, 0, 3.0)
+		controller.sandbox_spawn_hero(1, "brann", 2, 1, 6.8)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 7.6)
+		controller.sandbox_spawn_hero(1, "kael", 2, 2, 1.5)
+		controller.sandbox_spawn_hero(1, "seren", 2, 2, 2.6)
+		# Ally frontliners
+		controller.sandbox_spawn_hero(0, "solan", 2, 0, -1.2)
+		controller.sandbox_spawn_hero(0, "ezran", 2, 2, -1.5)
+		# Cast Fire (lane 0), Lightning (lane 1 overlapping enemy tower at x=9.0), Ice (lane 2)
+		controller.sandbox_cast_spell(0, "fire", 0, 2.2)
+		controller.sandbox_cast_spell(0, "lightning", 1, 8.0)
+		controller.sandbox_cast_spell(0, "ice", 2, 2.0)
+		# Step 14 ticks (0.70s): past ice (0.40s), lightning (0.65s), and right on fire impact (0.70s)
+		for _sp_t: int in range(14):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		controller.sync_views(1.0)
+	elif scen == "battle-spells-support":
+		for _st2: int in range(40):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		var u1: int = controller.sandbox_spawn_hero(0, "solan", 3, 1, -2.2)
+		var u2: int = controller.sandbox_spawn_hero(0, "seren", 3, 1, -3.4)
+		var u3: int = controller.sandbox_spawn_hero(0, "brann", 3, 1, -1.0)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 2.5)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 0, 2.0)
+		for u_s: Dictionary in sim.units:
+			var uid_s: int = int(u_s.get("id", -1))
+			if uid_s == u1 or uid_s == u2 or uid_s == u3:
+				u_s["hp"] = float(u_s.get("maxHp", 100.0)) * 0.55
+		controller.sandbox_cast_spell(0, "heal", 1, -2.2)
+		controller.sandbox_cast_spell(0, "shield", 1, -2.2)
+		# Step 7 ticks (0.35s): past shield (0.25s) and heal (0.30s)
+		for _sp_t2: int in range(7):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		controller.sync_views(1.0)
+	elif scen == "battle-x2":
+		# Deterministically advance to t >= 125.0s (2520 ticks) while keeping cores alive
+		for _xt: int in range(2520):
+			if sim.cores[0] < 950.0:
+				sim.cores[0] = 1150.0
+			if sim.cores[1] < 950.0:
+				sim.cores[1] = 1050.0
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+		controller.last_event_id = int((sim.events.back() as Dictionary).get("id", 0)) if not sim.events.is_empty() else 0
+		var ally_cnt: int = 0
+		for u_x2: Dictionary in sim.units:
+			if int(u_x2.get("side", 1)) == 0:
+				ally_cnt += 1
+		if ally_cnt < 2:
+			controller.sandbox_spawn_hero(0, "solan", 2, 1, -8.5)
+			controller.sandbox_spawn_hero(0, "ezran", 2, 0, -9.2)
+		if sim.units.size() < 6:
+			controller.sandbox_spawn_hero(1, "brann", 2, 1, 1.8)
+			controller.sandbox_spawn_hero(1, "nyx", 2, 2, 2.2)
+		controller.sync_views(1.0)
 
 
 func _trigger_qa_ult_showcase() -> void:

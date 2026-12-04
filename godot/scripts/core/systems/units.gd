@@ -10,11 +10,8 @@ static func update_units(battle: BattleState) -> void:
 
 	var combat_cfg: Dictionary = battle.gameplay.get("combat", {})
 	var board_cfg: Dictionary = battle.gameplay.get("board", LaneSpace.DEFAULT_SPACE)
-	var res_cfg: Dictionary = battle.gameplay.get("resonance", {})
 	var core_x: float = float(board_cfg.get("coreX", 14.0))
 	var structure_reach: float = float(combat_cfg.get("structureReach", 0.45))
-	var res_cap: float = float(res_cfg.get("cap", 100.0))
-	var res_struct_gain: float = float(res_cfg.get("structureGain", 2.0))
 
 	for u: Dictionary in ordered:
 		if float(u.get("hp", 0.0)) <= 0.0:
@@ -101,38 +98,13 @@ static func update_units(battle: BattleState) -> void:
 					})
 				if not target.is_empty():
 					DamageSystem.apply_damage(battle, target, float(u.get("attack", 0.0)), u_side, u)
-				elif not tower.is_empty():
-					var w_factor: float = float(u.get("weakenFactor", 1.0)) if float(u.get("weakenUntil", 0.0)) > battle.time else 1.0
-					var tower_hp: float = float(tower.get("hp", 0.0))
-					var val: float = minf(tower_hp, float(u.get("attack", 0.0)) * w_factor)
-					tower["hp"] = tower_hp - val
-					var ss: Dictionary = battle.stats[u_side]
-					ss["damage"] = float(ss.get("damage", 0.0)) + val
-					battle.resonance[u_side] = minf(res_cap, battle.resonance[u_side] + res_struct_gain)
-					if float(tower["hp"]) <= 0.0:
-						ss["towers"] = int(ss.get("towers", 0)) + 1
-						battle.emit({
-							"type": "tower",
-							"side": int(tower.get("side", 0)),
-							"lane": int(tower.get("lane", 0)),
-							"x": float(tower.get("x", 0.0)),
-							"label": "TRỤ ĐÃ SỤP ĐỔ",
-						})
 				else:
-					var victim: int = 1 - u_side
 					var w_factor: float = float(u.get("weakenFactor", 1.0)) if float(u.get("weakenUntil", 0.0)) > battle.time else 1.0
-					var core_hp: float = battle.cores[victim]
-					var val: float = minf(core_hp, float(u.get("attack", 0.0)) * w_factor)
-					battle.cores[victim] = core_hp - val
-					var ss: Dictionary = battle.stats[u_side]
-					ss["damage"] = float(ss.get("damage", 0.0)) + val
-					battle.emit({
-						"type": "core",
-						"side": victim,
-						"lane": u_lane,
-						"x": structure_x,
-						"value": int(round(val)),
-					})
+					var struct_dmg: float = float(u.get("attack", 0.0)) * w_factor
+					if not tower.is_empty():
+						DamageSystem.apply_tower_damage(battle, tower, struct_dmg, u_side)
+					else:
+						DamageSystem.apply_core_damage(battle, 1 - u_side, u_lane, structure_x, struct_dmg, u_side)
 		else:
 			u["state"] = "move"
 			var slow_f: float = float(u.get("slowFactor", 1.0)) if float(u.get("slowUntil", 0.0)) > battle.time else 1.0

@@ -36,6 +36,17 @@ func _init(
 	if has_opts and bool(p_options.get("arena", false)):
 		arena = (gameplay.get("arena", {}) as Dictionary).duplicate(true)
 		has_arena = not arena.is_empty()
+		if has_arena and arena.has("spells"):
+			var sp_overrides: Dictionary = arena.get("spells", {}) as Dictionary
+			var gp_spells: Dictionary = gameplay.get("spells", {}) as Dictionary
+			for sp_id: Variant in sp_overrides.keys():
+				var sid: String = str(sp_id)
+				if gp_spells.has(sid) and sp_overrides[sp_id] is Dictionary:
+					var merged: Dictionary = (gp_spells[sid] as Dictionary).duplicate(true)
+					var ov: Dictionary = (sp_overrides[sp_id] as Dictionary).duplicate(true)
+					for k: Variant in ov.keys():
+						merged[k] = ov[k]
+					gp_spells[sid] = merged
 	else:
 		arena = {}
 		has_arena = false

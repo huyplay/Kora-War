@@ -89,6 +89,14 @@ export class Battle {
     if (options?.arena) {
       this.gameplay.arena ??= structuredClone(COMPAT_GAMEPLAY.arena!);
       this.arena = this.gameplay.arena;
+      if (this.arena.spells) {
+        for (const [id, override] of Object.entries(this.arena.spells)) {
+          const base = this.gameplay.spells[id as SpellId];
+          if (base && override) {
+            this.gameplay.spells[id as SpellId] = structuredClone({ ...base, ...override });
+          }
+        }
+      }
     }
     if (this.cycling && !this.content.gameplay)
       this.content.abilities.nyx.engage ??= structuredClone(DEFAULT_ENGAGE);

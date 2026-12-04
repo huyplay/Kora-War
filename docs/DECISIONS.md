@@ -1,5 +1,19 @@
 # Các quyết định đang áp dụng
 
+## 04/12/2026 — Kora War v14: Nhịp độ Castle Crush & cân bằng phép `arena-v2`
+
+Quyết định bổ sung cho ruleset `arena-v2` (giữ nguyên hoàn toàn `cycle-v1` / `tactical-v1` / `legacy` và không thay đổi hash `three-baseline.json` hay fixture `cycle-v1` trong `golden.json`):
+
+- **Nhịp độ 3 pha (`gameplay.arena.pacing`):** Thay thế hồi mana cố định `1,05/giây` và cooldown thẻ tướng `1,8 giây` **chỉ cho `arena-v2`** bằng `PacingSystem.current_phase` / `currentPhase(gameplay, time)` thuần tất định:
+  - `opening` (`0s+`, KHAI CUỘC): `0.7 mana/giây`, `cardCooldown = 2.6s`.
+  - `clash` (`60s+`, GIAO TRANH): `1.05 mana/giây`, `cardCooldown = 2.0s`.
+  - `double` (`120s+`, MANA X2): `2.1 mana/giây`, `cardCooldown = 1.4s`.
+- **Ghi đè phép `arena-v2` (`gameplay.arena.spells`) & % máu tối đa:**
+  - Gió `60` sát thương + đẩy `3m`; Lửa `70/s × 3s`; Sét `330` sát thương + choáng `0,8s`; Băng `90` sát thương + đóng băng `2,5s`; Hồi Sinh Lực `60 + 30% maxHp`; Khiên Aether `60 + 25% maxHp` với trần `min(cap, 50% maxHp)`; Suy Yếu giảm `35%` trong `4,5s`; Gia Tốc tăng `40%` trong `4s`.
+  - Hỗ trợ `percentMaxHp` (`heal`/`shield`) và `capPercentMaxHp` (`shield`) trong bộ thông dịch hiệu ứng phép.
+- **Sát thương công trình từ phép (`arena.spellStructureMultiplier = 0.35`):** Chỉ các hiệu ứng `"damage"` trong vùng phép đang hoạt động mới gây `35%` sát thương lên trụ đối phương cùng lane và lõi đối phương qua cùng đường gây sát thương công trình của quân (`applyTowerDamage` / `applyCoreDamage`). Thứ tự duyệt tất định: quân trước -> trụ theo thứ tự mảng -> lõi.
+- **Tương thích ngược & Migration:** Khi vắng mặt các khóa mới trong `gameplay.arena`, hành vi giữ nguyên 100% như trước. Module `arena` nâng lên `schemaVersion: 2` để migrate các revision database cũ.
+
 ## 04/12/2026 — Arena v2 (TFT + Liên Quân trên nền Castle Crush)
 
 Người dùng chốt nâng cấp dự án lên bản `arena-v2` (giữ nguyên toàn bộ ruleset `cycle-v1` / `tactical-v1` / `legacy` cho tương thích và fixture cũ):

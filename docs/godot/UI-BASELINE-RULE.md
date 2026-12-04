@@ -255,4 +255,21 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - `BattleHUD` bổ sung thẻ `"BOSS XUẤT HIỆN!"` góc trên-trái, khung thanh máu Boss tím-đỏ cho `nightmare`, tối đa 2 pill hiệu ứng ngày dưới thanh Boss HP, tiêu đề `"☠ Ác Mộng / ⚡ Thử Thách · Ải N · boss"` và giãn khoảng cách cụm pip trụ `e_row2` ở `1536×720`.
    - `VfxPool.skill_callout` nâng `render_priority = 45`, bổ sung `PillBg` tối billboarded (`0.90` alpha, giữ mờ `1.0` trong `0.45s` đầu) và đặt mốc Boss ở `y = 4.35` để chữ kỹ năng đọc sắc nét trên thanh máu lính.
 
+---
+
+## 14. Nhịp Trận 3 Giai Đoạn *Castle Crush*, Tái Cân Bằng Phép & Bộ VFX Phép Độc Lập (`v14`)
+
+1. **Thanh Nhịp Giai Đoạn & Hiệu Ứng `⚡ MANA X2` (`BattleHUD` + `PacingSystem` + `AudioBus` + `CardDrag`):**
+   - Ngay bên dưới đồng hồ trận đấu đặt pill pha năng lượng thời gian thực từ `PacingSystem.current_phase(sim.gameplay, sim.time)`: **`KHAI CUỘC · 0.7/s`** (`0:00–1:00`, lam dịu `#38BDF8`) → **`GIAO TRANH · 1.05/s`** (`1:00–2:00`, hổ phách `#F59E0B`) → **`⚡ MANA X2 · 2.1/s`** (từ `2:00`, đỏ-vàng rực rỡ); nút tốc độ `1×` xếp gọn sang phải đồng hồ để không chồng lấn Boss Bar hay pill hiệu ứng.
+   - 10 giây cuối trước phút thứ 2 hiện pill đếm ngược **`MANA X2 sau 0:XX`**; khi bước sang pha X2, HUD bật biểu ngữ **`⚡ MANA X2!`**, phát âm báo `AudioBus.announce("mana_double")` (*"Năng lượng gấp đôi!"*), đồng thời thanh Mana đáy màn hình phát hào quang vàng-tím (`_mana_x2_glow`) và nhãn `⚡ MANA X2 · TỐI ĐA: 10`.
+   - Quét hồi thẻ tướng toàn cục tính động theo `phase.cardCooldown` (`2.6s → 2.0s → 1.4s`), còn thẻ phép vẫn giữ hồi chiêu riêng (`8–12s`); thả thẻ phép trên `CardDrag` phóng cầu ánh sáng parabol `0.16s` từ tay bài tới điểm mục tiêu trước khi hòa vào `spell_telegraph`.
+
+2. **Bộ VFX Phép Điện Ảnh *Castle Crush* Độc Lập Với `hero_skill_vfx` (`VfxPool` + `UnitView` + `StructureView` + `BattleController`):**
+   - **`spell_telegraph` / `spell_activate` / `spell_clear`:** vòng ngắm mục tiêu giãn nhịp kèm điểm báo rơi trên cao; **Lửa** phóng thiên thạch từ hậu phương xuống tạo vụ nổ + vòng cháy 3s + vết cháy xém; **Sét** tụ mây dông bán trong suốt ở `y = 4.4m` giáng 3 tia sét zic-zac kèm choáng; **Băng** tỏa vòng rune tuyết + gai băng + **khối băng lục giác trong suốt** bọc kín từng tướng bị đóng băng trong `UnitView.sync()`; **Gió** tạo lốc xoáy lùa theo hướng đẩy; **Hồi Sinh Lực** dựng cột ánh sáng xanh-vàng + hạt chữ thập `+`; **Khiên Aether** bật vòm lục giác vàng + bong bóng bảo hộ; **Suy Yếu** & **Gia Tốc** lần lượt dựng ấn chú xích tím và vòng tăng tốc lam.
+   - Phép gây sát thương kích hoạt trauma/hit-stop theo tỷ lệ và hiện số sát thương trên trụ/lõi qua `StructureView`.
+
+3. **Đồng Bộ Hiển Thị Chỉ Số Phép `Arena v2` (`DeckBuilder` + `CardTooltip` + `GameData`):**
+   - `CardTooltip` và `DeckBuilder` đọc trực tiếp `GameData.arena_spell(id)` (đã gộp đè `gameplay.arena.spells`), hiển thị đúng thông số mới (`60 + 30% HP tối đa`, `330 sát thương · 35% trụ/lõi`, `70/s × 3s · 35% trụ/lõi`, v.v.) và thu gọn hàng danh sách bộ bài để dòng thứ 7 hiển thị trọn vẹn ở `1280×720`.
+
+
 

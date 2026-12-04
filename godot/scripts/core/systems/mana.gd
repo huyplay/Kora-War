@@ -6,6 +6,10 @@ extends RefCounted
 static func update_mana(battle: BattleState) -> void:
 	var max_mana: float = float(battle.rules.get("maxMana", 10.0))
 	var mana_per_sec: float = float(battle.rules.get("manaPerSecond", 1.05))
+	if battle.has_arena:
+		var phase: Dictionary = PacingSystem.current_phase(battle.gameplay, battle.time)
+		if not phase.is_empty():
+			mana_per_sec = float(phase.get("manaPerSecond", mana_per_sec))
 	var res_cfg: Dictionary = battle.gameplay.get("resonance", {})
 	var res_cap: float = float(res_cfg.get("cap", 100.0))
 	var res_passive: float = float(res_cfg.get("passive", 0.75))

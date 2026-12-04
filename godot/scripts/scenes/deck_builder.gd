@@ -250,7 +250,7 @@ func _build_ui() -> void:
 
 	_deck_list = VBoxContainer.new()
 	_deck_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_deck_list.add_theme_constant_override("separation", 3)
+	_deck_list.add_theme_constant_override("separation", 2)
 	scroll_right.add_child(_deck_list)
 
 	_synergy_flow = HFlowContainer.new()
@@ -268,7 +268,7 @@ func _build_ui() -> void:
 	right_vb.add_child(btn_row)
 
 	var reset_btn: CcBevelButton = CcBevelButton.new("MẶC ĐỊNH", "stone", 10.0)
-	reset_btn.custom_minimum_size = Vector2(120.0, 48.0)
+	reset_btn.custom_minimum_size = Vector2(120.0, 44.0)
 	reset_btn.add_theme_font_size_override("font_size", 15)
 	reset_btn.pressed.connect(func() -> void:
 		_cards = GameData.default_arena_deck.duplicate()
@@ -279,7 +279,7 @@ func _build_ui() -> void:
 	_save_btn = CcBevelButton.new("LƯU & VỀ SẢNH", "green", 12.0)
 	_save_btn.set_sparkle(true)
 	_save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_save_btn.custom_minimum_size = Vector2(170.0, 48.0)
+	_save_btn.custom_minimum_size = Vector2(170.0, 44.0)
 	_save_btn.add_theme_font_size_override("font_size", 17)
 	_save_btn.pressed.connect(_on_save_pressed)
 	btn_row.add_child(_save_btn)
@@ -342,7 +342,9 @@ func _populate_catalog() -> void:
 	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
 	for sp_id_var: Variant in spells_map.keys():
 		var sp_id: String = str(sp_id_var)
-		var sp: Dictionary = spells_map[sp_id_var] as Dictionary
+		var sp: Dictionary = GameData.arena_spell(sp_id)
+		if sp.is_empty() or not bool(sp.get("enabled", true)):
+			continue
 		all_entries.append({ "id": sp_id, "cost": int(sp.get("cost", 2)), "spell": true })
 
 	for entry: Dictionary in all_entries:
@@ -438,7 +440,7 @@ func _refresh_all() -> void:
 		ch.queue_free()
 	for cid: String in order:
 		var row_btn: Button = Button.new()
-		row_btn.custom_minimum_size = Vector2(0.0, 40.0)
+		row_btn.custom_minimum_size = Vector2(0.0, 36.0)
 		row_btn.add_theme_stylebox_override("normal", ThemeFactory.stat_row_style())
 		var row_hb: HBoxContainer = HBoxContainer.new()
 		row_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -449,31 +451,32 @@ func _refresh_all() -> void:
 		row_btn.add_child(row_hb)
 
 		var mini: CardView = CardView.new()
-		mini.setup(cid, -1, true, Vector2(34.0, 38.0), true)
+		mini.setup(cid, -1, true, Vector2(31.0, 34.0), true)
 		mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_hb.add_child(mini)
 
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
-		var info: Dictionary = GameData.get_spell(cid) if is_sp else GameData.get_hero(cid)
+		var info: Dictionary = GameData.arena_spell(cid) if is_sp else GameData.get_hero(cid)
 		if not is_sp:
-			var r_ic: Control = CcIcons.make_control("role", str(info.get("role", "vanguard")), Vector2(20.0, 20.0), true)
+			var r_ic: Control = CcIcons.make_control("role", str(info.get("role", "vanguard")), Vector2(18.0, 18.0), true)
 			row_hb.add_child(r_ic)
 
 		var name_vb: VBoxContainer = VBoxContainer.new()
 		name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		name_vb.add_theme_constant_override("separation", 0)
+		name_vb.add_theme_constant_override("separation", -2)
 		name_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_hb.add_child(name_vb)
 
 		var name_lbl: Label = Label.new()
 		name_lbl.text = str(info.get("name", cid))
-		name_lbl.add_theme_font_size_override("font_size", 14)
+		name_lbl.add_theme_font_size_override("font_size", 13)
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_vb.add_child(name_lbl)
 
 		var sub_lbl: Label = Label.new()
-		sub_lbl.text = "Phép Chiến Thuật" if is_sp else CcIcons.role_combat_title_vi(str(info.get("role", "vanguard"))).split(" · ")[0]
+		sub_lbl.text = _spell_short_summary(info) if is_sp else CcIcons.role_combat_title_vi(str(info.get("role", "vanguard"))).split(" · ")[0]
+		sub_lbl.clip_text = true
 		sub_lbl.add_theme_font_size_override("font_size", 10)
 		sub_lbl.add_theme_color_override("font_color", Color("#93C5FD") if is_sp else CcIcons.role_color(str(info.get("role", "vanguard"))).lightened(0.25))
 		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -481,7 +484,7 @@ func _refresh_all() -> void:
 
 		var info_btn: Button = Button.new()
 		info_btn.text = "ℹ"
-		info_btn.custom_minimum_size = Vector2(28.0, 28.0)
+		info_btn.custom_minimum_size = Vector2(26.0, 26.0)
 		info_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var inspect_id: String = cid
 		info_btn.pressed.connect(func() -> void:
@@ -525,6 +528,49 @@ func _refresh_all() -> void:
 		p.add_child(l)
 
 
+func _spell_short_summary(sp: Dictionary) -> String:
+	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var struct_pct: int = int(round(float(arena_cfg.get("spellStructureMultiplier", 0.35)) * 100.0))
+	var sp_dur: float = float(sp.get("duration", 0.0))
+	var effects: Array = sp.get("effects", []) as Array
+	var dmg: int = 0
+	var push_m: float = 0.0
+	var cc: String = ""
+	for e_var: Variant in effects:
+		if not (e_var is Dictionary):
+			continue
+		var eff: Dictionary = e_var as Dictionary
+		var k: String = str(eff.get("kind", ""))
+		if k == "heal":
+			var hp_pct: int = int(round(float(eff.get("percentMaxHp", 0.0)) * 100.0))
+			return "%d + %d%% HP tối đa" % [int(round(float(eff.get("amount", 0)))), hp_pct] if hp_pct > 0 else ("Hồi %d HP" % int(round(float(eff.get("amount", 0)))))
+		elif k == "shield":
+			var sh_pct: int = int(round(float(eff.get("percentMaxHp", 0.0)) * 100.0))
+			return "%d + %d%% HP tối đa" % [int(round(float(eff.get("amount", 0)))), sh_pct] if sh_pct > 0 else ("Khiên %d" % int(round(float(eff.get("amount", 0)))))
+		elif k == "weaken":
+			return "-%d%% ST · %.1fs" % [int(round((1.0 - float(eff.get("amount", 1.0))) * 100.0)), float(eff.get("duration", 0.0))]
+		elif k == "haste":
+			return "+%d%% tốc · %.0fs" % [int(round((float(eff.get("amount", 1.0)) - 1.0) * 100.0)), float(eff.get("duration", 0.0))]
+		elif k == "damage":
+			dmg = int(round(float(eff.get("amount", 0))))
+		elif k == "push":
+			push_m = float(eff.get("amount", 0.0))
+		elif k == "stun":
+			cc = "Choáng %.1fs" % float(eff.get("duration", 0.0))
+		elif k == "freeze":
+			cc = "Băng %.1fs" % float(eff.get("duration", 0.0))
+	if sp_dur > 0.0 and dmg > 0:
+		return "%d/s × %.0fs · %d%% trụ/lõi" % [dmg, sp_dur, struct_pct]
+	if dmg >= 200:
+		return "%d sát thương · %d%% trụ/lõi" % [dmg, struct_pct]
+	if dmg > 0 and push_m > 0.0:
+		return "%d sát thương · Đẩy %.0fm" % [dmg, push_m]
+	if dmg > 0 and cc != "":
+		return "%d sát thương · %s" % [dmg, cc]
+	return "Phép Chiến Thuật"
+
+
 func _compute_avg_mana(cards_arr: Array) -> float:
 	if cards_arr.is_empty():
 		return 0.0
@@ -532,7 +578,7 @@ func _compute_avg_mana(cards_arr: Array) -> float:
 	for cid_var: Variant in cards_arr:
 		var cid: String = str(cid_var)
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
-		var info: Dictionary = GameData.get_spell(cid) if is_sp else GameData.get_hero(cid)
+		var info: Dictionary = GameData.arena_spell(cid) if is_sp else GameData.get_hero(cid)
 		total += float(info.get("cost", 3))
 	return total / float(cards_arr.size())
 

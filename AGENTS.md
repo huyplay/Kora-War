@@ -1,5 +1,16 @@
 # Quy tắc triển khai Kora War
 
+## Các quyết định mới đã chốt ngày 04/12/2026 (Kora War v14 — `arena-v2`)
+
+- **Nhịp độ theo pha cho `arena-v2`** (thay thế mức cố định `1,05 mana/giây` và `1,8 giây` cooldown thẻ tướng **chỉ** trong `arena-v2`; giữ nguyên `1,05/s` & `1,8s` cho `cycle-v1`, `tactical-v1` và `legacy`):
+  - `0–60s` (`opening` — KHAI CUỘC): `0.7 mana/giây`, `cardCooldown = 2.6s`.
+  - `60–120s` (`clash` — GIAO TRANH): `1.05 mana/giây`, `cardCooldown = 2.0s`.
+  - `120s+` (`double` — MANA X2): `2.1 mana/giây`, `cardCooldown = 1.4s`.
+- **Cân bằng phép & sát thương công trình cho `arena-v2`** (`gameplay.arena.spells` ghi đè lên `gameplay.spells` khi khởi tạo trận arena; `cycle-v1` giữ nguyên `gameplay.spells` gốc):
+  - Gió `60` dmg / đẩy `3m`, Lửa `70/s × 3s`, Sét `330` dmg / choáng `0,8s`, Băng `90` dmg / đóng băng `2,5s`, Hồi Sinh Lực `60 + 30% maxHp`, Khiên Aether `60 + 25% maxHp` (trần `min(cap, 50% maxHp)`), Suy Yếu giảm `35%` (`0.65`) trong `4,5s`, Gia Tốc tăng `40%` (`1.4`) trong `4s`.
+  - `arena.spellStructureMultiplier = 0.35`: hiệu ứng `"damage"` từ phép gây `35%` sát thương lên trụ đối phương cùng lane và lõi đối phương qua đường gây sát thương công trình dùng chung (thứ tự tất định: quân -> trụ theo thứ tự mảng -> lõi).
+- Module `arena` nâng lên `schemaVersion: 2` trong `src/data/rule-modules.ts`, tự động migrate bổ sung các khóa tùy chọn mới cho dữ liệu lưu cũ.
+
 ## Các quyết định mới đã chốt ngày 14/10/2026
 
 - Người dùng chọn giữ gameplay đã chốt và ưu tiên cấu hình đầy đủ từ database. `ContentConfig.gameplay` trong SQLite là nguồn luật cho trận `cycle-v1` mới; admin lưu nháp/phát hành revision. Không thêm cơ chế mới ngoài phạm vi đã xác nhận.

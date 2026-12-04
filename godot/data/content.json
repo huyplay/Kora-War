@@ -1633,6 +1633,126 @@
       },
       "ai": {
         "mergeBonus": 2.5
+      },
+      "pacing": {
+        "phases": [
+          {
+            "fromSec": 0,
+            "manaPerSecond": 0.7,
+            "cardCooldown": 2.6,
+            "id": "opening",
+            "label": "KHAI CUỘC"
+          },
+          {
+            "fromSec": 60,
+            "manaPerSecond": 1.05,
+            "cardCooldown": 2,
+            "id": "clash",
+            "label": "GIAO TRANH"
+          },
+          {
+            "fromSec": 120,
+            "manaPerSecond": 2.1,
+            "cardCooldown": 1.4,
+            "id": "double",
+            "label": "MANA X2"
+          }
+        ]
+      },
+      "spellStructureMultiplier": 0.35,
+      "spells": {
+        "wind": {
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 60
+            },
+            {
+              "kind": "push",
+              "amount": 3
+            }
+          ],
+          "description": "Đẩy lùi địch 3m, gây 60 sát thương."
+        },
+        "fire": {
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 70
+            }
+          ],
+          "description": "Thiên thạch lửa: vùng cháy 70 sát thương/giây trong 3 giây (trụ/lõi nhận 35%)."
+        },
+        "lightning": {
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 330
+            },
+            {
+              "kind": "stun",
+              "amount": 0,
+              "duration": 0.8,
+              "stacking": "ignore-active"
+            }
+          ],
+          "description": "Sét giáng 330 sát thương, choáng 0,8 giây (trụ/lõi nhận 35%)."
+        },
+        "ice": {
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 90
+            },
+            {
+              "kind": "freeze",
+              "amount": 0,
+              "duration": 2.5
+            }
+          ],
+          "description": "90 sát thương, đóng băng 2,5 giây."
+        },
+        "heal": {
+          "effects": [
+            {
+              "kind": "heal",
+              "amount": 60,
+              "percentMaxHp": 0.3
+            }
+          ],
+          "description": "Hồi 60 + 30% máu tối đa cho đồng minh trong vùng."
+        },
+        "shield": {
+          "effects": [
+            {
+              "kind": "shield",
+              "amount": 60,
+              "percentMaxHp": 0.25,
+              "capPercentMaxHp": 0.5
+            }
+          ],
+          "description": "Lá chắn 60 + 25% máu tối đa (tối đa 50%)."
+        },
+        "weaken": {
+          "effects": [
+            {
+              "kind": "weaken",
+              "amount": 0.65,
+              "duration": 4.5
+            }
+          ],
+          "description": "Giảm 35% sát thương địch trong 4,5 giây."
+        },
+        "haste": {
+          "effects": [
+            {
+              "kind": "haste",
+              "amount": 1.4,
+              "duration": 4
+            }
+          ],
+          "description": "Tăng 40% tốc độ đi và đánh trong 4 giây."
+        }
       }
     }
   },

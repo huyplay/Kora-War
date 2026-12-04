@@ -53,6 +53,7 @@ var _boss_phases_fired: Dictionary = {}
 var _boss_dead_handled: bool = false
 var _swift_foes_applied: Dictionary = {}
 var _has_swift_foes: bool = false
+var _tracked_spell_zones: Dictionary = {}
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
@@ -87,6 +88,7 @@ func start_match(
 	hero_skills.clear()
 	_prev_enemy_tower_hp.clear()
 	_seen_merges.clear()
+	_tracked_spell_zones.clear()
 	recorded_commands.clear()
 	_replay_commands.clear()
 	_replay_cmd_idx = 0
@@ -206,6 +208,7 @@ func advance(delta: float) -> void:
 		acc = maxf(0.0, acc - sim.step_dt)
 		track_tick_telemetry()
 		_consume_events()
+		_sync_spell_zones()
 		if is_campaign:
 			_process_campaign_tick()
 		if is_sandbox and sim.phase == "ended":
@@ -240,7 +243,7 @@ func sync_views(alpha: float) -> void:
 				uv.bind(u, vfx)
 				unit_views[uid] = uv
 			else:
-				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes)
+				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time)
 
 		for existing_id: Variant in unit_views.keys():
 			if not active_ids.has(existing_id):
@@ -273,22 +276,74 @@ func sync_views(alpha: float) -> void:
 				var cv: StructureView = arena.core_views[side] as StructureView
 				cv.update_hp(sim.cores[side], sim.max_core)
 
-	if vfx != null:
-		var live_zones: Dictionary = {}
-		for z: Dictionary in sim.spell_zones:
-			var zid: int = int(z.get("id", 0))
-			live_zones[zid] = z
-			var sp_id: String = str(z.get("spellId", "wind"))
-			var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(sp_id, {}) as Dictionary
-			var col: Color = Color(str(sp_cfg.get("color", "#38BDF8")))
-			var z_lane: int = clampi(int(z.get("lane", 1)), 0, sim.lanes.size() - 1)
-			var pos: Vector3 = Vector3(float(z.get("x", 0.0)), 0.0, sim.lanes[z_lane])
-			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, float(sp_cfg.get("warning", 0.4)))
-			if sim.time + 1e-8 >= float(z.get("starts", 0.0)):
-				vfx.spell_activate(zid, sp_id)
-		for old_zid: Variant in vfx.active_spell_zone_ids():
-			if not live_zones.has(old_zid):
-				vfx.spell_clear(int(old_zid))
+	_sync_spell_zones()
+
+
+func _sync_spell_zones() -> void:
+	if sim == null or vfx == null:
+		return
+	var live_zones: Dictionary = {}
+	for z: Dictionary in sim.spell_zones:
+		var zid: int = int(z.get("id", 0))
+		live_zones[zid] = z
+		var sp_id: String = str(z.get("spellId", "wind"))
+		var z_side: int = int(z.get("side", 0))
+		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(sp_id, {}) as Dictionary
+		var col: Color = Color(str(sp_cfg.get("color", "#38BDF8")))
+		var z_lane: int = clampi(int(z.get("lane", 1)), 0, sim.lanes.size() - 1)
+		var pos: Vector3 = Vector3(float(z.get("x", 0.0)), 0.0, sim.lanes[z_lane])
+		if not _tracked_spell_zones.has(zid):
+			_tracked_spell_zones[zid] = {
+				"spellId": sp_id,
+				"side": z_side,
+				"starts": float(z.get("starts", 0.0)),
+				"activated": false,
+			}
+			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, float(sp_cfg.get("warning", 0.4)), sp_id, z_side)
+
+	for zid_var: Variant in _tracked_spell_zones.keys():
+		var zid: int = int(zid_var)
+		var rec: Dictionary = _tracked_spell_zones[zid_var] as Dictionary
+		var sp_id: String = str(rec.get("spellId", "wind"))
+		var z_side: int = int(rec.get("side", 0))
+		if not bool(rec.get("activated", false)) and sim.time + 1e-8 >= float(rec.get("starts", 0.0)):
+			rec["activated"] = true
+			if vfx.spell_activate(zid, sp_id, z_side):
+				_apply_spell_impact_juice(sp_id)
+		if not live_zones.has(zid) and bool(rec.get("activated", false)):
+			vfx.spell_clear(zid)
+			_tracked_spell_zones.erase(zid_var)
+
+	for old_zid: Variant in vfx.active_spell_zone_ids():
+		if not live_zones.has(old_zid) and not _tracked_spell_zones.has(old_zid):
+			vfx.spell_clear(int(old_zid))
+
+
+func _apply_spell_impact_juice(spell_id: String) -> void:
+	var shake_s: float = 1.0
+	var red_flash: bool = false
+	if Session != null:
+		var s: Dictionary = Session.get_settings()
+		shake_s = float(s.get("shakeStrength", 1.0))
+		red_flash = bool(s.get("reduceFlash", false))
+	var trauma_amt: float = 0.0
+	var hit_stop_dur: float = 0.0
+	match spell_id:
+		"lightning":
+			trauma_amt = 0.48
+			hit_stop_dur = 0.06
+		"fire":
+			trauma_amt = 0.44
+			hit_stop_dur = 0.05
+		"ice":
+			trauma_amt = 0.26
+			hit_stop_dur = 0.03
+		"wind":
+			trauma_amt = 0.15
+	if camera_rig != null and trauma_amt > 0.0 and shake_s > 0.01:
+		camera_rig.add_trauma(trauma_amt)
+	if hit_stop_dur > 0.0 and shake_s > 0.05 and not red_flash:
+		_trigger_hit_stop(hit_stop_dur)
 
 
 func command_play_card(uid: int, world: Vector3) -> String:
@@ -1052,6 +1107,7 @@ func sandbox_clear_units() -> void:
 	deploy_counts.clear()
 	max_star_by_hero.clear()
 	_seen_merges.clear()
+	_tracked_spell_zones.clear()
 	_clear_unit_views()
 	if vfx != null:
 		vfx.clear_all_spell_zones()

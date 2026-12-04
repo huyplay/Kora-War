@@ -53,62 +53,44 @@
           "tick": 70,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
+          "cardId": "lyra",
           "lane": 2,
           "x": -10.5,
-          "uid": 7
+          "uid": 3
         },
         {
-          "tick": 105,
+          "tick": 140,
           "kind": "play",
           "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
+          "cardId": "solan",
+          "lane": 1,
           "x": -10.5,
-          "uid": 3
+          "uid": 8
         },
         {
           "tick": 175,
           "kind": "play",
           "side": 0,
-          "cardId": "solan",
+          "cardId": "lyra",
           "lane": 2,
           "x": -10.5,
-          "uid": 8
-        },
-        {
-          "tick": 210,
-          "kind": "play",
-          "side": 0,
-          "cardId": "aurelia",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 4
+          "uid": 6
         },
         {
           "tick": 280,
           "kind": "play",
           "side": 0,
-          "cardId": "ezran",
+          "cardId": "aurelia",
           "lane": 2,
           "x": -10.5,
-          "uid": 5
+          "uid": 4
         },
         {
           "tick": 315,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 6
-        },
-        {
-          "tick": 350,
           "kind": "cast",
           "side": 0,
           "cardId": "wind",
-          "lane": 1,
+          "lane": 0,
           "x": 2,
           "uid": 11
         },
@@ -116,10 +98,10 @@
           "tick": 420,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
+          "cardId": "ezran",
           "lane": 0,
           "x": -10.5,
-          "uid": 10
+          "uid": 5
         },
         {
           "tick": 490,
@@ -128,27 +110,37 @@
           "cardId": "solan",
           "lane": 2,
           "x": -10.5,
+          "uid": 13
+        },
+        {
+          "tick": 595,
+          "kind": "play",
+          "side": 0,
+          "cardId": "solan",
+          "lane": 2,
+          "x": -10.5,
           "uid": 14
         },
         {
-          "tick": 549,
-          "kind": "pulse",
-          "side": 0,
-          "cardId": "",
-          "lane": 1,
-          "x": 0
-        },
-        {
-          "tick": 560,
+          "tick": 665,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
+          "cardId": "ezran",
           "lane": 1,
           "x": -10.5,
           "uid": 15
         },
         {
-          "tick": 630,
+          "tick": 770,
+          "kind": "play",
+          "side": 0,
+          "cardId": "ezran",
+          "lane": 1,
+          "x": -10.5,
+          "uid": 16
+        },
+        {
+          "tick": 840,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
@@ -157,70 +149,7 @@
           "uid": 17
         },
         {
-          "tick": 665,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 18
-        },
-        {
-          "tick": 735,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 19
-        },
-        {
-          "tick": 770,
-          "kind": "play",
-          "side": 0,
-          "cardId": "aurelia",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 20
-        },
-        {
-          "tick": 805,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 16
-        },
-        {
-          "tick": 840,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 0,
-          "x": 2,
-          "uid": 21
-        },
-        {
-          "tick": 910,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 22
-        },
-        {
-          "tick": 945,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 24
-        },
-        {
-          "tick": 961,
+          "tick": 930,
           "kind": "pulse",
           "side": 0,
           "cardId": "",
@@ -228,31 +157,31 @@
           "x": 0
         },
         {
-          "tick": 1015,
+          "tick": 945,
           "kind": "play",
           "side": 0,
           "cardId": "seren",
-          "lane": 2,
+          "lane": 0,
           "x": -10.5,
-          "uid": 23
+          "uid": 7
         },
         {
-          "tick": 1050,
+          "tick": 1015,
           "kind": "cast",
           "side": 0,
           "cardId": "wind",
-          "lane": 0,
+          "lane": 2,
           "x": 2,
-          "uid": 25
+          "uid": 19
         },
         {
-          "tick": 1120,
+          "tick": 1085,
           "kind": "play",
           "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
+          "cardId": "lyra",
+          "lane": 1,
           "x": -10.5,
-          "uid": 26
+          "uid": 20
         },
         {
           "tick": 1155,
@@ -261,7 +190,7 @@
           "cardId": "lyra",
           "lane": 0,
           "x": -10.5,
-          "uid": 27
+          "uid": 21
         }
       ],
       "expected": {
@@ -269,193 +198,166 @@
           "tick": 1200,
           "phase": "playing",
           "mana": [
-            3,
-            4
+            3.0175,
+            1.0175
           ],
           "cores": [
-            1500,
-            1386.15
+            653,
+            1500
           ],
-          "rng": 3255465864,
+          "rng": 1975725158,
           "winner": null,
           "units": [
             {
-              "id": 15,
-              "heroId": "seren",
-              "side": 0,
-              "lane": 1,
-              "x": 7.21175,
-              "previousX": 7.176750000000058,
-              "hp": 1155.45,
-              "maxHp": 1252.8,
-              "shield": 70,
-              "attack": 50.4,
-              "range": 1.2,
-              "speed": 0.7,
-              "attackCd": -2.5999999999999996,
-              "skillCd": -3.29999999999999,
+              "id": 6,
+              "heroId": "vael",
+              "side": 1,
+              "lane": 2,
+              "x": -9.16,
+              "previousX": -9.159999999999956,
+              "hp": 220,
+              "maxHp": 220,
+              "shield": 0,
+              "attack": 39.6,
+              "range": 4.4,
+              "speed": 1.15,
+              "attackCd": 0.7499999999999998,
+              "skillCd": -12.050000000000017,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 28,
-              "attackAt": 55.900000000000006,
-              "skillAt": 47.7,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 1044,
-              "baseAttack": 50.4,
-              "slowEffects": []
+              "born": 11.8,
+              "attackAt": 59.7,
+              "skillAt": 39.95,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 220,
+              "baseAttack": 36
             },
             {
-              "id": 20,
-              "heroId": "lyra",
-              "side": 0,
-              "lane": 0,
-              "x": 3.965,
-              "previousX": 3.9649999999999763,
-              "hp": 241.2,
-              "maxHp": 333,
+              "id": 8,
+              "heroId": "bjorn",
+              "side": 1,
+              "lane": 2,
+              "x": -12.4625,
+              "previousX": -12.462499999999947,
+              "hp": 67,
+              "maxHp": 420,
               "shield": 0,
-              "attack": 83.7,
-              "range": 4.6,
-              "speed": 1.1,
-              "attackCd": 0.7999999999999996,
-              "skillCd": 5.350000000000008,
+              "attack": 37.400000000000006,
+              "range": 1.1,
+              "speed": 0.95,
+              "attackCd": 0.5934782608695648,
+              "skillCd": -11.250000000000005,
               "slowUntil": 0,
               "slowFactor": 1,
-              "stunUntil": 48.85000000000001,
-              "born": 36.75,
-              "attackAt": 59.6,
-              "skillAt": 57.85,
+              "stunUntil": 0,
+              "born": 20.900000000000002,
+              "attackAt": 59.550000000000004,
+              "skillAt": 40.75,
               "state": "attack",
-              "star": 2,
-              "baseMaxHp": 333,
-              "baseAttack": 55.800000000000004,
-              "slowEffects": []
+              "star": 1,
+              "baseMaxHp": 420,
+              "baseAttack": 34
             },
             {
-              "id": 21,
-              "heroId": "aurelia",
+              "id": 14,
+              "heroId": "nyx",
+              "side": 1,
+              "lane": 2,
+              "x": -12.525,
+              "previousX": -12.524999999999945,
+              "hp": 260,
+              "maxHp": 260,
+              "shield": 0,
+              "attack": 52.800000000000004,
+              "range": 1.05,
+              "speed": 1.5,
+              "attackCd": 0.12608695652173896,
+              "skillCd": -19.15000000000013,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 36.9,
+              "attackAt": 59.300000000000004,
+              "skillAt": -10,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 260,
+              "baseAttack": 48
+            },
+            {
+              "id": 15,
+              "heroId": "ezran",
               "side": 0,
               "lane": 1,
-              "x": 6,
-              "previousX": 5.955999999999978,
-              "hp": 230,
-              "maxHp": 230,
-              "shield": 160,
-              "attack": 23,
-              "range": 3.5,
-              "speed": 0.88,
-              "attackCd": -3.9999999999999947,
-              "skillCd": 6.300000000000006,
+              "x": 5.065,
+              "previousX": 5.064999999999971,
+              "hp": 328.95,
+              "maxHp": 360,
+              "shield": 0,
+              "attack": 68.30999999999999,
+              "range": 4.5,
+              "speed": 1.1,
+              "attackCd": 0.6499999999999997,
+              "skillCd": 3.000000000000016,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
               "born": 38.5,
-              "attackAt": 54.6,
-              "skillAt": 58.300000000000004,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 230,
-              "baseAttack": 23
-            },
-            {
-              "id": 22,
-              "heroId": "ezran",
-              "side": 0,
-              "lane": 2,
-              "x": 6.88,
-              "previousX": 6.879999999999962,
-              "hp": 360,
-              "maxHp": 360,
-              "shield": 90,
-              "attack": 89.1,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": 0.5499999999999996,
-              "skillCd": 0.15000000000001829,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 40.25,
-              "attackAt": 59.45,
-              "skillAt": 52.650000000000006,
+              "attackAt": 59.550000000000004,
+              "skillAt": 55.5,
               "state": "attack",
               "star": 2,
               "baseMaxHp": 360,
               "baseAttack": 59.4
             },
             {
-              "id": 24,
-              "heroId": "ezran",
-              "side": 0,
-              "lane": 2,
-              "x": 5.065,
-              "previousX": 5.064999999999971,
-              "hp": 200,
-              "maxHp": 200,
-              "shield": 160,
-              "attack": 49.5,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": 0.7999999999999998,
-              "skillCd": 5.800000000000006,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 45.5,
-              "attackAt": 59.7,
-              "skillAt": 58.300000000000004,
-              "state": "attack",
-              "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33
-            },
-            {
-              "id": 25,
-              "heroId": "lyra",
+              "id": 17,
+              "heroId": "solan",
               "side": 0,
               "lane": 0,
-              "x": 2.095,
-              "previousX": 2.0399999999999707,
-              "hp": 185,
-              "maxHp": 185,
-              "shield": 5,
-              "attack": 46.5,
-              "range": 4.6,
+              "x": 6.605,
+              "previousX": 6.549999999999963,
+              "hp": 154.25,
+              "maxHp": 360,
+              "shield": 0,
+              "attack": 38,
+              "range": 1.05,
               "speed": 1.1,
-              "attackCd": -0.20000000000000057,
-              "skillCd": 4.000000000000012,
+              "attackCd": -17.500000000000114,
+              "skillCd": -14.000000000000059,
               "slowUntil": 0,
               "slowFactor": 1,
-              "stunUntil": 48.85000000000001,
-              "born": 47.25,
-              "attackAt": 58.6,
-              "skillAt": 56.5,
+              "stunUntil": 54.050000000000004,
+              "born": 42,
+              "attackAt": -10,
+              "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 185,
-              "baseAttack": 31
+              "baseMaxHp": 360,
+              "baseAttack": 38,
+              "frozenUntil": 54.050000000000004
             },
             {
-              "id": 27,
+              "id": 18,
               "heroId": "seren",
               "side": 0,
-              "lane": 2,
-              "x": -4.025,
-              "previousX": -4.059999999999974,
-              "hp": 696,
-              "maxHp": 696,
-              "shield": 160,
+              "lane": 0,
+              "x": -1.575,
+              "previousX": -1.6099999999999666,
+              "hp": 580,
+              "maxHp": 580,
+              "shield": 40,
               "attack": 28,
               "range": 1.2,
               "speed": 0.7,
-              "attackCd": -8.74999999999999,
-              "skillCd": -5.249999999999984,
+              "attackCd": -12.250000000000039,
+              "skillCd": -8.749999999999984,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 50.75,
+              "born": 47.25,
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
@@ -464,59 +366,59 @@
               "baseAttack": 28
             },
             {
-              "id": 29,
-              "heroId": "ezran",
+              "id": 19,
+              "heroId": "lyra",
               "side": 0,
-              "lane": 2,
-              "x": -6.1,
-              "previousX": -6.1550000000000225,
-              "hp": 200,
-              "maxHp": 200,
-              "shield": 160,
-              "attack": 49.5,
-              "range": 4.5,
+              "lane": 1,
+              "x": -4.175,
+              "previousX": -4.230000000000032,
+              "hp": 185,
+              "maxHp": 185,
+              "shield": 40,
+              "attack": 35.65,
+              "range": 4.6,
               "speed": 1.1,
-              "attackCd": -3.4999999999999956,
-              "skillCd": 5.842548667089886e-15,
+              "attackCd": -5.249999999999989,
+              "skillCd": -1.7499999999999951,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 56,
+              "born": 54.25,
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33
+              "baseMaxHp": 185,
+              "baseAttack": 31
             },
             {
-              "id": 30,
-              "heroId": "kael",
+              "id": 20,
+              "heroId": "bjorn",
               "side": 1,
-              "lane": 2,
-              "x": 9.225,
-              "previousX": 9.262500000000026,
-              "hp": 171.13333,
-              "maxHp": 540,
+              "lane": 1,
+              "x": 6.775,
+              "previousX": 6.82250000000004,
+              "hp": 50.07,
+              "maxHp": 420,
               "shield": 0,
-              "attack": 32,
-              "range": 1.15,
-              "speed": 0.75,
-              "attackCd": -3.1999999999999966,
-              "skillCd": 0.3000000000000058,
+              "attack": 37.400000000000006,
+              "range": 1.1,
+              "speed": 0.95,
+              "attackCd": -4.99999999999999,
+              "skillCd": 6.550000000000005,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 56.35,
+              "born": 54.550000000000004,
               "attackAt": -10,
-              "skillAt": -10,
+              "skillAt": 58.550000000000004,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 540,
-              "baseAttack": 32
+              "baseMaxHp": 420,
+              "baseAttack": 34
             },
             {
-              "id": 31,
+              "id": 21,
               "heroId": "lyra",
               "side": 0,
               "lane": 0,
@@ -524,8 +426,8 @@
               "previousX": -8.080000000000013,
               "hp": 185,
               "maxHp": 185,
-              "shield": 160,
-              "attack": 46.5,
+              "shield": 40,
+              "attack": 35.65,
               "range": 4.6,
               "speed": 1.1,
               "attackCd": -1.7500000000000009,
@@ -540,6 +442,32 @@
               "star": 1,
               "baseMaxHp": 185,
               "baseAttack": 31
+            },
+            {
+              "id": 22,
+              "heroId": "nyx",
+              "side": 1,
+              "lane": 0,
+              "x": 11.85,
+              "previousX": 11.925,
+              "hp": 260,
+              "maxHp": 260,
+              "shield": 0,
+              "attack": 52.800000000000004,
+              "range": 1.05,
+              "speed": 1.5,
+              "attackCd": 0.4,
+              "skillCd": 3.9000000000000004,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 59.95,
+              "attackAt": -10,
+              "skillAt": -10,
+              "state": "move",
+              "star": 1,
+              "baseMaxHp": 260,
+              "baseAttack": 48
             }
           ],
           "towers": [
@@ -557,27 +485,27 @@
               "side": 0,
               "lane": 1,
               "x": -9,
-              "hp": 400,
+              "hp": 326.49999999999864,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -21.900000000000176
             },
             {
               "id": "0-2",
               "side": 0,
               "lane": 2,
               "x": -9,
-              "hp": 400,
+              "hp": 0,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": 0.9999999999999998
             },
             {
               "id": "1-0",
               "side": 1,
               "lane": 0,
               "x": 9,
-              "hp": 87.15999999999995,
+              "hp": 400,
               "maxHp": 400,
-              "cooldown": -7.549999999999982
+              "cooldown": 1.25
             },
             {
               "id": "1-1",
@@ -586,36 +514,36 @@
               "x": 9,
               "hp": 0,
               "maxHp": 400,
-              "cooldown": -31.25000000000031
+              "cooldown": -27.15000000000025
             },
             {
               "id": "1-2",
               "side": 1,
               "lane": 2,
               "x": 9,
-              "hp": 0,
+              "hp": 400,
               "maxHp": 400,
-              "cooldown": 1.25
+              "cooldown": -59.99999999999873
             }
           ],
           "stats": [
             {
-              "deployed": 20,
-              "kills": 10,
-              "damage": 5587.627999999999,
-              "healed": 237.40000000000163,
-              "skills": 34,
-              "towers": 2,
-              "spent": 64
+              "deployed": 14,
+              "kills": 3,
+              "damage": 2342.93,
+              "healed": 156.65000000000023,
+              "skills": 15,
+              "towers": 1,
+              "spent": 43
             },
             {
-              "deployed": 11,
-              "kills": 5,
-              "damage": 2117.9800000000005,
-              "healed": 0,
-              "skills": 21,
-              "towers": 0,
-              "spent": 63
+              "deployed": 8,
+              "kills": 7,
+              "damage": 3786.749999999998,
+              "healed": 160,
+              "skills": 20,
+              "towers": 1,
+              "spent": 45
             }
           ],
           "ruleset": "arena-v2",
@@ -636,33 +564,33 @@
           "spellZones": [],
           "cooldowns": [
             {
-              "ezran": 57.8,
-              "seren": 52.55,
-              "lyra": 59.55,
-              "solan": 33.3,
-              "aurelia": 40.3,
-              "wind": 60.5
+              "ezran": 41.1,
+              "lyra": 60.35,
+              "solan": 44.6,
+              "aurelia": 16.6,
+              "wind": 58.75,
+              "seren": 49.85
             },
             {
-              "fire": 50.650000000000006,
-              "kael": 58.15,
-              "bjorn": 44.15,
-              "weaken": 56.1,
-              "nyx": 53.15,
-              "wind": 60.95,
-              "ice": 45,
-              "vael": 33.35
+              "fire": 57.900000000000006,
+              "kael": 8.85,
+              "vael": 14.4,
+              "weaken": 29.05,
+              "bjorn": 57.150000000000006,
+              "nyx": 62.550000000000004,
+              "wind": 36.45,
+              "ice": 61.150000000000006
             }
           ],
           "resonance": [
-            99.23107999999974,
-            41.112650000000244
+            42.15355000000016,
+            73.74649999999941
           ],
           "hands": [
             [
               {
                 "id": "aurelia",
-                "uid": 28
+                "uid": 22
               },
               {
                 "id": "fire",
@@ -673,16 +601,16 @@
                 "uid": 9
               },
               {
-                "id": "ezran",
-                "uid": 29
-              },
-              {
                 "id": "shield",
                 "uid": 12
               },
               {
                 "id": "solan",
-                "uid": 13
+                "uid": 18
+              },
+              {
+                "id": "seren",
+                "uid": 10
               }
             ],
             [
@@ -691,12 +619,12 @@
                 "uid": 14
               },
               {
-                "id": "wind",
-                "uid": 24
+                "id": "weaken",
+                "uid": 20
               },
               {
-                "id": "vael",
-                "uid": 25
+                "id": "kael",
+                "uid": 11
               },
               {
                 "id": "vael",
@@ -714,42 +642,42 @@
           ],
           "piles": [
             [
-              "solan",
-              "seren",
               "solan"
             ],
             [
-              "bjorn",
-              "ice",
-              "nyx",
+              "wind",
               "kael",
-              "nyx",
-              "weaken",
-              "fire"
+              "vael"
             ]
           ],
           "discards": [
             [
-              "lyra",
+              "ezran",
+              "ezran",
+              "solan",
               "seren",
               "wind",
-              "ezran",
+              "lyra",
               "lyra"
             ],
             [
-              "kael"
+              "nyx",
+              "fire",
+              "ice",
+              "bjorn",
+              "nyx"
             ]
           ],
           "cardDrawInfo": [
             {
-              "remaining": 3,
-              "discarded": 5,
-              "cycle": 3
+              "remaining": 1,
+              "discarded": 7,
+              "cycle": 2
             },
             {
-              "remaining": 7,
-              "discarded": 1,
-              "cycle": 3
+              "remaining": 3,
+              "discarded": 5,
+              "cycle": 2
             }
           ],
           "mulliganDone": [
@@ -760,14 +688,13 @@
         "eventsCount": 200,
         "eventsTail": [
           {
-            "type": "hit",
+            "type": "core",
             "side": 0,
             "lane": 2,
-            "x": 11.325000000000006,
-            "targetId": 30,
-            "value": 77,
-            "id": 422,
-            "time": 57.25
+            "x": -14,
+            "value": 40,
+            "id": 322,
+            "time": 57.6
           },
           {
             "type": "spawn",
@@ -775,192 +702,183 @@
             "lane": 0,
             "x": -10.5,
             "heroId": "lyra",
-            "id": 423,
+            "id": 323,
             "time": 57.75
           },
           {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": 5.100000000000065,
-            "targetId": 26,
-            "value": 98,
-            "id": 424,
-            "time": 57.85
-          },
-          {
-            "type": "skill",
-            "side": 0,
-            "lane": 0,
-            "x": 3.9649999999999763,
-            "toX": 5.100000000000065,
-            "heroId": "lyra",
-            "label": "Mưa Tên",
-            "id": 425,
-            "time": 57.85
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 3.9649999999999763,
-            "targetId": 20,
-            "value": 32,
-            "id": 426,
-            "time": 58.25
-          },
-          {
-            "type": "hit",
+            "type": "core",
             "side": 0,
             "lane": 2,
-            "x": 10.500000000000014,
-            "targetId": 30,
-            "value": 110,
-            "id": 427,
-            "time": 58.300000000000004
+            "x": -14,
+            "value": 53,
+            "id": 324,
+            "time": 58.45
           },
           {
-            "type": "skill",
-            "side": 0,
-            "lane": 2,
-            "x": 3.524999999999975,
-            "toX": 10.500000000000014,
-            "heroId": "ezran",
-            "label": "Tinh Tiễn",
-            "id": 428,
-            "time": 58.300000000000004
-          },
-          {
-            "type": "skill",
+            "type": "projectile",
             "side": 0,
             "lane": 1,
-            "x": 4.459999999999992,
-            "heroId": "aurelia",
-            "label": "Ánh Sáng Hộ Mệnh",
-            "id": 429,
-            "time": 58.300000000000004
-          },
-          {
-            "type": "projectile",
-            "side": 0,
-            "lane": 2,
-            "x": 6.879999999999962,
-            "toX": 10.500000000000014,
+            "x": 5.064999999999971,
+            "toX": 8.295000000000044,
             "heroId": "ezran",
-            "id": 430,
-            "time": 58.35
+            "id": 325,
+            "time": 58.45
           },
           {
             "type": "hit",
+            "side": 0,
+            "lane": 1,
+            "x": 8.295000000000044,
+            "targetId": 20,
+            "value": 68,
+            "id": 326,
+            "time": 58.45
+          },
+          {
+            "type": "core",
             "side": 0,
             "lane": 2,
-            "x": 10.500000000000014,
-            "targetId": 30,
-            "value": 89,
-            "id": 431,
-            "time": 58.35
+            "x": -14,
+            "value": 37,
+            "id": 327,
+            "time": 58.5
           },
           {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": 3.9649999999999763,
-            "toX": 5.100000000000065,
-            "heroId": "lyra",
-            "id": 432,
-            "time": 58.400000000000006
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": 5.100000000000065,
-            "targetId": 26,
-            "value": 84,
-            "id": 433,
-            "time": 58.400000000000006
-          },
-          {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": 0.5549999999999715,
-            "toX": 5.100000000000065,
-            "heroId": "lyra",
-            "id": 434,
-            "time": 58.6
+            "type": "skill",
+            "side": 1,
+            "lane": 1,
+            "x": 8.200000000000045,
+            "toX": 5.064999999999971,
+            "heroId": "bjorn",
+            "label": "Băng Lao",
+            "id": 328,
+            "time": 58.550000000000004
           },
           {
             "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": 5.100000000000065,
-            "targetId": 26,
-            "value": 47,
-            "id": 435,
-            "time": 58.6
-          },
-          {
-            "type": "death",
             "side": 1,
             "lane": 0,
-            "x": 5.100000000000065,
-            "heroId": "kael",
-            "id": 436,
-            "time": 58.6
+            "x": 5.009999999999971,
+            "targetId": 17,
+            "value": 27,
+            "id": 329,
+            "time": 58.550000000000004
           },
           {
             "type": "projectile",
-            "side": 0,
-            "lane": 2,
-            "x": 6.879999999999962,
-            "toX": 9.675000000000022,
-            "heroId": "ezran",
-            "id": 437,
-            "time": 59.45
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 2,
-            "x": 9.675000000000022,
-            "targetId": 30,
-            "value": 89,
-            "id": 438,
-            "time": 59.45
-          },
-          {
-            "type": "projectile",
-            "side": 0,
+            "side": 1,
             "lane": 0,
-            "x": 3.9649999999999763,
-            "toX": 9,
-            "heroId": "lyra",
-            "id": 439,
-            "time": 59.6
+            "x": 9,
+            "toX": 5.009999999999971,
+            "id": 330,
+            "time": 58.550000000000004
+          },
+          {
+            "type": "projectile",
+            "side": 1,
+            "lane": 2,
+            "x": -9.159999999999956,
+            "toX": -14,
+            "heroId": "vael",
+            "id": 331,
+            "time": 58.650000000000006
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 2,
+            "x": -14,
+            "value": 40,
+            "id": 332,
+            "time": 58.650000000000006
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 2,
+            "x": -14,
+            "value": 53,
+            "id": 333,
+            "time": 59.300000000000004
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 2,
+            "x": -14,
+            "value": 37,
+            "id": 334,
+            "time": 59.550000000000004
           },
           {
             "type": "projectile",
             "side": 0,
-            "lane": 2,
+            "lane": 1,
             "x": 5.064999999999971,
-            "toX": 9.450000000000024,
+            "toX": 7.250000000000043,
             "heroId": "ezran",
-            "id": 440,
-            "time": 59.7
+            "id": 335,
+            "time": 59.550000000000004
           },
           {
             "type": "hit",
             "side": 0,
+            "lane": 1,
+            "x": 7.250000000000043,
+            "targetId": 20,
+            "value": 68,
+            "id": 336,
+            "time": 59.550000000000004
+          },
+          {
+            "type": "projectile",
+            "side": 1,
             "lane": 2,
-            "x": 9.450000000000024,
-            "targetId": 30,
-            "value": 50,
-            "id": 441,
+            "x": -9.159999999999956,
+            "toX": -14,
+            "heroId": "vael",
+            "id": 337,
             "time": 59.7
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 2,
+            "x": -14,
+            "value": 40,
+            "id": 338,
+            "time": 59.7
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 0,
+            "x": 6.494999999999964,
+            "targetId": 17,
+            "value": 27,
+            "id": 339,
+            "time": 59.900000000000006
+          },
+          {
+            "type": "projectile",
+            "side": 1,
+            "lane": 0,
+            "x": 9,
+            "toX": 6.494999999999964,
+            "id": 340,
+            "time": 59.900000000000006
+          },
+          {
+            "type": "spawn",
+            "side": 1,
+            "lane": 0,
+            "x": 12,
+            "heroId": "nyx",
+            "id": 341,
+            "time": 59.95
           }
         ],
-        "mergeCount": 4
+        "mergeCount": 2
       }
     },
     {
@@ -1017,26 +935,17 @@
           "tick": 70,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 2
-        },
-        {
-          "tick": 105,
-          "kind": "play",
-          "side": 0,
           "cardId": "lyra",
-          "lane": 0,
+          "lane": 2,
           "x": -10.5,
           "uid": 5
         },
         {
-          "tick": 175,
+          "tick": 140,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 2,
+          "lane": 1,
           "x": -10.5,
           "uid": 9
         },
@@ -1051,39 +960,30 @@
         },
         {
           "tick": 280,
+          "kind": "cast",
+          "side": 0,
+          "cardId": "wind",
+          "lane": 2,
+          "x": 2,
+          "uid": 11
+        },
+        {
+          "tick": 315,
           "kind": "play",
           "side": 0,
           "cardId": "lyra",
-          "lane": 2,
+          "lane": 0,
           "x": -10.5,
           "uid": 12
         },
         {
-          "tick": 315,
+          "tick": 420,
           "kind": "play",
           "side": 0,
           "cardId": "ezran",
           "lane": 0,
           "x": -10.5,
           "uid": 13
-        },
-        {
-          "tick": 350,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 1,
-          "x": 2,
-          "uid": 11
-        },
-        {
-          "tick": 420,
-          "kind": "play",
-          "side": 0,
-          "cardId": "seren",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 3
         },
         {
           "tick": 490,
@@ -1095,16 +995,25 @@
           "uid": 14
         },
         {
-          "tick": 525,
+          "tick": 595,
           "kind": "play",
           "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
+          "cardId": "solan",
+          "lane": 2,
           "x": -10.5,
-          "uid": 17
+          "uid": 6
         },
         {
-          "tick": 587,
+          "tick": 630,
+          "kind": "cast",
+          "side": 0,
+          "cardId": "wind",
+          "lane": 0,
+          "x": 2,
+          "uid": 16
+        },
+        {
+          "tick": 678,
           "kind": "pulse",
           "side": 0,
           "cardId": "",
@@ -1112,58 +1021,22 @@
           "x": 0
         },
         {
-          "tick": 595,
-          "kind": "play",
-          "side": 0,
-          "cardId": "seren",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 16
-        },
-        {
-          "tick": 630,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 18
-        },
-        {
           "tick": 700,
           "kind": "play",
           "side": 0,
-          "cardId": "ezran",
+          "cardId": "lyra",
           "lane": 2,
           "x": -10.5,
-          "uid": 19
-        },
-        {
-          "tick": 770,
-          "kind": "play",
-          "side": 0,
-          "cardId": "solan",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 21
+          "uid": 17
         },
         {
           "tick": 805,
           "kind": "play",
           "side": 0,
-          "cardId": "aurelia",
+          "cardId": "seren",
           "lane": 2,
           "x": -10.5,
-          "uid": 20
-        },
-        {
-          "tick": 840,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 0,
-          "x": 2,
-          "uid": 23
+          "uid": 2
         },
         {
           "tick": 910,
@@ -1172,60 +1045,42 @@
           "cardId": "ezran",
           "lane": 2,
           "x": -10.5,
-          "uid": 24
+          "uid": 19
         },
         {
           "tick": 980,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
+          "cardId": "solan",
           "lane": 1,
           "x": -10.5,
-          "uid": 22
+          "uid": 20
         },
         {
           "tick": 1050,
           "kind": "play",
           "side": 0,
-          "cardId": "ezran",
+          "cardId": "lyra",
           "lane": 0,
           "x": -10.5,
-          "uid": 26
-        },
-        {
-          "tick": 1085,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 1,
-          "x": 2,
-          "uid": 27
-        },
-        {
-          "tick": 1090,
-          "kind": "pulse",
-          "side": 0,
-          "cardId": "",
-          "lane": 1,
-          "x": 0
+          "uid": 21
         },
         {
           "tick": 1120,
           "kind": "play",
           "side": 0,
-          "cardId": "lyra",
+          "cardId": "ezran",
           "lane": 2,
           "x": -10.5,
-          "uid": 28
+          "uid": 22
         },
         {
-          "tick": 1190,
-          "kind": "play",
+          "tick": 1152,
+          "kind": "pulse",
           "side": 0,
-          "cardId": "solan",
+          "cardId": "",
           "lane": 1,
-          "x": -10.5,
-          "uid": 29
+          "x": 0
         }
       ],
       "expected": {
@@ -1233,238 +1088,81 @@
           "tick": 1200,
           "phase": "playing",
           "mana": [
-            2,
-            3
+            3.0175,
+            4.0175
           ],
           "cores": [
             1500,
-            815.52
+            1500
           ],
-          "rng": 1789441106,
+          "rng": 1523644072,
           "winner": null,
           "units": [
-            {
-              "id": 15,
-              "heroId": "lyra",
-              "side": 0,
-              "lane": 0,
-              "x": 8.97,
-              "previousX": 8.969999999999951,
-              "hp": 229.25,
-              "maxHp": 333,
-              "shield": 0,
-              "attack": 83.7,
-              "range": 4.6,
-              "speed": 1.1,
-              "attackCd": 0.09999999999999946,
-              "skillCd": 1.827704654289164e-14,
-              "slowUntil": 62,
-              "slowFactor": 0.65,
-              "stunUntil": 57.7,
-              "born": 26.25,
-              "attackAt": 58.900000000000006,
-              "skillAt": 52.5,
-              "state": "attack",
-              "star": 2,
-              "baseMaxHp": 333,
-              "baseAttack": 55.800000000000004,
-              "slowEffects": [
-                {
-                  "factor": 0.85,
-                  "until": 61.5
-                },
-                {
-                  "factor": 0.65,
-                  "until": 62
-                }
-              ]
-            },
             {
               "id": 16,
               "heroId": "seren",
               "side": 0,
               "lane": 2,
-              "x": 5.007,
-              "previousX": 4.977250000000034,
-              "hp": 669.9,
-              "maxHp": 1252.8,
+              "x": 2.485,
+              "previousX": 2.450000000000032,
+              "hp": 534.8,
+              "maxHp": 580,
               "shield": 0,
-              "attack": 50.4,
+              "attack": 28,
               "range": 1.2,
               "speed": 0.7,
-              "attackCd": -3.9999999999999947,
-              "skillCd": 8.449999999999992,
-              "slowUntil": 60.35,
-              "slowFactor": 0.85,
-              "stunUntil": 50.35000000000001,
-              "born": 29.75,
-              "attackAt": 54.5,
-              "skillAt": 59.45,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 1044,
-              "baseAttack": 50.4,
-              "slowEffects": [
-                {
-                  "factor": 0.85,
-                  "until": 60.35
-                }
-              ]
-            },
-            {
-              "id": 18,
-              "heroId": "lyra",
-              "side": 0,
-              "lane": 0,
-              "x": 8.97,
-              "previousX": 8.969999999999951,
-              "hp": 185,
-              "maxHp": 185,
-              "shield": 20,
-              "attack": 46.5,
-              "range": 4.6,
-              "speed": 1.1,
-              "attackCd": 0.09999999999999946,
-              "skillCd": 1.827704654289164e-14,
-              "slowUntil": 62,
-              "slowFactor": 0.65,
-              "stunUntil": 57.7,
-              "born": 31.5,
-              "attackAt": 58.900000000000006,
-              "skillAt": 52.5,
-              "state": "attack",
-              "star": 1,
-              "baseMaxHp": 185,
-              "baseAttack": 31,
-              "slowEffects": [
-                {
-                  "factor": 0.85,
-                  "until": 61.5
-                },
-                {
-                  "factor": 0.65,
-                  "until": 62
-                }
-              ]
-            },
-            {
-              "id": 19,
-              "heroId": "ezran",
-              "side": 0,
-              "lane": 2,
-              "x": 3.89,
-              "previousX": 3.8349999999999804,
-              "hp": 102.7,
-              "maxHp": 360,
-              "shield": 50,
-              "attack": 89.1,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": 0.8499999999999999,
-              "skillCd": 2.6500000000000172,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 50.35000000000001,
-              "born": 35,
-              "attackAt": 59.75,
-              "skillAt": 55.150000000000006,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 360,
-              "baseAttack": 59.4,
-              "slowEffects": []
-            },
-            {
-              "id": 20,
-              "heroId": "solan",
-              "side": 0,
-              "lane": 1,
-              "x": 7.54,
-              "previousX": 7.539999999999958,
-              "hp": 298.05,
-              "maxHp": 360,
-              "shield": 0,
-              "attack": 38,
-              "range": 1.05,
-              "speed": 1.1,
-              "attackCd": 0.5499999999999996,
-              "skillCd": -17.500000000000107,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 38.5,
-              "attackAt": 59.550000000000004,
-              "skillAt": -10,
-              "state": "attack",
-              "star": 1,
-              "baseMaxHp": 360,
-              "baseAttack": 38
-            },
-            {
-              "id": 21,
-              "heroId": "aurelia",
-              "side": 0,
-              "lane": 2,
-              "x": 3.78,
-              "previousX": 3.7359999999999975,
-              "hp": 221.3,
-              "maxHp": 230,
-              "shield": 0,
-              "attack": 23,
-              "range": 3.5,
-              "speed": 0.88,
               "attackCd": -19.25000000000014,
-              "skillCd": 1.600000000000021,
+              "skillCd": 8.099999999999987,
               "slowUntil": 0,
               "slowFactor": 1,
-              "stunUntil": 50.35000000000001,
+              "stunUntil": 45.400000000000006,
               "born": 40.25,
               "attackAt": -10,
-              "skillAt": 53.6,
+              "skillAt": 59.1,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 230,
-              "baseAttack": 23
+              "baseMaxHp": 580,
+              "baseAttack": 28
             },
             {
-              "id": 23,
+              "id": 17,
               "heroId": "ezran",
               "side": 0,
               "lane": 2,
               "x": 3.965,
-              "previousX": 3.909999999999976,
+              "previousX": 3.9649999999999763,
               "hp": 200,
               "maxHp": 200,
-              "shield": 5,
-              "attack": 49.5,
+              "shield": 42,
+              "attack": 37.949999999999996,
               "range": 4.5,
               "speed": 1.1,
-              "attackCd": 0.7499999999999998,
-              "skillCd": 2.200000000000019,
+              "attackCd": 0.7999999999999998,
+              "skillCd": 5.1000000000000085,
               "slowUntil": 0,
               "slowFactor": 1,
-              "stunUntil": 50.35000000000001,
+              "stunUntil": 0,
               "born": 45.5,
-              "attackAt": 59.650000000000006,
-              "skillAt": 54.7,
-              "state": "move",
+              "attackAt": 59.7,
+              "skillAt": 57.6,
+              "state": "attack",
               "star": 1,
               "baseMaxHp": 200,
               "baseAttack": 33
             },
             {
-              "id": 25,
-              "heroId": "seren",
+              "id": 18,
+              "heroId": "solan",
               "side": 0,
               "lane": 1,
-              "x": -2.8,
-              "previousX": -2.834999999999969,
-              "hp": 696,
-              "maxHp": 696,
-              "shield": 160,
-              "attack": 28,
-              "range": 1.2,
-              "speed": 0.7,
+              "x": 1.6,
+              "previousX": 1.5449999999999713,
+              "hp": 360,
+              "maxHp": 360,
+              "shield": 90,
+              "attack": 38,
+              "range": 1.05,
+              "speed": 1.1,
               "attackCd": -10.500000000000014,
               "skillCd": -6.999999999999978,
               "slowUntil": 0,
@@ -1475,99 +1173,73 @@
               "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 580,
-              "baseAttack": 28
+              "baseMaxHp": 360,
+              "baseAttack": 38
             },
             {
-              "id": 27,
+              "id": 19,
               "heroId": "kael",
               "side": 1,
-              "lane": 0,
-              "x": 10.0875,
-              "previousX": 10.087500000000018,
-              "hp": 57.17667,
+              "lane": 2,
+              "x": 8.2875,
+              "previousX": 8.325000000000035,
+              "hp": 266.9,
               "maxHp": 540,
-              "shield": 9.799999999999997,
+              "shield": 35.94999999999999,
               "attack": 32,
               "range": 1.15,
               "speed": 0.75,
-              "attackCd": 0.6499999999999992,
-              "skillCd": 6.499999999999978,
+              "attackCd": -2.4000000000000004,
+              "skillCd": 5.399999999999982,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 52.5,
-              "attackAt": 59.25,
-              "skillAt": 56.5,
-              "state": "attack",
+              "born": 51.400000000000006,
+              "attackAt": 56.2,
+              "skillAt": 55.400000000000006,
+              "state": "move",
               "star": 1,
               "baseMaxHp": 540,
               "baseAttack": 32
             },
             {
-              "id": 28,
-              "heroId": "ezran",
+              "id": 20,
+              "heroId": "lyra",
               "side": 0,
               "lane": 0,
-              "x": -2.25,
-              "previousX": -2.3050000000000286,
-              "hp": 200,
-              "maxHp": 200,
-              "shield": 160,
-              "attack": 49.5,
-              "range": 4.5,
+              "x": -2.855,
+              "previousX": -2.9100000000000303,
+              "hp": 126.8,
+              "maxHp": 185,
+              "shield": 0,
+              "attack": 35.65,
+              "range": 4.6,
               "speed": 1.1,
-              "attackCd": -6.999999999999983,
+              "attackCd": -5.7499999999999885,
               "skillCd": -3.4999999999999902,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
               "born": 52.5,
-              "attackAt": -10,
+              "attackAt": 53.050000000000004,
               "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33
+              "baseMaxHp": 185,
+              "baseAttack": 31
             },
             {
-              "id": 29,
-              "heroId": "bjorn",
-              "side": 1,
-              "lane": 0,
-              "x": 10.0525,
-              "previousX": 10.052500000000023,
-              "hp": 289.8,
-              "maxHp": 420,
-              "shield": 0,
-              "attack": 34,
-              "range": 1.1,
-              "speed": 0.95,
-              "attackCd": 0.4499999999999994,
-              "skillCd": 8,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 56,
-              "attackAt": 59.25,
-              "skillAt": 60,
-              "state": "attack",
-              "star": 1,
-              "baseMaxHp": 420,
-              "baseAttack": 34
-            },
-            {
-              "id": 30,
-              "heroId": "lyra",
+              "id": 22,
+              "heroId": "ezran",
               "side": 0,
               "lane": 2,
               "x": -6.1,
               "previousX": -6.1550000000000225,
-              "hp": 185,
-              "maxHp": 185,
-              "shield": 160,
-              "attack": 46.5,
-              "range": 4.6,
+              "hp": 200,
+              "maxHp": 200,
+              "shield": 90,
+              "attack": 37.949999999999996,
+              "range": 4.5,
               "speed": 1.1,
               "attackCd": -3.4999999999999956,
               "skillCd": 5.842548667089886e-15,
@@ -1579,34 +1251,8 @@
               "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 185,
-              "baseAttack": 31
-            },
-            {
-              "id": 31,
-              "heroId": "solan",
-              "side": 0,
-              "lane": 1,
-              "x": -9.95,
-              "previousX": -10.005000000000003,
-              "hp": 360,
-              "maxHp": 360,
-              "shield": 160,
-              "attack": 38,
-              "range": 1.05,
-              "speed": 1.1,
-              "attackCd": 6.938893903907228e-17,
-              "skillCd": 3.5000000000000018,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 59.5,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 360,
-              "baseAttack": 38
+              "baseMaxHp": 200,
+              "baseAttack": 33
             }
           ],
           "towers": [
@@ -1617,16 +1263,16 @@
               "x": -9,
               "hp": 400,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -6.949999999999984
             },
             {
               "id": "0-1",
               "side": 0,
               "lane": 1,
               "x": -9,
-              "hp": 97.59999999999997,
+              "hp": 368.5,
               "maxHp": 400,
-              "cooldown": -38.84999999999993
+              "cooldown": -59.99999999999873
             },
             {
               "id": "0-2",
@@ -1635,54 +1281,54 @@
               "x": -9,
               "hp": 400,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -31.500000000000313
             },
             {
               "id": "1-0",
               "side": 1,
               "lane": 0,
               "x": 9,
-              "hp": 0,
+              "hp": 34.30000000000005,
               "maxHp": 400,
-              "cooldown": -32.600000000000286
+              "cooldown": -59.99999999999873
             },
             {
               "id": "1-1",
               "side": 1,
               "lane": 1,
               "x": 9,
-              "hp": 210,
+              "hp": 132,
               "maxHp": 400,
-              "cooldown": 0.6999999999999995
+              "cooldown": -17.100000000000108
             },
             {
               "id": "1-2",
               "side": 1,
               "lane": 2,
               "x": 9,
-              "hp": 400,
+              "hp": 0,
               "maxHp": 400,
-              "cooldown": 1.35
+              "cooldown": 0.29999999999999943
             }
           ],
           "stats": [
             {
-              "deployed": 20,
-              "kills": 9,
-              "damage": 5221.156000000001,
-              "healed": 199.5000000000047,
-              "skills": 28,
+              "deployed": 14,
+              "kills": 7,
+              "damage": 3246.800000000001,
+              "healed": 253.5500000000048,
+              "skills": 19,
               "towers": 1,
-              "spent": 65
+              "spent": 43
             },
             {
-              "deployed": 11,
-              "kills": 3,
-              "damage": 2909.3499999999963,
-              "healed": 190,
-              "skills": 21,
+              "deployed": 8,
+              "kills": 7,
+              "damage": 2571.3500000000017,
+              "healed": 0,
+              "skills": 16,
               "towers": 0,
-              "spent": 64
+              "spent": 42
             }
           ],
           "ruleset": "arena-v2",
@@ -1703,27 +1349,27 @@
           "spellZones": [],
           "cooldowns": [
             {
-              "aurelia": 42.05,
-              "seren": 50.8,
-              "lyra": 57.8,
-              "solan": 61.3,
-              "ezran": 54.3,
-              "wind": 62.25
+              "aurelia": 4.35,
+              "lyra": 55.1,
+              "solan": 51.6,
+              "ezran": 58.6,
+              "wind": 39.5,
+              "seren": 42.85
             },
             {
-              "ice": 48.85,
-              "nyx": 47.45,
-              "fire": 39.8,
-              "wind": 65.65,
-              "weaken": 46.95,
-              "kael": 54.3,
-              "vael": 50.95,
-              "bjorn": 57.8
+              "ice": 12.5,
+              "weaken": 16.25,
+              "nyx": 57.7,
+              "wind": 19.55,
+              "fire": 57.85,
+              "bjorn": 32.4,
+              "vael": 38.1,
+              "kael": 54.00000000000001
             }
           ],
           "resonance": [
-            56.345160000000135,
-            57.79575000000017
+            10.639499999999995,
+            66.47875000000032
           ],
           "hands": [
             [
@@ -1732,24 +1378,24 @@
                 "uid": 8
               },
               {
-                "id": "heal",
-                "uid": 15
+                "id": "solan",
+                "uid": 23
               },
               {
-                "id": "solan",
-                "uid": 30
+                "id": "seren",
+                "uid": 3
               },
               {
                 "id": "shield",
                 "uid": 4
               },
               {
-                "id": "aurelia",
-                "uid": 25
+                "id": "heal",
+                "uid": 15
               },
               {
                 "id": "solan",
-                "uid": 6
+                "uid": 18
               }
             ],
             [
@@ -1762,61 +1408,61 @@
                 "uid": 2
               },
               {
-                "id": "nyx",
-                "uid": 23
+                "id": "vael",
+                "uid": 17
               },
               {
                 "id": "vael",
-                "uid": 14
+                "uid": 4
               },
               {
-                "id": "weaken",
-                "uid": 26
+                "id": "ice",
+                "uid": 19
               },
               {
                 "id": "kael",
-                "uid": 24
+                "uid": 12
               }
             ]
           ],
           "piles": [
             [
-              "seren",
-              "lyra",
-              "ezran"
+              "aurelia"
             ],
             [
-              "vael",
-              "fire",
-              "ice",
-              "kael",
+              "weaken",
+              "wind",
               "nyx",
-              "nyx"
+              "bjorn"
             ]
           ],
           "discards": [
             [
-              "seren",
-              "ezran",
               "wind",
               "lyra",
-              "solan"
+              "seren",
+              "ezran",
+              "solan",
+              "lyra",
+              "ezran"
             ],
             [
-              "bjorn",
-              "wind"
+              "nyx",
+              "fire",
+              "kael",
+              "nyx"
             ]
           ],
           "cardDrawInfo": [
             {
-              "remaining": 3,
-              "discarded": 5,
-              "cycle": 3
+              "remaining": 1,
+              "discarded": 7,
+              "cycle": 2
             },
             {
-              "remaining": 6,
-              "discarded": 2,
-              "cycle": 3
+              "remaining": 4,
+              "discarded": 4,
+              "cycle": 2
             }
           ],
           "mulliganDone": [
@@ -1827,205 +1473,206 @@
         "eventsCount": 200,
         "eventsTail": [
           {
+            "type": "hit",
+            "side": 0,
+            "lane": 2,
+            "x": 10.500000000000014,
+            "targetId": 19,
+            "value": 68,
+            "id": 367,
+            "time": 56.650000000000006
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 9.464999999999948,
+            "targetId": 11,
+            "value": 48,
+            "id": 368,
+            "time": 57.050000000000004
+          },
+          {
+            "type": "death",
+            "side": 0,
+            "lane": 2,
+            "x": 9.464999999999948,
+            "heroId": "solan",
+            "id": 369,
+            "time": 57.050000000000004
+          },
+          {
             "type": "projectile",
             "side": 0,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "toX": 10.052500000000023,
+            "lane": 2,
+            "x": 5.9449999999999665,
+            "toX": 10.425000000000015,
             "heroId": "lyra",
-            "id": 547,
-            "time": 58.900000000000006
+            "id": 370,
+            "time": 57.150000000000006
           },
           {
             "type": "hit",
             "side": 0,
-            "lane": 0,
-            "x": 10.052500000000023,
-            "targetId": 29,
-            "value": 47,
-            "id": 548,
-            "time": 58.900000000000006
-          },
-          {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "toX": 10.052500000000023,
-            "heroId": "lyra",
-            "id": 549,
-            "time": 58.900000000000006
+            "lane": 2,
+            "x": 10.425000000000015,
+            "targetId": 21,
+            "value": 40,
+            "id": 371,
+            "time": 57.150000000000006
           },
           {
             "type": "hit",
             "side": 0,
-            "lane": 0,
-            "x": 10.052500000000023,
-            "targetId": 29,
-            "value": 84,
-            "id": 550,
-            "time": 58.900000000000006
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "targetId": 15,
-            "value": 32,
-            "id": 551,
-            "time": 59.25
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "targetId": 15,
-            "value": 34,
-            "id": 552,
-            "time": 59.25
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 1,
-            "x": 7.539999999999958,
-            "targetId": 20,
-            "value": 27,
-            "id": 553,
-            "time": 59.35
-          },
-          {
-            "type": "projectile",
-            "side": 1,
-            "lane": 1,
-            "x": 9,
-            "toX": 7.539999999999958,
-            "id": 554,
-            "time": 59.35
+            "lane": 2,
+            "x": 9.675000000000022,
+            "targetId": 21,
+            "value": 110,
+            "id": 372,
+            "time": 57.6
           },
           {
             "type": "skill",
             "side": 0,
             "lane": 2,
-            "x": 4.650000000000035,
-            "toX": 8.090000000000053,
-            "heroId": "seren",
-            "label": "Thái Dương Ấn",
-            "id": 555,
-            "time": 59.45
+            "x": 2.754999999999973,
+            "toX": 9.675000000000022,
+            "heroId": "ezran",
+            "label": "Tinh Tiễn",
+            "id": 373,
+            "time": 57.6
           },
           {
-            "type": "spawn",
+            "type": "pulse",
             "side": 0,
             "lane": 1,
-            "x": -10.5,
-            "heroId": "solan",
-            "id": 556,
-            "time": 59.5
+            "x": 0,
+            "label": "CỘNG HƯỞNG LÕI",
+            "id": 374,
+            "time": 57.6
           },
           {
             "type": "projectile",
             "side": 0,
             "lane": 2,
-            "x": 3.6349999999999754,
-            "toX": 8.090000000000053,
-            "heroId": "ezran",
-            "id": 557,
-            "time": 59.650000000000006
+            "x": 5.9449999999999665,
+            "toX": 8.625000000000032,
+            "heroId": "lyra",
+            "id": 375,
+            "time": 58.35
           },
           {
             "type": "hit",
             "side": 0,
             "lane": 2,
-            "x": 8.090000000000053,
-            "targetId": 26,
-            "value": 50,
-            "id": 558,
-            "time": 59.650000000000006
+            "x": 8.625000000000032,
+            "targetId": 21,
+            "value": 40,
+            "id": 376,
+            "time": 58.35
           },
           {
             "type": "projectile",
             "side": 0,
             "lane": 2,
-            "x": 3.61499999999998,
-            "toX": 8.090000000000053,
+            "x": 3.854999999999976,
+            "toX": 8.175000000000036,
             "heroId": "ezran",
-            "id": 559,
-            "time": 59.75
+            "id": 377,
+            "time": 58.6
           },
           {
             "type": "hit",
             "side": 0,
             "lane": 2,
-            "x": 8.090000000000053,
-            "targetId": 26,
-            "value": 89,
-            "id": 560,
-            "time": 59.75
+            "x": 8.175000000000036,
+            "targetId": 21,
+            "value": 43,
+            "id": 378,
+            "time": 58.6
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 5.9449999999999665,
+            "targetId": 13,
+            "value": 120,
+            "id": 379,
+            "time": 59.1
+          },
+          {
+            "type": "death",
+            "side": 0,
+            "lane": 2,
+            "x": 5.9449999999999665,
+            "heroId": "lyra",
+            "id": 380,
+            "time": 59.1
+          },
+          {
+            "type": "skill",
+            "side": 1,
+            "lane": 2,
+            "x": 5.294999999999966,
+            "toX": 5.9449999999999665,
+            "heroId": "nyx",
+            "label": "Ám Kích",
+            "id": 381,
+            "time": 59.1
+          },
+          {
+            "type": "skill",
+            "side": 0,
+            "lane": 2,
+            "x": 1.8200000000000307,
+            "toX": 5.219999999999966,
+            "heroId": "seren",
+            "label": "Thái Dương Ấn",
+            "id": 382,
+            "time": 59.1
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 3.854999999999976,
+            "targetId": 17,
+            "value": 48,
+            "id": 383,
+            "time": 59.400000000000006
+          },
+          {
+            "type": "projectile",
+            "side": 0,
+            "lane": 2,
+            "x": 3.854999999999976,
+            "toX": 4.844999999999965,
+            "heroId": "ezran",
+            "id": 384,
+            "time": 59.7
+          },
+          {
+            "type": "hit",
+            "side": 0,
+            "lane": 2,
+            "x": 4.844999999999965,
+            "targetId": 21,
+            "value": 38,
+            "id": 385,
+            "time": 59.7
           },
           {
             "type": "death",
             "side": 1,
             "lane": 2,
-            "x": 8.090000000000053,
-            "heroId": "vael",
-            "id": 561,
-            "time": 59.75
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "targetId": 15,
-            "value": 70,
-            "id": 562,
-            "time": 60
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 8.969999999999951,
-            "targetId": 18,
-            "value": 70,
-            "id": 563,
-            "time": 60
-          },
-          {
-            "type": "skill",
-            "side": 1,
-            "lane": 0,
-            "x": 10.052500000000023,
-            "toX": 8.969999999999951,
-            "heroId": "bjorn",
-            "label": "Băng Lao",
-            "id": 564,
-            "time": 60
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 2,
-            "x": 5.007000000000034,
-            "targetId": 16,
-            "value": 27,
-            "id": 565,
-            "time": 60
-          },
-          {
-            "type": "projectile",
-            "side": 1,
-            "lane": 2,
-            "x": 9,
-            "toX": 5.007000000000034,
-            "id": 566,
-            "time": 60
+            "x": 4.844999999999965,
+            "heroId": "nyx",
+            "id": 386,
+            "time": 59.7
           }
         ],
-        "mergeCount": 2
+        "mergeCount": 0
       }
     },
     {
@@ -2083,17 +1730,8 @@
           "tick": 70,
           "kind": "play",
           "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 3
-        },
-        {
-          "tick": 105,
-          "kind": "play",
-          "side": 0,
           "cardId": "lyra",
-          "lane": 0,
+          "lane": 2,
           "x": -10.5,
           "uid": 6
         },
@@ -2110,40 +1748,49 @@
           "tick": 210,
           "kind": "play",
           "side": 0,
+          "cardId": "ezran",
+          "lane": 0,
+          "x": -10.5,
+          "uid": 3
+        },
+        {
+          "tick": 315,
+          "kind": "play",
+          "side": 0,
           "cardId": "seren",
           "lane": 0,
           "x": -10.5,
           "uid": 12
         },
         {
-          "tick": 280,
+          "tick": 420,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 2,
+          "lane": 0,
           "x": -10.5,
           "uid": 13
         },
         {
-          "tick": 350,
+          "tick": 490,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 1,
+          "lane": 2,
           "x": -10.5,
           "uid": 14
         },
         {
-          "tick": 385,
+          "tick": 560,
           "kind": "play",
           "side": 0,
           "cardId": "lyra",
-          "lane": 2,
+          "lane": 1,
           "x": -10.5,
           "uid": 15
         },
         {
-          "tick": 420,
+          "tick": 630,
           "kind": "play",
           "side": 0,
           "cardId": "ezran",
@@ -2152,75 +1799,30 @@
           "uid": 16
         },
         {
-          "tick": 490,
-          "kind": "play",
-          "side": 0,
-          "cardId": "aurelia",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 10
-        },
-        {
-          "tick": 525,
+          "tick": 700,
           "kind": "play",
           "side": 0,
           "cardId": "lyra",
-          "lane": 0,
+          "lane": 2,
           "x": -10.5,
-          "uid": 18
-        },
-        {
-          "tick": 560,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 1,
-          "x": 2,
           "uid": 17
         },
         {
-          "tick": 630,
-          "kind": "play",
-          "side": 0,
-          "cardId": "solan",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 20
-        },
-        {
-          "tick": 700,
+          "tick": 805,
           "kind": "play",
           "side": 0,
           "cardId": "seren",
           "lane": 2,
           "x": -10.5,
-          "uid": 21
+          "uid": 18
         },
         {
-          "tick": 723,
+          "tick": 867,
           "kind": "pulse",
           "side": 0,
           "cardId": "",
           "lane": 1,
           "x": 0
-        },
-        {
-          "tick": 770,
-          "kind": "play",
-          "side": 0,
-          "cardId": "seren",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 22
-        },
-        {
-          "tick": 840,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 23
         },
         {
           "tick": 910,
@@ -2229,61 +1831,43 @@
           "cardId": "solan",
           "lane": 2,
           "x": -10.5,
-          "uid": 24
-        },
-        {
-          "tick": 945,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 25
-        },
-        {
-          "tick": 980,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 1,
-          "x": -10.5,
           "uid": 19
         },
         {
-          "tick": 1015,
+          "tick": 945,
           "kind": "cast",
           "side": 0,
           "cardId": "wind",
-          "lane": 2,
+          "lane": 0,
           "x": 2,
-          "uid": 26
+          "uid": 20
         },
         {
-          "tick": 1085,
+          "tick": 1050,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 28
-        },
-        {
-          "tick": 1155,
-          "kind": "play",
-          "side": 0,
-          "cardId": "aurelia",
           "lane": 0,
           "x": -10.5,
-          "uid": 29
+          "uid": 21
+        },
+        {
+          "tick": 1120,
+          "kind": "play",
+          "side": 0,
+          "cardId": "lyra",
+          "lane": 2,
+          "x": -10.5,
+          "uid": 22
         },
         {
           "tick": 1190,
           "kind": "play",
           "side": 0,
-          "cardId": "solan",
+          "cardId": "ezran",
           "lane": 1,
           "x": -10.5,
-          "uid": 30
+          "uid": 23
         }
       ],
       "expected": {
@@ -2291,268 +1875,159 @@
           "tick": 1200,
           "phase": "playing",
           "mana": [
-            1,
-            1
+            1.0175,
+            3.0175
           ],
           "cores": [
             1500,
             1500
           ],
-          "rng": 2538349420,
+          "rng": 2509689651,
           "winner": null,
           "units": [
             {
-              "id": 16,
-              "heroId": "kael",
-              "side": 1,
-              "lane": 0,
-              "x": -1.05,
-              "previousX": -1.0499999999999308,
-              "hp": 63.382,
-              "maxHp": 1166.3999999999999,
-              "shield": 0,
-              "attack": 63.36000000000001,
-              "range": 1.15,
-              "speed": 0.75,
-              "attackCd": 0.24999999999999922,
-              "skillCd": 4.549999999999985,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 28.1,
-              "attackAt": 58.85,
-              "skillAt": 54.550000000000004,
-              "state": "attack",
-              "star": 2,
-              "baseMaxHp": 972,
-              "baseAttack": 57.6
-            },
-            {
-              "id": 20,
-              "heroId": "seren",
+              "id": 11,
+              "heroId": "lyra",
               "side": 0,
               "lane": 1,
-              "x": 4.55,
-              "previousX": 4.5150000000000405,
-              "hp": 1005.75,
+              "x": 3.98975,
+              "previousX": 3.989749999999974,
+              "hp": 185,
+              "maxHp": 185,
+              "shield": 19.599999999999994,
+              "attack": 35.65,
+              "range": 4.6,
+              "speed": 1.1,
+              "attackCd": 0.09999999999999946,
+              "skillCd": -11.950000000000017,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 44.35000000000001,
+              "born": 28,
+              "attackAt": 58.900000000000006,
+              "skillAt": 40.550000000000004,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 185,
+              "baseAttack": 31,
+              "slowEffects": []
+            },
+            {
+              "id": 15,
+              "heroId": "seren",
+              "side": 0,
+              "lane": 2,
+              "x": 1.435,
+              "previousX": 1.4350000000000316,
+              "hp": 881.8,
               "maxHp": 1044,
               "shield": 0,
               "attack": 50.4,
               "range": 1.2,
               "speed": 0.7,
-              "attackCd": -21.000000000000163,
-              "skillCd": -17.500000000000107,
+              "attackCd": 0.9999999999999996,
+              "skillCd": 3.8000000000000016,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 38.5,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
+              "born": 40.25,
+              "attackAt": 59.5,
+              "skillAt": 54.800000000000004,
+              "state": "attack",
               "star": 2,
               "baseMaxHp": 1044,
               "baseAttack": 50.4
             },
             {
-              "id": 22,
-              "heroId": "ezran",
-              "side": 0,
-              "lane": 0,
-              "x": -2.195,
-              "previousX": -2.1950000000000283,
-              "hp": 117.2,
-              "maxHp": 200,
-              "shield": 0,
-              "attack": 37.949999999999996,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": 0.19999999999999968,
-              "skillCd": 3.300000000000015,
-              "slowUntil": 60.35,
-              "slowFactor": 0.85,
-              "stunUntil": 55.75000000000001,
-              "born": 42,
-              "attackAt": 59.1,
-              "skillAt": 55.800000000000004,
-              "state": "attack",
-              "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33,
-              "slowEffects": [
-                {
-                  "factor": 0.85,
-                  "until": 60.35
-                }
-              ]
-            },
-            {
-              "id": 23,
+              "id": 16,
               "heroId": "kael",
               "side": 1,
               "lane": 2,
-              "x": 3.3375,
-              "previousX": 3.375000000000074,
-              "hp": 643,
-              "maxHp": 648,
-              "shield": 140,
-              "attack": 35.2,
+              "x": 2.55,
+              "previousX": 2.5875000000000723,
+              "hp": 352.15,
+              "maxHp": 540,
+              "shield": 51.6,
+              "attack": 32,
               "range": 1.15,
               "speed": 0.75,
-              "attackCd": 0.3499999999999992,
-              "skillCd": 9.449999999999992,
+              "attackCd": 1.2999999999999998,
+              "skillCd": 5.89999999999998,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 45.050000000000004,
-              "attackAt": 58.95,
-              "skillAt": 59.45,
+              "born": 41.7,
+              "attackAt": 59.900000000000006,
+              "skillAt": 55.900000000000006,
               "state": "move",
               "star": 1,
               "baseMaxHp": 540,
               "baseAttack": 32
             },
             {
-              "id": 25,
-              "heroId": "lyra",
+              "id": 19,
+              "heroId": "solan",
               "side": 0,
               "lane": 0,
-              "x": -3.735,
-              "previousX": -3.7350000000000327,
-              "hp": 185,
-              "maxHp": 185,
-              "shield": 90,
-              "attack": 35.65,
-              "range": 4.6,
+              "x": -2.25,
+              "previousX": -2.3050000000000286,
+              "hp": 360,
+              "maxHp": 360,
+              "shield": 40,
+              "attack": 38,
+              "range": 1.05,
               "speed": 1.1,
-              "attackCd": 0.6499999999999995,
-              "skillCd": 7.200000000000001,
+              "attackCd": -6.999999999999983,
+              "skillCd": -3.4999999999999902,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 47.25,
-              "attackAt": 59.45,
-              "skillAt": 59.7,
-              "state": "attack",
+              "born": 52.5,
+              "attackAt": -10,
+              "skillAt": -10,
+              "state": "move",
+              "star": 1,
+              "baseMaxHp": 360,
+              "baseAttack": 38
+            },
+            {
+              "id": 20,
+              "heroId": "lyra",
+              "side": 0,
+              "lane": 2,
+              "x": -6.1,
+              "previousX": -6.1550000000000225,
+              "hp": 185,
+              "maxHp": 185,
+              "shield": 40,
+              "attack": 35.65,
+              "range": 4.6,
+              "speed": 1.1,
+              "attackCd": -3.4999999999999956,
+              "skillCd": 5.842548667089886e-15,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 56,
+              "attackAt": -10,
+              "skillAt": -10,
+              "state": "move",
               "star": 1,
               "baseMaxHp": 185,
               "baseAttack": 31
             },
             {
-              "id": 26,
-              "heroId": "vael",
-              "side": 1,
-              "lane": 2,
-              "x": 5.79,
-              "previousX": 5.84750000000005,
-              "hp": 220,
-              "maxHp": 220,
-              "shield": 0,
-              "attack": 45.54,
-              "range": 4.4,
-              "speed": 1.15,
-              "attackCd": -3.191891195797325e-16,
-              "skillCd": 0.9000000000000203,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 48.900000000000006,
-              "attackAt": 58.95,
-              "skillAt": 52.900000000000006,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 220,
-              "baseAttack": 36
-            },
-            {
-              "id": 27,
+              "id": 21,
               "heroId": "ezran",
-              "side": 0,
-              "lane": 1,
-              "x": 1.6,
-              "previousX": 1.5449999999999713,
-              "hp": 200,
-              "maxHp": 200,
-              "shield": 133,
-              "attack": 37.949999999999996,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": -10.500000000000014,
-              "skillCd": 7.4,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 49,
-              "attackAt": -10,
-              "skillAt": 59.900000000000006,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33
-            },
-            {
-              "id": 29,
-              "heroId": "bjorn",
-              "side": 1,
-              "lane": 1,
-              "x": 8.295,
-              "previousX": 8.342500000000044,
-              "hp": 310,
-              "maxHp": 420,
-              "shield": 0,
-              "attack": 37.400000000000006,
-              "range": 1.1,
-              "speed": 0.95,
-              "attackCd": -3.399999999999996,
-              "skillCd": 0.10000000000000585,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 56.150000000000006,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 420,
-              "baseAttack": 34
-            },
-            {
-              "id": 30,
-              "heroId": "aurelia",
-              "side": 0,
-              "lane": 0,
-              "x": -8.52,
-              "previousX": -8.563999999999979,
-              "hp": 230,
-              "maxHp": 230,
-              "shield": 160,
-              "attack": 23,
-              "range": 3.5,
-              "speed": 0.88,
-              "attackCd": -1.7500000000000009,
-              "skillCd": 1.7500000000000069,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 57.75,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 230,
-              "baseAttack": 23
-            },
-            {
-              "id": 31,
-              "heroId": "solan",
               "side": 0,
               "lane": 1,
               "x": -9.95,
               "previousX": -10.005000000000003,
-              "hp": 648,
-              "maxHp": 648,
+              "hp": 200,
+              "maxHp": 200,
               "shield": 90,
-              "attack": 68.4,
-              "range": 1.05,
+              "attack": 37.949999999999996,
+              "range": 4.5,
               "speed": 1.1,
               "attackCd": 6.938893903907228e-17,
               "skillCd": 3.5000000000000018,
@@ -2563,35 +2038,9 @@
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
-              "star": 2,
-              "baseMaxHp": 648,
-              "baseAttack": 68.4
-            },
-            {
-              "id": 32,
-              "heroId": "vael",
-              "side": 1,
-              "lane": 1,
-              "x": 11.54,
-              "previousX": 11.597500000000005,
-              "hp": 220,
-              "maxHp": 220,
-              "shield": 0,
-              "attack": 45.54,
-              "range": 4.4,
-              "speed": 1.15,
-              "attackCd": 0.10000000000000007,
-              "skillCd": 3.6000000000000014,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 59.650000000000006,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
               "star": 1,
-              "baseMaxHp": 220,
-              "baseAttack": 36
+              "baseMaxHp": 200,
+              "baseAttack": 33
             }
           ],
           "towers": [
@@ -2602,41 +2051,41 @@
               "x": -9,
               "hp": 400,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -11.100000000000025
             },
             {
               "id": "0-1",
               "side": 0,
               "lane": 1,
               "x": -9,
-              "hp": 400,
+              "hp": 347.5,
               "maxHp": 400,
-              "cooldown": -37.79999999999999
+              "cooldown": -59.99999999999873
             },
             {
               "id": "0-2",
               "side": 0,
               "lane": 2,
               "x": -9,
-              "hp": 400,
+              "hp": 112,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -39.099999999999916
             },
             {
               "id": "1-0",
               "side": 1,
               "lane": 0,
               "x": 9,
-              "hp": 400,
+              "hp": 367,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -19.500000000000142
             },
             {
               "id": "1-1",
               "side": 1,
               "lane": 1,
               "x": 9,
-              "hp": 400,
+              "hp": 226.40000000000006,
               "maxHp": 400,
               "cooldown": -59.99999999999873
             },
@@ -2645,29 +2094,29 @@
               "side": 1,
               "lane": 2,
               "x": 9,
-              "hp": 105.25000000000003,
+              "hp": 100.25000000000001,
               "maxHp": 400,
-              "cooldown": -5.699999999999989
+              "cooldown": -9.35
             }
           ],
           "stats": [
             {
-              "deployed": 20,
-              "kills": 5,
-              "damage": 3383.845,
-              "healed": 15.600000000000026,
-              "skills": 26,
+              "deployed": 14,
+              "kills": 6,
+              "damage": 2681.4200000000014,
+              "healed": 155.55000000000302,
+              "skills": 19,
               "towers": 0,
-              "spent": 66
+              "spent": 45
             },
             {
-              "deployed": 12,
-              "kills": 6,
-              "damage": 3207.85,
-              "healed": 95,
-              "skills": 25,
+              "deployed": 7,
+              "kills": 7,
+              "damage": 3301.450000000001,
+              "healed": 0,
+              "skills": 18,
               "towers": 0,
-              "spent": 66
+              "spent": 43
             }
           ],
           "ruleset": "arena-v2",
@@ -2688,27 +2137,26 @@
           "spellZones": [],
           "cooldowns": [
             {
-              "seren": 40.3,
-              "ezran": 50.8,
-              "lyra": 49.05,
-              "wind": 58.75,
-              "solan": 61.3,
-              "aurelia": 59.55
+              "seren": 42.85,
+              "lyra": 58.6,
+              "wind": 55.25,
+              "ezran": 62.1,
+              "solan": 55.1
             },
             {
-              "ice": 46.75,
-              "nyx": 43.3,
-              "wind": 37.75,
-              "kael": 46.85,
-              "weaken": 50.35,
-              "bjorn": 57.95,
-              "fire": 64.55000000000001,
-              "vael": 61.45
+              "ice": 12.5,
+              "nyx": 53.400000000000006,
+              "wind": 14.2,
+              "kael": 44.300000000000004,
+              "weaken": 59.050000000000004,
+              "bjorn": 23.200000000000003,
+              "vael": 28.500000000000004,
+              "fire": 68.15
             }
           ],
           "resonance": [
-            98.08864999999918,
-            82.84174999999955
+            79.64419999999984,
+            95.24675000000016
           ],
           "hands": [
             [
@@ -2717,12 +2165,12 @@
                 "uid": 7
               },
               {
-                "id": "lyra",
-                "uid": 31
+                "id": "fire",
+                "uid": 11
               },
               {
-                "id": "ezran",
-                "uid": 27
+                "id": "seren",
+                "uid": 24
               },
               {
                 "id": "solan",
@@ -2733,8 +2181,8 @@
                 "uid": 5
               },
               {
-                "id": "fire",
-                "uid": 11
+                "id": "aurelia",
+                "uid": 10
               }
             ],
             [
@@ -2747,61 +2195,61 @@
                 "uid": 12
               },
               {
-                "id": "kael",
-                "uid": 25
+                "id": "ice",
+                "uid": 19
+              },
+              {
+                "id": "vael",
+                "uid": 15
+              },
+              {
+                "id": "vael",
+                "uid": 5
               },
               {
                 "id": "nyx",
-                "uid": 24
-              },
-              {
-                "id": "wind",
-                "uid": 26
-              },
-              {
-                "id": "nyx",
-                "uid": 22
+                "uid": 18
               }
             ]
           ],
           "piles": [
             [
-              "seren",
-              "seren",
-              "lyra"
+              "ezran"
             ],
             [
-              "weaken",
-              "nyx",
-              "fire",
-              "ice",
-              "vael",
-              "kael"
+              "wind",
+              "kael",
+              "bjorn",
+              "nyx"
             ]
           ],
           "discards": [
             [
-              "ezran",
+              "lyra",
+              "seren",
+              "solan",
               "wind",
               "solan",
-              "aurelia",
-              "solan"
+              "lyra",
+              "ezran"
             ],
             [
-              "bjorn",
-              "vael"
+              "kael",
+              "weaken",
+              "nyx",
+              "fire"
             ]
           ],
           "cardDrawInfo": [
             {
-              "remaining": 3,
-              "discarded": 5,
-              "cycle": 3
+              "remaining": 1,
+              "discarded": 7,
+              "cycle": 2
             },
             {
-              "remaining": 6,
-              "discarded": 2,
-              "cycle": 3
+              "remaining": 4,
+              "discarded": 4,
+              "cycle": 2
             }
           ],
           "mulliganDone": [
@@ -2812,148 +2260,53 @@
         "eventsCount": 200,
         "eventsTail": [
           {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": -3.7350000000000327,
-            "toX": -1.0499999999999308,
-            "heroId": "lyra",
-            "id": 465,
-            "time": 58.25
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": -1.0499999999999308,
-            "targetId": 16,
-            "value": 36,
-            "id": 466,
-            "time": 58.25
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 2,
-            "x": 3.712500000000075,
-            "targetId": 23,
-            "value": 38,
-            "id": 467,
-            "time": 58.650000000000006
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": -2.1950000000000283,
-            "targetId": 22,
-            "value": 58,
-            "id": 468,
-            "time": 58.85
-          },
-          {
             "type": "hit",
             "side": 1,
             "lane": 2,
-            "x": 2.6862499999999687,
-            "targetId": 24,
-            "value": 32,
-            "id": 469,
-            "time": 58.95
-          },
-          {
-            "type": "projectile",
-            "side": 1,
-            "lane": 2,
-            "x": 6.365000000000051,
-            "toX": 2.6862499999999687,
-            "heroId": "vael",
-            "id": 470,
-            "time": 58.95
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 2,
-            "x": 2.6862499999999687,
-            "targetId": 24,
-            "value": 36,
-            "id": 471,
-            "time": 58.95
-          },
-          {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": -2.1950000000000283,
-            "toX": -1.0499999999999308,
-            "heroId": "ezran",
-            "id": 472,
-            "time": 59.1
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": -1.0499999999999308,
-            "targetId": 16,
-            "value": 38,
-            "id": 473,
-            "time": 59.1
-          },
-          {
-            "type": "skill",
-            "side": 1,
-            "lane": 2,
-            "x": 3.712500000000075,
-            "toX": 2.6862499999999687,
-            "heroId": "kael",
-            "label": "Băng Giáp",
-            "id": 474,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 451,
             "time": 59.45
           },
           {
-            "type": "projectile",
-            "side": 0,
-            "lane": 0,
-            "x": -3.7350000000000327,
-            "toX": -1.0499999999999308,
-            "heroId": "lyra",
-            "id": 475,
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 452,
             "time": 59.45
           },
           {
             "type": "hit",
             "side": 0,
-            "lane": 0,
-            "x": -1.0499999999999308,
-            "targetId": 16,
-            "value": 36,
-            "id": 476,
-            "time": 59.45
-          },
-          {
-            "type": "merge",
-            "side": 0,
             "lane": 2,
-            "x": 2.6862499999999687,
-            "toX": -10.5,
-            "heroId": "solan",
-            "value": 2,
-            "targetId": 31,
-            "id": 477,
+            "x": 2.6250000000000724,
+            "targetId": 16,
+            "value": 50,
+            "id": 453,
             "time": 59.5
           },
           {
-            "type": "merge",
-            "side": 0,
-            "lane": 1,
-            "x": -4.72500000000003,
-            "toX": -10.5,
-            "heroId": "solan",
-            "value": 2,
-            "targetId": 31,
-            "id": 478,
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 454,
+            "time": 59.5
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 455,
             "time": 59.5
           },
           {
@@ -2961,63 +2314,151 @@
             "side": 0,
             "lane": 1,
             "x": -10.5,
-            "heroId": "solan",
-            "id": 479,
+            "heroId": "ezran",
+            "id": 456,
             "time": 59.5
           },
           {
-            "type": "spawn",
+            "type": "hit",
             "side": 1,
-            "lane": 1,
-            "x": 12,
-            "heroId": "vael",
-            "id": 480,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 457,
+            "time": 59.550000000000004
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 458,
+            "time": 59.550000000000004
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 459,
+            "time": 59.6
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 460,
+            "time": 59.6
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 461,
             "time": 59.650000000000006
           },
           {
             "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": -1.0499999999999308,
-            "targetId": 16,
-            "value": 65,
-            "id": 481,
-            "time": 59.7
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 462,
+            "time": 59.650000000000006
           },
           {
-            "type": "skill",
-            "side": 0,
-            "lane": 0,
-            "x": -3.7350000000000327,
-            "toX": -1.0499999999999308,
-            "heroId": "lyra",
-            "label": "Mưa Tên",
-            "id": 482,
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 463,
             "time": 59.7
           },
           {
             "type": "hit",
-            "side": 0,
-            "lane": 1,
-            "x": 8.390000000000043,
-            "targetId": 29,
-            "value": 110,
-            "id": 483,
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 464,
+            "time": 59.7
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 465,
+            "time": 59.75
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 466,
+            "time": 59.75
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.4350000000000316,
+            "targetId": 15,
+            "value": 4,
+            "id": 467,
+            "time": 59.800000000000004
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 4,
+            "id": 468,
+            "time": 59.800000000000004
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "targetId": 17,
+            "value": 32,
+            "id": 469,
             "time": 59.900000000000006
           },
           {
-            "type": "skill",
+            "type": "death",
             "side": 0,
-            "lane": 1,
-            "x": 1.4349999999999714,
-            "toX": 8.390000000000043,
-            "heroId": "ezran",
-            "label": "Tinh Tiễn",
-            "id": 484,
+            "lane": 2,
+            "x": 1.5999999999999712,
+            "heroId": "solan",
+            "id": 470,
             "time": 59.900000000000006
           }
         ],
-        "mergeCount": 2
+        "mergeCount": 0
       }
     },
     {
@@ -3078,52 +2519,52 @@
           "uid": 7
         },
         {
-          "tick": 105,
+          "tick": 175,
           "kind": "play",
           "side": 0,
           "cardId": "aurelia",
-          "lane": 0,
+          "lane": 2,
           "x": -10.5,
           "uid": 8
         },
         {
-          "tick": 175,
+          "tick": 245,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 2,
+          "lane": 1,
           "x": -10.5,
           "uid": 9
         },
         {
-          "tick": 210,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 3
-        },
-        {
-          "tick": 280,
+          "tick": 315,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
-          "lane": 2,
+          "lane": 0,
           "x": -10.5,
           "uid": 2
         },
         {
-          "tick": 315,
+          "tick": 385,
           "kind": "cast",
           "side": 0,
           "cardId": "wind",
-          "lane": 0,
+          "lane": 2,
           "x": 2,
           "uid": 10
         },
         {
-          "tick": 350,
+          "tick": 490,
+          "kind": "play",
+          "side": 0,
+          "cardId": "seren",
+          "lane": 2,
+          "x": -10.5,
+          "uid": 12
+        },
+        {
+          "tick": 560,
           "kind": "play",
           "side": 0,
           "cardId": "lyra",
@@ -3132,247 +2573,163 @@
           "uid": 13
         },
         {
-          "tick": 420,
+          "tick": 630,
           "kind": "play",
           "side": 0,
-          "cardId": "seren",
+          "cardId": "ezran",
           "lane": 0,
           "x": -10.5,
-          "uid": 12
+          "uid": 3
         },
         {
-          "tick": 490,
+          "tick": 735,
           "kind": "play",
           "side": 0,
           "cardId": "aurelia",
-          "lane": 2,
+          "lane": 0,
           "x": -10.5,
           "uid": 15
         },
         {
-          "tick": 560,
-          "kind": "play",
-          "side": 0,
-          "cardId": "solan",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 16
-        },
-        {
-          "tick": 595,
+          "tick": 805,
           "kind": "play",
           "side": 0,
           "cardId": "lyra",
           "lane": 2,
           "x": -10.5,
+          "uid": 16
+        },
+        {
+          "tick": 875,
+          "kind": "play",
+          "side": 0,
+          "cardId": "lyra",
+          "lane": 1,
+          "x": -10.5,
           "uid": 17
         },
         {
-          "tick": 630,
+          "tick": 945,
           "kind": "play",
           "side": 0,
           "cardId": "solan",
           "lane": 0,
           "x": -10.5,
           "uid": 18
-        },
-        {
-          "tick": 687,
-          "kind": "pulse",
-          "side": 0,
-          "cardId": "",
-          "lane": 1,
-          "x": 0
-        },
-        {
-          "tick": 700,
-          "kind": "play",
-          "side": 0,
-          "cardId": "lyra",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 19
-        },
-        {
-          "tick": 735,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 20
-        },
-        {
-          "tick": 770,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 1,
-          "x": 2,
-          "uid": 21
-        },
-        {
-          "tick": 840,
-          "kind": "play",
-          "side": 0,
-          "cardId": "seren",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 22
-        },
-        {
-          "tick": 910,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 4
-        },
-        {
-          "tick": 980,
-          "kind": "play",
-          "side": 0,
-          "cardId": "seren",
-          "lane": 1,
-          "x": -10.5,
-          "uid": 23
-        },
-        {
-          "tick": 1050,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 25
-        },
-        {
-          "tick": 1089,
-          "kind": "pulse",
-          "side": 0,
-          "cardId": "",
-          "lane": 1,
-          "x": 0
-        },
-        {
-          "tick": 1120,
-          "kind": "play",
-          "side": 0,
-          "cardId": "ezran",
-          "lane": 2,
-          "x": -10.5,
-          "uid": 26
-        },
-        {
-          "tick": 1155,
-          "kind": "play",
-          "side": 0,
-          "cardId": "solan",
-          "lane": 0,
-          "x": -10.5,
-          "uid": 24
-        },
-        {
-          "tick": 1190,
-          "kind": "cast",
-          "side": 0,
-          "cardId": "wind",
-          "lane": 1,
-          "x": 2,
-          "uid": 27
         }
       ],
       "expected": {
         "snapshot": {
-          "tick": 1200,
-          "phase": "playing",
+          "tick": 946,
+          "phase": "ended",
           "mana": [
-            1,
-            1
+            1.11,
+            2.11
           ],
           "cores": [
-            1500,
+            0,
             1500
           ],
-          "rng": 4285431704,
-          "winner": null,
+          "rng": 2634460571,
+          "winner": 1,
           "units": [
             {
-              "id": 14,
-              "heroId": "aurelia",
+              "id": 7,
+              "heroId": "nyx",
+              "side": 1,
+              "lane": 1,
+              "x": -12.575,
+              "previousX": -12.574999999999987,
+              "hp": 179,
+              "maxHp": 468,
+              "shield": 0,
+              "attack": 95.04000000000002,
+              "range": 1.05,
+              "speed": 1.5,
+              "attackCd": 0.8260869565217391,
+              "skillCd": 4.500000000000012,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 13.05,
+              "attackAt": 47.300000000000004,
+              "skillAt": 43.800000000000004,
+              "state": "attack",
+              "star": 2,
+              "baseMaxHp": 468,
+              "baseAttack": 86.4
+            },
+            {
+              "id": 9,
+              "heroId": "bjorn",
+              "side": 1,
+              "lane": 1,
+              "x": -12.4625,
+              "previousX": -12.462499999999947,
+              "hp": 420,
+              "maxHp": 420,
+              "shield": 0,
+              "attack": 37.400000000000006,
+              "range": 1.1,
+              "speed": 0.95,
+              "attackCd": 0.9934782608695651,
+              "skillCd": 4.500000000000012,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 18.35,
+              "attackAt": 47.25,
+              "skillAt": 43.800000000000004,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 420,
+              "baseAttack": 34
+            },
+            {
+              "id": 10,
+              "heroId": "kael",
+              "side": 1,
+              "lane": 0,
+              "x": -0.75,
+              "previousX": -0.7499999999999308,
+              "hp": 221.28,
+              "maxHp": 648,
+              "shield": 0,
+              "attack": 35.2,
+              "range": 1.15,
+              "speed": 0.75,
+              "attackCd": 0.5499999999999992,
+              "skillCd": 4.399999999999985,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 23.900000000000002,
+              "attackAt": 46.45,
+              "skillAt": 41.7,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 540,
+              "baseAttack": 32
+            },
+            {
+              "id": 11,
+              "heroId": "seren",
               "side": 0,
               "lane": 2,
-              "x": 6.068,
-              "previousX": 6.023999999999959,
-              "hp": 25,
-              "maxHp": 230,
-              "shield": 0,
-              "attack": 23,
-              "range": 3.5,
-              "speed": 0.88,
-              "attackCd": -0.800000000000001,
-              "skillCd": 1.5000000000000209,
+              "x": 2.46,
+              "previousX": 2.4250000000000376,
+              "hp": 580,
+              "maxHp": 580,
+              "shield": 30,
+              "attack": 28,
+              "range": 1.2,
+              "speed": 0.7,
+              "attackCd": -22.300000000000182,
+              "skillCd": -18.800000000000125,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
               "born": 24.5,
-              "attackAt": 57.800000000000004,
-              "skillAt": 53.5,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 230,
-              "baseAttack": 23,
-              "weakenUntil": 41.050000000000004,
-              "weakenFactor": 0.7,
-              "slowEffects": []
-            },
-            {
-              "id": 20,
-              "heroId": "lyra",
-              "side": 0,
-              "lane": 2,
-              "x": 5.219,
-              "previousX": 5.163999999999968,
-              "hp": 73.25,
-              "maxHp": 333,
-              "shield": 70,
-              "attack": 64.17,
-              "range": 4.6,
-              "speed": 1.1,
-              "attackCd": 0.04999999999999946,
-              "skillCd": -8.249999999999964,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 35,
-              "attackAt": 58.85,
-              "skillAt": 44.25,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 333,
-              "baseAttack": 55.800000000000004,
-              "slowEffects": []
-            },
-            {
-              "id": 23,
-              "heroId": "seren",
-              "side": 0,
-              "lane": 0,
-              "x": 2.1,
-              "previousX": 2.0650000000000306,
-              "hp": 696,
-              "maxHp": 696,
-              "shield": 90,
-              "attack": 28,
-              "range": 1.2,
-              "speed": 0.7,
-              "attackCd": -17.500000000000114,
-              "skillCd": -14.000000000000059,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 42,
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
@@ -3381,161 +2738,140 @@
               "baseAttack": 28
             },
             {
-              "id": 27,
-              "heroId": "seren",
-              "side": 0,
-              "lane": 1,
-              "x": -3.7065,
-              "previousX": -3.7414999999999736,
-              "hp": 696,
-              "maxHp": 696,
-              "shield": 128,
-              "attack": 28,
-              "range": 1.2,
-              "speed": 0.7,
-              "attackCd": -4.099999999999994,
-              "skillCd": 2.050000000000008,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 49,
-              "attackAt": 54.400000000000006,
-              "skillAt": 53.050000000000004,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 580,
-              "baseAttack": 28,
-              "slowEffects": []
-            },
-            {
-              "id": 28,
+              "id": 13,
               "heroId": "ezran",
               "side": 0,
               "lane": 0,
-              "x": -2.25,
-              "previousX": -2.3050000000000286,
-              "hp": 360,
-              "maxHp": 360,
-              "shield": 90,
-              "attack": 68.30999999999999,
-              "range": 4.5,
-              "speed": 1.1,
-              "attackCd": -6.999999999999983,
-              "skillCd": -3.4999999999999902,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 52.5,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 360,
-              "baseAttack": 59.4
-            },
-            {
-              "id": 29,
-              "heroId": "kael",
-              "side": 1,
-              "lane": 0,
-              "x": 9.7875,
-              "previousX": 9.82500000000002,
-              "hp": 707.7,
-              "maxHp": 972,
-              "shield": 0,
-              "attack": 57.6,
-              "range": 1.15,
-              "speed": 0.75,
-              "attackCd": 0.9499999999999995,
-              "skillCd": -0.39999999999999414,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 55.650000000000006,
-              "attackAt": 59.550000000000004,
-              "skillAt": -10,
-              "state": "move",
-              "star": 2,
-              "baseMaxHp": 972,
-              "baseAttack": 57.6
-            },
-            {
-              "id": 30,
-              "heroId": "ezran",
-              "side": 0,
-              "lane": 2,
-              "x": -6.1,
-              "previousX": -6.1550000000000225,
-              "hp": 200,
+              "x": -1.865,
+              "previousX": -1.865000000000028,
+              "hp": 134.75,
               "maxHp": 200,
-              "shield": 160,
+              "shield": 0,
               "attack": 37.949999999999996,
               "range": 4.5,
               "speed": 1.1,
-              "attackCd": -3.4999999999999956,
-              "skillCd": 5.842548667089886e-15,
+              "attackCd": 1,
+              "skillCd": 7.000000000000002,
+              "slowUntil": 47.95,
+              "slowFactor": 0.85,
+              "stunUntil": 37.550000000000004,
+              "born": 31.5,
+              "attackAt": 47.2,
+              "skillAt": 46.800000000000004,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 200,
+              "baseAttack": 33,
+              "slowEffects": [
+                {
+                  "factor": 0.85,
+                  "until": 47.95
+                }
+              ]
+            },
+            {
+              "id": 14,
+              "heroId": "aurelia",
+              "side": 0,
+              "lane": 0,
+              "x": -3.768,
+              "previousX": -3.7680000000000096,
+              "hp": 230,
+              "maxHp": 230,
+              "shield": 40,
+              "attack": 23,
+              "range": 3.5,
+              "speed": 0.88,
+              "attackCd": 1.3499999999999999,
+              "skillCd": 1.650000000000021,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 56,
+              "born": 36.75,
+              "attackAt": 47.25,
+              "skillAt": 40.95,
+              "state": "attack",
+              "star": 1,
+              "baseMaxHp": 230,
+              "baseAttack": 23
+            },
+            {
+              "id": 15,
+              "heroId": "lyra",
+              "side": 0,
+              "lane": 2,
+              "x": -2.745,
+              "previousX": -2.80000000000003,
+              "hp": 185,
+              "maxHp": 185,
+              "shield": 40,
+              "attack": 35.65,
+              "range": 4.6,
+              "speed": 1.1,
+              "attackCd": -6.549999999999985,
+              "skillCd": -3.049999999999992,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 40.25,
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
               "star": 1,
-              "baseMaxHp": 200,
-              "baseAttack": 33
+              "baseMaxHp": 185,
+              "baseAttack": 31
             },
             {
-              "id": 31,
-              "heroId": "solan",
-              "side": 0,
-              "lane": 0,
-              "x": -8.025,
-              "previousX": -8.080000000000013,
-              "hp": 360,
-              "maxHp": 360,
-              "shield": 160,
-              "attack": 38,
-              "range": 1.05,
-              "speed": 1.1,
-              "attackCd": -1.7500000000000009,
-              "skillCd": 1.7500000000000069,
+              "id": 16,
+              "heroId": "zhar",
+              "side": 1,
+              "lane": 2,
+              "x": 8.1975,
+              "previousX": 8.229999999999926,
+              "hp": 816,
+              "maxHp": 816,
+              "shield": 0,
+              "attack": 37.400000000000006,
+              "range": 1.25,
+              "speed": 0.65,
+              "attackCd": -5.349999999999989,
+              "skillCd": -1.8499999999999952,
               "slowUntil": 0,
               "slowFactor": 1,
               "stunUntil": 0,
-              "born": 57.75,
+              "born": 41.5,
+              "attackAt": -10,
+              "skillAt": -10,
+              "state": "move",
+              "star": 1,
+              "baseMaxHp": 680,
+              "baseAttack": 34
+            },
+            {
+              "id": 18,
+              "heroId": "solan",
+              "side": 0,
+              "lane": 0,
+              "x": -10.445,
+              "previousX": -10.5,
+              "hp": 360,
+              "maxHp": 360,
+              "shield": 90,
+              "attack": 38,
+              "range": 1.05,
+              "speed": 1.1,
+              "attackCd": 0.45,
+              "skillCd": 3.95,
+              "slowUntil": 0,
+              "slowFactor": 1,
+              "stunUntil": 0,
+              "born": 47.25,
               "attackAt": -10,
               "skillAt": -10,
               "state": "move",
               "star": 1,
               "baseMaxHp": 360,
               "baseAttack": 38
-            },
-            {
-              "id": 32,
-              "heroId": "vael",
-              "side": 1,
-              "lane": 0,
-              "x": 11.425,
-              "previousX": 11.482500000000007,
-              "hp": 220,
-              "maxHp": 220,
-              "shield": 0,
-              "attack": 36,
-              "range": 4.4,
-              "speed": 1.15,
-              "attackCd": -0.29999999999999993,
-              "skillCd": 3.200000000000003,
-              "slowUntil": 0,
-              "slowFactor": 1,
-              "stunUntil": 0,
-              "born": 59.25,
-              "attackAt": -10,
-              "skillAt": -10,
-              "state": "move",
-              "star": 1,
-              "baseMaxHp": 220,
-              "baseAttack": 36
             }
           ],
           "towers": [
@@ -3546,16 +2882,16 @@
               "x": -9,
               "hp": 400,
               "maxHp": 400,
-              "cooldown": -24.500000000000213
+              "cooldown": -47.29999999999945
             },
             {
               "id": "0-1",
               "side": 0,
               "lane": 1,
               "x": -9,
-              "hp": 400,
+              "hp": 0,
               "maxHp": 400,
-              "cooldown": -3.6999999999999957
+              "cooldown": 0.6999999999999995
             },
             {
               "id": "0-2",
@@ -3564,54 +2900,54 @@
               "x": -9,
               "hp": 400,
               "maxHp": 400,
-              "cooldown": -59.99999999999873
+              "cooldown": -34.000000000000206
             },
             {
               "id": "1-0",
               "side": 1,
               "lane": 0,
               "x": 9,
-              "hp": 0,
+              "hp": 400,
               "maxHp": 400,
-              "cooldown": 1.2
+              "cooldown": -12.050000000000038
             },
             {
               "id": "1-1",
               "side": 1,
               "lane": 1,
               "x": 9,
-              "hp": 336.35,
+              "hp": 400,
               "maxHp": 400,
-              "cooldown": -23.800000000000203
+              "cooldown": -47.29999999999945
             },
             {
               "id": "1-2",
               "side": 1,
               "lane": 2,
               "x": 9,
-              "hp": 0,
+              "hp": 331,
               "maxHp": 400,
-              "cooldown": 0.09999999999999946
+              "cooldown": -10.850000000000021
             }
           ],
           "stats": [
             {
-              "deployed": 20,
-              "kills": 8,
-              "damage": 4167.67,
-              "healed": 192.39999999999955,
-              "skills": 29,
-              "towers": 2,
-              "spent": 66
+              "deployed": 12,
+              "kills": 0,
+              "damage": 873.0500000000002,
+              "healed": 0.15000000000000002,
+              "skills": 9,
+              "towers": 0,
+              "spent": 36
             },
             {
-              "deployed": 12,
+              "deployed": 6,
               "kills": 7,
-              "damage": 3707.041666666665,
-              "healed": 65,
-              "skills": 26,
-              "towers": 0,
-              "spent": 66
+              "damage": 4050.399999999999,
+              "healed": 0,
+              "skills": 14,
+              "towers": 1,
+              "spent": 35
             }
           ],
           "ruleset": "arena-v2",
@@ -3632,27 +2968,27 @@
           "spellZones": [],
           "cooldowns": [
             {
-              "seren": 50.8,
-              "lyra": 36.8,
-              "aurelia": 26.3,
-              "solan": 59.55,
-              "ezran": 57.8,
-              "wind": 67.5
+              "seren": 27.1,
+              "lyra": 46.35,
+              "aurelia": 39.35,
+              "solan": 49.85,
+              "wind": 27.25,
+              "ezran": 34.1
             },
             {
-              "fire": 54.150000000000006,
-              "kael": 57.45,
-              "bjorn": 40.45,
-              "nyx": 47.35,
-              "vael": 61.05,
-              "ice": 62.050000000000004,
-              "weaken": 48.65,
-              "wind": 41
+              "fire": 14.5,
+              "nyx": 15.65,
+              "bjorn": 20.950000000000003,
+              "kael": 26.500000000000004,
+              "ice": 37.55,
+              "weaken": 44.5,
+              "wind": 52.85,
+              "zhar": 44.1
             }
           ],
           "resonance": [
-            34.808000000000085,
-            100
+            69.61675000000074,
+            33.48650000000021
           ],
           "hands": [
             [
@@ -3661,16 +2997,16 @@
                 "uid": 14
               },
               {
-                "id": "lyra",
-                "uid": 29
-              },
-              {
                 "id": "fire",
                 "uid": 11
               },
               {
                 "id": "solan",
-                "uid": 28
+                "uid": 19
+              },
+              {
+                "id": "ezran",
+                "uid": 4
               },
               {
                 "id": "solan",
@@ -3683,20 +3019,20 @@
             ],
             [
               {
-                "id": "zhar",
-                "uid": 11
-              },
-              {
                 "id": "nyx",
-                "uid": 22
+                "uid": 17
               },
               {
-                "id": "bjorn",
-                "uid": 25
+                "id": "weaken",
+                "uid": 15
               },
               {
-                "id": "ice",
-                "uid": 26
+                "id": "kael",
+                "uid": 3
+              },
+              {
+                "id": "vael",
+                "uid": 10
               },
               {
                 "id": "zhar",
@@ -3711,41 +3047,41 @@
           "piles": [
             [
               "seren",
-              "lyra",
-              "aurelia"
+              "wind",
+              "ezran",
+              "seren"
             ],
             [
-              "fire",
-              "wind",
-              "kael",
-              "weaken",
               "nyx",
+              "kael",
+              "bjorn",
+              "fire",
+              "ice",
               "nyx"
             ]
           ],
           "discards": [
             [
-              "seren",
-              "ezran",
-              "ezran",
-              "solan",
-              "wind"
+              "aurelia",
+              "lyra",
+              "lyra",
+              "solan"
             ],
             [
-              "kael",
-              "vael"
+              "zhar",
+              "wind"
             ]
           ],
           "cardDrawInfo": [
             {
-              "remaining": 3,
-              "discarded": 5,
-              "cycle": 3
+              "remaining": 4,
+              "discarded": 4,
+              "cycle": 2
             },
             {
               "remaining": 6,
               "discarded": 2,
-              "cycle": 3
+              "cycle": 2
             }
           ],
           "mulliganDone": [
@@ -3756,92 +3092,170 @@
         "eventsCount": 200,
         "eventsTail": [
           {
-            "type": "projectile",
-            "side": 0,
+            "type": "hit",
+            "side": 1,
             "lane": 2,
-            "x": 3.9539999999999735,
-            "toX": 9,
-            "heroId": "lyra",
-            "id": 528,
-            "time": 56.45
+            "x": 3.920000000000038,
+            "targetId": 11,
+            "value": 60,
+            "id": 199,
+            "time": 45.1
           },
           {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 7.54274999999997,
-            "targetId": 19,
-            "value": 27,
-            "id": 529,
-            "time": 56.550000000000004
+            "type": "core",
+            "side": 0,
+            "lane": 1,
+            "x": -14,
+            "value": 37,
+            "id": 200,
+            "time": 45.150000000000006
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 1,
+            "x": -14,
+            "value": 95,
+            "id": 201,
+            "time": 45.6
           },
           {
             "type": "projectile",
-            "side": 1,
+            "side": 0,
             "lane": 0,
-            "x": 9,
-            "toX": 7.54274999999997,
-            "id": 530,
-            "time": 56.550000000000004
-          },
-          {
-            "type": "tower",
-            "side": 1,
-            "lane": 0,
-            "x": 9,
-            "label": "TRỤ ĐÃ SỤP ĐỔ",
-            "id": 531,
-            "time": 56.75
+            "x": -3.7680000000000096,
+            "toX": -0.7499999999999308,
+            "heroId": "aurelia",
+            "id": 202,
+            "time": 45.85
           },
           {
             "type": "hit",
             "side": 0,
             "lane": 0,
-            "x": 10.575000000000014,
-            "targetId": 29,
-            "value": 128,
-            "id": 532,
-            "time": 57.550000000000004
+            "x": -0.7499999999999308,
+            "targetId": 10,
+            "value": 23,
+            "id": 203,
+            "time": 45.85
+          },
+          {
+            "type": "projectile",
+            "side": 0,
+            "lane": 0,
+            "x": -1.865000000000028,
+            "toX": -0.7499999999999308,
+            "heroId": "ezran",
+            "id": 204,
+            "time": 46.1
+          },
+          {
+            "type": "hit",
+            "side": 0,
+            "lane": 0,
+            "x": -0.7499999999999308,
+            "targetId": 10,
+            "value": 38,
+            "id": 205,
+            "time": 46.1
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 1,
+            "x": -14,
+            "value": 37,
+            "id": 206,
+            "time": 46.2
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 1,
+            "x": -14,
+            "value": 95,
+            "id": 207,
+            "time": 46.45
+          },
+          {
+            "type": "hit",
+            "side": 1,
+            "lane": 0,
+            "x": -1.865000000000028,
+            "targetId": 13,
+            "value": 35,
+            "id": 208,
+            "time": 46.45
+          },
+          {
+            "type": "hit",
+            "side": 0,
+            "lane": 0,
+            "x": -0.7499999999999308,
+            "targetId": 10,
+            "value": 110,
+            "id": 209,
+            "time": 46.800000000000004
           },
           {
             "type": "skill",
             "side": 0,
             "lane": 0,
-            "x": 8.367749999999965,
-            "toX": 10.575000000000014,
-            "heroId": "solan",
-            "label": "Nhật Trảm",
-            "id": 533,
-            "time": 57.550000000000004
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 2,
-            "x": 5.055999999999968,
-            "targetId": 14,
-            "value": 27,
-            "id": 534,
-            "time": 57.550000000000004
-          },
-          {
-            "type": "projectile",
-            "side": 1,
-            "lane": 2,
-            "x": 9,
-            "toX": 5.055999999999968,
-            "id": 535,
-            "time": 57.550000000000004
+            "x": -1.865000000000028,
+            "toX": -0.7499999999999308,
+            "heroId": "ezran",
+            "label": "Tinh Tiễn",
+            "id": 210,
+            "time": 46.800000000000004
           },
           {
             "type": "projectile",
             "side": 0,
-            "lane": 2,
-            "x": 3.9539999999999735,
-            "toX": 9,
-            "heroId": "lyra",
-            "id": 536,
-            "time": 57.650000000000006
+            "lane": 0,
+            "x": -1.865000000000028,
+            "toX": -0.7499999999999308,
+            "heroId": "ezran",
+            "id": 211,
+            "time": 47.2
+          },
+          {
+            "type": "hit",
+            "side": 0,
+            "lane": 0,
+            "x": -0.7499999999999308,
+            "targetId": 10,
+            "value": 38,
+            "id": 212,
+            "time": 47.2
+          },
+          {
+            "type": "core",
+            "side": 0,
+            "lane": 1,
+            "x": -14,
+            "value": 37,
+            "id": 213,
+            "time": 47.25
+          },
+          {
+            "type": "projectile",
+            "side": 0,
+            "lane": 0,
+            "x": -3.7680000000000096,
+            "toX": -0.7499999999999308,
+            "heroId": "aurelia",
+            "id": 214,
+            "time": 47.25
+          },
+          {
+            "type": "hit",
+            "side": 0,
+            "lane": 0,
+            "x": -0.7499999999999308,
+            "targetId": 10,
+            "value": 23,
+            "id": 215,
+            "time": 47.25
           },
           {
             "type": "spawn",
@@ -3849,107 +3263,28 @@
             "lane": 0,
             "x": -10.5,
             "heroId": "solan",
-            "id": 537,
-            "time": 57.75
+            "id": 216,
+            "time": 47.25
           },
           {
-            "type": "projectile",
-            "side": 0,
-            "lane": 2,
-            "x": 5.055999999999968,
-            "toX": 9,
-            "heroId": "aurelia",
-            "id": 538,
-            "time": 57.800000000000004
-          },
-          {
-            "type": "hit",
-            "side": 1,
-            "lane": 0,
-            "x": 9.082749999999962,
-            "targetId": 19,
-            "value": 58,
-            "id": 539,
-            "time": 58.150000000000006
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": 10.125000000000018,
-            "targetId": 29,
-            "value": 68,
-            "id": 540,
-            "time": 58.2
-          },
-          {
-            "type": "projectile",
-            "side": 0,
-            "lane": 2,
-            "x": 3.9539999999999735,
-            "toX": 9,
-            "heroId": "lyra",
-            "id": 541,
-            "time": 58.85
-          },
-          {
-            "type": "tower",
-            "side": 1,
-            "lane": 2,
-            "x": 9,
-            "label": "TRỤ ĐÃ SỤP ĐỔ",
-            "id": 542,
-            "time": 58.85
-          },
-          {
-            "type": "hit",
-            "side": 0,
-            "lane": 0,
-            "x": 10.125000000000018,
-            "targetId": 29,
-            "value": 68,
-            "id": 543,
-            "time": 59.2
-          },
-          {
-            "type": "spawn",
-            "side": 1,
-            "lane": 0,
-            "x": 12,
-            "heroId": "vael",
-            "id": 544,
-            "time": 59.25
-          },
-          {
-            "type": "skill",
+            "type": "core",
             "side": 0,
             "lane": 1,
-            "x": 2,
-            "label": "Gió",
-            "id": 545,
-            "time": 59.5
+            "x": -14,
+            "value": 3,
+            "id": 217,
+            "time": 47.300000000000004
           },
           {
-            "type": "hit",
+            "type": "finish",
             "side": 1,
-            "lane": 0,
-            "x": 9.082749999999962,
-            "targetId": 19,
-            "value": 58,
-            "id": 546,
-            "time": 59.550000000000004
-          },
-          {
-            "type": "death",
-            "side": 0,
-            "lane": 0,
-            "x": 9.082749999999962,
-            "heroId": "solan",
-            "id": 547,
-            "time": 59.550000000000004
+            "lane": 1,
+            "x": 0,
+            "id": 218,
+            "time": 47.300000000000004
           }
         ],
-        "mergeCount": 4
+        "mergeCount": 2
       }
     },
     {

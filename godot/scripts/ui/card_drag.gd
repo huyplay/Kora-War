@@ -187,7 +187,7 @@ func _finish_drag(pos: Vector2) -> void:
 	if over_field and world is Vector3 and uid >= 0:
 		var err: String = controller.command_play_card(uid, world as Vector3)
 		if err == "":
-			_animate_valid_drop_ghost(pos, cv)
+			_animate_valid_drop_ghost(pos, cv, world as Vector3)
 			return
 		if hud_toast.is_valid():
 			hud_toast.call(err)
@@ -226,27 +226,80 @@ func _hide_previews() -> void:
 		arena.hide_hero_preview()
 
 
-func _animate_valid_drop_ghost(drop_pos: Vector2, src_cv: CardView) -> void:
+func _animate_valid_drop_ghost(drop_pos: Vector2, src_cv: CardView, world_pos: Vector3 = Vector3.ZERO) -> void:
 	var accent_col: Color = Color("#38BDF8")
-	if src_cv != null and is_instance_valid(src_cv) and GameData != null:
-		if src_cv.is_spell:
-			var sp: Dictionary = GameData.get_spell(src_cv.card_id)
-			accent_col = Color(str(sp.get("color", "#38BDF8")))
-		else:
-			var h: Dictionary = GameData.get_hero(src_cv.card_id)
-			var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
-			accent_col = Color(str(org.get("color", "#38BDF8")))
-	if ghost_layer != null and is_instance_valid(ghost_layer):
-		UiFx.spawn_shockwave_sparks(ghost_layer, drop_pos, accent_col, 16)
+	var is_sp: bool = false
+	if src_cv != null and is_instance_valid(src_cv):
+		is_sp = src_cv.is_spell
+		if GameData != null:
+			if is_sp:
+				var sp: Dictionary = GameData.get_spell(src_cv.card_id)
+				accent_col = Color(str(sp.get("color", "#38BDF8")))
+			else:
+				var h: Dictionary = GameData.get_hero(src_cv.card_id)
+				var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
+				accent_col = Color(str(org.get("color", "#38BDF8")))
+
+	var target_screen: Vector2 = drop_pos
+	if is_sp and camera_rig != null and camera_rig.cam != null and not camera_rig.cam.is_position_behind(world_pos):
+		target_screen = camera_rig.cam.unproject_position(world_pos)
+
+	if is_sp and ghost_layer != null and is_instance_valid(ghost_layer):
+		_spawn_spell_throw_flight(_origin_pos, target_screen, accent_col)
+	elif ghost_layer != null and is_instance_valid(ghost_layer):
+		UiFx.spawn_shockwave_sparks(ghost_layer, target_screen, accent_col, 16)
+
 	if _ghost != null and is_instance_valid(_ghost):
 		var g: CardView = _ghost
 		_ghost = null
 		g.pivot_offset = g.custom_minimum_size * 0.5
+		var shrink_dur: float = 0.09 if is_sp else 0.13
 		var tw: Tween = g.create_tween().set_parallel(true)
-		tw.tween_property(g, "position", drop_pos - g.custom_minimum_size * 0.5, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(g, "scale", Vector2(0.08, 0.08), 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		tw.tween_property(g, "modulate:a", 0.0, 0.13)
+		tw.tween_property(g, "position", drop_pos - g.custom_minimum_size * 0.5, shrink_dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(g, "scale", Vector2(0.08, 0.08), shrink_dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(g, "modulate:a", 0.0, shrink_dur)
 		tw.chain().tween_callback(g.queue_free)
+
+
+func _spawn_spell_throw_flight(from_pos: Vector2, to_pos: Vector2, accent_col: Color) -> void:
+	if ghost_layer == null or not is_instance_valid(ghost_layer):
+		return
+	var proj: Control = Control.new()
+	proj.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	proj.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	proj.z_index = 96
+	ghost_layer.add_child(proj)
+
+	var start_pt: Vector2 = from_pos if from_pos.length_squared() > 1.0 else to_pos + Vector2(0.0, 180.0)
+	var ctrl_pt: Vector2 = (start_pt + to_pos) * 0.5 + Vector2(0.0, -58.0)
+	var prog: Array[float] = [0.0]
+	var col_cap: Color = accent_col
+	proj.draw.connect(func() -> void:
+		var u: float = clampf(prog[0], 0.0, 1.0)
+		var pos_now: Vector2 = start_pt.lerp(ctrl_pt, u).lerp(ctrl_pt.lerp(to_pos, u), u)
+		var prev_u: float = maxf(0.0, u - 0.18)
+		var pos_prev: Vector2 = start_pt.lerp(ctrl_pt, prev_u).lerp(ctrl_pt.lerp(to_pos, prev_u), prev_u)
+		var fade: float = 1.0 - maxf(0.0, (u - 0.80) / 0.20) * 0.35
+		# Glowing trail ribbon
+		proj.draw_line(pos_prev, pos_now, Color(col_cap.r, col_cap.g, col_cap.b, 0.52 * fade), 11.0, true)
+		proj.draw_line(pos_prev, pos_now, Color(1.0, 0.98, 0.88, 0.78 * fade), 4.5, true)
+		# Mini arcane card-orb core
+		var r_orb: float = lerpf(16.0, 10.0, u)
+		proj.draw_circle(pos_now, r_orb * 1.45, Color(col_cap.r, col_cap.g, col_cap.b, 0.32 * fade))
+		proj.draw_circle(pos_now, r_orb, Color(col_cap.r, col_cap.g, col_cap.b, 0.92 * fade))
+		proj.draw_arc(pos_now, r_orb, 0.0, TAU, 24, Color("#FEF9C3"), 2.2, true)
+		proj.draw_circle(pos_now, r_orb * 0.45, Color(1.0, 1.0, 1.0, 0.96 * fade))
+	)
+	var tw: Tween = proj.create_tween()
+	tw.tween_method(func(v: float) -> void:
+		prog[0] = v
+		proj.queue_redraw()
+	, 0.0, 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ghost_layer):
+			UiFx.spawn_shockwave_sparks(ghost_layer, to_pos, col_cap, 18)
+		proj.queue_free()
+	)
 
 
 func _clear_ghost() -> void:

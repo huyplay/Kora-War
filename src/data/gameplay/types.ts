@@ -8,6 +8,8 @@ export interface SpellEffect {
   amount: number;
   duration?: number;
   cap?: number;
+  percentMaxHp?: number;
+  capPercentMaxHp?: number;
   stacking?: 'refresh' | 'ignore-active';
 }
 export interface SpellConfig {
@@ -37,6 +39,13 @@ export interface ArenaTier {
   required: number;
   effects: { kind: BuffKind; amount: number; duration?: number }[];
 }
+export interface ArenaPacingPhase {
+  fromSec: number;
+  manaPerSecond: number;
+  cardCooldown: number;
+  id: string;
+  label: string;
+}
 export interface ArenaConfig {
   heroCopies: number;
   spellCopies: number;
@@ -61,6 +70,11 @@ export interface ArenaConfig {
   ai: {
     mergeBonus: number;
   };
+  pacing?: {
+    phases: ArenaPacingPhase[];
+  };
+  spellStructureMultiplier?: number;
+  spells?: Partial<Record<SpellId, Partial<SpellConfig>>>;
 }
 export interface GameplayConfig {
   version: 1;

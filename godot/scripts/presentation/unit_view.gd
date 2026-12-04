@@ -18,10 +18,12 @@ var vfx: VfxPool = null
 var _shield_dome: MeshInstance3D = null
 var _bastion_ring: MeshInstance3D = null
 var _cc_prism: MeshInstance3D = null
+var _ice_block: MeshInstance3D = null
 var _haste_ring: MeshInstance3D = null
 var _boss_aura_ring: MeshInstance3D = null
 var _boss_marker: Node3D = null
 var is_boss: bool = false
+var _stun_spark_cd: float = 0.0
 var _motion_tw: Tween = null
 var _drop_tw: Tween = null
 var _drop_animating: bool = false
@@ -83,6 +85,25 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	cc_mat.albedo_color = Color(0.49, 0.83, 0.99, 0.52)
 	_cc_prism.material_override = cc_mat
 	add_child(_cc_prism)
+
+	# Translucent faceted cyan Ice Block encasing Frozen units
+	_ice_block = MeshInstance3D.new()
+	var ibm: BoxMesh = BoxMesh.new()
+	ibm.size = Vector3(1.05, model.resolved_height * 1.12, 1.05)
+	_ice_block.mesh = ibm
+	_ice_block.position = Vector3(0.0, model.resolved_height * 0.56, 0.0)
+	_ice_block.rotation_degrees = Vector3(0.0, 22.0, 0.0)
+	_ice_block.visible = false
+	var ice_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ice_mat.albedo_color = Color(0.45, 0.88, 1.0, 0.44)
+	ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice_mat.emission_enabled = true
+	ice_mat.emission = Color("#38BDF8")
+	ice_mat.emission_energy_multiplier = 0.85
+	ice_mat.roughness = 0.12
+	ice_mat.metallic = 0.1
+	_ice_block.material_override = ice_mat
+	add_child(_ice_block)
 
 	# Golden Haste Wind Ring
 	_haste_ring = MeshInstance3D.new()
@@ -151,6 +172,11 @@ func _process(delta: float) -> void:
 	_anim_clock += delta
 	if _cc_prism != null and _cc_prism.visible:
 		_cc_prism.rotation.y = _anim_clock * 2.4
+		if vfx != null:
+			_stun_spark_cd -= delta
+			if _stun_spark_cd <= 0.0:
+				_stun_spark_cd = 0.24
+				vfx.hit_spark(position + Vector3(randf_range(-0.22, 0.22), 0.35, randf_range(-0.18, 0.18)), Color("#FEF08A"))
 	if _bastion_ring != null:
 		var bs: float = 1.0 + sin(_anim_clock * 3.6) * 0.05
 		_bastion_ring.scale = Vector3(bs, 0.14, bs)
@@ -167,7 +193,7 @@ static func z_jitter(id_val: int) -> float:
 	return float(((id_val * 37) % 7) - 3) * 0.18
 
 
-func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
+func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float = -1.0) -> void:
 	if _dying:
 		return
 	var prev_x: float = float(unit.get("previousX", unit.get("x", 0.0)))
@@ -210,8 +236,11 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 		_shield_dome.visible = cur_sh > 1.0
 
 	var st: String = str(unit.get("state", "move"))
+	var is_frozen: bool = (sim_time >= 0.0 and float(unit.get("frozenUntil", 0.0)) > sim_time)
+	if _ice_block != null:
+		_ice_block.visible = is_frozen
 	if _cc_prism != null:
-		_cc_prism.visible = (st == "stunned")
+		_cc_prism.visible = (st == "stunned" and not is_frozen)
 	if _haste_ring != null:
 		_haste_ring.visible = float(unit.get("hasteFactor", 1.0)) > 1.05 and float(unit.get("hasteUntil", 0.0)) > _last_attack_at
 
@@ -350,6 +379,8 @@ func die() -> void:
 		_bastion_ring.visible = false
 	if _cc_prism != null:
 		_cc_prism.visible = false
+	if _ice_block != null:
+		_ice_block.visible = false
 	if _haste_ring != null:
 		_haste_ring.visible = false
 	if _boss_aura_ring != null:
@@ -382,6 +413,9 @@ func _apply_boss_visuals() -> void:
 	if _cc_prism != null:
 		_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
 		_cc_prism.scale = Vector3.ONE * 1.45
+	if _ice_block != null:
+		_ice_block.position = Vector3(0.0, model.resolved_height * 0.56, 0.0)
+		_ice_block.scale = Vector3.ONE * 1.45
 
 	if _boss_aura_ring == null:
 		_boss_aura_ring = MeshInstance3D.new()

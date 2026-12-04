@@ -1,5 +1,5 @@
 import type { ContentConfig } from './content';
-import { gameplayOf } from './gameplay/defaults';
+import { defaultArena, gameplayOf } from './gameplay/defaults';
 import { communicationOf } from './communication';
 import { presentationOf } from './presentation';
 
@@ -12,7 +12,7 @@ export interface RuleModuleDefinition {
 }
 const define = (id: string, name: string): RuleModuleDefinition =>
   Object.freeze({ id, name, schemaVersion: 1, migrations: Object.freeze({}) });
-export const RULE_MODULES = Object.freeze([
+export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   define('rules', 'Luật nền: mana, trụ, lõi, quá tải'),
   define('mana', 'Mana đầu trận'),
   define('deck', 'Deck, tay bài và đổi bài'),
@@ -30,7 +30,24 @@ export const RULE_MODULES = Object.freeze([
   define('items', 'Vật phẩm cửa hàng'),
   define('communication', 'Emoji và chat nhanh'),
   define('presentation', 'Đội hình hiển thị'),
-  define('arena', 'Arena v2: sao, liên kết trên sân, draft'),
+  Object.freeze({
+    id: 'arena',
+    name: 'Arena v2: sao, liên kết trên sân, draft, nhịp độ & phép',
+    schemaVersion: 2,
+    migrations: Object.freeze({
+      1: (data: unknown) => {
+        if (data === null || data === undefined) return data;
+        const d = data as Record<string, unknown>;
+        const def = defaultArena();
+        return {
+          ...d,
+          pacing: d.pacing ?? structuredClone(def.pacing),
+          spellStructureMultiplier: d.spellStructureMultiplier ?? def.spellStructureMultiplier,
+          spells: d.spells ?? structuredClone(def.spells),
+        };
+      },
+    }),
+  }),
 ]);
 export type RuleModuleId =
   | 'rules'

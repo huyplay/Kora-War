@@ -1,7 +1,7 @@
 import { SPELLS, type SpellId } from '../spells';
 import { defaultGameplay } from './defaults';
 import { deckError } from './deck';
-import type { GameplayConfig, TraitId } from './types';
+import type { GameplayConfig, SpellConfig, SpellEffect, TraitId } from './types';
 
 export function validateGameplay(value: unknown, maxMana: number) {
   const g = value as GameplayConfig;
@@ -88,42 +88,53 @@ export function validateGameplay(value: unknown, maxMana: number) {
   for (const k of ['firstDecision', 'storyInterval', 'normalInterval', 'hardInterval'] as const)
     n(g.ai[k], `ai.${k}`, 0.05, 60);
   n(g.ai.threatDistance, 'ai.threatDistance', 1, 100);
+  const validateSpellEffect = (e: SpellEffect, path: string) => {
+    object(e, path, ['kind', 'amount', 'duration', 'cap', 'percentMaxHp', 'capPercentMaxHp', 'stacking']);
+    if (!['damage', 'heal', 'shield', 'slow', 'stun', 'freeze', 'push', 'weaken', 'haste'].includes(e.kind))
+      fail(`${path}.kind`);
+    n(
+      e.amount,
+      `${path}.amount`,
+      ['haste'].includes(e.kind) ? 0.05 : 0,
+      ['slow', 'weaken'].includes(e.kind) ? 1 : e.kind === 'haste' ? 5 : 10000,
+    );
+    if (['slow', 'stun', 'freeze', 'weaken', 'haste'].includes(e.kind))
+      n(e.duration, `${path}.duration`, 0.05, 60);
+    else if (e.duration !== undefined) n(e.duration, `${path}.duration`, 0, 60);
+    if (e.cap !== undefined) n(e.cap, `${path}.cap`);
+    if (e.percentMaxHp !== undefined) n(e.percentMaxHp, `${path}.percentMaxHp`, 0, 10);
+    if (e.capPercentMaxHp !== undefined) n(e.capPercentMaxHp, `${path}.capPercentMaxHp`, 0, 10);
+    if (e.stacking !== undefined && !['refresh', 'ignore-active'].includes(e.stacking))
+      fail(`${path}.stacking`);
+  };
+  const validateSpellFields = (s: Partial<SpellConfig>, id: SpellId, path: string, requireAll: boolean) => {
+    object(s, path, Object.keys(template.spells[id]));
+    if (requireAll || s.id !== undefined) {
+      if (s.id !== id) fail(path);
+    }
+    if ((requireAll || s.enabled !== undefined) && typeof s.enabled !== 'boolean') fail(path);
+    if ((requireAll || s.target !== undefined) && !['enemy', 'ally', 'all'].includes(s.target as string))
+      fail(path);
+    if ((requireAll || s.color !== undefined) && !/^#[a-f\d]{6}$/i.test(s.color as string)) fail(path);
+    for (const k of ['name', 'description', 'icon'] as const)
+      if (
+        (requireAll || s[k] !== undefined) &&
+        (typeof s[k] !== 'string' || !s[k]!.length || s[k]!.length > 1000)
+      )
+        fail(`${path}.${k}`);
+    if (requireAll || s.cost !== undefined) n(s.cost, `${path}.cost`, 0, maxMana, true);
+    if (requireAll || s.cooldown !== undefined) n(s.cooldown, `${path}.cooldown`, 0, 120);
+    if (requireAll || s.radius !== undefined) n(s.radius, `${path}.radius`, 0.05, 28);
+    if (requireAll || s.warning !== undefined) n(s.warning, `${path}.warning`, 0, 10);
+    if (requireAll || s.duration !== undefined) n(s.duration, `${path}.duration`, 0, 60);
+    if (requireAll || s.effects !== undefined) {
+      if (!Array.isArray(s.effects) || !s.effects.length || s.effects.length > 10) fail(`${path}.effects`);
+      for (const e of s.effects!) validateSpellEffect(e, `${path}.effect`);
+    }
+  };
   object(g.spells, 'spells', Object.keys(SPELLS));
   for (const id of Object.keys(SPELLS) as SpellId[]) {
-    const s = g.spells[id];
-    object(s, `spells.${id}`, Object.keys(template.spells[id]));
-    if (
-      s.id !== id ||
-      typeof s.enabled !== 'boolean' ||
-      !['enemy', 'ally', 'all'].includes(s.target) ||
-      !/^#[a-f\d]{6}$/i.test(s.color)
-    )
-      fail(`spells.${id}`);
-    for (const k of ['name', 'description', 'icon'] as const)
-      if (typeof s[k] !== 'string' || !s[k].length || s[k].length > 1000) fail(`spells.${id}.${k}`);
-    n(s.cost, `spells.${id}.cost`, 0, maxMana, true);
-    n(s.cooldown, `spells.${id}.cooldown`, 0, 120);
-    n(s.radius, `spells.${id}.radius`, 0.05, 28);
-    n(s.warning, `spells.${id}.warning`, 0, 10);
-    n(s.duration, `spells.${id}.duration`, 0, 60);
-    if (!Array.isArray(s.effects) || !s.effects.length || s.effects.length > 10) fail(`spells.${id}.effects`);
-    for (const e of s.effects) {
-      object(e, `spells.${id}.effect`, ['kind', 'amount', 'duration', 'cap', 'stacking']);
-      if (!['damage', 'heal', 'shield', 'slow', 'stun', 'freeze', 'push', 'weaken', 'haste'].includes(e.kind))
-        fail(`spells.${id}.effect.kind`);
-      n(
-        e.amount,
-        `spells.${id}.effect.amount`,
-        ['haste'].includes(e.kind) ? 0.05 : 0,
-        ['slow', 'weaken'].includes(e.kind) ? 1 : e.kind === 'haste' ? 5 : 10000,
-      );
-      if (['slow', 'stun', 'freeze', 'weaken', 'haste'].includes(e.kind))
-        n(e.duration, `spells.${id}.effect.duration`, 0.05, 60);
-      else if (e.duration !== undefined) n(e.duration, `spells.${id}.effect.duration`, 0, 60);
-      if (e.cap !== undefined) n(e.cap, `spells.${id}.effect.cap`);
-      if (e.stacking !== undefined && !['refresh', 'ignore-active'].includes(e.stacking))
-        fail(`spells.${id}.effect.stacking`);
-    }
+    validateSpellFields(g.spells[id], id, `spells.${id}`, true);
   }
   const validateSynergyEffects = (effects: unknown, path: string) => {
     if (!Array.isArray(effects) || effects.length > 10) fail(path);
@@ -199,6 +210,32 @@ export function validateGameplay(value: unknown, maxMana: number) {
       fail('arena.draft.order');
     object(a.ai, 'arena.ai', Object.keys(at.ai));
     n(a.ai.mergeBonus, 'arena.ai.mergeBonus', 0, 100);
+    if (a.pacing !== undefined) {
+      object(a.pacing, 'arena.pacing', ['phases']);
+      if (!Array.isArray(a.pacing.phases) || !a.pacing.phases.length || a.pacing.phases.length > 10)
+        fail('arena.pacing.phases');
+      let prevFrom = -1;
+      for (const p of a.pacing.phases) {
+        object(p, 'arena.pacing.phase', ['fromSec', 'manaPerSecond', 'cardCooldown', 'id', 'label']);
+        n(p.fromSec, 'arena.pacing.phase.fromSec', 0, 1800);
+        if (p.fromSec <= prevFrom) fail('arena.pacing.phase.fromSec');
+        prevFrom = p.fromSec;
+        n(p.manaPerSecond, 'arena.pacing.phase.manaPerSecond', 0, 100);
+        n(p.cardCooldown, 'arena.pacing.phase.cardCooldown', 0, 60);
+        if (typeof p.id !== 'string' || !p.id.length || p.id.length > 64) fail('arena.pacing.phase.id');
+        if (typeof p.label !== 'string' || !p.label.length || p.label.length > 100)
+          fail('arena.pacing.phase.label');
+      }
+    }
+    if (a.spellStructureMultiplier !== undefined)
+      n(a.spellStructureMultiplier, 'arena.spellStructureMultiplier', 0, 10);
+    if (a.spells !== undefined) {
+      object(a.spells, 'arena.spells', Object.keys(SPELLS));
+      for (const [id, override] of Object.entries(a.spells)) {
+        if (!override) fail(`arena.spells.${id}`);
+        validateSpellFields(override, id as SpellId, `arena.spells.${id}`, false);
+      }
+    }
   }
   for (const key of ['defaultCards', 'aiCards'] as const) {
     const error = deckError(d[key], g);

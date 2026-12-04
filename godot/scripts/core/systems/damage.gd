@@ -86,3 +86,56 @@ static func apply_healing(battle: BattleState, unit: Dictionary, amount: float) 
 			"value": int(round(value)),
 		})
 
+
+static func apply_tower_damage(
+	battle: BattleState,
+	tower: Dictionary,
+	amount: float,
+	side: int,
+) -> void:
+	var tower_hp: float = float(tower.get("hp", 0.0))
+	if tower_hp <= 0.0 or amount <= 0.0:
+		return
+	var val: float = minf(tower_hp, amount)
+	tower["hp"] = tower_hp - val
+	var ss: Dictionary = battle.stats[side]
+	ss["damage"] = float(ss.get("damage", 0.0)) + val
+	var res_cfg: Dictionary = battle.gameplay.get("resonance", {})
+	var res_cap: float = float(res_cfg.get("cap", 100.0))
+	var res_struct_gain: float = float(res_cfg.get("structureGain", 2.0))
+	battle.resonance[side] = minf(res_cap, battle.resonance[side] + res_struct_gain)
+	if float(tower["hp"]) <= 0.0:
+		ss["towers"] = int(ss.get("towers", 0)) + 1
+		battle.emit({
+			"type": "tower",
+			"side": int(tower.get("side", 0)),
+			"lane": int(tower.get("lane", 0)),
+			"x": float(tower.get("x", 0.0)),
+			"label": "TRỤ ĐÃ SỤP ĐỔ",
+		})
+
+
+static func apply_core_damage(
+	battle: BattleState,
+	victim: int,
+	lane: int,
+	x: float,
+	amount: float,
+	side: int,
+) -> void:
+	if amount <= 0.0:
+		return
+	var core_hp: float = battle.cores[victim]
+	var val: float = minf(core_hp, amount)
+	battle.cores[victim] = core_hp - val
+	var ss: Dictionary = battle.stats[side]
+	ss["damage"] = float(ss.get("damage", 0.0)) + val
+	battle.emit({
+		"type": "core",
+		"side": victim,
+		"lane": lane,
+		"x": x,
+		"value": int(round(val)),
+	})
+
+

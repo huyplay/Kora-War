@@ -68,16 +68,18 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	var next_mult: float = 1.0 + float(cur_lv) * 0.05
 
 	if is_sp:
-		var sp: Dictionary = GameData.get_spell(card_id)
+		var sp: Dictionary = GameData.arena_spell(card_id)
 		cost = int(sp.get("cost", 3))
 		title_txt = "Cấp %d · %s" % [cur_lv, str(sp.get("name", card_id))]
 		var tier_s: int = CardView.rarity_for_cost(cost)
-		rarity_txt = "%s · Phép Chiến Thuật" % CardView.rarity_name_vi(tier_s)
+		rarity_txt = "%s · Phép Chiến Thuật (Arena v2)" % CardView.rarity_name_vi(tier_s)
 		rarity_col = CardView.border_for_rarity(tier_s).lightened(0.25)
 		desc_txt = str(sp.get("description", ""))
+		var eff_row: Dictionary = _build_spell_effect_row(sp)
 		stat_rows = [
+			eff_row,
 			{ "group": "stat", "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost) },
-			{ "group": "stat", "icon": "bow", "label": "Bán kính tác dụng", "value": "%s m" % str(sp.get("radius", 2.5)) },
+			{ "group": "stat", "icon": "bow", "label": "Bán kính & Mục tiêu", "value": "%s m · %s" % [str(sp.get("radius", 2.5)), ("Đồng minh" if str(sp.get("target", "enemy")) == "ally" else "Kẻ địch")] },
 			{ "group": "stat", "icon": "cooldown", "label": "Hồi chiêu phép", "value": "%s giây" % str(sp.get("cooldown", 8)) },
 			{ "group": "stat", "icon": "star", "label": "Tinh thông Lò Rèn", "value": "Cấp %d → Cấp %d (+%d XP)" % [cur_lv, cur_lv + 1, cost * 50] },
 		]
@@ -293,7 +295,7 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 
 	var is_qa: bool = (QA != null and QA.active)
 	var h_prog: Array[float] = [0.32 if is_qa else 0.0]
-	var h_name: String = str(GameData.get_spell(card_id).get("name", card_id)) if DrawDeck.is_spell_id(card_id) else str(GameData.get_hero(card_id).get("name", card_id))
+	var h_name: String = str(GameData.arena_spell(card_id).get("name", card_id)) if DrawDeck.is_spell_id(card_id) else str(GameData.get_hero(card_id).get("name", card_id))
 	hammer_ctrl.draw.connect(func() -> void:
 		var u: float = clampf(h_prog[0], 0.0, 1.0)
 		var fade: float = 1.0 if is_qa else (1.0 - maxf(0.0, (u - 0.68) / 0.32))
@@ -359,6 +361,92 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 			hammer_ctrl.queue_redraw()
 		, h_prog[0], 1.0, 1.15)
 		htw.tween_callback(hammer_ctrl.queue_free)
+
+
+static func _fmt_num(v: float) -> String:
+	if absf(v - round(v)) < 0.05:
+		return str(int(round(v)))
+	return "%.1f" % v
+
+
+static func _build_spell_effect_row(sp: Dictionary) -> Dictionary:
+	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var struct_pct: int = int(round(float(arena_cfg.get("spellStructureMultiplier", 0.35)) * 100.0))
+	var sp_dur: float = float(sp.get("duration", 0.0))
+	var effects: Array = sp.get("effects", []) as Array
+
+	var dmg_amt: int = 0
+	var push_m: float = 0.0
+	var cc_txt: String = ""
+	var heal_amt: int = 0
+	var heal_pct: int = 0
+	var sh_amt: int = 0
+	var sh_pct: int = 0
+	var sh_cap_pct: int = 0
+	var wk_pct: int = 0
+	var hs_pct: int = 0
+	var eff_dur: float = 0.0
+
+	for e_var: Variant in effects:
+		if not (e_var is Dictionary):
+			continue
+		var eff: Dictionary = e_var as Dictionary
+		var kind: String = str(eff.get("kind", ""))
+		match kind:
+			"damage":
+				dmg_amt = int(round(float(eff.get("amount", 0))))
+			"push":
+				push_m = float(eff.get("amount", 0.0))
+			"stun":
+				cc_txt = "Choáng %ss" % _fmt_num(float(eff.get("duration", 0.0)))
+			"freeze":
+				cc_txt = "Đóng băng %ss" % _fmt_num(float(eff.get("duration", 0.0)))
+			"heal":
+				heal_amt = int(round(float(eff.get("amount", 0))))
+				heal_pct = int(round(float(eff.get("percentMaxHp", 0.0)) * 100.0))
+			"shield":
+				sh_amt = int(round(float(eff.get("amount", 0))))
+				sh_pct = int(round(float(eff.get("percentMaxHp", 0.0)) * 100.0))
+				sh_cap_pct = int(round(float(eff.get("capPercentMaxHp", 0.0)) * 100.0))
+			"weaken":
+				wk_pct = int(round((1.0 - float(eff.get("amount", 1.0))) * 100.0))
+				eff_dur = float(eff.get("duration", 0.0))
+			"haste":
+				hs_pct = int(round((float(eff.get("amount", 1.0)) - 1.0) * 100.0))
+				eff_dur = float(eff.get("duration", 0.0))
+
+	if heal_amt > 0 or heal_pct > 0:
+		var v_heal: String = ("%d + %d%% HP tối đa" % [heal_amt, heal_pct]) if heal_pct > 0 else ("%d HP" % heal_amt)
+		return { "group": "stat", "icon": "heart", "label": "Hồi phục vùng", "value": v_heal, "highlight": true }
+	if sh_amt > 0 or sh_pct > 0:
+		var v_sh: String = ("%d + %d%% HP tối đa" % [sh_amt, sh_pct]) if sh_pct > 0 else ("%d Lá chắn" % sh_amt)
+		if sh_cap_pct > 0:
+			v_sh += " (tối đa %d%%)" % sh_cap_pct
+		return { "group": "stat", "icon": "star", "label": "Lá chắn Aether", "value": v_sh, "highlight": true }
+	if wk_pct > 0:
+		return { "group": "stat", "icon": "sword", "label": "Suy yếu địch", "value": "-%d%% sát thương · %ss" % [wk_pct, _fmt_num(eff_dur)], "highlight": true }
+	if hs_pct > 0:
+		return { "group": "stat", "icon": "boot", "label": "Gia tốc đồng minh", "value": "+%d%% tốc đi & đánh · %ss" % [hs_pct, _fmt_num(eff_dur)], "highlight": true }
+	if sp_dur > 0.0:
+		return { "group": "stat", "icon": "sword", "label": "Sát thương đốt vùng", "value": "%d/s × %ss · %d%% trụ/lõi" % [dmg_amt, _fmt_num(sp_dur), struct_pct], "highlight": true }
+
+	var parts: Array[String] = []
+	if dmg_amt > 0:
+		parts.append("%d sát thương" % dmg_amt)
+	if dmg_amt >= 200:
+		parts.append("%d%% trụ/lõi" % struct_pct)
+	if push_m > 0.0:
+		parts.append("Đẩy %sm" % _fmt_num(push_m))
+	if cc_txt != "":
+		parts.append(cc_txt)
+	return {
+		"group": "stat",
+		"icon": "sword",
+		"label": "Hiệu ứng phép",
+		"value": " · ".join(parts) if not parts.is_empty() else str(sp.get("description", "")),
+		"highlight": true,
+	}
 
 
 static func _make_stat_icon(kind: String, col: Color) -> Control:

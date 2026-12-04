@@ -3,6 +3,7 @@ import { STEP } from '../../data/rules';
 import type { Battle } from '../Battle';
 import { isLane } from '../physics/lane-space';
 import type { Side } from '../types';
+import { applyCoreDamage, applyTowerDamage } from './damage';
 import { applySpellEffect } from './spell-effect';
 export interface SpellZone {
   id: number;
@@ -61,9 +62,11 @@ export function castSpell(
   return null;
 }
 export function updateSpells(b: Battle) {
+  const structMult = b.arena?.spellStructureMultiplier ?? 0;
   for (const zone of b.spellZones) {
     if (b.time + 1e-8 < zone.starts) continue;
     const s = b.gameplay.spells[zone.spellId];
+    const scale = s.duration ? STEP : 1;
     const targets = b.units.filter(
       (u) =>
         u.hp > 0 &&
@@ -72,7 +75,29 @@ export function updateSpells(b: Battle) {
         Math.abs(u.x - zone.x) <= s.radius,
     );
     for (const u of targets) {
-      for (const effect of s.effects) applySpellEffect(b, u, effect, zone.side, s.duration ? STEP : 1);
+      for (const effect of s.effects) applySpellEffect(b, u, effect, zone.side, scale);
+    }
+    if (b.arena && structMult > 0) {
+      const enemySide = (1 - zone.side) as Side;
+      const enemyCoreX = (zone.side === 0 ? 1 : -1) * b.gameplay.board.coreX;
+      const damageEffects = s.effects.filter((e) => e.kind === 'damage');
+      if (damageEffects.length) {
+        for (const tower of b.towers) {
+          if (
+            tower.side === enemySide &&
+            tower.lane === zone.lane &&
+            tower.hp > 0 &&
+            Math.abs(tower.x - zone.x) <= s.radius
+          ) {
+            for (const effect of damageEffects)
+              applyTowerDamage(b, tower, effect.amount * scale * structMult, zone.side);
+          }
+        }
+        if (b.cores[enemySide] > 0 && Math.abs(enemyCoreX - zone.x) <= s.radius) {
+          for (const effect of damageEffects)
+            applyCoreDamage(b, enemySide, zone.lane, enemyCoreX, effect.amount * scale * structMult, zone.side);
+        }
+      }
     }
   }
   // Tick times and warning/end times may round in opposite directions. Use the

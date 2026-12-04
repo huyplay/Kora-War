@@ -3,7 +3,7 @@ import { HEROES } from './heroes';
 import { RULES } from './rules';
 import { isSpell, type SpellId } from './spells';
 import type { Hero } from './types';
-import { defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
+import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
 import { defaultPresentation, validatePresentation, type PresentationConfig } from './presentation';
 import {
@@ -117,6 +117,12 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
       nyx.description = 'Ám Kích ưu tiên hậu tuyến theo cấu hình áp sát của kỹ năng.';
   }
   c.gameplay.board.quickSpawnX ??= defaultGameplay().board.quickSpawnX;
+  if (c.gameplay.arena) {
+    const defArena = defaultArena();
+    c.gameplay.arena.pacing ??= structuredClone(defArena.pacing);
+    c.gameplay.arena.spellStructureMultiplier ??= defArena.spellStructureMultiplier;
+    c.gameplay.arena.spells ??= structuredClone(defArena.spells);
+  }
   c.communication ??= defaultCommunication();
   c.presentation ??= defaultPresentation();
   if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {

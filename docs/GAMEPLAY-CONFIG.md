@@ -48,3 +48,17 @@ QA Chrome trên server riêng 8788 và database riêng: đổi tay 6 → 4, mở
 Kiểm tra cuối: `npm run check` vượt qua 148/148 test, kiểm tra ranh giới kiến trúc, TypeScript server/client và production build. QA form kỹ năng xác nhận giá trị số 87 và JSON 88 lưu được qua reload, kể cả tướng chưa gán model; sau đó khôi phục draft QA. Bản mặc định mới hiển thị tay 6/mana 4/chồng rút 8, được đổi 2 thẻ.
 
 Database chính đã được sao lưu bằng SQLite backup API trước migration; published lên revision 12. Đối chiếu toàn bộ dòng cũ của players/cards/ledger/matches/assets/revisions với backup: giữ nguyên, chỉ bổ sung revision mới. Content Studio chính hiển thị đủ 10 tướng/51 asset và profile 14/6/4. Ảnh kiểm chứng local: `.data/gameplay-config-admin.png`. Không commit database, ảnh QA, upload hoặc build output.
+
+---
+
+## Bổ sung `arena-v2` Pacing & Spell Balance (v14 — 04/12/2026)
+
+Để giữ nhịp chiến thuật chậm ở đầu trận và bùng nổ ở phút cuối kiểu *Castle Crush* mà vẫn bảo toàn `cycle-v1` / `legacyGameplay` nguyên vẹn, module `arena` (nâng lên `schemaVersion = 2` kèm migration tự động `1 -> 2` trong `src/data/rule-modules.ts`) hỗ trợ thêm 3 khóa tùy chọn dưới `gameplay.arena`:
+
+- **`gameplay.arena.pacing`:** `{ "phases": [{ fromSec, manaPerSecond, cardCooldown, id, label }] }` — mặc định 3 giai đoạn:
+  - `0s`: `opening` (*KHAI CUỘC*) — hồi mana `0.7/s`, hồi thẻ tướng `2.6s`
+  - `60s`: `clash` (*GIAO TRANH*) — hồi mana `1.05/s`, hồi thẻ tướng `2.0s`
+  - `120s`: `double` (*MANA X2*) — hồi mana `2.1/s`, hồi thẻ tướng `1.4s`
+- **`gameplay.arena.spellStructureMultiplier`:** mặc định `0.35` — trong trận `arena-v2`, hiệu ứng `damage` của phép đồng thời gây `amount * scale * spellStructureMultiplier` sát thương lên trụ cùng làn và lõi chính đối phương trong bán kính phép (dùng chung đường gây sát thương công trình với lính; các hiệu ứng khống chế không tác động công trình).
+- **`gameplay.arena.spells`:** bảng ghi đè từng phần lên `gameplay.spells` khi khởi tạo trận `arena-v2` (hiệu ứng phép hỗ trợ bổ sung tùy chọn `percentMaxHp` cho `heal`/`shield` và `capPercentMaxHp` cho trần `shield`). Trận `cycle-v1` và `tactical-v1` bỏ qua các khóa này để bảo toàn 100% hash baseline cũ.
+

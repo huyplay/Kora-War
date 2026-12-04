@@ -77,6 +77,20 @@ func get_spell(spell_id: String) -> Dictionary:
 	return spells.get(spell_id, {}) as Dictionary
 
 
+func arena_spell(spell_id: String) -> Dictionary:
+	var base: Dictionary = get_spell(spell_id).duplicate(true)
+	if base.is_empty():
+		return {}
+	var gp: Dictionary = content.get("gameplay", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var overrides: Dictionary = arena_cfg.get("spells", {}) as Dictionary
+	if overrides.has(spell_id) and overrides[spell_id] is Dictionary:
+		var ov: Dictionary = (overrides[spell_id] as Dictionary).duplicate(true)
+		for k: Variant in ov.keys():
+			base[k] = ov[k]
+	return base
+
+
 func get_model_binding(hero_id: String) -> Dictionary:
 	var heroes_map: Dictionary = model_bindings.get("heroes", {}) as Dictionary
 	return heroes_map.get(hero_id, {}) as Dictionary

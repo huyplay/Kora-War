@@ -69,7 +69,12 @@ static func deploy_unit(
 
 	battle.mana[side] -= cost
 	var cd_map: Dictionary = battle.cooldowns[side]
-	cd_map[hero_id] = battle.time + float(battle.rules.get("cardCooldown", 1.8))
+	var card_cd: float = float(battle.rules.get("cardCooldown", 1.8))
+	if battle.has_arena:
+		var phase: Dictionary = PacingSystem.current_phase(battle.gameplay, battle.time)
+		if not phase.is_empty():
+			card_cd = float(phase.get("cardCooldown", card_cd))
+	cd_map[hero_id] = battle.time + card_cd
 
 	var new_id: int = battle.next_id
 	battle.next_id += 1

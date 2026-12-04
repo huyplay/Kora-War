@@ -14,6 +14,8 @@ var _side: int = 0
 var _height: float = 4.2
 var _last_hp: float = -1.0
 var _time_acc: float = 0.0
+var _dot_fct_cd: float = 0.0
+var _dot_dmg_acc: float = 0.0
 
 var _turret_orb: MeshInstance3D = null
 var _orb_mat: StandardMaterial3D = null
@@ -95,6 +97,8 @@ func _process(delta: float) -> void:
 	if _collapsed:
 		return
 	_time_acc += delta
+	if _dot_fct_cd > 0.0:
+		_dot_fct_cd = maxf(0.0, _dot_fct_cd - delta)
 	if _turret_orb != null:
 		_turret_orb.rotation.y = _time_acc * 1.9
 		_turret_orb.position.y = (_height - 0.32) + sin(_time_acc * 3.2) * 0.10
@@ -121,9 +125,18 @@ func update_hp(hp: float, max_hp: float) -> void:
 	if hp_bar != null:
 		hp_bar.set_values(hp, max_hp, 0.0)
 
-	if _last_hp > 0.0 and hp > 0.0 and hp < _last_hp - 0.5:
-		var dmg: int = maxi(1, int(round(_last_hp - hp)))
-		_play_hit_recoil(dmg)
+	if _last_hp > 0.0 and hp < _last_hp - 0.5:
+		var drop: float = _last_hp - hp
+		if drop >= 10.0 or hp <= 0.0:
+			var dmg: int = maxi(1, int(round(drop)))
+			_play_hit_recoil(dmg)
+			_dot_dmg_acc = 0.0
+		else:
+			_dot_dmg_acc += drop
+			if _dot_fct_cd <= 0.0 and _dot_dmg_acc >= 2.0:
+				_play_hit_recoil(maxi(1, int(round(_dot_dmg_acc))))
+				_dot_dmg_acc = 0.0
+				_dot_fct_cd = 0.25
 	_last_hp = hp
 
 	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)

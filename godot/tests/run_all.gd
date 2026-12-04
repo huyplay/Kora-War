@@ -10,6 +10,7 @@ func _initialize() -> void:
 		{ "name": "TestStars", "fn": func() -> bool: return TestStars.run(t) },
 		{ "name": "TestSynergy", "fn": func() -> bool: return TestSynergy.run(t) },
 		{ "name": "TestDraft", "fn": func() -> bool: return TestDraft.run(t) },
+		{ "name": "TestPacing", "fn": func() -> bool: return TestPacing.run(t) },
 	]
 	for s: Dictionary in sync_suites:
 		var fn: Callable = s["fn"] as Callable

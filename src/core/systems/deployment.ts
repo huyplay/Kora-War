@@ -1,6 +1,7 @@
 import type { Battle } from '../Battle';
 import { canDeployAt, isLane } from '../physics/lane-space';
 import type { Side, Unit } from '../types';
+import { currentPhase } from './pacing';
 import { updateFieldSynergies } from './synergies';
 export function validateDeployment(
   battle: Battle,
@@ -37,7 +38,10 @@ export function deployUnit(
     side === 0 ? 1 + ((battle.levels[heroId] || 1) - 1) * battle.gameplay.combat.levelGrowth : 1;
   const h = { ...base, hp: base.hp * multiplier, attack: base.attack * multiplier };
   battle.mana[side] -= h.cost;
-  battle.cooldowns[side][heroId] = battle.time + battle.content.rules.cardCooldown;
+  const phase = battle.arena ? currentPhase(battle.gameplay, battle.time) : {};
+  const cardCooldown =
+    'cardCooldown' in phase ? phase.cardCooldown : battle.content.rules.cardCooldown;
+  battle.cooldowns[side][heroId] = battle.time + cardCooldown;
   const newId = battle.nextId++;
   let star: number | undefined;
   let baseMaxHp: number | undefined;

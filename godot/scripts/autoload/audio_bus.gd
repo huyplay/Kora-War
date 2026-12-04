@@ -29,6 +29,7 @@ const ANNOUNCE_MAP := {
 	"boss_appear": ["Thủ lĩnh đã xuất hiện!", "vs_slam"],
 	"boss_enrage": ["Cảnh báo! Thủ lĩnh cuồng nộ!", "banner_horn"],
 	"boss_down": ["Thủ lĩnh đã bị hạ gục!", "rank_up"],
+	"mana_double": ["Năng lượng gấp đôi!", "rank_up"],
 }
 
 

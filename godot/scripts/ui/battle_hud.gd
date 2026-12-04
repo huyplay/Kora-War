@@ -245,9 +245,10 @@ func _build_top_bar(parent: Control) -> void:
 	_p_core_bar = ProgressBar.new()
 	_p_core_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_p_core_bar.show_percentage = false
-	_p_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FD8"), Color("#FFFFFF")))
-	_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#2563EB"), Color("#93C5FD")))
+	_p_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FE6"), Color("#1E293B")))
+	_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#2563EB"), Color("#60A5FA")))
 	p_bar_wrap.add_child(_p_core_bar)
+	p_bar_wrap.add_child(_make_hp_glass_overlay())
 
 	_p_core_lbl = Label.new()
 	_p_core_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -257,11 +258,17 @@ func _build_top_bar(parent: Control) -> void:
 	_p_core_lbl.add_theme_font_size_override("font_size", 17)
 	p_bar_wrap.add_child(_p_core_lbl)
 
+	var p_tr_hb: HBoxContainer = HBoxContainer.new()
+	p_tr_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_tr_hb.add_theme_constant_override("separation", 3)
+	p_row1.add_child(p_tr_hb)
+	p_tr_hb.add_child(CcDraw.make_trophy_control(Vector2(22.0, 24.0)))
 	var p_trophy: Label = Label.new()
-	p_trophy.text = "🏆 1280"
+	var p_tr_num: int = 1280 + (int(Session.save_data.get("wins", 0)) * 28 if Session != null else 0)
+	p_trophy.text = str(p_tr_num)
 	p_trophy.add_theme_font_size_override("font_size", 16)
 	p_trophy.add_theme_color_override("font_color", Color("#FEF08A"))
-	p_row1.add_child(p_trophy)
+	p_tr_hb.add_child(p_trophy)
 
 	var p_row2: HBoxContainer = HBoxContainer.new()
 	p_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -353,11 +360,16 @@ func _build_top_bar(parent: Control) -> void:
 	e_row1.add_theme_constant_override("separation", 6)
 	e_vb.add_child(e_row1)
 
+	var e_tr_hb: HBoxContainer = HBoxContainer.new()
+	e_tr_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_tr_hb.add_theme_constant_override("separation", 3)
+	e_row1.add_child(e_tr_hb)
 	var e_trophy: Label = Label.new()
-	e_trophy.text = "1260 🏆"
+	e_trophy.text = "1260"
 	e_trophy.add_theme_font_size_override("font_size", 16)
 	e_trophy.add_theme_color_override("font_color", Color("#FEF08A"))
-	e_row1.add_child(e_trophy)
+	e_tr_hb.add_child(e_trophy)
+	e_tr_hb.add_child(CcDraw.make_trophy_control(Vector2(22.0, 24.0)))
 
 	var e_bar_wrap: Control = Control.new()
 	e_bar_wrap.custom_minimum_size = Vector2(168.0, 28.0)
@@ -368,9 +380,10 @@ func _build_top_bar(parent: Control) -> void:
 	_e_core_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_e_core_bar.fill_mode = ProgressBar.FILL_END_TO_BEGIN
 	_e_core_bar.show_percentage = false
-	_e_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FD8"), Color("#FFFFFF")))
-	_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#DC2626"), Color("#FCA5A5")))
+	_e_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FE6"), Color("#1E293B")))
+	_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#DC2626"), Color("#F87171")))
 	e_bar_wrap.add_child(_e_core_bar)
+	e_bar_wrap.add_child(_make_hp_glass_overlay())
 
 	_e_core_lbl = Label.new()
 	_e_core_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -447,23 +460,28 @@ func _build_bottom_bar(parent: Control) -> void:
 
 	_pause_btn = Button.new()
 	_pause_btn.flat = true
-	_pause_btn.custom_minimum_size = Vector2(54.0, 62.0)
+	_pause_btn.custom_minimum_size = Vector2(54.0, 56.0)
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	_pause_btn.draw.connect(func() -> void:
-		# Engraved 3D Stone Castle Monolith / Pause Glyph matching Castle Crush bottom-left stone icon
-		var c: Vector2 = _pause_btn.size * 0.5
-		var body_pts: PackedVector2Array = PackedVector2Array([
-			c + Vector2(-18, -16), c + Vector2(18, -16),
-			c + Vector2(15, 22), c + Vector2(-15, 22),
-		])
-		_pause_btn.draw_colored_polygon(CcDraw.shift_poly(body_pts, Vector2(0, 3)), Color(0, 0, 0, 0.58))
-		CcDraw.draw_grad_poly(_pause_btn, body_pts, Color("#94A3B8"), Color("#334155"))
-		_pause_btn.draw_polyline(CcDraw.close_polyline(body_pts), Color("#09070F"), 2.4, true)
-		var lid_r: Rect2 = Rect2(c.x - 21, c.y - 24, 42, 8)
-		CcDraw.draw_grad_poly(_pause_btn, CcDraw.chamfer_poly(lid_r, 2.5), Color("#E2E8F0"), Color("#64748B"))
-		_pause_btn.draw_rect(lid_r, Color("#09070F"), false, 2.0)
-		for gx: float in [-9.0, 0.0, 9.0]:
-			_pause_btn.draw_line(c + Vector2(gx, -9.0), c + Vector2(gx * 0.85, 16.0), Color("#0F172A"), 3.2)
+		# Chiseled 3D Octagonal Stone Pause Crest (`❚❚`) with Gold Rivets
+		var pr: Rect2 = Rect2(Vector2(3.0, 4.0), _pause_btn.size - Vector2(6.0, 8.0))
+		CcDraw.draw_beveled_octagon(
+			_pause_btn,
+			pr,
+			9.0,
+			Color("#575366"),
+			Color("#CBD5E1"),
+			Color("#272433"),
+			Color("#D97706"),
+			2.6,
+			_pause_btn.button_pressed,
+		)
+		var c: Vector2 = pr.get_center() + (Vector2(0.0, 1.5) if _pause_btn.button_pressed else Vector2.ZERO)
+		for bx: float in [-7.0, 7.0]:
+			var bar_r: Rect2 = Rect2(c.x + bx - 3.6, c.y - 10.5, 7.2, 21.0)
+			_pause_btn.draw_rect(Rect2(bar_r.position + Vector2(0.0, 2.0), bar_r.size), Color(0, 0, 0, 0.62))
+			_pause_btn.draw_rect(bar_r, Color("#FEF9C3"))
+			_pause_btn.draw_rect(bar_r, Color("#09070F"), false, 1.8)
 	)
 	tools_hb.add_child(_pause_btn)
 
@@ -582,11 +600,39 @@ func _build_emote_drawer(parent: Control) -> void:
 	vb.add_child(mute_hb)
 
 	var mute_toggle: Button = Button.new()
-	mute_toggle.text = "BẬT"
-	mute_toggle.custom_minimum_size = Vector2(68.0, 34.0)
+	mute_toggle.flat = true
+	mute_toggle.custom_minimum_size = Vector2(74.0, 34.0)
 	mute_toggle.pressed.connect(func() -> void:
 		_mute_enemy = not _mute_enemy
-		mute_toggle.text = "TẮT" if _mute_enemy else "BẬT"
+		mute_toggle.queue_redraw()
+	)
+	mute_toggle.draw.connect(func() -> void:
+		# Exact Castle Crush 2-Half 3D Sliding Rocker Switch (`[🟩|⬜]` active vs `[⬜|🟥]` muted)
+		var tr: Rect2 = Rect2(Vector2(2.0, 2.0), mute_toggle.size - Vector2(4.0, 4.0))
+		mute_toggle.draw_rect(Rect2(tr.position + Vector2(0, 2.5), tr.size), Color(0, 0, 0, 0.55))
+		mute_toggle.draw_rect(tr, Color("#09070F"))
+		var inner: Rect2 = tr.grow(-2.5)
+		var half_w: float = inner.size.x * 0.5
+		var well_r: Rect2 = Rect2(inner.position + Vector2(half_w if _mute_enemy else 0.0, 0.0), Vector2(half_w, inner.size.y))
+		var knob_r: Rect2 = Rect2(inner.position + Vector2(0.0 if _mute_enemy else half_w, 0.0), Vector2(half_w, inner.size.y))
+		CcDraw.draw_grad_poly(
+			mute_toggle,
+			CcDraw.chamfer_poly(well_r, 3.0),
+			Color("#EF4444") if _mute_enemy else Color("#4ADE80"),
+			Color("#991B1B") if _mute_enemy else Color("#15803D"),
+		)
+		var wc: Vector2 = well_r.get_center()
+		if _mute_enemy:
+			mute_toggle.draw_line(wc + Vector2(-5.0, -5.0), wc + Vector2(5.0, 5.0), Color("#FFFFFF"), 2.4, true)
+			mute_toggle.draw_line(wc + Vector2(5.0, -5.0), wc + Vector2(-5.0, 5.0), Color("#FFFFFF"), 2.4, true)
+		else:
+			mute_toggle.draw_polyline(PackedVector2Array([wc + Vector2(-5.5, 0.5), wc + Vector2(-1.5, 4.5), wc + Vector2(6.0, -4.5)]), Color("#FFFFFF"), 2.4, true)
+		CcDraw.draw_grad_poly(mute_toggle, CcDraw.chamfer_poly(knob_r, 3.0), Color("#FFFFFF"), Color("#94A3B8"))
+		mute_toggle.draw_rect(knob_r, Color("#09070F"), false, 1.6)
+		var kc: Vector2 = knob_r.get_center()
+		for gx: float in [-4.0, 0.0, 4.0]:
+			mute_toggle.draw_line(kc + Vector2(gx, -6.0), kc + Vector2(gx, 6.0), Color("#64748B"), 1.4)
+		mute_toggle.draw_rect(tr, Color("#475569"), false, 1.4)
 	)
 	mute_hb.add_child(mute_toggle)
 
@@ -664,10 +710,10 @@ func _build_emote_drawer(parent: Control) -> void:
 		)
 		emote_grid.add_child(eb)
 
-	var close_chat: Button = Button.new()
-	close_chat.text = "••• Đóng"
-	close_chat.custom_minimum_size = Vector2(110.0, 38.0)
+	var close_chat: CcBevelButton = CcBevelButton.new("••• ĐÓNG", "stone", 8.0)
+	close_chat.custom_minimum_size = Vector2(118.0, 38.0)
 	close_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	close_chat.add_theme_font_size_override("font_size", 13)
 	close_chat.pressed.connect(_toggle_emote_drawer)
 	vb.add_child(close_chat)
 
@@ -781,14 +827,38 @@ func _draw_blue_deck_stack() -> void:
 	if sim != null:
 		r_cap = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
 		r_val = sim.resonance[0]
-	var ready: bool = r_val >= r_cap
+	var ratio: float = clampf(r_val / maxf(1.0, r_cap), 0.0, 1.0)
+	var ready: bool = ratio >= 1.0
+	var dc: Vector2 = Vector2(34.0, 42.0)
+
+	# Arcane Resonance Charge Halo & Progress Ring behind 3-stacked Sapphire Deck
+	_pulse_btn.draw_circle(dc, 38.0, Color(0.05, 0.08, 0.16, 0.55))
 	if ready:
-		_pulse_btn.draw_circle(Vector2(34.0, 42.0), 40.0, Color(0.98, 0.85, 0.22, 0.28))
+		_pulse_btn.draw_circle(dc, 43.0, Color(0.99, 0.84, 0.20, 0.34))
+		_pulse_btn.draw_arc(dc, 40.0, 0.0, TAU, 32, Color("#FDE047"), 3.2, true)
+	elif ratio > 0.02:
+		_pulse_btn.draw_arc(dc, 39.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color("#38BDF8"), 2.8, true)
 
 	for layer_i: int in [2, 1, 0]:
 		var off: Vector2 = Vector2(float(layer_i) * 3.5, float(layer_i) * 3.0)
 		var cr: Rect2 = Rect2(Vector2(5.0, 5.0) + off, Vector2(50.0, 68.0))
 		CcDraw.draw_card_back(_pulse_btn, cr, false)
+		if ready and layer_i == 0:
+			_pulse_btn.draw_rect(cr.grow(1.5), Color("#FDE047"), false, 2.2)
+
+
+static func _make_hp_glass_overlay() -> Control:
+	var gl: Control = Control.new()
+	gl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gl.draw.connect(func() -> void:
+		var s: Vector2 = gl.size
+		# Glossy upper glass reflection band + Castle Crush double rim (white inner + black outer)
+		gl.draw_rect(Rect2(Vector2(3.0, 3.0), Vector2(maxf(4.0, s.x - 6.0), s.y * 0.34)), Color(1.0, 1.0, 1.0, 0.24))
+		gl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color("#FFFFFF"), false, 1.8)
+		gl.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), Color("#09070F"), false, 2.0)
+	)
+	return gl
 
 
 static func _make_crown_badge(side: int, lvl: int) -> Control:
@@ -1113,7 +1183,7 @@ func _build_dps_drawer(parent: Control) -> void:
 	_dps_drawer.visible = false
 	_dps_drawer.offset_left = 4.0
 	_dps_drawer.offset_top = 86.0
-	_dps_drawer.offset_right = 276.0
+	_dps_drawer.offset_right = 306.0
 	_dps_drawer.offset_bottom = 336.0
 	_dps_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_dps_drawer)
@@ -1125,14 +1195,10 @@ func _build_dps_drawer(parent: Control) -> void:
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	vb.add_child(top_hb)
 	var rib: CcRibbonHeader = CcRibbonHeader.new("SÁT THƯƠNG ĐỘI HÌNH", "gold")
-	rib.custom_minimum_size = Vector2(210.0, 26.0)
+	rib.custom_minimum_size = Vector2(204.0, 28.0)
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hb.add_child(rib)
-	var xb: Button = Button.new()
-	xb.text = "✕"
-	xb.custom_minimum_size = Vector2(26.0, 26.0)
-	xb.pressed.connect(func() -> void: _dps_drawer.visible = false)
-	top_hb.add_child(xb)
+	top_hb.add_child(ThemeFactory.make_close_button(func() -> void: _dps_drawer.visible = false, Vector2(28.0, 28.0)))
 
 	_dps_rows_vb = VBoxContainer.new()
 	_dps_rows_vb.add_theme_constant_override("separation", 5)

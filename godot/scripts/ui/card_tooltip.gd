@@ -119,14 +119,7 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	r_lbl.add_theme_color_override("font_color", rarity_col)
 	title_vb.add_child(r_lbl)
 
-	var x_btn: Button = Button.new()
-	x_btn.text = "✕"
-	x_btn.flat = true
-	x_btn.custom_minimum_size = Vector2(38.0, 38.0)
-	x_btn.add_theme_font_size_override("font_size", 24)
-	x_btn.add_theme_color_override("font_color", Color("#FACC15"))
-	x_btn.pressed.connect(hide_modal)
-	top_hb.add_child(x_btn)
+	top_hb.add_child(ThemeFactory.make_close_button(hide_modal, Vector2(40.0, 40.0)))
 
 	# Body Split: Large Hero Card (left) + 6 Beveled Stat Rows (right)
 	var mid_hb: HBoxContainer = HBoxContainer.new()

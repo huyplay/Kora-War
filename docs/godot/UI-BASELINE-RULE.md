@@ -150,6 +150,25 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Hộp thoại Cài Đặt cho phép đổi Danh hiệu Chiến Tướng, cấu hình địa chỉ máy chủ PvP (`http://...`) và kích hoạt lại **Hướng Dẫn Tân Thủ Bàn Tay Vàng** bất kỳ lúc nào.
    - `export_presets.cfg` cấu hình sẵn đủ 4 nền tảng xuất bản (`macOS`, `iOS`, `Web` tắt `SharedArrayBuffer` tránh lỗi COOP/COEP, và `Android` `arm64-v8a` `ETC2/ASTC`).
 
+---
+
+## 8. Quy chuẩn Độ Sâu Vật Liệu 3D, Nút Ngà Sảnh & Tinh Chỉnh HUD (`v8`)
+
+1. **Vật Liệu Đá Quý, Xu Vương Miện, Cúp Vàng & Đinh Tán Kim Loại (`CcDraw` + `ThemeFactory` + `CcSidePillars` + `CcHeaderBar`):**
+   - **Ngọc Lục Bảo 8 Giác (`draw_gem_3d`):** Cắt giác chữ nhật đứng kiểu *Castle Crush* với mặt bàn sáng trắng-ngọc phía trên-trái; nút cộng tiền tệ (`draw_diamond_plus`) vát 4 mặt kim cương xanh lá có dấu `+` viền đậm.
+   - **Đồng Xu Vương Miện Dày Cạnh (`draw_coin_3d`) & Cúp Vàng 3D (`draw_trophy_3d`):** Đồng xu có gờ đồng nghiêng 3D và dập nổi vương miện 3 đỉnh ở tâm; toàn bộ huy hiệu cúp trên Thanh Đỉnh, Khiên Danh Vọng và HUD Trận Đấu sử dụng cúp vàng 3D có hai quai, dải phản quang dọc và đế bậc thay cho ký tự văn bản phẳng.
+   - **Đinh Tán & Cờ Hiệu Thêu Chỉ Vàng:** Các mối nối bậc trên `CcHeaderBar`, 4 góc kệ rương đá Sảnh, đế hình thang dock và thẻ Hiếm đều đính đinh tán kim loại (`draw_rivet`); cột đá `CcSidePillars` đổ bóng sâu `22px` vào mép màn hình, đầu thanh treo cờ gắn quả cầu vàng 3D và thân cờ dệt huy hiệu thoi hoàng gia chuyển động theo gió.
+   - **Ô Nhập Liệu Lõm & Nút Đóng Khối Đỏ 3D (`ThemeFactory`):** Toàn bộ `LineEdit` dùng rãnh lõm tím than viền vàng khi chọn; toàn bộ hộp thoại & ngăn kéo (`Store`, `Clan`, `Event`, `PvP`, `History`, `Settings`, `CardTooltip`, `DPS Drawer`) đồng bộ 100% nút đóng bát giác đỏ vát cạnh 3D (`ThemeFactory.make_close_button`).
+
+2. **Tượng Đài Song Kiếm Khiên Hoàng Gia 3D & Đế Nút Ngà Sảnh (`Lobby` + `CcBevelButton` + `CcHeraldicShield`):**
+   - Phía sau bệ dung nham trung tâm Sảnh là **Tượng Đài Khiên Vương Miện & Song Đại Kiếm Chéo 3D** bằng thép bóng và vàng kim kèm tinh thể lam ngọc phát sáng.
+   - Sáu nút chức năng ở đế hình thang dưới cùng Sảnh (`THƯ`, `SỰ KIỆN`, `BANG`, `TỘC HỆ`, `SHOP`, `XẾP HẠNG`) sử dụng hệ màu **Ngà Chạm Nổi (`"ivory"` preset)** viền vàng kim tạo độ tương phản sắc nét đúng chuẩn `UI-baseline`.
+
+3. **Thanh Máu Phủ Kính 2 Viền, Công Tắc Trượt Biểu Cảm & Hào Quang Lõi Cộng Hưởng (`BattleHUD` + `CardView`):**
+   - Thanh máu Lõi Thành hai phe có lớp phủ phản quang kính phía trên kèm **viền kép (viền trắng trong + viền đen ngoài)** giúp đọc rõ lượng máu trong mọi hiệu ứng giao tranh.
+   - Ngăn kéo Biểu cảm sử dụng **công tắc trượt 2 nửa 3D (`[✓|⬜]` bật / `[⬜|✕]` tắt)**; nút Tạm dừng góc trái-dưới là khối đá bát giác khắc biểu tượng `❚❚` rõ nghĩa; chồng bài lam góc phải-dưới có vòng cung tiến trình năng lượng xanh lam và bùng hào quang vàng rực khi Lõi Cộng Hưởng đạt `100%`.
+
+
 
 
 

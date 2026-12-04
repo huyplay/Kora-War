@@ -46,17 +46,10 @@ func _build_ui() -> void:
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hb.add_child(rib)
 
-	var x_btn: Button = Button.new()
-	x_btn.text = "✕"
-	x_btn.flat = true
-	x_btn.custom_minimum_size = Vector2(38.0, 38.0)
-	x_btn.add_theme_font_size_override("font_size", 24)
-	x_btn.add_theme_color_override("font_color", Color("#FACC15"))
-	x_btn.pressed.connect(func() -> void:
+	top_hb.add_child(ThemeFactory.make_close_button(func() -> void:
 		if Router != null:
 			Router.pop_overlay()
-	)
-	top_hb.add_child(x_btn)
+	, Vector2(40.0, 40.0)))
 
 	var settings: Dictionary = Session.get_settings() if Session != null else {}
 

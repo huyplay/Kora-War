@@ -136,7 +136,7 @@ func _build_3d_stage() -> void:
 		tw_mi.material_override = sil_mat
 		stage.add_child(tw_mi)
 
-	# Gothic castle gate lintel + glowing sapphire rune crest behind pedestal
+	# Gothic castle gate lintel + Sculpted 3D Crossed-Greatswords & Royal League Crest Monument
 	var arch_lintel: MeshInstance3D = MeshInstance3D.new()
 	var abm: BoxMesh = BoxMesh.new()
 	abm.size = Vector3(5.2, 0.9, 0.9)
@@ -145,33 +145,123 @@ func _build_3d_stage() -> void:
 	arch_lintel.material_override = sil_mat
 	stage.add_child(arch_lintel)
 
+	var monument: Node3D = Node3D.new()
+	monument.position = Vector3(0.0, 1.92, -1.85)
+	monument.scale = Vector3(0.76, 0.76, 0.76)
+	stage.add_child(monument)
+
+	var steel_mat: StandardMaterial3D = StandardMaterial3D.new()
+	steel_mat.albedo_color = Color("#E2E8F0")
+	steel_mat.metallic = 0.86
+	steel_mat.roughness = 0.22
+
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#F59E0B")
+	gold_mat.metallic = 0.82
+	gold_mat.roughness = 0.28
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color("#B45309")
+	gold_mat.emission_energy_multiplier = 0.25
+
+	# Two crossed 3D Greatswords behind the League Shield (exact UI-baseline Castle Crest!)
+	for sw_sign: float in [-1.0, 1.0]:
+		var sw_piv: Node3D = Node3D.new()
+		sw_piv.rotation_degrees = Vector3(0.0, 0.0, sw_sign * 48.0)
+		sw_piv.position = Vector3(0.0, 0.05, -0.14)
+		monument.add_child(sw_piv)
+
+		var blade: MeshInstance3D = MeshInstance3D.new()
+		var b_mesh: BoxMesh = BoxMesh.new()
+		b_mesh.size = Vector3(0.24, 3.85, 0.08)
+		blade.mesh = b_mesh
+		blade.material_override = steel_mat
+		sw_piv.add_child(blade)
+
+		var guard: MeshInstance3D = MeshInstance3D.new()
+		var g_mesh: BoxMesh = BoxMesh.new()
+		g_mesh.size = Vector3(0.92, 0.16, 0.14)
+		guard.mesh = g_mesh
+		guard.position = Vector3(0.0, 1.26, 0.02)
+		guard.material_override = gold_mat
+		sw_piv.add_child(guard)
+
+		var hilt: MeshInstance3D = MeshInstance3D.new()
+		var h_mesh: CylinderMesh = CylinderMesh.new()
+		h_mesh.top_radius = 0.07
+		h_mesh.bottom_radius = 0.07
+		h_mesh.height = 0.56
+		hilt.mesh = h_mesh
+		hilt.position = Vector3(0.0, 1.58, 0.02)
+		hilt.material_override = sil_mat
+		sw_piv.add_child(hilt)
+
+		var pommel: MeshInstance3D = MeshInstance3D.new()
+		var p_mesh: SphereMesh = SphereMesh.new()
+		p_mesh.radius = 0.14
+		p_mesh.height = 0.28
+		pommel.mesh = p_mesh
+		pommel.position = Vector3(0.0, 1.90, 0.02)
+		pommel.material_override = gold_mat
+		sw_piv.add_child(pommel)
+
+	# Outer Gold-Beveled Shield Frame + Inner Obsidian-Violet Plate
+	var shield_rim: MeshInstance3D = MeshInstance3D.new()
+	var srm: PrismMesh = PrismMesh.new()
+	srm.size = Vector3(2.96, 2.66, 0.28)
+	shield_rim.mesh = srm
+	shield_rim.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	shield_rim.position = Vector3(0.0, -0.05, -0.04)
+	shield_rim.material_override = gold_mat
+	monument.add_child(shield_rim)
+
 	var crest_shield: MeshInstance3D = MeshInstance3D.new()
 	var cpm: PrismMesh = PrismMesh.new()
-	cpm.size = Vector3(2.8, 2.5, 0.35)
+	cpm.size = Vector3(2.58, 2.30, 0.34)
 	crest_shield.mesh = cpm
 	crest_shield.rotation_degrees = Vector3(0.0, 0.0, 180.0)
-	crest_shield.position = Vector3(0.0, 2.35, -1.85)
+	crest_shield.position = Vector3(0.0, -0.04, 0.02)
 	var cmat: StandardMaterial3D = StandardMaterial3D.new()
-	cmat.albedo_color = Color("#3B2F54")
-	cmat.metallic = 0.55
-	cmat.roughness = 0.42
+	cmat.albedo_color = Color("#31254C")
+	cmat.metallic = 0.58
+	cmat.roughness = 0.36
 	crest_shield.material_override = cmat
-	stage.add_child(crest_shield)
+	monument.add_child(crest_shield)
 
+	# Upper Golden Crown Beam across top of Crest Shield
+	var top_bar: MeshInstance3D = MeshInstance3D.new()
+	var tbm: BoxMesh = BoxMesh.new()
+	tbm.size = Vector3(2.86, 0.22, 0.38)
+	top_bar.mesh = tbm
+	top_bar.position = Vector3(0.0, 1.16, 0.04)
+	top_bar.material_override = gold_mat
+	monument.add_child(top_bar)
+
+	# Glowing Faceted Sapphire Crystal Heart + Arcane Rim Light
 	var crest_gem: MeshInstance3D = MeshInstance3D.new()
 	var gsm: SphereMesh = SphereMesh.new()
-	gsm.radius = 0.28
-	gsm.height = 0.56
+	gsm.radius = 0.32
+	gsm.height = 0.64
+	gsm.radial_segments = 8
+	gsm.rings = 4
 	crest_gem.mesh = gsm
-	crest_gem.scale = Vector3(0.75, 1.05, 0.35)
-	crest_gem.position = Vector3(0.0, 2.52, -1.65)
+	crest_gem.scale = Vector3(0.78, 1.12, 0.42)
+	crest_gem.position = Vector3(0.0, 0.14, 0.20)
 	var gmat: StandardMaterial3D = StandardMaterial3D.new()
-	gmat.albedo_color = Color("#1D4ED8")
+	gmat.albedo_color = Color("#38BDF8")
+	gmat.metallic = 0.35
+	gmat.roughness = 0.15
 	gmat.emission_enabled = true
 	gmat.emission = Color("#2563EB")
-	gmat.emission_energy_multiplier = 1.15
+	gmat.emission_energy_multiplier = 1.65
 	crest_gem.material_override = gmat
-	stage.add_child(crest_gem)
+	monument.add_child(crest_gem)
+
+	var crest_light: OmniLight3D = OmniLight3D.new()
+	crest_light.position = Vector3(0.0, 0.15, 0.65)
+	crest_light.light_color = Color("#60A5FA")
+	crest_light.light_energy = 1.15
+	crest_light.omni_range = 3.8
+	monument.add_child(crest_light)
 
 	# Flanking Flaming Castle Braziers casting warm firelight onto stone & heroes
 	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -335,7 +425,7 @@ func _build_ui() -> void:
 	cols_hb.add_theme_constant_override("separation", 12)
 	main_vb.add_child(cols_hb)
 
-	# LEFT COLUMN: Beveled Stone 4-Slot Chest Rack
+	# LEFT COLUMN: Beveled Stone 4-Slot Chest Rack with Iron Corner Rivets
 	var chest_rack: PanelContainer = PanelContainer.new()
 	chest_rack.custom_minimum_size = Vector2(226.0, 0.0)
 	chest_rack.add_theme_stylebox_override("panel", ThemeFactory.stone_rack_style())
@@ -344,6 +434,15 @@ func _build_ui() -> void:
 	var chest_vb: VBoxContainer = VBoxContainer.new()
 	chest_vb.add_theme_constant_override("separation", 8)
 	chest_rack.add_child(chest_vb)
+
+	var rack_rivets: Control = Control.new()
+	rack_rivets.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rack_rivets.draw.connect(func() -> void:
+		var rs: Vector2 = rack_rivets.size
+		for rp: Vector2 in [Vector2(-3.0, -3.0), Vector2(rs.x + 3.0, -3.0), Vector2(-3.0, rs.y + 3.0), Vector2(rs.x + 3.0, rs.y + 3.0)]:
+			CcDraw.draw_rivet(rack_rivets, rp, 4.0, false)
+	)
+	chest_rack.add_child(rack_rivets)
 
 	for slot_idx: int in range(3):
 		var locked_btn: CcBevelButton = CcBevelButton.new("      Đã Khóa\n      3h · Thành 9", "stone", 10.0)
@@ -501,21 +600,24 @@ func _build_ui() -> void:
 	main_vb.add_child(dock_center)
 
 	var dock_wrap: Control = Control.new()
-	dock_wrap.custom_minimum_size = Vector2(496.0, 66.0)
+	dock_wrap.custom_minimum_size = Vector2(516.0, 68.0)
 	dock_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dock_wrap.draw.connect(func() -> void:
 		var ds: Vector2 = dock_wrap.size
 		var trap: PackedVector2Array = PackedVector2Array([
-			Vector2(22.0, 2.0),
-			Vector2(ds.x - 22.0, 2.0),
-			Vector2(ds.x + 10.0, ds.y + 8.0),
-			Vector2(-10.0, ds.y + 8.0),
+			Vector2(20.0, 2.0),
+			Vector2(ds.x - 20.0, 2.0),
+			Vector2(ds.x + 12.0, ds.y + 8.0),
+			Vector2(-12.0, ds.y + 8.0),
 		])
-		dock_wrap.draw_colored_polygon(CcDraw.shift_poly(trap, Vector2(0, 3)), Color(0, 0, 0, 0.65))
-		CcDraw.draw_grad_poly(dock_wrap, trap, Color("#8C6A43"), Color("#3D2B1C"))
-		dock_wrap.draw_polyline(CcDraw.close_polyline(trap), Color("#EAC165"), 2.4, true)
+		dock_wrap.draw_colored_polygon(CcDraw.shift_poly(trap, Vector2(0, 3)), Color(0, 0, 0, 0.68))
+		CcDraw.draw_grad_poly(dock_wrap, trap, Color("#9A7449"), Color("#3A2718"))
+		dock_wrap.draw_line(Vector2(22.0, 4.0), Vector2(ds.x - 22.0, 4.0), Color(1, 1, 1, 0.32), 2.0)
+		dock_wrap.draw_polyline(CcDraw.close_polyline(trap), Color("#FACC15"), 2.6, true)
+		CcDraw.draw_rivet(dock_wrap, Vector2(28.0, 11.0), 3.6, true)
+		CcDraw.draw_rivet(dock_wrap, Vector2(ds.x - 28.0, 11.0), 3.6, true)
 		# Royal purple magic base glow line (exact UI-baseline bottom border!)
-		dock_wrap.draw_line(Vector2(-140.0, ds.y + 6.0), Vector2(ds.x + 140.0, ds.y + 6.0), Color("#7C3AED"), 3.5)
+		dock_wrap.draw_line(Vector2(-140.0, ds.y + 6.0), Vector2(ds.x + 140.0, ds.y + 6.0), Color("#7C3AED"), 3.8)
 	)
 	dock_center.add_child(dock_wrap)
 
@@ -534,10 +636,10 @@ func _build_ui() -> void:
 		["dock_trophy", "XẾP HẠNG", Callable(self, "_open_ranking_modal")],
 	]
 	for item: Array in dock_items:
-		var db: CcBevelButton = CcBevelButton.new(str(item[1]), "amber", 8.0)
+		var db: CcBevelButton = CcBevelButton.new(str(item[1]), "ivory", 9.0)
 		db.draw_emblem_kind = str(item[0])
 		db.emblem_align = "center"
-		db.custom_minimum_size = Vector2(68.0, 56.0)
+		db.custom_minimum_size = Vector2(72.0, 58.0)
 		db.add_theme_font_size_override("font_size", 11)
 		db.pressed.connect(item[2] as Callable)
 		dock_hb.add_child(db)
@@ -601,11 +703,7 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 	var rib: CcRibbonHeader = CcRibbonHeader.new(title_txt, "gold")
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hb.add_child(rib)
-	var xb: Button = Button.new()
-	xb.text = "✕"
-	xb.custom_minimum_size = Vector2(40.0, 40.0)
-	xb.pressed.connect(_clear_modals)
-	top_hb.add_child(xb)
+	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(42.0, 42.0)))
 
 	panel.pivot_offset = box_size * 0.5
 	panel.scale = Vector2(0.86, 0.86)
@@ -916,11 +1014,7 @@ func _open_event_drawer() -> void:
 	p_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p_title.add_theme_font_size_override("font_size", 18)
 	hdr_hb.add_child(p_title)
-	var xb: Button = Button.new()
-	xb.text = "✕"
-	xb.custom_minimum_size = Vector2(36.0, 34.0)
-	xb.pressed.connect(_clear_modals)
-	hdr_hb.add_child(xb)
+	hdr_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
 
 	# 7-Step Weekly Reward Track
 	var track_hb: HBoxContainer = HBoxContainer.new()
@@ -1074,6 +1168,7 @@ func _open_clan_drawer() -> void:
 	req_b.add_theme_font_size_override("font_size", 14)
 	req_b.pressed.connect(_clear_modals)
 	top_hb.add_child(req_b)
+	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
 
 	# Friendly Battle + Chat Input Row
 	var chat_hb: HBoxContainer = HBoxContainer.new()

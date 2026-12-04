@@ -135,6 +135,13 @@ func setup(
 	var bcol_cap: Color = _border_col
 	fo.draw.connect(func() -> void:
 		var s: Vector2 = fo.size
+		# Diagonal upper-left crystal glass sheen across portrait
+		if s.x >= 56.0:
+			fo.draw_colored_polygon(PackedVector2Array([
+				Vector2(3.0, 3.0),
+				Vector2(s.x * 0.62, 3.0),
+				Vector2(3.0, s.y * 0.44),
+			]), Color(1.0, 1.0, 1.0, 0.09))
 		# Inner shadow groove + bright metallic inner bevel
 		fo.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
 		fo.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
@@ -164,6 +171,10 @@ func setup(
 				Vector2(s.x - etri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, etri)
 			]), Color("#E879F9"))
 			fo.draw_line(Vector2(s.x - etri, 0.0), Vector2(s.x, etri), Color("#FAE8FF"), 1.6)
+		elif tier_cap == 2 and s.x >= 68.0:
+			# Rare Gold corner rivets
+			CcDraw.draw_rivet(fo, Vector2(s.x - 6.0, 6.0), 2.8, true)
+			CcDraw.draw_rivet(fo, Vector2(6.0, s.y - 6.0), 2.8, true)
 	)
 	root_box.add_child(fo)
 

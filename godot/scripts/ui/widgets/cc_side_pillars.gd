@@ -62,46 +62,50 @@ func _draw_pillar(x0: float, w: float, team: int, is_left: bool) -> void:
 			# Subtle battle crack
 			draw_line(Vector2(x0 + 10.0, y + 12.0), Vector2(x0 + 22.0, y + 26.0), Color(0, 0, 0, 0.28), 1.3)
 
-	# 3. Inner architectural stone molding + soft ambient shadow onto game viewport
-	var edge_x: float = (x0 + w - 4.0) if is_left else x0
-	draw_rect(Rect2(edge_x, 0.0, 4.0, h), Color("#14111A"))
-	var shadow_x: float = (x0 + w) if is_left else (x0 - 18.0)
-	var sh_l: Color = Color(0, 0, 0, 0.48 if is_left else 0.0)
-	var sh_r: Color = Color(0, 0, 0, 0.0 if is_left else 0.48)
+	# 3. Inner architectural stone molding + deep 22px ambient shadow cast onto game viewport
+	var edge_x: float = (x0 + w - 4.5) if is_left else x0
+	draw_rect(Rect2(edge_x, 0.0, 4.5, h), Color("#120F18"))
+	var trim_x: float = (x0 + w - 5.0) if is_left else (x0 + 4.5)
+	draw_line(Vector2(trim_x, 0.0), Vector2(trim_x, h), Color(0.85, 0.68, 0.35, 0.28), 1.3)
+	var shadow_x: float = (x0 + w) if is_left else (x0 - 22.0)
+	var sh_l: Color = Color(0, 0, 0, 0.58 if is_left else 0.0)
+	var sh_r: Color = Color(0, 0, 0, 0.0 if is_left else 0.58)
 	draw_polygon(
 		PackedVector2Array([
-			Vector2(shadow_x, 0.0), Vector2(shadow_x + 18.0, 0.0),
-			Vector2(shadow_x + 18.0, h), Vector2(shadow_x, h),
+			Vector2(shadow_x, 0.0), Vector2(shadow_x + 22.0, 0.0),
+			Vector2(shadow_x + 22.0, h), Vector2(shadow_x, h),
 		]),
 		PackedColorArray([sh_l, sh_r, sh_r, sh_l]),
 	)
 
-	# 4. 3D Cylindrical Golden Banner Rod + Finials
+	# 4. 3D Cylindrical Golden Banner Rod + Spherical Ball Finials
 	var rod_y: float = 11.0
-	var rod_r: Rect2 = Rect2(x0 + 3.0, rod_y, w - 6.0, 12.0)
-	draw_rect(Rect2(rod_r.position + Vector2(0, 4), rod_r.size), Color(0, 0, 0, 0.58))
+	var rod_r: Rect2 = Rect2(x0 + 4.0, rod_y, w - 8.0, 12.0)
+	draw_rect(Rect2(rod_r.position + Vector2(0, 4), rod_r.size), Color(0, 0, 0, 0.62))
 	CcDraw.draw_grad_poly(self, PackedVector2Array([
 		rod_r.position, Vector2(rod_r.end.x, rod_r.position.y), rod_r.end, Vector2(rod_r.position.x, rod_r.end.y)
-	]), Color("#FEF08A"), Color("#92400E"))
-	draw_line(Vector2(rod_r.position.x, rod_r.position.y + 3.0), Vector2(rod_r.end.x, rod_r.position.y + 3.0), Color("#FFFFFF"), 1.6)
-	draw_rect(rod_r, Color("#271505"), false, 1.4)
-	# Sculpted end finials
-	for fx: float in [x0 + 1.0, x0 + w - 8.0]:
-		var fr: Rect2 = Rect2(fx, rod_y - 4.0, 7.0, 20.0)
-		CcDraw.draw_grad_poly(self, CcDraw.chamfer_poly(fr, 2.0), Color("#FEF08A"), Color("#B45309"))
-		draw_rect(fr, Color("#271505"), false, 1.3)
+	]), Color("#FEF9C3"), Color("#92400E"))
+	draw_line(Vector2(rod_r.position.x, rod_r.position.y + 3.0), Vector2(rod_r.end.x, rod_r.position.y + 3.0), Color("#FFFFFF"), 1.8)
+	draw_rect(rod_r, Color("#271505"), false, 1.5)
+	# Sculpted 3D golden end collars & spherical ball finials
+	for fx: float in [x0 + 4.5, x0 + w - 4.5]:
+		draw_circle(Vector2(fx, rod_y + 7.5), 6.2, Color(0, 0, 0, 0.55))
+		draw_circle(Vector2(fx, rod_y + 6.0), 6.2, Color("#B45309"))
+		draw_circle(Vector2(fx, rod_y + 5.2), 4.8, Color("#FEF08A"))
+		draw_circle(Vector2(fx - 1.5, rod_y + 3.8), 1.8, Color("#FFFFFF"))
+		draw_arc(Vector2(fx, rod_y + 6.0), 6.2, 0.0, TAU, 14, Color("#271505"), 1.4)
 
-	# 5. Billowing Royal Swallowtail Cloth Banner with Fold Shading & Gold Embroidery
+	# 5. Billowing Royal Swallowtail Cloth Banner with Fold Shading, Crest & Double Gold Embroidery
 	var bx0: float = x0 + 6.5
 	var bx1: float = x0 + w - 6.5
 	var bxm: float = (bx0 + bx1) * 0.5
 	var by0: float = rod_y + 12.0
-	var by_tip: float = minf(h * 0.74, h - 38.0)
-	var by_notch: float = by_tip - 40.0
+	var by_tip: float = minf(h * 0.75, h - 34.0)
+	var by_notch: float = by_tip - 42.0
 
 	var cloth_top: Color = Color("#2563EB") if team == 0 else Color("#DC2626")
-	var cloth_bot: Color = Color("#1E3A8A") if team == 0 else Color("#7F1D1D")
-	var cloth_hi: Color = Color("#60A5FA") if team == 0 else Color("#F87171")
+	var cloth_bot: Color = Color("#172554") if team == 0 else Color("#650A0A")
+	var cloth_hi: Color = Color("#60A5FA") if team == 0 else Color("#FCA5A5")
 
 	var sway: float = sin(_wind_time * 1.85 + (0.0 if is_left else 1.4)) * 2.4
 	var banner_pts: PackedVector2Array = PackedVector2Array([
@@ -112,33 +116,44 @@ func _draw_pillar(x0: float, w: float, team: int, is_left: bool) -> void:
 		Vector2(bx0 + sway, by_tip),
 	])
 	# Cast cloth shadow on stone column
-	draw_colored_polygon(CcDraw.shift_poly(banner_pts, Vector2(2.0 if is_left else -2.0, 8.0)), Color(0, 0, 0, 0.55))
+	draw_colored_polygon(CcDraw.shift_poly(banner_pts, Vector2(2.5 if is_left else -2.5, 9.0)), Color(0, 0, 0, 0.58))
 	CcDraw.draw_grad_poly(self, banner_pts, cloth_top, cloth_bot)
 
 	# 3D wavy vertical cloth folds
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(bx0 + (bx1 - bx0) * 0.18, by0),
+		Vector2(bx0 + (bx1 - bx0) * 0.16, by0),
 		Vector2(bx0 + (bx1 - bx0) * 0.44, by0),
-		Vector2(bxm - 2.0, by_notch),
-		Vector2(bx0 + (bx1 - bx0) * 0.15, by_tip - 18.0),
-	]), Color(cloth_hi.r, cloth_hi.g, cloth_hi.b, 0.28))
+		Vector2(bxm - 1.5 + sway * 0.5, by_notch),
+		Vector2(bx0 + (bx1 - bx0) * 0.14 + sway, by_tip - 18.0),
+	]), Color(cloth_hi.r, cloth_hi.g, cloth_hi.b, 0.30))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(bxm + 3.0, by0),
 		Vector2(bx1 - 4.0, by0),
-		Vector2(bx1 - 4.0, by_tip - 8.0),
-		Vector2(bxm + 3.0, by_notch + 4.0),
-	]), Color(0, 0, 0, 0.24))
+		Vector2(bx1 - 4.0 + sway, by_tip - 8.0),
+		Vector2(bxm + 3.0 + sway * 0.6, by_notch + 4.0),
+	]), Color(0, 0, 0, 0.26))
 
-	# Inner gold embroidery line + outer dark silhouette
+	# Subtle woven golden royal crest diamond in upper-center of cloth
+	var crest_c: Vector2 = Vector2(bxm + sway * 0.25, by0 + (by_notch - by0) * 0.36)
+	var cr_pts: PackedVector2Array = PackedVector2Array([
+		crest_c + Vector2(0.0, -13.0),
+		crest_c + Vector2(9.5, 0.0),
+		crest_c + Vector2(0.0, 13.0),
+		crest_c + Vector2(-9.5, 0.0),
+	])
+	draw_colored_polygon(cr_pts, Color(0.99, 0.85, 0.28, 0.20))
+	draw_polyline(CcDraw.close_polyline(cr_pts), Color(0.99, 0.88, 0.35, 0.38), 1.2, true)
+
+	# Double gold embroidery line + crisp outer dark silhouette
 	var inset_pts: PackedVector2Array = PackedVector2Array([
 		Vector2(bx0 + 3.5, by0 + 2.0),
 		Vector2(bx1 - 3.5, by0 + 2.0),
-		Vector2(bx1 - 3.5, by_tip - 8.0),
-		Vector2(bxm, by_notch - 5.0),
-		Vector2(bx0 + 3.5, by_tip - 8.0),
+		Vector2(bx1 - 3.5 + sway, by_tip - 8.0),
+		Vector2(bxm + sway * 0.65, by_notch - 5.0),
+		Vector2(bx0 + 3.5 + sway, by_tip - 8.0),
 	])
-	draw_polyline(CcDraw.close_polyline(inset_pts), Color("#EAB308"), 1.6, true)
-	draw_polyline(CcDraw.close_polyline(banner_pts), Color("#09070F"), 1.8, true)
+	draw_polyline(CcDraw.close_polyline(inset_pts), Color("#FACC15"), 1.8, true)
+	draw_polyline(CcDraw.close_polyline(banner_pts), Color("#09070F"), 2.0, true)
 
 	# Cloth loops wrapped over golden rod
 	for lx: float in [bx0 + 3.0, bxm - 3.5, bx1 - 10.0]:

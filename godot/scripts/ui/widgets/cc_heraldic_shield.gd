@@ -108,8 +108,10 @@ func _draw() -> void:
 		c + Vector2(34.0 * s, 74.0 * s),
 	])
 	draw_polyline(crack2, Color("#1C1917"), 2.4, true)
-	draw_polyline(CcDraw.close_polyline(shield_stone), Color("#1C1917"), 2.0, true)
+	draw_polyline(CcDraw.close_polyline(shield_stone), Color("#FDE047"), 1.6, true)
 	draw_polyline(CcDraw.close_polyline(shield_outer), Color("#271505"), 2.6, true)
+	for rv_off: Vector2 in [Vector2(-96.0, -64.0), Vector2(96.0, -64.0), Vector2(-82.0, 24.0), Vector2(82.0, 24.0)]:
+		CcDraw.draw_rivet(self, c + rv_off * s, 4.0 * s, true)
 
 	# 4. Tattered Billowing Ribbon Banner across Shield
 	var rib_top: Color = Color("#EF4444") if victory else Color("#3B82F6")
@@ -137,6 +139,18 @@ func _draw() -> void:
 	CcDraw.draw_grad_poly(self, tail_r, rib_bot, rib_fold)
 	draw_polyline(CcDraw.close_polyline(tail_r), Color("#09070F"), 1.8, true)
 
+	# Dark 3D ribbon fold triangles tucked behind main banner edges
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-124.0 * s, 30.0 * s),
+		c + Vector2(-88.0 * s, 12.0 * s),
+		c + Vector2(-96.0 * s, 42.0 * s),
+	]), rib_fold.darkened(0.25))
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(124.0 * s, 32.0 * s),
+		c + Vector2(88.0 * s, 12.0 * s),
+		c + Vector2(96.0 * s, 44.0 * s),
+	]), rib_fold.darkened(0.25))
+
 	var rib_body: PackedVector2Array = PackedVector2Array([
 		c + Vector2(-132.0 * s, -28.0 * s),
 		c + Vector2(-45.0 * s, -38.0 * s),
@@ -162,8 +176,8 @@ func _draw() -> void:
 		# Trophy delta plaque + overlapping 3D Golden Chalice Trophy on lower shield!
 		var pill_r: Rect2 = Rect2(c.x - 52.0 * s, c.y + 42.0 * s, 112.0 * s, 34.0 * s)
 		draw_colored_polygon(CcDraw.chamfer_poly(pill_r, 8.0 * s), Color("#07060CE8"))
-		draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(pill_r, 8.0 * s)), Color("#44403C"), 1.6, true)
-		CcDraw.draw_emblem(self, Rect2(pill_r.position.x - 14.0 * s, pill_r.position.y - 5.0 * s, 42.0 * s, 42.0 * s), "dock_trophy")
+		draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(pill_r, 8.0 * s)), Color("#D97706"), 1.8, true)
+		CcDraw.draw_trophy_3d(self, Vector2(pill_r.position.x + 8.0 * s, pill_r.position.y + 16.0 * s), 19.5 * s)
 
 		var t_fs: int = maxi(14, int(round(21.0 * s)))
 		draw_string_outline(f_bold, Vector2(pill_r.position.x + 24.0 * s, pill_r.position.y + 24.0 * s), trophy_delta, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 28.0 * s, t_fs, 5, Color("#000000"))

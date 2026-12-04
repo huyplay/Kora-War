@@ -146,8 +146,10 @@ func _draw() -> void:
 		Vector2(arch_r + 18.0, wing_h),
 		Vector2(w - pad_x, wing_h),
 	])
-	draw_polyline(bottom_rim, Color("#09070F"), 5.0, true)
-	draw_polyline(bottom_rim, Color("#EAC165"), 2.6, true)
+	draw_polyline(bottom_rim, Color("#09070F"), 5.5, true)
+	draw_polyline(bottom_rim, Color("#FDE047"), 2.8, true)
+	CcDraw.draw_rivet(self, Vector2(arch_l - 22.0, wing_h - 8.0), 3.4, true)
+	CcDraw.draw_rivet(self, Vector2(arch_r + 22.0, wing_h - 8.0), 3.4, true)
 
 	var f_bold: Font = ThemeFactory.font_bold()
 
@@ -221,47 +223,48 @@ func _draw() -> void:
 		draw_string(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 31.0), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, t_fs, Color("#FFFFFF"))
 
 	if show_trophy and not is_subscreen:
-		var tr_w: float = 136.0
-		var tr_r: Rect2 = Rect2((w - tr_w) * 0.5, 47.0, tr_w, 28.0)
+		var tr_w: float = 144.0
+		var tr_r: Rect2 = Rect2((w - tr_w) * 0.5, 47.0, tr_w, 29.0)
 		var tr_pts: PackedVector2Array = PackedVector2Array([
 			Vector2(tr_r.position.x - 6.0, tr_r.position.y),
 			Vector2(tr_r.end.x + 6.0, tr_r.position.y),
-			Vector2(tr_r.end.x - 8.0, tr_r.end.y),
-			Vector2(tr_r.position.x + 8.0, tr_r.end.y),
+			Vector2(tr_r.end.x - 9.0, tr_r.end.y),
+			Vector2(tr_r.position.x + 9.0, tr_r.end.y),
 		])
-		draw_colored_polygon(CcDraw.shift_poly(tr_pts, Vector2(0, 2.5)), Color(0, 0, 0, 0.58))
-		CcDraw.draw_grad_poly(self, tr_pts, Color("#1E192B"), Color("#0D0A14"))
-		draw_polyline(CcDraw.close_polyline(tr_pts), Color("#64748B"), 1.8, true)
-		CcDraw.draw_emblem(self, Rect2(tr_r.position.x + 8.0, tr_r.position.y + 2.0, 24.0, 24.0), "dock_trophy")
+		draw_colored_polygon(CcDraw.shift_poly(tr_pts, Vector2(0, 3.0)), Color(0, 0, 0, 0.62))
+		CcDraw.draw_grad_poly(self, tr_pts, Color("#241D34"), Color("#0B0812"))
+		draw_polyline(CcDraw.close_polyline(tr_pts), Color("#94A3B8"), 1.8, true)
+		CcDraw.draw_trophy_3d(self, Vector2(tr_r.position.x + 22.0, tr_r.position.y + 14.5), 11.5)
 		if f_bold != null:
-			draw_string_outline(f_bold, Vector2(tr_r.position.x + 30.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 34.0, 16, 4, Color("#09070F"))
-			draw_string(f_bold, Vector2(tr_r.position.x + 30.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 34.0, 16, Color("#FFFFFF"))
+			draw_string_outline(f_bold, Vector2(tr_r.position.x + 34.0, tr_r.position.y + 20.5), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 38.0, 17, 5, Color("#09070F"))
+			draw_string(f_bold, Vector2(tr_r.position.x + 34.0, tr_r.position.y + 20.5), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 38.0, 17, Color("#FEF9C3"))
 
-	# 5. Right Currency Wells: Faceted 3D Gems & 3D Gold Coin + Diamond Plus
-	var slot_w: float = clampf(w * 0.11, 118.0, 142.0)
-	var gold_r: Rect2 = Rect2(w - pad_x - slot_w - 18.0, 14.0, slot_w, 32.0)
-	var gems_r: Rect2 = Rect2(gold_r.position.x - slot_w - 26.0, 14.0, slot_w - 4.0, 32.0)
+	# 5. Right Currency Wells: Faceted 8-Cut Emerald & 3D Crown-Stamped Gold Coin + Diamond Plus
+	var slot_w: float = clampf(w * 0.115, 122.0, 146.0)
+	var gold_r: Rect2 = Rect2(w - pad_x - slot_w - 20.0, 14.0, slot_w, 33.0)
+	var gems_r: Rect2 = Rect2(gold_r.position.x - slot_w - 28.0, 14.0, slot_w - 4.0, 33.0)
 	_draw_currency_slot(gems_r, str(gems_count), true, f_bold)
 	_draw_currency_slot(gold_r, _format_num(gold_count), false, f_bold)
 
 
 func _draw_currency_slot(r: Rect2, txt: String, is_gem: bool, f_bold: Font) -> void:
 	var cpoly: PackedVector2Array = CcDraw.chamfer_poly(r, 9.0)
-	draw_colored_polygon(CcDraw.shift_poly(cpoly, Vector2(0, 2)), Color(0, 0, 0, 0.5))
-	CcDraw.draw_grad_poly(self, cpoly, Color("#09070F"), Color("#1C1626"))
-	draw_polyline(CcDraw.close_polyline(cpoly), Color("#8C6A43"), 1.8, true)
+	draw_colored_polygon(CcDraw.shift_poly(cpoly, Vector2(0, 2.5)), Color(0, 0, 0, 0.58))
+	CcDraw.draw_grad_poly(self, cpoly, Color("#06050B"), Color("#1E182B"))
+	draw_line(Vector2(r.position.x + 10.0, r.position.y + 2.0), Vector2(r.end.x - 10.0, r.position.y + 2.0), Color(0, 0, 0, 0.65), 2.2)
+	draw_polyline(CcDraw.close_polyline(cpoly), Color("#A47D4B"), 2.0, true)
 
-	var ic: Vector2 = Vector2(r.position.x + 7.0, r.get_center().y)
+	var ic: Vector2 = Vector2(r.position.x + 5.0, r.get_center().y)
 	if is_gem:
-		CcDraw.draw_gem_3d(self, ic, 14.5, Color("#22C55E"))
+		CcDraw.draw_gem_3d(self, ic, 16.0, Color("#22C55E"))
 	else:
-		CcDraw.draw_coin_3d(self, ic, 14.0)
+		CcDraw.draw_coin_3d(self, ic, 15.8)
 
 	if f_bold != null:
-		draw_string_outline(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 16, 4, Color("#09070F"))
-		draw_string(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 16, Color("#FFFFFF"))
+		draw_string_outline(f_bold, Vector2(r.position.x + 22.0, r.position.y + 23.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 17, 5, Color("#09070F"))
+		draw_string(f_bold, Vector2(r.position.x + 22.0, r.position.y + 23.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 17, Color("#FFFFFF"))
 
-	CcDraw.draw_diamond_plus(self, Vector2(r.end.x - 1.0, r.get_center().y), 14.5)
+	CcDraw.draw_diamond_plus(self, Vector2(r.end.x, r.get_center().y), 15.8)
 
 
 static func _format_num(v: int) -> String:

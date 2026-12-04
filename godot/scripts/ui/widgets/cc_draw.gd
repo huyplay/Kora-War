@@ -229,57 +229,157 @@ static func draw_diamond_plus(ci: CanvasItem, center: Vector2, radius: float) ->
 		center + Vector2(0.0, radius),
 		center + Vector2(-radius, 0.0),
 	])
-	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.55))
-	draw_grad_poly(ci, pts, Color("#BBF7D0"), Color("#14532D"))
+	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 3.0)), Color(0, 0, 0, 0.62))
+	draw_grad_poly(ci, pts, Color("#DCFCE7"), Color("#052E16"))
 	var in_pts: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
-		in_pts.append(center + (p - center) * 0.82)
+		in_pts.append(center + (p - center) * 0.80)
+	# 4 individual 3D emerald bevel facets around inner diamond
+	var f_cols: Array[Color] = [Color("#86EFAC"), Color("#22C55E"), Color("#14532D"), Color("#4ADE80")]
+	for i: int in range(4):
+		var ni: int = (i + 1) % 4
+		ci.draw_colored_polygon(PackedVector2Array([pts[i], pts[ni], in_pts[ni], in_pts[i]]), f_cols[i])
 	draw_grad_poly(ci, in_pts, Color("#4ADE80"), Color("#15803D"))
-	ci.draw_colored_polygon(PackedVector2Array([center, in_pts[3], in_pts[0], in_pts[1]]), Color(1, 1, 1, 0.28))
-	var w: float = radius * 0.22
+	ci.draw_colored_polygon(PackedVector2Array([in_pts[3], in_pts[0], in_pts[1], center]), Color(1, 1, 1, 0.26))
+	var w: float = radius * 0.21
 	var l: float = radius * 0.48
-	ci.draw_rect(Rect2(center.x - l, center.y - w + 1.0, l * 2.0, w * 2.0), Color(0, 0, 0, 0.45))
-	ci.draw_rect(Rect2(center.x - w, center.y - l + 1.0, w * 2.0, l * 2.0), Color(0, 0, 0, 0.45))
+	ci.draw_rect(Rect2(center.x - l - 1.0, center.y - w - 1.0, l * 2.0 + 2.0, w * 2.0 + 2.5), Color("#052E16"))
+	ci.draw_rect(Rect2(center.x - w - 1.0, center.y - l - 1.0, w * 2.0 + 2.0, l * 2.0 + 2.5), Color("#052E16"))
 	ci.draw_rect(Rect2(center.x - l, center.y - w, l * 2.0, w * 2.0), Color("#FFFFFF"))
 	ci.draw_rect(Rect2(center.x - w, center.y - l, w * 2.0, l * 2.0), Color("#FFFFFF"))
-	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
+	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.6, true)
 
 
 static func draw_coin_3d(ci: CanvasItem, center: Vector2, radius: float) -> void:
-	ci.draw_circle(center + Vector2(1.5, 2.5), radius, Color(0, 0, 0, 0.5))
-	# 3D angled bronze edge thickness on right
-	ci.draw_circle(center + Vector2(radius * 0.14, 0.8), radius, Color("#92400E"))
-	# Main gold disc
+	ci.draw_circle(center + Vector2(1.5, 3.0), radius, Color(0, 0, 0, 0.56))
+	# 3D angled burnished bronze coin edge thickness on right
+	var edge_pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(16):
+		var ae: float = float(i) * TAU / 16.0
+		edge_pts.append(center + Vector2(radius * 0.18 + cos(ae) * 0.90 * radius, sin(ae) * radius + 0.8))
+	draw_grad_poly(ci, edge_pts, Color("#D97706"), Color("#78350F"))
+	ci.draw_polyline(close_polyline(edge_pts), Color("#271505"), 1.4, true)
+	# Main bright gold coin face
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(16):
 		var a: float = float(i) * TAU / 16.0
-		pts.append(center + Vector2(cos(a) * 0.92, sin(a)) * radius)
-	draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
+		pts.append(center + Vector2(cos(a) * 0.90, sin(a)) * radius)
+	draw_grad_poly(ci, pts, Color("#FEF9C3"), Color("#D97706"))
 	var in_pts: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
-		in_pts.append(center + (p - center) * 0.74)
-	draw_grad_poly(ci, in_pts, Color("#FACC15"), Color("#B45309"))
-	ci.draw_polyline(close_polyline(pts), Color("#451A03"), 1.4, true)
+		in_pts.append(center + (p - center) * 0.72)
+	draw_grad_poly(ci, in_pts, Color("#EAB308"), Color("#A16207"))
+	ci.draw_polyline(close_polyline(in_pts), Color(1, 1, 1, 0.35), 1.1, true)
+	# Stamped royal crown emblem inside coin
+	var cr: float = radius * 0.36
+	var c_stamp: PackedVector2Array = PackedVector2Array([
+		center + Vector2(-cr, cr * 0.45),
+		center + Vector2(-cr * 1.05, -cr * 0.35),
+		center + Vector2(-cr * 0.35, 0.0),
+		center + Vector2(0.0, -cr * 0.65),
+		center + Vector2(cr * 0.35, 0.0),
+		center + Vector2(cr * 1.05, -cr * 0.35),
+		center + Vector2(cr, cr * 0.45),
+	])
+	draw_grad_poly(ci, c_stamp, Color("#FEF9C3"), Color("#F59E0B"))
+	ci.draw_polyline(close_polyline(pts), Color("#271505"), 1.5, true)
 
 
 static func draw_gem_3d(ci: CanvasItem, center: Vector2, radius: float, col: Color = Color("#22C55E")) -> void:
+	# Tall 8-facet Castle Crush Emerald-Cut Crystal
+	var rx: float = radius * 0.84
+	var ry: float = radius * 1.08
 	var pts: PackedVector2Array = PackedVector2Array([
-		center + Vector2(0.0, -radius),
-		center + Vector2(radius * 0.78, -radius * 0.36),
-		center + Vector2(radius * 0.78, radius * 0.36),
-		center + Vector2(0.0, radius),
-		center + Vector2(-radius * 0.78, radius * 0.36),
-		center + Vector2(-radius * 0.78, -radius * 0.36),
+		center + Vector2(-rx * 0.42, -ry),
+		center + Vector2(rx * 0.42, -ry),
+		center + Vector2(rx, -ry * 0.42),
+		center + Vector2(rx, ry * 0.42),
+		center + Vector2(rx * 0.42, ry),
+		center + Vector2(-rx * 0.42, ry),
+		center + Vector2(-rx, ry * 0.42),
+		center + Vector2(-rx, -ry * 0.42),
 	])
-	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.52))
-	draw_grad_poly(ci, pts, col.lightened(0.45), col.darkened(0.48))
-	var inner: PackedVector2Array = PackedVector2Array()
+	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.8)), Color(0, 0, 0, 0.56))
+	var table: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
-		inner.append(center + (p - center) * 0.62)
-	draw_grad_poly(ci, inner, col.lightened(0.28), col.darkened(0.18))
-	ci.draw_colored_polygon(PackedVector2Array([pts[0], pts[1], inner[1], inner[0]]), Color(1, 1, 1, 0.42))
-	ci.draw_colored_polygon(PackedVector2Array([pts[5], pts[0], inner[0], inner[5]]), Color(1, 1, 1, 0.55))
-	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.4, true)
+		table.append(center + (p - center) * 0.56)
+	var facet_shades: Array[Color] = [
+		col.lightened(0.55), col.lightened(0.32), col.darkened(0.06), col.darkened(0.32),
+		col.darkened(0.48), col.darkened(0.26), col.lightened(0.12), col.lightened(0.44),
+	]
+	for i: int in range(8):
+		var ni: int = (i + 1) % 8
+		ci.draw_colored_polygon(PackedVector2Array([pts[i], pts[ni], table[ni], table[i]]), facet_shades[i])
+	draw_grad_poly(ci, table, col.lightened(0.38), col.darkened(0.16))
+	# Specular white crystal glint on upper-left table
+	ci.draw_colored_polygon(PackedVector2Array([
+		table[7], table[0], table[1], center + Vector2(-rx * 0.1, 0.0)
+	]), Color(1, 1, 1, 0.48))
+	ci.draw_polyline(close_polyline(table), Color(1, 1, 1, 0.40), 1.0, true)
+	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
+
+
+static func draw_rivet(ci: CanvasItem, center: Vector2, r: float = 3.8, gold: bool = false) -> void:
+	ci.draw_circle(center + Vector2(0.0, 1.4), r, Color(0, 0, 0, 0.55))
+	ci.draw_circle(center, r, Color("#B45309") if gold else Color("#475569"))
+	ci.draw_circle(center + Vector2(-0.5, -0.6), r * 0.72, Color("#FDE047") if gold else Color("#94A3B8"))
+	ci.draw_circle(center + Vector2(-r * 0.28, -r * 0.32), r * 0.26, Color(1, 1, 1, 0.65))
+	ci.draw_arc(center, r, 0.0, TAU, 12, Color("#09070F"), 1.1)
+
+
+static func draw_trophy_3d(ci: CanvasItem, center: Vector2, r: float) -> void:
+	# Sculpted 3D Golden Goblet Trophy with twin handles, specular ridge & stepped pedestal
+	ci.draw_circle(center + Vector2(0, r * 0.25), r * 0.85, Color(0, 0, 0, 0.35))
+	# Handles
+	ci.draw_arc(center + Vector2(-r * 0.52, -r * 0.22), r * 0.28, PI * 0.42, PI * 1.52, 12, Color("#09070F"), 4.2)
+	ci.draw_arc(center + Vector2(r * 0.52, -r * 0.22), r * 0.28, -PI * 0.52, PI * 0.58, 12, Color("#09070F"), 4.2)
+	ci.draw_arc(center + Vector2(-r * 0.52, -r * 0.22), r * 0.28, PI * 0.42, PI * 1.52, 12, Color("#FACC15"), 2.4)
+	ci.draw_arc(center + Vector2(r * 0.52, -r * 0.22), r * 0.28, -PI * 0.52, PI * 0.58, 12, Color("#D97706"), 2.4)
+	# Cup bowl
+	var cup: PackedVector2Array = PackedVector2Array([
+		center + Vector2(-r * 0.62, -r * 0.68),
+		center + Vector2(r * 0.62, -r * 0.68),
+		center + Vector2(r * 0.46, -r * 0.04),
+		center + Vector2(r * 0.18, r * 0.22),
+		center + Vector2(-r * 0.18, r * 0.22),
+		center + Vector2(-r * 0.46, -r * 0.04),
+	])
+	draw_grad_poly(ci, cup, Color("#FEF9C3"), Color("#B45309"))
+	# Vertical bright gold reflection strip on left-center of bowl
+	ci.draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-r * 0.34, -r * 0.62),
+		center + Vector2(-r * 0.10, -r * 0.62),
+		center + Vector2(-r * 0.06, r * 0.14),
+		center + Vector2(-r * 0.22, r * 0.14),
+	]), Color(1, 1, 1, 0.42))
+	ci.draw_polyline(close_polyline(cup), Color("#271505"), 1.5, true)
+	# Stem & Stepped Pedestal Base
+	var stem: Rect2 = Rect2(center.x - r * 0.14, center.y + r * 0.20, r * 0.28, r * 0.30)
+	ci.draw_rect(stem, Color("#B45309"))
+	ci.draw_rect(stem, Color("#271505"), false, 1.2)
+	var ped: PackedVector2Array = PackedVector2Array([
+		center + Vector2(-r * 0.42, r * 0.48),
+		center + Vector2(r * 0.42, r * 0.48),
+		center + Vector2(r * 0.54, r * 0.76),
+		center + Vector2(-r * 0.54, r * 0.76),
+	])
+	draw_grad_poly(ci, ped, Color("#FDE047"), Color("#78350F"))
+	ci.draw_polyline(close_polyline(ped), Color("#271505"), 1.5, true)
+	# Top flared lip rim
+	var lip: Rect2 = Rect2(center.x - r * 0.68, center.y - r * 0.76, r * 1.36, r * 0.14)
+	ci.draw_rect(lip, Color("#FEF08A"))
+	ci.draw_rect(lip, Color("#271505"), false, 1.3)
+
+
+static func make_trophy_control(sz: Vector2 = Vector2(24.0, 24.0)) -> Control:
+	var ctrl: Control = Control.new()
+	ctrl.custom_minimum_size = sz
+	ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl.draw.connect(func() -> void:
+		draw_trophy_3d(ctrl, ctrl.size * 0.5, minf(ctrl.size.x, ctrl.size.y) * 0.46)
+	)
+	return ctrl
 
 
 static func draw_chest(ci: CanvasItem, rect: Rect2, tier: String = "silver") -> void:
@@ -557,16 +657,4 @@ static func draw_emblem(ci: CanvasItem, rect: Rect2, kind: String) -> void:
 			draw_coin_3d(ci, c + Vector2(s * 0.30, s * 0.22), s * 0.40)
 			draw_gem_3d(ci, c + Vector2(s * 0.14, -s * 0.28), s * 0.38, Color("#38BDF8"))
 		"dock_trophy":
-			var cup: PackedVector2Array = PackedVector2Array([
-				c + Vector2(-s * 0.52, -s * 0.48),
-				c + Vector2(s * 0.52, -s * 0.48),
-				c + Vector2(s * 0.30, s * 0.12),
-				c + Vector2(-s * 0.30, s * 0.12),
-			])
-			ci.draw_colored_polygon(shift_poly(cup, Vector2(0, 2)), Color(0, 0, 0, 0.5))
-			draw_grad_poly(ci, cup, Color("#FEF08A"), Color("#D97706"))
-			ci.draw_arc(c + Vector2(-s * 0.46, -s * 0.20), s * 0.19, PI * 0.5, PI * 1.5, 10, Color("#FACC15"), 2.5)
-			ci.draw_arc(c + Vector2(s * 0.46, -s * 0.20), s * 0.19, -PI * 0.5, PI * 0.5, 10, Color("#FACC15"), 2.5)
-			ci.draw_rect(Rect2(c.x - s * 0.11, c.y + s * 0.12, s * 0.22, s * 0.28), Color("#B45309"))
-			ci.draw_rect(Rect2(c.x - s * 0.38, c.y + s * 0.38, s * 0.76, s * 0.18), Color("#FACC15"))
-			ci.draw_polyline(close_polyline(cup), Color("#451A03"), 1.5, true)
+			draw_trophy_3d(ci, c, s * 0.88)

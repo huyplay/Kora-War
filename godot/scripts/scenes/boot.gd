@@ -40,6 +40,8 @@ func _ready() -> void:
 
 func _route_qa() -> void:
 	var target: String = str(QA_ROUTES.get(QA.scenario, ""))
+	if target == "" and QA.scenario.begins_with("battle"):
+		target = "res://scenes/battle.tscn"
 	if target != "" and ResourceLoader.exists(target):
 		Router.go(target)
 	elif ResourceLoader.exists(str(Router.SCENES.get("lobby", ""))):

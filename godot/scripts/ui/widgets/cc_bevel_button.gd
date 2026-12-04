@@ -142,6 +142,13 @@ func _palette() -> Dictionary:
 				"lip": Color("#475569"),
 				"rim": Color("#1E293B"),
 			}
+		"ivory":
+			return {
+				"face": Color("#EDEAF4").lightened(0.06 if hov else 0.0),
+				"hi": Color("#FFFFFF"),
+				"lip": Color("#94A3B8"),
+				"rim": Color("#F59E0B"),
+			}
 		_: # "purple" Royal Battle CTA
 			return {
 				"face": Color("#6D28D9").lightened(0.08 if hov else 0.0),
@@ -174,9 +181,9 @@ func _draw() -> void:
 
 	if draw_emblem_kind != "":
 		if emblem_align == "center":
-			var pad_c: float = 8.0
-			var emb_h: float = (size.y - pad_c * 2.0) if text == "" else (size.y * 0.62)
-			var emb_r: Rect2 = Rect2(Vector2(pad_c, 6.0), Vector2(size.x - pad_c * 2.0, emb_h))
+			var pad_c: float = 7.0
+			var emb_h: float = (size.y - pad_c * 2.0) if text == "" else (size.y * 0.64)
+			var emb_r: Rect2 = Rect2(Vector2(pad_c, 4.0), Vector2(size.x - pad_c * 2.0, emb_h))
 			CcDraw.draw_emblem(self, emb_r, draw_emblem_kind)
 		elif emblem_align == "top":
 			var emb_rt: Rect2 = Rect2(Vector2(size.x * 0.18, 6.0), Vector2(size.x * 0.64, size.y * 0.56))
@@ -296,7 +303,7 @@ func _draw_foreground_label() -> void:
 		var ln_col: Color = fill_col
 		if idx > 0 and lines.size() > 1:
 			# Secondary line on multi-line plaques gets warm gold/ice tint for hierarchy
-			ln_col = Color("#FEF08A") if preset != "amber" and preset != "gold" else Color("#FFFFFF")
+			ln_col = Color("#FEF08A") if (preset != "amber" and preset != "gold" and preset != "ivory") else Color("#FFFFFF")
 		var line_fs: int = maxi(11, fs - 2) if (idx > 0 and lines.size() > 1) else fs
 		draw_string(
 			f_bold,

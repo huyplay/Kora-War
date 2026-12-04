@@ -62,16 +62,35 @@ static func build() -> Theme:
 	th.set_color("font_color", "ProgressBar", Color("#FFFFFF"))
 
 	# HSlider (Castle Crush golden energy bar instead of grey default slider)
-	var sl_bg: StyleBoxFlat = _flat(Color("#1A1528"), Color("#09070F"), 2, 6, 4, 6)
-	var sl_fill: StyleBoxFlat = _bevel_box(Color("#F59E0B"), Color("#FEF08A"), Color("#92400E"), 1, 6, 4, 6)
+	var sl_bg: StyleBoxFlat = _flat(Color("#161124"), Color("#09070F"), 2, 7, 4, 6)
+	sl_bg.border_width_top = 3
+	var sl_fill: StyleBoxFlat = _bevel_box(Color("#F59E0B"), Color("#FEF08A"), Color("#92400E"), 2, 7, 4, 6)
 	th.set_stylebox("slider", "HSlider", sl_bg)
 	th.set_stylebox("grabber_area", "HSlider", sl_fill)
 	th.set_stylebox("grabber_area_highlight", "HSlider", sl_fill)
 
-	# Label (thick dark stroke for mobile readability matching UI-baseline)
+	# LineEdit (Recessed dark obsidian-violet stone well with gold focus border)
+	var le_norm: StyleBoxFlat = _flat(Color("#151024"), Color("#64748B"), 2, 8, 12, 6)
+	le_norm.border_width_top = 4
+	le_norm.border_color = Color("#475569")
+	var le_foc: StyleBoxFlat = _flat(Color("#1B1430"), Color("#FACC15"), 2, 8, 12, 6)
+	le_foc.border_width_top = 3
+	th.set_stylebox("normal", "LineEdit", le_norm)
+	th.set_stylebox("focus", "LineEdit", le_foc)
+	th.set_stylebox("read_only", "LineEdit", le_norm)
+	th.set_color("font_color", "LineEdit", Color("#F8FAFC"))
+	th.set_color("font_placeholder_color", "LineEdit", Color("#94A3B8"))
+	th.set_color("caret_color", "LineEdit", Color("#FACC15"))
+	if semi != null:
+		th.set_font("font", "LineEdit", semi)
+
+	# Label (thick dark stroke + crisp downward hard shadow for mobile readability matching UI-baseline)
 	th.set_color("font_color", "Label", Color("#FFFFFF"))
 	th.set_color("font_outline_color", "Label", Color("#09070F"))
 	th.set_constant("outline_size", "Label", 5)
+	th.set_color("font_shadow_color", "Label", Color(0.0, 0.0, 0.0, 0.72))
+	th.set_constant("shadow_offset_x", "Label", 0)
+	th.set_constant("shadow_offset_y", "Label", 2)
 	if bold != null:
 		th.set_font("font", "Label", bold)
 	th.set_font_size("font_size", "Label", 18)
@@ -79,11 +98,22 @@ static func build() -> Theme:
 	return th
 
 
+static func make_close_button(on_close: Callable, sz: Vector2 = Vector2(40.0, 40.0)) -> CcBevelButton:
+	var xb: CcBevelButton = CcBevelButton.new("✕", "crimson", 8.0)
+	xb.custom_minimum_size = sz
+	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xb.add_theme_font_size_override("font_size", 18)
+	if on_close.is_valid():
+		xb.pressed.connect(on_close)
+	return xb
+
+
 static func violet_modal_style() -> StyleBoxFlat:
-	var sb: StyleBoxFlat = _bevel_box(Color("#4E4670"), Color("#EAB308"), Color("#1C162E"), 4, 14, 20, 16)
-	sb.shadow_color = Color(0.02, 0.01, 0.06, 0.78)
-	sb.shadow_size = 16
-	sb.shadow_offset = Vector2(0.0, 8.0)
+	var sb: StyleBoxFlat = _bevel_box(Color("#473F68"), Color("#EAC165"), Color("#171128"), 4, 14, 20, 16)
+	sb.border_width_bottom = 8
+	sb.shadow_color = Color(0.01, 0.01, 0.05, 0.84)
+	sb.shadow_size = 20
+	sb.shadow_offset = Vector2(0.0, 10.0)
 	return sb
 
 

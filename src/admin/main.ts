@@ -164,6 +164,17 @@ async function save() {
   document
     .querySelectorAll<HTMLTextAreaElement>('[data-card-list]')
     .forEach((el) => setPath(el.dataset.cardList!, el.value.split(/[\s,]+/).filter(Boolean)));
+  document
+    .querySelectorAll<HTMLInputElement>('[data-num-list]')
+    .forEach((el) =>
+      setPath(
+        el.dataset.numList!,
+        el.value
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map((v) => Number(v)),
+      ),
+    );
   for (const field of Array.from(document.querySelectorAll<HTMLTextAreaElement>('[data-json]'))) {
     if (!field.dataset.edited) continue;
     try {
@@ -213,6 +224,18 @@ function wire() {
   document.querySelectorAll<HTMLTextAreaElement>('[data-card-list]').forEach((el) => {
     el.onchange = () => {
       setPath(el.dataset.cardList!, el.value.split(/[\s,]+/).filter(Boolean));
+      markDirty();
+    };
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-num-list]').forEach((el) => {
+    el.onchange = () => {
+      setPath(
+        el.dataset.numList!,
+        el.value
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map((v) => Number(v)),
+      );
       markDirty();
     };
   });

@@ -35,25 +35,29 @@ export class TerrainStyle {
     });
   }
   async configure(bindings: ContentConfig['map']['textures'], anisotropy = 4) {
+    const loadUrl = async (url: string, color: boolean, repeat: number) => {
+      const texture = await new THREE.TextureLoader().loadAsync(url);
+      if (this.disposed) {
+        texture.dispose();
+        return undefined;
+      }
+      texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.setScalar(repeat);
+      texture.anisotropy = anisotropy;
+      this.textures.push(texture);
+      return texture;
+    };
     await Promise.allSettled(
       Object.entries(bindings || {}).map(async ([kind, binding]) => {
-        const load = async (id: string, color: boolean) => {
-          const texture = await new THREE.TextureLoader().loadAsync(`/api/assets/${id}`);
-          if (this.disposed) {
-            texture.dispose();
-            return undefined;
-          }
-          texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-          texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-          texture.repeat.setScalar(binding.repeat);
-          texture.anisotropy = anisotropy;
-          this.textures.push(texture);
-          return texture;
-        };
         const results = await Promise.allSettled([
-          load(binding.assetId, true),
-          binding.normalAssetId ? load(binding.normalAssetId, false) : Promise.resolve(undefined),
-          binding.roughnessAssetId ? load(binding.roughnessAssetId, false) : Promise.resolve(undefined),
+          loadUrl(`/api/assets/${binding.assetId}`, true, binding.repeat),
+          binding.normalAssetId
+            ? loadUrl(`/api/assets/${binding.normalAssetId}`, false, binding.repeat)
+            : Promise.resolve(undefined),
+          binding.roughnessAssetId
+            ? loadUrl(`/api/assets/${binding.roughnessAssetId}`, false, binding.repeat)
+            : Promise.resolve(undefined),
         ]);
         if (this.disposed) return;
         const map = results[0].status === 'fulfilled' ? results[0].value : undefined;
@@ -71,6 +75,40 @@ export class TerrainStyle {
         }
       }),
     );
+    if (typeof window !== 'undefined') {
+      if (!bindings?.stone && this.materials.stone.length) {
+        const res = await Promise.allSettled([
+          loadUrl('/design/arena/arena-stone-diffuse.webp', true, 1),
+          loadUrl('/design/arena/arena-stone-normal.webp', false, 1),
+          loadUrl('/design/arena/arena-stone-roughness.webp', false, 1),
+        ]);
+        if (!this.disposed) {
+          const map = res[0].status === 'fulfilled' ? res[0].value : undefined;
+          const normal = res[1].status === 'fulfilled' ? res[1].value : undefined;
+          const roughness = res[2].status === 'fulfilled' ? res[2].value : undefined;
+          for (const material of this.materials.stone) {
+            if (map) material.map = map;
+            if (normal) {
+              material.normalMap = normal;
+              material.normalScale.setScalar(0.45);
+            }
+            if (roughness) material.roughnessMap = roughness;
+            material.needsUpdate = true;
+          }
+        }
+      }
+      if (!bindings?.wall && this.materials.wall.length) {
+        const res = await Promise.allSettled([
+          loadUrl('/design/arena/arena-wall-diffuse.webp', true, 1),
+        ]);
+        if (!this.disposed && res[0].status === 'fulfilled' && res[0].value) {
+          for (const material of this.materials.wall) {
+            material.map = res[0].value;
+            material.needsUpdate = true;
+          }
+        }
+      }
+    }
   }
   dispose() {
     this.disposed = true;

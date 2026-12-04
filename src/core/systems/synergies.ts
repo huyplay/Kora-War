@@ -57,3 +57,4 @@ export function activeArenaTiers(battle: Battle, side: Side): ActiveTierInfo[] {
   }
   return list;
 }
+

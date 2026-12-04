@@ -11,6 +11,7 @@ export interface ScreenContext {
   readonly heroMap: Record<string, Hero>;
   deck: string[];
   cards: string[];
+  arenaCards: string[];
   spells: SpellId[];
   readonly online: boolean;
   difficulty: Difficulty;

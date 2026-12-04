@@ -35,6 +35,7 @@ interface Visual {
   shield: THREE.Mesh;
   barBack: THREE.Mesh;
   barTrail: THREE.Mesh;
+  starPips?: [THREE.Mesh, THREE.Mesh, THREE.Mesh];
   feedback: UnitFeedback;
   unit: Unit;
   imported?: ModelInstance;
@@ -481,7 +482,25 @@ export class World {
     shield.scale.set(0.94, 0.038, 1);
     const barBack = new THREE.Mesh(healthGeometry, healthMaterial);
     const barTrail = new THREE.Mesh(healthGeometry, healthMaterial);
-    const v: Visual = { group, bar, shield, barBack, barTrail, feedback: new UnitFeedback(u), unit: u };
+    const starPips: [THREE.Mesh, THREE.Mesh, THREE.Mesh] = [
+      new THREE.Mesh(healthGeometry, healthMaterial),
+      new THREE.Mesh(healthGeometry, healthMaterial),
+      new THREE.Mesh(healthGeometry, healthMaterial),
+    ];
+    starPips.forEach((pip) => {
+      pip.scale.set(0.11, 0.11, 1);
+      pip.visible = false;
+    });
+    const v: Visual = {
+      group,
+      bar,
+      shield,
+      barBack,
+      barTrail,
+      starPips,
+      feedback: new UnitFeedback(u),
+      unit: u,
+    };
     this.units.set(u.id, v);
     const binding = this.content?.models[u.heroId];
     if (binding && this.templates.has(u.heroId))
@@ -542,6 +561,14 @@ export class World {
         v.shield.updateMatrixWorld(true);
         this.batchUnitMesh(v.shield, 0xffe4a3);
       }
+      const starColor =
+        v.unit.star === 3 ? 0xffd84d : v.unit.star === 2 ? 0xe2ecf7 : 0xcd8e52;
+      for (const pip of v.starPips ?? []) {
+        if (pip.visible) {
+          pip.updateMatrixWorld(true);
+          this.batchUnitMesh(pip, starColor);
+        }
+      }
     }
     for (const b of this.unitBatches.values()) {
       b.mesh.count = b.count;
@@ -562,13 +589,25 @@ export class World {
       : e.heroId
         ? closest(e.x, e.side, e.heroId)
         : undefined;
-    const target = e.type === 'projectile' ? closest(e.toX ?? e.x, 1 - e.side) : undefined;
+    const target =
+      e.type === 'projectile'
+        ? closest(e.toX ?? e.x, 1 - e.side)
+        : e.type === 'merge' && e.targetId
+          ? this.units.get(e.targetId)?.group.position
+          : undefined;
     this.sprites.emit(e, point, target);
     this.accents.emit(e, point);
-    const color = e.type === 'heal' ? 0x83ffc2 : e.side === 0 ? 0xb4ffde : 0xffb4a0;
+    const color =
+      e.type === 'merge' ? 0xffd84d : e.type === 'heal' ? 0x83ffc2 : e.side === 0 ? 0xb4ffde : 0xffb4a0;
     if (e.type === 'hit' || e.type === 'core' || e.type === 'finish') return;
     const kind =
-      e.type === 'projectile' ? 'bolt' : e.type === 'pulse' ? 'pulse' : e.type === 'death' ? 'death' : 'ring';
+      e.type === 'projectile' || e.type === 'merge'
+        ? 'bolt'
+        : e.type === 'pulse'
+          ? 'pulse'
+          : e.type === 'death'
+            ? 'death'
+            : 'ring';
     if (this.effects.length >= 64) {
       const oldest = this.effects.shift()!;
       this.scene.remove(oldest.mesh);
@@ -577,24 +616,26 @@ export class World {
     const mesh = new THREE.Mesh(
       geo(kind === 'bolt' ? 'orb' : 'ring'),
       new THREE.MeshBasicMaterial({
-        color: e.heroId ? HERO_MAP[e.heroId].accent : color,
+        color: e.type === 'merge' ? 0xffd84d : e.heroId ? HERO_MAP[e.heroId].accent : color,
         transparent: true,
         opacity: kind === 'pulse' ? 0.4 : 0.7,
         depthWrite: false,
       }),
     );
-    mesh.position.set(point?.x ?? e.x, kind === 'bolt' ? 1.25 : 0.3, point?.z ?? LANES[e.lane]);
-    mesh.scale.setScalar(kind === 'bolt' ? 0.13 : 0.5);
+    const startX = e.type === 'merge' ? e.x : (point?.x ?? e.x);
+    const startZ = e.type === 'merge' ? LANES[e.lane] : (point?.z ?? LANES[e.lane]);
+    mesh.position.set(startX, kind === 'bolt' ? 1.25 : 0.3, startZ);
+    mesh.scale.setScalar(kind === 'bolt' ? (e.type === 'merge' ? 0.22 : 0.13) : 0.5);
     this.scene.add(mesh);
     if (kind !== 'bolt') mesh.rotation.x = -Math.PI / 2;
     this.effects.push({
       mesh,
       start: this.clock,
-      duration: kind === 'bolt' ? 0.28 : kind === 'pulse' ? 1.2 : 0.75,
+      duration: e.type === 'merge' ? 0.42 : kind === 'bolt' ? 0.28 : kind === 'pulse' ? 1.2 : 0.75,
       kind,
-      x: point?.x ?? e.x,
+      x: startX,
       toX: target?.x ?? e.toX ?? e.x,
-      z: point?.z ?? LANES[e.lane],
+      z: startZ,
       toZ: target?.z,
       side: e.side,
     });
@@ -630,28 +671,26 @@ export class World {
       const z = point.z;
       v.group.position.x = point.x;
       v.group.position.z = z;
+      const starScale = u.star === 3 ? 1.3 : u.star === 2 ? 1.15 : 1;
+      const modelHeight = (this.content?.models[u.heroId]?.height ?? 2.4) * starScale;
       const born = Math.min(1, (battle.time - u.born) * 3 + 0.15);
-      v.group.scale.setScalar(born * point.scale);
+      v.group.scale.setScalar(born * point.scale * starScale);
       this.contactShadows.add(
         v.group.position,
-        Math.min(2, (this.content?.models[u.heroId]?.height ?? 2.4) * 0.65) * point.scale,
+        Math.min(2.6, modelHeight * 0.65) * point.scale,
         born,
       );
       const change = v.feedback.update(u, animationDt);
       if (change) {
         const point = v.group.position.clone();
-        point.y = Math.max(2.8, (this.content?.models[u.heroId]?.height ?? 2.4) + 0.35);
+        point.y = Math.max(2.8, modelHeight + 0.35);
         this.numbers.emit(change.damage, point);
         this.numbers.emit(change.healing, point, true);
       }
       if (v.imported) v.imported.update(u, battle.time, battle.phase, animationDt);
       else animateUnit(v.group, u, battle.time, this.clock, battle.phase);
       v.imported?.setHitFlash(v.feedback.flash);
-      v.bar.position.set(
-        v.group.position.x,
-        Math.max(2.6, (this.content?.models[u.heroId]?.height ?? 2.4) + 0.2),
-        z,
-      );
+      v.bar.position.set(v.group.position.x, Math.max(2.6, modelHeight + 0.2), z);
       v.bar.quaternion.copy(this.camera.quaternion);
       v.bar.scale.x = 0.94 * Math.max(0.001, u.hp / u.maxHp);
       v.barBack.position.copy(v.bar.position).addScaledVector(barForward, -0.018);
@@ -667,6 +706,20 @@ export class World {
       v.shield.scale.x = 0.94 * Math.min(1, u.shield / 200);
       v.shield.position.addScaledVector(barRight, (v.shield.scale.x - 0.94) / 2);
       v.shield.visible = u.shield > 0;
+      const starCount = Math.min(3, Math.max(0, u.star ?? 0));
+      const starY = v.bar.position.y + (v.shield.visible ? 0.28 : 0.16);
+      for (let s = 0; s < 3; s++) {
+        const pip = v.starPips?.[s];
+        if (!pip) break;
+        pip.visible = s < starCount;
+        if (pip.visible) {
+          pip.position
+            .set(v.group.position.x, starY, z)
+            .addScaledVector(barRight, (s - (starCount - 1) / 2) * 0.2);
+          pip.quaternion.copy(this.camera.quaternion);
+          pip.rotateZ(Math.PI / 4);
+        }
+      }
     }
     this.spellEffects.setConfig(battle.gameplay);
     this.spellEffects.update(

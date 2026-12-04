@@ -130,7 +130,8 @@ export class SpriteEffects {
     );
   }
   emit(event: GameEvent, position?: { x: number; z: number }, target?: { x: number; z: number }): void {
-    if (!(VFX_EVENTS as readonly string[]).includes(event.type)) return;
+    const isMerge = event.type === 'merge';
+    if (!isMerge && !(VFX_EVENTS as readonly string[]).includes(event.type)) return;
     if (event.type === 'hit') {
       const key = `${event.side}:${event.lane}`;
       if (event.time - (this.lastHit.get(key) ?? -Infinity) < 0.09) return;
@@ -139,7 +140,7 @@ export class SpriteEffects {
     const particle = this.pool.acquire();
     if (!particle) return;
     particle.age = 0;
-    const kind = event.type as VfxEvent;
+    const kind = (isMerge ? 'skill' : event.type) as VfxEvent;
     const spell =
       event.type === 'skill' && !event.heroId
         ? Object.values(SPELLS).find((s) => s.name === event.label)
@@ -154,7 +155,9 @@ export class SpriteEffects {
         : 0.65;
     particle.sprite.material.map = particle.frames[0];
     particle.size =
-      (event.type === 'pulse'
+      (isMerge
+        ? 2.4
+        : event.type === 'pulse'
         ? 4.5
         : event.type === 'hit'
           ? 0.85
@@ -163,23 +166,31 @@ export class SpriteEffects {
             : ['spawn', 'heal', 'death'].includes(event.type)
               ? 1.6
               : 2.3) * (this.profile?.intensity || 1);
-    particle.fromX = position?.x ?? event.x;
-    particle.toX = event.type === 'projectile' ? (target?.x ?? event.toX) : undefined;
-    particle.fromZ = position?.z ?? LANES[event.lane];
+    particle.fromX = isMerge ? event.x : (position?.x ?? event.x);
+    particle.toX =
+      event.type === 'projectile'
+        ? (target?.x ?? event.toX)
+        : isMerge
+          ? (target?.x ?? event.toX ?? event.x)
+          : undefined;
+    particle.fromZ = isMerge ? LANES[event.lane] : (position?.z ?? LANES[event.lane]);
     particle.toZ = target?.z ?? particle.fromZ;
     particle.rotate = !binding;
     if (event.type === 'projectile') particle.duration = 0.22;
-    particle.sprite.position.set(position?.x ?? event.x, 1, position?.z ?? LANES[event.lane]);
+    if (isMerge) particle.duration = 0.45;
+    particle.sprite.position.set(particle.fromX, 1, particle.fromZ);
     particle.sprite.visible = true;
     particle.sprite.material.rotation = 0;
     particle.sprite.material.color.set(
-      binding
-        ? '#ffffff'
-        : event.type === 'heal'
-          ? this.profile?.heal || '#70ffc7'
-          : event.side === 0
-            ? this.profile?.ally || '#7ddcff'
-            : this.profile?.enemy || '#ffa075',
+      isMerge
+        ? '#ffd84d'
+        : binding
+          ? '#ffffff'
+          : event.type === 'heal'
+            ? this.profile?.heal || '#70ffc7'
+            : event.side === 0
+              ? this.profile?.ally || '#7ddcff'
+              : this.profile?.enemy || '#ffa075',
     );
     this.particles.push(particle);
   }

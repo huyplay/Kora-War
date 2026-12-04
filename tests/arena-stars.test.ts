@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { arenaBattle } from '../src/core/arena-battle';
 import { defaultContent } from '../src/data/content';
 import { arenaDeckError, deckError } from '../src/data/gameplay';
+import { parseSave } from '../src/services/save-store';
+import { gameplayEditor } from '../src/admin/gameplay-editor';
 
 const ARENA_DECK = [
   'solan',
@@ -132,4 +134,13 @@ test('unit ability damage/heal/shield scales with star ability multiplier', () =
   assert.equal(battle.skill(solan2, battle.heroes.solan, [target]), true);
   // Solan base skill damage 85 × 1.5 (2★ ability mult) = 127.5
   assert.equal(before - target.hp, 85 * 1.5);
+});
+test('save-store preserves valid arenaCards and admin editor exposes Arena v2 section', () => {
+  const saved = parseSave(JSON.stringify({ arenaCards: ARENA_DECK }), defaultContent().gameplay);
+  assert.deepEqual(saved.arenaCards, ARENA_DECK);
+  const bad = parseSave(JSON.stringify({ arenaCards: ['solan'] }), defaultContent().gameplay);
+  assert.equal(bad.arenaCards, undefined);
+  const html = gameplayEditor(defaultContent());
+  assert.ok(html.includes('id="config-arena"'));
+  assert.ok(html.includes('gameplay.arena.stars.health.1'));
 });

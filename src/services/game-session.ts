@@ -55,11 +55,25 @@ export class GameSession {
       /* Static/offline demo stays playable without economy. */
     }
   }
-  async start(deck: string[], difficulty: Difficulty, spells: SpellId[], cards?: string[]) {
+  async start(
+    deck: string[],
+    difficulty: Difficulty,
+    spells: SpellId[],
+    cards?: string[],
+    ruleset?: 'cycle-v1' | 'arena-v2',
+    enemyCards?: string[],
+  ) {
     this.commands = [];
     this.match = undefined;
     if (!this.wallet) return undefined;
-    const match = await api<RemoteMatch>('/api/game/start', 'POST', { deck, difficulty, spells, cards });
+    const match = await api<RemoteMatch>('/api/game/start', 'POST', {
+      deck,
+      difficulty,
+      spells,
+      cards,
+      ruleset,
+      enemyCards,
+    });
     if (match.revision !== this.revision) throw new Error('Nội dung game đã cập nhật. Hãy tải lại trang.');
     this.match = match;
     return match;

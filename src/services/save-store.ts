@@ -2,9 +2,10 @@ import type { Difficulty } from '../core/types';
 import { DEFAULT_DECK, HERO_MAP } from '../data/index';
 import { DEFAULT_SPELLS, isSpell, type SpellId } from '../data/spells';
 import { cardDeckError } from '../data/card-decks';
-import type { GameplayConfig } from '../data/gameplay';
+import { arenaDeckError, COMPAT_GAMEPLAY, type GameplayConfig } from '../data/gameplay';
 export interface SaveData {
   cards?: string[];
+  arenaCards?: string[];
   deck: string[];
   spells: SpellId[];
   difficulty: Difficulty;
@@ -24,6 +25,9 @@ export function parseSave(raw: string | null, gameplay?: GameplayConfig): SaveDa
   }
   return {
     ...(cardDeckError(value.cards, gameplay) === null ? { cards: value.cards!.slice() } : {}),
+    ...(arenaDeckError(value.arenaCards, gameplay ?? COMPAT_GAMEPLAY) === null
+      ? { arenaCards: value.arenaCards!.slice() }
+      : {}),
     spells:
       Array.isArray(value.spells) &&
       value.spells.length === 2 &&

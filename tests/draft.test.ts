@@ -87,3 +87,4 @@ test('AI draft bans high-cost heroes and prefers origin/role synergy picks', () 
   const hero = c.heroes.find((h) => h.id === next)!;
   assert.ok(hero.origin === 'dawn' || hero.role === 'vanguard');
 });
+

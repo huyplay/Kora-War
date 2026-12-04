@@ -72,3 +72,10 @@ Kora War hiện là một bản game chiến thuật thẻ bài 3D chơi đượ
 ### 4.5. Triển khai Production
 - `server/index.ts` hỗ trợ `KORA_HOST` và `KORA_PUBLIC_ORIGIN`, cookie `Secure` khi `KORA_SECURE_COOKIE=1`.
 - Đóng gói Docker (`Dockerfile`, `.dockerignore`) + Caddy HTTPS reverse proxy (`deploy/docker-compose.yml`, `deploy/Caddyfile`) + hướng dẫn vận hành tại `docs/DEPLOY.md`.
+
+---
+
+## 5. QA còn thiếu
+
+- **Kiểm tra trình duyệt trực quan (`844×390` và `1536×720`):** Chưa thực hiện được ảnh chụp màn hình và kiểm tra WebGL2/UI trực quan do Chrome chưa chạy với remote debugging (`chrome://inspect/#remote-debugging` / `DevToolsActivePort` không khả dụng). Người dùng có thể bật remote debugging trên Chrome để chạy QA trực quan các màn Draft vs AI, đơn vị 2★/3★, và bảng tộc/hệ 2/4/6 sau khi hoàn tất.
+

@@ -58,19 +58,29 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	abyss.material_override = amat
 	add_child(abyss)
 
-	# Distant dark rocky cliffs behind top edge & foreground rocks along bottom edge
+	# Distant dark rocky cliffs behind top edge & foreground volcanic rocks along bottom edge (behind hand!)
 	var rock_mat: StandardMaterial3D = StandardMaterial3D.new()
-	rock_mat.albedo_color = Color("#2C1D1D")
-	rock_mat.roughness = 0.92
+	rock_mat.albedo_color = Color("#342220")
+	rock_mat.roughness = 0.90
 	for rx: float in [-14.0, -7.5, 0.0, 7.5, 14.0]:
 		var crag: MeshInstance3D = MeshInstance3D.new()
 		var cmesh: PrismMesh = PrismMesh.new()
-		cmesh.size = Vector3(5.6, 2.8, 3.6)
+		cmesh.size = Vector3(5.8, 3.1, 3.8)
 		crag.mesh = cmesh
-		crag.position = Vector3(rx, 0.35, -9.6)
+		crag.position = Vector3(rx, 0.45, -9.5)
 		crag.rotation.y = rx * 0.15
 		crag.material_override = rock_mat
 		add_child(crag)
+
+	for fx: float in [-15.2, -10.8, 11.2, 15.4]:
+		var fg_rock: MeshInstance3D = MeshInstance3D.new()
+		var fmesh: PrismMesh = PrismMesh.new()
+		fmesh.size = Vector3(4.2, 2.2, 3.0)
+		fg_rock.mesh = fmesh
+		fg_rock.position = Vector3(fx, 0.25, 8.5)
+		fg_rock.rotation.y = -fx * 0.18
+		fg_rock.material_override = rock_mat
+		add_child(fg_rock)
 
 	# Main Stone Bridge Deck
 	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
@@ -202,32 +212,34 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 		wall.material_override = wall_mat
 		add_child(wall)
 
-		# Corner Fire Braziers casting warm torchlight onto castle gates
-		for bz: float in [-6.8, 6.8]:
+		# Crenellated Castle Gate Pillars & Blazing Braziers along lane entrances
+		for bz: float in [-6.85, -2.4, 2.4, 6.85]:
 			var bowl: MeshInstance3D = MeshInstance3D.new()
 			var cm: CylinderMesh = CylinderMesh.new()
-			cm.top_radius = 0.85
-			cm.bottom_radius = 0.55
-			cm.height = 1.6
+			cm.top_radius = 0.72
+			cm.bottom_radius = 0.46
+			cm.height = 1.65
 			bowl.mesh = cm
-			bowl.position = Vector3(side_dir * 14.5, 1.6, bz)
+			bowl.position = Vector3(side_dir * 14.55, 1.45, bz)
 			bowl.material_override = wall_mat
 			add_child(bowl)
 
 			var coals: MeshInstance3D = MeshInstance3D.new()
-			var coal_m: SphereMesh = SphereMesh.new()
-			coal_m.radius = 0.62
-			coal_m.height = 0.45
+			var coal_m: CylinderMesh = CylinderMesh.new()
+			coal_m.top_radius = 0.08
+			coal_m.bottom_radius = 0.54
+			coal_m.height = 0.85
 			coals.mesh = coal_m
-			coals.position = Vector3(side_dir * 14.5, 2.45, bz)
+			coals.position = Vector3(side_dir * 14.55, 2.55, bz)
 			coals.material_override = fire_mat
 			add_child(coals)
 
+		for lbz: float in [-6.8, 6.8]:
 			var torch_light: OmniLight3D = OmniLight3D.new()
-			torch_light.position = Vector3(side_dir * 13.8, 3.2, bz)
-			torch_light.light_color = Color("#FDBA74")
-			torch_light.light_energy = 1.8
-			torch_light.omni_range = 8.5
+			torch_light.position = Vector3(side_dir * 13.6, 3.4, lbz)
+			torch_light.light_color = Color("#FB923C")
+			torch_light.light_energy = 2.15
+			torch_light.omni_range = 9.5
 			add_child(torch_light)
 
 

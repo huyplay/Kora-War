@@ -11,6 +11,8 @@ const QA_ROUTES: Dictionary = {
 	"lobby": "res://scenes/lobby.tscn",
 	"chest": "res://scenes/lobby.tscn",
 	"store": "res://scenes/lobby.tscn",
+	"clan": "res://scenes/lobby.tscn",
+	"event": "res://scenes/lobby.tscn",
 	"deck": "res://scenes/deck_builder.tscn",
 	"card-detail": "res://scenes/deck_builder.tscn",
 	"draft-ban": "res://scenes/draft.tscn",

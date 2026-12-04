@@ -372,13 +372,20 @@ func _build_bottom_bar(parent: Control) -> void:
 	_pause_btn.custom_minimum_size = Vector2(54.0, 62.0)
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	_pause_btn.draw.connect(func() -> void:
-		# Stone Castle Menu / Pause Icon matching Castle Crush stone glyph left of hand
+		# Engraved 3D Stone Castle Monolith / Pause Glyph matching Castle Crush bottom-left stone icon
 		var c: Vector2 = _pause_btn.size * 0.5
-		_pause_btn.draw_rect(Rect2(c.x - 19, c.y - 20, 38, 42), Color("#09070F"))
-		_pause_btn.draw_rect(Rect2(c.x - 16, c.y - 17, 32, 36), Color("#64748B"))
-		_pause_btn.draw_rect(Rect2(c.x - 20, c.y - 24, 40, 8), Color("#94A3B8"))
-		_pause_btn.draw_rect(Rect2(c.x - 8, c.y - 9, 6, 20), Color("#1E293B"))
-		_pause_btn.draw_rect(Rect2(c.x + 2, c.y - 9, 6, 20), Color("#1E293B"))
+		var body_pts: PackedVector2Array = PackedVector2Array([
+			c + Vector2(-18, -16), c + Vector2(18, -16),
+			c + Vector2(15, 22), c + Vector2(-15, 22),
+		])
+		_pause_btn.draw_colored_polygon(CcDraw.shift_poly(body_pts, Vector2(0, 3)), Color(0, 0, 0, 0.58))
+		CcDraw.draw_grad_poly(_pause_btn, body_pts, Color("#94A3B8"), Color("#334155"))
+		_pause_btn.draw_polyline(CcDraw.close_polyline(body_pts), Color("#09070F"), 2.4, true)
+		var lid_r: Rect2 = Rect2(c.x - 21, c.y - 24, 42, 8)
+		CcDraw.draw_grad_poly(_pause_btn, CcDraw.chamfer_poly(lid_r, 2.5), Color("#E2E8F0"), Color("#64748B"))
+		_pause_btn.draw_rect(lid_r, Color("#09070F"), false, 2.0)
+		for gx: float in [-9.0, 0.0, 9.0]:
+			_pause_btn.draw_line(c + Vector2(gx, -9.0), c + Vector2(gx * 0.85, 16.0), Color("#0F172A"), 3.2)
 	)
 	tools_hb.add_child(_pause_btn)
 
@@ -426,10 +433,27 @@ func _build_bottom_bar(parent: Control) -> void:
 	_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
 	track_vb.add_child(_mana_max_lbl)
 
+	var gems_wrap: Control = Control.new()
+	gems_wrap.custom_minimum_size = Vector2(256.0, 24.0)
+	gems_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gems_wrap.draw.connect(func() -> void:
+		# Glowing Cyan Mana Conduit Pipe connecting Big Mana Hexagon through all 10 Crystal Gems!
+		var py: float = gems_wrap.size.y * 0.5
+		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#09070F"), 7.0)
+		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#1E293B"), 3.6)
+		var sim_m: float = controller.sim.mana[0] if (controller != null and controller.sim != null) else 3.0
+		var active_x: float = clampf(sim_m / 10.0, 0.0, 1.0) * (gems_wrap.size.x - 12.0)
+		if active_x > 2.0:
+			gems_wrap.draw_line(Vector2(-6.0, py), Vector2(active_x, py), Color("#38BDF8"), 4.0)
+			gems_wrap.draw_line(Vector2(-6.0, py - 1.0), Vector2(active_x, py - 1.0), Color("#E0F2FE"), 1.5)
+	)
+	track_vb.add_child(gems_wrap)
+
 	var gems_hb: HBoxContainer = HBoxContainer.new()
+	gems_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	gems_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gems_hb.add_theme_constant_override("separation", 3)
-	track_vb.add_child(gems_hb)
+	gems_wrap.add_child(gems_hb)
 
 	for i: int in range(10):
 		var gem: CcManaCrystal = CcManaCrystal.new(i + 1, false)
@@ -605,15 +629,12 @@ func _toggle_emote_drawer() -> void:
 
 func _draw_enemy_fan() -> void:
 	var n: int = clampi(_enemy_hand_count, 1, 6)
-	var start_x: float = 16.0
+	var start_x: float = 14.0
 	for i: int in range(n):
-		var rx: float = start_x + float(i) * 14.0
-		var ry: float = -4.0 + absf(float(i) - float(n - 1) * 0.5) * 2.2
-		var card_r: Rect2 = Rect2(Vector2(rx, ry), Vector2(30.0, 42.0))
-		_enemy_fan_ctrl.draw_rect(Rect2(card_r.position + Vector2(0, 2), card_r.size), Color(0, 0, 0, 0.45))
-		_enemy_fan_ctrl.draw_rect(card_r, Color("#DC2626"))
-		_enemy_fan_ctrl.draw_rect(card_r.grow(-3.0), Color("#991B1B"))
-		_enemy_fan_ctrl.draw_rect(card_r, Color("#F8FAFC"), false, 1.8)
+		var rx: float = start_x + float(i) * 14.5
+		var ry: float = -3.0 + absf(float(i) - float(n - 1) * 0.5) * 2.4
+		var card_r: Rect2 = Rect2(Vector2(rx, ry), Vector2(32.0, 44.0))
+		CcDraw.draw_card_back(_enemy_fan_ctrl, card_r, true)
 
 
 func _draw_blue_deck_stack() -> void:
@@ -624,20 +645,13 @@ func _draw_blue_deck_stack() -> void:
 		r_cap = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
 		r_val = sim.resonance[0]
 	var ready: bool = r_val >= r_cap
+	if ready:
+		_pulse_btn.draw_circle(Vector2(34.0, 42.0), 40.0, Color(0.98, 0.85, 0.22, 0.28))
 
 	for layer_i: int in [2, 1, 0]:
 		var off: Vector2 = Vector2(float(layer_i) * 3.5, float(layer_i) * 3.0)
-		var cr: Rect2 = Rect2(Vector2(6.0, 6.0) + off, Vector2(48.0, 66.0))
-		_pulse_btn.draw_rect(Rect2(cr.position + Vector2(0, 3), cr.size), Color(0, 0, 0, 0.48))
-		_pulse_btn.draw_rect(cr, Color("#FACC15") if (ready and layer_i == 0) else Color("#0284C7"))
-		_pulse_btn.draw_rect(cr.grow(-4.0), Color("#1D4ED8"))
-		# Shield crest in center of deck card back
-		var sc: Vector2 = cr.get_center()
-		_pulse_btn.draw_colored_polygon(PackedVector2Array([
-			sc + Vector2(-10, -10), sc + Vector2(10, -10),
-			sc + Vector2(8, 4), sc + Vector2(0, 13), sc + Vector2(-8, 4),
-		]), Color("#FDE047") if ready else Color("#38BDF8"))
-		_pulse_btn.draw_rect(cr, Color("#E2E8F0"), false, 1.8)
+		var cr: Rect2 = Rect2(Vector2(5.0, 5.0) + off, Vector2(50.0, 68.0))
+		CcDraw.draw_card_back(_pulse_btn, cr, false)
 
 
 static func _make_crown_badge(side: int, lvl: int) -> Control:

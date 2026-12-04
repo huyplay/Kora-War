@@ -80,3 +80,4 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
 1. **Đòn đánh Cận chiến (`range <= 2.0`):** Bắt buộc sinh vệt chém lưỡi liềm 3D (`sword_slash.gdshader`) xoay theo hướng đánh của tướng, nhuộm màu nguyên tố Tộc (`Bình Minh` vàng kim, `Lâm Linh` lục bảo, `Hư Không` tím sẫm, `Băng Giá` lam băng, `Bão Tố` điện quang), kèm tia lửa va chạm và nháy sáng mục tiêu (`0.10s`).
 2. **Đòn đánh Tầm xa (`range > 2.0`):** Đầu đạn 3D định hướng có lõi phát sáng + đuôi vệt năng lượng và tia loé đầu nòng.
 3. **20 Kỹ năng Đặc trưng (`"skill"` event):** Mỗi tướng trong 20 tướng có tổ hợp Shader 3D riêng biệt (`elemental_pillar.gdshader`, `shockwave_rune.gdshader`, `energy_beam.gdshader`, `energy_dome.gdshader`, `sword_slash.gdshader` + hạt `CPUParticles3D`), tuyệt đối không can thiệp vào dữ liệu/RNG của `godot/scripts/core/`.
+

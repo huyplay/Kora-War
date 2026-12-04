@@ -28,7 +28,7 @@ func _ready() -> void:
 	add_child(center)
 
 	_dialog = PanelContainer.new()
-	_dialog.custom_minimum_size = Vector2(620.0, 470.0)
+	_dialog.custom_minimum_size = Vector2(640.0, 526.0)
 	_dialog.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	center.add_child(_dialog)
 
@@ -187,9 +187,57 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	d_lbl.text = desc_txt
 	d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d_lbl.custom_minimum_size = Vector2(560.0, 44.0)
+	d_lbl.custom_minimum_size = Vector2(560.0, 42.0)
 	d_lbl.add_theme_font_size_override("font_size", 15)
 	desc_panel.add_child(d_lbl)
+
+	# Bottom Castle Crush Forge / Upgrade Action Row ("Upgrade Gives +250 XP | [Upgrade 1000 Gold]")
+	var footer_hb: HBoxContainer = HBoxContainer.new()
+	footer_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer_hb.add_theme_constant_override("separation", 28)
+	_content_vb.add_child(footer_hb)
+
+	var xp_vb: VBoxContainer = VBoxContainer.new()
+	xp_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	xp_vb.add_theme_constant_override("separation", 2)
+	footer_hb.add_child(xp_vb)
+
+	var xp_top: Label = Label.new()
+	xp_top.text = "Rèn Thẻ Nhận"
+	xp_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_top.add_theme_font_size_override("font_size", 13)
+	xp_top.add_theme_color_override("font_color", Color("#C4B5FD"))
+	xp_vb.add_child(xp_top)
+
+	var xp_row: HBoxContainer = HBoxContainer.new()
+	xp_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	xp_row.add_theme_constant_override("separation", 6)
+	xp_vb.add_child(xp_row)
+
+	var crown_ic: Control = Control.new()
+	crown_ic.custom_minimum_size = Vector2(28.0, 26.0)
+	crown_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crown_ic.draw.connect(func() -> void:
+		CcDraw.draw_crown_shield(crown_ic, crown_ic.size * 0.5 + Vector2(0, 2), 11.0, Color("#7C3AED"), Color("#DDD6FE"))
+	)
+	xp_row.add_child(crown_ic)
+
+	var xp_val: Label = Label.new()
+	xp_val.text = "+%d XP" % (cost * 50)
+	xp_val.add_theme_font_size_override("font_size", 20)
+	xp_row.add_child(xp_val)
+
+	var forge_cost: int = cost * 400
+	var forge_btn: CcBevelButton = CcBevelButton.new("RÈN TINH HOA\n%d VÀNG" % forge_cost, "green" if deck_copies >= 1 else "silver", 12.0)
+	forge_btn.custom_minimum_size = Vector2(210.0, 56.0)
+	forge_btn.add_theme_font_size_override("font_size", 16)
+	forge_btn.pressed.connect(func() -> void:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -2.0)
+		forge_btn.text = "ĐÃ RÈN THÀNH CÔNG ✓"
+		forge_btn.configure("amber")
+	)
+	footer_hb.add_child(forge_btn)
 
 	visible = true
 	_dialog.pivot_offset = _dialog.custom_minimum_size * 0.5

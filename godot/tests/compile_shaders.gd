@@ -29,3 +29,4 @@ func _find(dir: String, ext: String) -> PackedStringArray:
 		if not sub.begins_with(".") and sub != "build" and sub != "export":
 			found.append_array(_find(dir.path_join(sub), ext))
 	return found
+

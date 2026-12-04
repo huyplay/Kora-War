@@ -11,6 +11,8 @@ var badge_text: String = ""
 var badge_color: Color = Color("#DC2626")
 var subtitle: String = ""
 var draw_chest_tier: String = ""
+var draw_emblem_kind: String = ""
+var emblem_align: String = "left" # "left", "right", "top", "center"
 
 
 func _init(p_text: String = "", p_preset: String = "purple", p_chamfer: float = 16.0) -> void:
@@ -165,9 +167,26 @@ func _draw() -> void:
 	)
 
 	if draw_chest_tier != "":
-		var ch_sz: float = minf(size.y * 0.62, 52.0)
-		var ch_rect: Rect2 = Rect2(Vector2(14.0, (size.y - ch_sz) * 0.5 - 2.0), Vector2(ch_sz * 1.08, ch_sz))
+		var ch_sz: float = minf(size.y * 0.64, 54.0)
+		var ch_x: float = (size.x - ch_sz * 1.10 - 14.0) if emblem_align == "right" else 14.0
+		var ch_rect: Rect2 = Rect2(Vector2(ch_x, (size.y - ch_sz) * 0.5 - 1.0), Vector2(ch_sz * 1.10, ch_sz))
 		CcDraw.draw_chest(self, ch_rect, draw_chest_tier)
+
+	if draw_emblem_kind != "":
+		if emblem_align == "center":
+			var pad_c: float = 8.0
+			var emb_h: float = (size.y - pad_c * 2.0) if text == "" else (size.y * 0.62)
+			var emb_r: Rect2 = Rect2(Vector2(pad_c, 6.0), Vector2(size.x - pad_c * 2.0, emb_h))
+			CcDraw.draw_emblem(self, emb_r, draw_emblem_kind)
+		elif emblem_align == "top":
+			var emb_rt: Rect2 = Rect2(Vector2(size.x * 0.18, 6.0), Vector2(size.x * 0.64, size.y * 0.56))
+			CcDraw.draw_emblem(self, emb_rt, draw_emblem_kind)
+		elif emblem_align == "right":
+			var esz_r: float = minf(size.y * 0.66, 54.0)
+			CcDraw.draw_emblem(self, Rect2(Vector2(size.x - esz_r - 14.0, (size.y - esz_r) * 0.5), Vector2(esz_r, esz_r)), draw_emblem_kind)
+		else:
+			var esz_l: float = minf(size.y * 0.66, 54.0)
+			CcDraw.draw_emblem(self, Rect2(Vector2(14.0, (size.y - esz_l) * 0.5), Vector2(esz_l, esz_l)), draw_emblem_kind)
 
 	_draw_foreground_label()
 
@@ -228,28 +247,46 @@ func _draw_foreground_label() -> void:
 
 	var tx0: float = 8.0
 	var tx1: float = size.x - 8.0
+	var ty0: float = 0.0
+	var ty1: float = size.y
 	if draw_chest_tier != "":
-		var ch_sz: float = minf(size.y * 0.62, 52.0)
-		tx0 = 14.0 + ch_sz * 1.08 + 8.0
-		tx1 = size.x - 10.0
+		var ch_sz: float = minf(size.y * 0.64, 54.0)
+		if emblem_align == "right":
+			tx0 = 12.0
+			tx1 = size.x - ch_sz * 1.10 - 18.0
+		else:
+			tx0 = 14.0 + ch_sz * 1.10 + 8.0
+			tx1 = size.x - 10.0
+	elif draw_emblem_kind != "":
+		if emblem_align == "top":
+			ty0 = size.y * 0.55
+		elif emblem_align == "center":
+			ty0 = size.y * 0.62
+		elif emblem_align == "right":
+			var esz_r: float = minf(size.y * 0.66, 54.0)
+			tx1 = size.x - esz_r - 18.0
+		else:
+			var esz_l: float = minf(size.y * 0.66, 54.0)
+			tx0 = 14.0 + esz_l + 8.0
 	var avail_w: float = maxf(24.0, tx1 - tx0)
+	var avail_h: float = maxf(16.0, ty1 - ty0)
 
 	var fs: int = get_theme_font_size("font_size")
 	if fs <= 0:
 		fs = 18
-	while fs > 11:
+	while fs > 10:
 		var max_w: float = 0.0
 		for ln: String in lines:
 			max_w = maxf(max_w, f_bold.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs).x)
-		if max_w <= avail_w:
+		if max_w <= avail_w and float(lines.size()) * (float(fs) + 3.0) <= avail_h + 6.0:
 			break
 		fs -= 1
 
-	var line_step: float = float(fs) + 4.0
+	var line_step: float = float(fs) + 3.5
 	var block_h: float = float(lines.size()) * line_step
-	var press_y: float = 2.0 if button_pressed else -1.5
+	var press_y: float = 2.0 if button_pressed else -1.0
 	var sub_shift: float = -7.0 if subtitle != "" else 0.0
-	var start_baseline_y: float = (size.y - block_h) * 0.5 + float(fs) * 0.84 + press_y + sub_shift
+	var start_baseline_y: float = ty0 + (avail_h - block_h) * 0.5 + float(fs) * 0.84 + press_y + sub_shift
 
 	var fill_col: Color = Color("#CBD5E1") if disabled else (Color("#FEF9C3") if is_hovered() else Color("#FFFFFF"))
 	var out_sz: int = maxi(4, int(round(float(fs) * 0.28)))

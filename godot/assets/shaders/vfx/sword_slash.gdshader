@@ -30,3 +30,4 @@ void fragment() {
 	ALBEDO = col * intensity;
 	ALPHA = clamp(mask * slash_color.a, 0.0, 1.0);
 }
+

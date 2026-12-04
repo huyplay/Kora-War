@@ -61,6 +61,13 @@ static func build() -> Theme:
 	th.set_stylebox("fill", "ProgressBar", pb_fill)
 	th.set_color("font_color", "ProgressBar", Color("#FFFFFF"))
 
+	# HSlider (Castle Crush golden energy bar instead of grey default slider)
+	var sl_bg: StyleBoxFlat = _flat(Color("#1A1528"), Color("#09070F"), 2, 6, 4, 6)
+	var sl_fill: StyleBoxFlat = _bevel_box(Color("#F59E0B"), Color("#FEF08A"), Color("#92400E"), 1, 6, 4, 6)
+	th.set_stylebox("slider", "HSlider", sl_bg)
+	th.set_stylebox("grabber_area", "HSlider", sl_fill)
+	th.set_stylebox("grabber_area_highlight", "HSlider", sl_fill)
+
 	# Label (thick dark stroke for mobile readability matching UI-baseline)
 	th.set_color("font_color", "Label", Color("#FFFFFF"))
 	th.set_color("font_outline_color", "Label", Color("#09070F"))
@@ -73,19 +80,29 @@ static func build() -> Theme:
 
 
 static func violet_modal_style() -> StyleBoxFlat:
-	return _bevel_box(Color("#4C446E"), Color("#D4AF37"), Color("#2E2845"), 3, 12, 18, 16)
+	var sb: StyleBoxFlat = _bevel_box(Color("#4E4670"), Color("#EAB308"), Color("#1C162E"), 4, 14, 20, 16)
+	sb.shadow_color = Color(0.02, 0.01, 0.06, 0.78)
+	sb.shadow_size = 16
+	sb.shadow_offset = Vector2(0.0, 8.0)
+	return sb
 
 
 static func stone_rack_style() -> StyleBoxFlat:
-	return _bevel_box(Color("#4A4455"), Color("#6E667D"), Color("#231F2B"), 4, 12, 10, 10)
+	var sb: StyleBoxFlat = _bevel_box(Color("#4A4455"), Color("#787089"), Color("#1E1A26"), 4, 12, 10, 10)
+	sb.shadow_color = Color(0.02, 0.01, 0.05, 0.68)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0.0, 5.0)
+	return sb
 
 
 static func stat_row_style() -> StyleBoxFlat:
-	return _bevel_box(Color("#5D5482"), Color("#373152"), Color("#3E375B"), 2, 8, 10, 5)
+	return _bevel_box(Color("#615887"), Color("#7E74A8"), Color("#2E2846"), 2, 8, 10, 5)
 
 
 static func inset_box_style() -> StyleBoxFlat:
-	return _flat(Color("#2B394C"), Color("#1E293B"), 2, 8, 14, 10)
+	var sb: StyleBoxFlat = _flat(Color("#263547"), Color("#141E2B"), 2, 8, 14, 10)
+	sb.border_width_top = 4
+	return sb
 
 
 static func card_style(border_color: Color, bg_color: Color = Color("#181523F4")) -> StyleBoxFlat:

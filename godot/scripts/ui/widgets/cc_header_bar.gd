@@ -1,12 +1,11 @@
 class_name CcHeaderBar
 extends Control
-## Castle Crush bronze-and-gold top header beam with Gear/Back, Crown XP bar, Nameplate/Title, Gems & Gold.
+## Castle Crush stepped gothic bronze-and-gold top header beam with 3D Gear/Back, Crown XP bar,
+## chamfered Nameplate + Trophy drop badge, and faceted 3D Gems & Gold wells.
 
 signal left_pressed
 signal gems_pressed
 signal gold_pressed
-
-const ICON_SETTINGS := "res://assets/ui/icons/settings.svg"
 
 var is_subscreen: bool = false
 var center_title: String = "Chiến Tướng"
@@ -19,18 +18,20 @@ var gems_count: int = 450
 var gold_count: int = 7250
 
 var left_btn: Button
+var gems_btn: Button
+var gold_btn: Button
 
 
 func _init(p_subscreen: bool = false, p_title: String = "Chiến Tướng") -> void:
 	is_subscreen = p_subscreen
 	center_title = p_title
-	custom_minimum_size = Vector2(0.0, 68.0)
+	custom_minimum_size = Vector2(0.0, 74.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	offset_bottom = 68.0
+	offset_bottom = 74.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_layout_buttons)
 	var vp: Viewport = get_viewport()
@@ -39,13 +40,36 @@ func _ready() -> void:
 
 	left_btn = Button.new()
 	left_btn.flat = true
-	left_btn.custom_minimum_size = Vector2(54.0, 52.0)
+	for st: String in ["normal", "hover", "pressed", "focus"]:
+		left_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	left_btn.pressed.connect(func() -> void:
 		if AudioBus != null:
 			AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
 		left_pressed.emit()
 	)
 	add_child(left_btn)
+
+	gems_btn = Button.new()
+	gems_btn.flat = true
+	for st: String in ["normal", "hover", "pressed", "focus"]:
+		gems_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	gems_btn.pressed.connect(func() -> void:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+		gems_pressed.emit()
+	)
+	add_child(gems_btn)
+
+	gold_btn = Button.new()
+	gold_btn.flat = true
+	for st: String in ["normal", "hover", "pressed", "focus"]:
+		gold_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	gold_btn.pressed.connect(func() -> void:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+		gold_pressed.emit()
+	)
+	add_child(gold_btn)
 	_layout_buttons()
 
 
@@ -67,138 +91,176 @@ func refresh_from_session(override_title: String = "") -> void:
 	queue_redraw()
 
 
+func _effective_w() -> float:
+	return size.x if size.x > 200.0 else get_viewport_rect().size.x
+
+
 func _layout_buttons() -> void:
+	var w: float = _effective_w()
+	var pad_x: float = 58.0
 	if left_btn != null:
-		left_btn.position = Vector2(72.0, 6.0)
-		left_btn.size = Vector2(54.0, 52.0)
+		left_btn.position = Vector2(pad_x + 12.0, 4.0)
+		left_btn.size = Vector2(56.0, 52.0)
+	if gold_btn != null:
+		gold_btn.position = Vector2(w - pad_x - 160.0, 8.0)
+		gold_btn.size = Vector2(148.0, 40.0)
+	if gems_btn != null:
+		gems_btn.position = Vector2(w - pad_x - 318.0, 8.0)
+		gems_btn.size = Vector2(146.0, 40.0)
 	queue_redraw()
 
 
 func _draw() -> void:
-	var w: float = size.x if size.x > 200.0 else get_viewport_rect().size.x
-	var h: float = 58.0
-	var pad_x: float = 62.0
+	var w: float = _effective_w()
+	var pad_x: float = 58.0
+	var wing_h: float = 62.0
+	var arch_h: float = 44.0
+	var plaque_w: float = clampf(w * 0.27, 256.0, 356.0)
+	var arch_l: float = (w - plaque_w) * 0.5 - 10.0
+	var arch_r: float = (w + plaque_w) * 0.5 + 10.0
 
-	# Bronze-and-Gold top beam
-	draw_rect(Rect2(pad_x, 0.0, w - pad_x * 2.0, h), Color("#4A3828"))
-	draw_rect(Rect2(pad_x, 0.0, w - pad_x * 2.0, 5.0), Color("#785A3C"))
-	draw_line(Vector2(pad_x, h), Vector2(w - pad_x, h), Color("#C89B3C"), 3.0)
-	draw_line(Vector2(pad_x, h + 2.0), Vector2(w - pad_x, h + 2.0), Color(0, 0, 0, 0.55), 3.0)
+	# 1. Stepped 45-degree Gothic Bronze-and-Gold Beam (exact UI-baseline architecture!)
+	var beam_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(pad_x, 0.0),
+		Vector2(w - pad_x, 0.0),
+		Vector2(w - pad_x, wing_h),
+		Vector2(arch_r + 18.0, wing_h),
+		Vector2(arch_r, arch_h),
+		Vector2(arch_l, arch_h),
+		Vector2(arch_l - 18.0, wing_h),
+		Vector2(pad_x, wing_h),
+	])
+	draw_colored_polygon(CcDraw.shift_poly(beam_pts, Vector2(0.0, 5.0)), Color(0.01, 0.01, 0.04, 0.62))
+	CcDraw.draw_grad_poly(self, beam_pts, Color("#6E5239"), Color("#2E1F14"))
+	# Top bevel metallic sheen
+	draw_rect(Rect2(pad_x, 0.0, w - pad_x * 2.0, 5.0), Color("#9C7650"))
+	draw_line(Vector2(pad_x, 1.5), Vector2(w - pad_x, 1.5), Color("#FDE68A"), 1.5)
+
+	# Stepped metallic gold bottom rim polyline
+	var bottom_rim: PackedVector2Array = PackedVector2Array([
+		Vector2(pad_x, wing_h),
+		Vector2(arch_l - 18.0, wing_h),
+		Vector2(arch_l, arch_h),
+		Vector2(arch_r, arch_h),
+		Vector2(arch_r + 18.0, wing_h),
+		Vector2(w - pad_x, wing_h),
+	])
+	draw_polyline(bottom_rim, Color("#09070F"), 5.0, true)
+	draw_polyline(bottom_rim, Color("#EAC165"), 2.6, true)
 
 	var f_bold: Font = ThemeFactory.font_bold()
 
-	# 1. Left Gear or Back Arrow icon at (99, 30)
-	var lc: Vector2 = Vector2(99.0, 30.0)
+	# 2. Left 3D Sculpted Golden Gear or Back Arrow at (96, 30)
+	var lc: Vector2 = Vector2(pad_x + 38.0, 30.0)
 	if is_subscreen:
-		# Chunky Golden Left Arrow matching Store screenshot
 		var arr: PackedVector2Array = PackedVector2Array([
-			lc + Vector2(-18.0, 0.0),
-			lc + Vector2(-2.0, -16.0),
-			lc + Vector2(-2.0, -7.0),
-			lc + Vector2(18.0, -7.0),
-			lc + Vector2(18.0, 7.0),
-			lc + Vector2(-2.0, 7.0),
-			lc + Vector2(-2.0, 16.0),
+			lc + Vector2(-19.0, 0.0),
+			lc + Vector2(-2.0, -17.0),
+			lc + Vector2(-2.0, -7.5),
+			lc + Vector2(18.0, -7.5),
+			lc + Vector2(18.0, 7.5),
+			lc + Vector2(-2.0, 7.5),
+			lc + Vector2(-2.0, 17.0),
 		])
-		var sh_a: PackedVector2Array = PackedVector2Array()
-		for p: Vector2 in arr:
-			sh_a.append(p + Vector2(0, 3))
-		draw_colored_polygon(sh_a, Color(0, 0, 0, 0.5))
-		draw_colored_polygon(arr, Color("#F59E0B"))
-		draw_polyline(CcDraw.close_polyline(arr), Color("#FEF08A"), 2.0, true)
+		draw_colored_polygon(CcDraw.shift_poly(arr, Vector2(0, 3)), Color(0, 0, 0, 0.58))
+		CcDraw.draw_grad_poly(self, arr, Color("#FEF08A"), Color("#B45309"))
+		draw_polyline(CcDraw.close_polyline(arr), Color("#271505"), 2.0, true)
 	else:
-		# 3D Golden Gear wheel
-		draw_circle(lc + Vector2(0, 3), 18.0, Color(0, 0, 0, 0.5))
+		draw_circle(lc + Vector2(0, 3.5), 19.5, Color(0, 0, 0, 0.58))
 		for i: int in range(8):
 			var a: float = float(i) * TAU / 8.0
-			var tp: Vector2 = lc + Vector2(cos(a), sin(a)) * 16.0
-			draw_circle(tp, 4.5, Color("#D97706"))
-		draw_circle(lc, 14.5, Color("#F59E0B"))
-		draw_arc(lc, 13.5, PI, TAU, 16, Color("#FEF08A"), 2.2)
-		draw_circle(lc, 6.5, Color("#3B2B1E"))
+			var tp: Vector2 = lc + Vector2(cos(a), sin(a)) * 16.5
+			draw_circle(tp, 4.8, Color("#B45309"))
+			draw_circle(tp + Vector2(0, -1.0), 3.8, Color("#F59E0B"))
+		var g_disc: PackedVector2Array = PackedVector2Array()
+		for j: int in range(16):
+			var aj: float = float(j) * TAU / 16.0
+			g_disc.append(lc + Vector2(cos(aj), sin(aj)) * 14.5)
+		CcDraw.draw_grad_poly(self, g_disc, Color("#FEF08A"), Color("#B45309"))
+		draw_arc(lc, 14.5, 0, TAU, 20, Color("#271505"), 1.8)
+		draw_circle(lc, 6.8, Color("#1E1510"))
+		draw_arc(lc, 6.8, 0, TAU, 14, Color("#FDE047"), 1.4)
 
-	# 2. Castle Crown Shield + XP Bar (142..365)
-	var xp_rect: Rect2 = Rect2(162.0, 16.0, 184.0, 26.0)
-	draw_colored_polygon(CcDraw.chamfer_poly(xp_rect, 8.0), Color("#12101B"))
-	var fill_w: float = maxf(12.0, (xp_rect.size.x - 6.0) * clampf(xp_ratio, 0.05, 1.0))
-	draw_rect(Rect2(xp_rect.position.x + 3.0, xp_rect.position.y + 3.0, fill_w, xp_rect.size.y - 6.0), Color("#4338CA"))
-	draw_rect(Rect2(xp_rect.position.x + 3.0, xp_rect.position.y + 3.0, fill_w, 6.0), Color("#6366F1"))
-	draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(xp_rect, 8.0)), Color("#C89B3C"), 2.0, true)
+	# 3. Castle Crown Shield + Recessed XP Progress Well
+	var xp_w: float = clampf(w * 0.15, 148.0, 202.0)
+	var xp_rect: Rect2 = Rect2(pad_x + 98.0, 16.0, xp_w, 28.0)
+	var xp_poly: PackedVector2Array = CcDraw.chamfer_poly(xp_rect, 9.0)
+	draw_colored_polygon(CcDraw.shift_poly(xp_poly, Vector2(0, 2)), Color(0, 0, 0, 0.55))
+	CcDraw.draw_grad_poly(self, xp_poly, Color("#07060D"), Color("#181429"))
+
+	var fill_w: float = maxf(14.0, (xp_rect.size.x - 8.0) * clampf(xp_ratio, 0.06, 1.0))
+	var fill_r: Rect2 = Rect2(xp_rect.position.x + 4.0, xp_rect.position.y + 4.0, fill_w, xp_rect.size.y - 8.0)
+	CcDraw.draw_grad_poly(self, CcDraw.chamfer_poly(fill_r, 5.0), Color("#6366F1"), Color("#312E81"))
+	draw_rect(Rect2(fill_r.position.x + 2.0, fill_r.position.y + 1.0, maxf(4.0, fill_w - 4.0), 4.0), Color(1, 1, 1, 0.28))
+	draw_polyline(CcDraw.close_polyline(xp_poly), Color("#C89B3C"), 2.0, true)
 
 	if f_bold != null:
-		draw_string_outline(f_bold, Vector2(xp_rect.position.x + 12.0, xp_rect.position.y + 19.0), xp_text, HORIZONTAL_ALIGNMENT_CENTER, xp_rect.size.x - 14.0, 14, 4, Color("#09070F"))
-		draw_string(f_bold, Vector2(xp_rect.position.x + 12.0, xp_rect.position.y + 19.0), xp_text, HORIZONTAL_ALIGNMENT_CENTER, xp_rect.size.x - 14.0, 14, Color("#FFFFFF"))
+		draw_string_outline(f_bold, Vector2(xp_rect.position.x + 14.0, xp_rect.position.y + 20.0), xp_text, HORIZONTAL_ALIGNMENT_CENTER, xp_rect.size.x - 16.0, 14, 4, Color("#09070F"))
+		draw_string(f_bold, Vector2(xp_rect.position.x + 14.0, xp_rect.position.y + 20.0), xp_text, HORIZONTAL_ALIGNMENT_CENTER, xp_rect.size.x - 16.0, 14, Color("#FFFFFF"))
 
-	var shield_c: Vector2 = Vector2(158.0, 30.0)
-	CcDraw.draw_crown_shield(self, shield_c, 21.0, Color("#7C3AED"), Color("#DDD6FE"))
+	var shield_c: Vector2 = Vector2(xp_rect.position.x - 2.0, 30.0)
+	CcDraw.draw_crown_shield(self, shield_c, 22.0, Color("#7C3AED"), Color("#DDD6FE"))
 	if f_bold != null:
 		draw_string_outline(f_bold, Vector2(shield_c.x - 20.0, shield_c.y + 7.0), str(castle_level), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 17, 5, Color("#09070F"))
 		draw_string(f_bold, Vector2(shield_c.x - 20.0, shield_c.y + 7.0), str(castle_level), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 17, Color("#FFFFFF"))
 
-	# 3. Center Chamfered Nameplate Plaque + Optional Trophy Drop Badge
-	var plaque_w: float = clampf(w * 0.27, 260.0, 360.0)
-	var plaque_r: Rect2 = Rect2((w - plaque_w) * 0.5, 4.0, plaque_w, 46.0)
-	draw_colored_polygon(CcDraw.chamfer_poly(plaque_r, 16.0), Color("#2A222E"))
-	draw_colored_polygon(CcDraw.chamfer_poly(plaque_r.grow(-3.0), 14.0), Color("#383040"))
-	draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(plaque_r, 16.0)), Color("#D4AF37"), 2.5, true)
+	# 4. Center Chamfered Stone-Slate Nameplate + Hanging Trophy Trapezoid
+	var plaque_r: Rect2 = Rect2((w - plaque_w) * 0.5, 3.0, plaque_w, 46.0)
+	var p_outer: PackedVector2Array = CcDraw.chamfer_poly(plaque_r, 18.0)
+	draw_colored_polygon(CcDraw.shift_poly(p_outer, Vector2(0, 3)), Color(0, 0, 0, 0.58))
+	CcDraw.draw_grad_poly(self, p_outer, Color("#FDE68A"), Color("#855E21"))
+	var p_inner: PackedVector2Array = CcDraw.chamfer_poly(plaque_r.grow(-3.0), 15.0)
+	CcDraw.draw_grad_poly(self, p_inner, Color("#4D4359"), Color("#231D2B"))
+	draw_polyline(CcDraw.close_polyline(p_outer), Color("#09070F"), 1.6, true)
+
 	if f_bold != null:
-		draw_string_outline(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 32.0), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, 22, 6, Color("#09070F"))
-		draw_string(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 32.0), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, 22, Color("#FFFFFF"))
+		var t_fs: int = 21 if center_title.length() <= 16 else 18
+		draw_string(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 33.5), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, t_fs, Color(0, 0, 0, 0.65))
+		draw_string_outline(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 31.0), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, t_fs, 6, Color("#09070F"))
+		draw_string(f_bold, Vector2(plaque_r.position.x, plaque_r.position.y + 31.0), center_title, HORIZONTAL_ALIGNMENT_CENTER, plaque_r.size.x, t_fs, Color("#FFFFFF"))
 
 	if show_trophy and not is_subscreen:
-		var tr_w: float = 128.0
-		var tr_r: Rect2 = Rect2((w - tr_w) * 0.5, 48.0, tr_w, 28.0)
-		draw_colored_polygon(CcDraw.chamfer_poly(tr_r, 8.0), Color("#171321"))
-		draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(tr_r, 8.0)), Color("#64748B"), 1.8, true)
-		# Mini gold trophy cup
-		var tc: Vector2 = Vector2(tr_r.position.x + 22.0, tr_r.position.y + 14.0)
-		draw_colored_polygon(PackedVector2Array([
-			tc + Vector2(-8, -8), tc + Vector2(8, -8), tc + Vector2(5, 2), tc + Vector2(-5, 2)
-		]), Color("#FACC15"))
-		draw_rect(Rect2(tc.x - 2.0, tc.y + 2.0, 4.0, 5.0), Color("#D97706"))
-		draw_rect(Rect2(tc.x - 6.0, tc.y + 6.0, 12.0, 3.0), Color("#FACC15"))
+		var tr_w: float = 136.0
+		var tr_r: Rect2 = Rect2((w - tr_w) * 0.5, 47.0, tr_w, 28.0)
+		var tr_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(tr_r.position.x - 6.0, tr_r.position.y),
+			Vector2(tr_r.end.x + 6.0, tr_r.position.y),
+			Vector2(tr_r.end.x - 8.0, tr_r.end.y),
+			Vector2(tr_r.position.x + 8.0, tr_r.end.y),
+		])
+		draw_colored_polygon(CcDraw.shift_poly(tr_pts, Vector2(0, 2.5)), Color(0, 0, 0, 0.58))
+		CcDraw.draw_grad_poly(self, tr_pts, Color("#1E192B"), Color("#0D0A14"))
+		draw_polyline(CcDraw.close_polyline(tr_pts), Color("#64748B"), 1.8, true)
+		CcDraw.draw_emblem(self, Rect2(tr_r.position.x + 8.0, tr_r.position.y + 2.0, 24.0, 24.0), "dock_trophy")
 		if f_bold != null:
-			draw_string_outline(f_bold, Vector2(tr_r.position.x + 32.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 36.0, 16, 4, Color("#09070F"))
-			draw_string(f_bold, Vector2(tr_r.position.x + 32.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 36.0, 16, Color("#FFFFFF"))
+			draw_string_outline(f_bold, Vector2(tr_r.position.x + 30.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 34.0, 16, 4, Color("#09070F"))
+			draw_string(f_bold, Vector2(tr_r.position.x + 30.0, tr_r.position.y + 20.0), str(trophy_count), HORIZONTAL_ALIGNMENT_CENTER, tr_r.size.x - 34.0, 16, Color("#FFFFFF"))
 
-	# 4. Right Currency Slots: Gems & Gold
-	var gold_r: Rect2 = Rect2(w - pad_x - 156.0, 13.0, 134.0, 32.0)
-	var gems_r: Rect2 = Rect2(gold_r.position.x - 158.0, 13.0, 130.0, 32.0)
+	# 5. Right Currency Wells: Faceted 3D Gems & 3D Gold Coin + Diamond Plus
+	var slot_w: float = clampf(w * 0.11, 118.0, 142.0)
+	var gold_r: Rect2 = Rect2(w - pad_x - slot_w - 18.0, 14.0, slot_w, 32.0)
+	var gems_r: Rect2 = Rect2(gold_r.position.x - slot_w - 26.0, 14.0, slot_w - 4.0, 32.0)
 	_draw_currency_slot(gems_r, str(gems_count), true, f_bold)
 	_draw_currency_slot(gold_r, _format_num(gold_count), false, f_bold)
 
 
 func _draw_currency_slot(r: Rect2, txt: String, is_gem: bool, f_bold: Font) -> void:
-	draw_colored_polygon(CcDraw.chamfer_poly(r, 9.0), Color("#110E18"))
-	draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(r, 9.0)), Color("#785A3C"), 1.8, true)
+	var cpoly: PackedVector2Array = CcDraw.chamfer_poly(r, 9.0)
+	draw_colored_polygon(CcDraw.shift_poly(cpoly, Vector2(0, 2)), Color(0, 0, 0, 0.5))
+	CcDraw.draw_grad_poly(self, cpoly, Color("#09070F"), Color("#1C1626"))
+	draw_polyline(CcDraw.close_polyline(cpoly), Color("#8C6A43"), 1.8, true)
 
-	var ic: Vector2 = Vector2(r.position.x + 8.0, r.get_center().y)
+	var ic: Vector2 = Vector2(r.position.x + 7.0, r.get_center().y)
 	if is_gem:
-		var gem_pts: PackedVector2Array = PackedVector2Array([
-			ic + Vector2(0.0, -14.0),
-			ic + Vector2(11.0, -5.0),
-			ic + Vector2(11.0, 5.0),
-			ic + Vector2(0.0, 14.0),
-			ic + Vector2(-11.0, 5.0),
-			ic + Vector2(-11.0, -5.0),
-		])
-		draw_colored_polygon(gem_pts, Color("#15803D"))
-		var g_in: PackedVector2Array = PackedVector2Array()
-		for p: Vector2 in gem_pts:
-			g_in.append(ic + (p - ic) * 0.76)
-		draw_colored_polygon(g_in, Color("#22C55E"))
-		draw_colored_polygon(PackedVector2Array([ic, g_in[5], g_in[0], g_in[1]]), Color("#86EFAC"))
+		CcDraw.draw_gem_3d(self, ic, 14.5, Color("#22C55E"))
 	else:
-		draw_circle(ic + Vector2(0, 2), 13.0, Color(0, 0, 0, 0.45))
-		draw_circle(ic, 13.0, Color("#D97706"))
-		draw_circle(ic, 10.0, Color("#FACC15"))
-		draw_arc(ic, 9.5, PI * 0.8, TAU * 0.9, 12, Color("#FEF9C3"), 2.0)
+		CcDraw.draw_coin_3d(self, ic, 14.0)
 
 	if f_bold != null:
-		draw_string_outline(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 42.0, 16, 4, Color("#09070F"))
-		draw_string(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 42.0, 16, Color("#FFFFFF"))
+		draw_string_outline(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 16, 4, Color("#09070F"))
+		draw_string(f_bold, Vector2(r.position.x + 22.0, r.position.y + 22.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 38.0, 16, Color("#FFFFFF"))
 
-	CcDraw.draw_diamond_plus(self, Vector2(r.end.x - 2.0, r.get_center().y), 14.0)
+	CcDraw.draw_diamond_plus(self, Vector2(r.end.x - 1.0, r.get_center().y), 14.5)
 
 
 static func _format_num(v: int) -> String:

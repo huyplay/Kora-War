@@ -19,6 +19,7 @@ var battle_hand_mode: bool = false
 
 var _portrait_rect: TextureRect
 var _portrait_mat: ShaderMaterial
+var _spell_art: CcSpellArt
 var _name_bg: ColorRect
 var _name_label: Label
 var _mana_crystal: CcManaCrystal
@@ -64,6 +65,9 @@ func setup(
 
 	for ch: Node in get_children():
 		ch.queue_free()
+	_portrait_rect = null
+	_portrait_mat = null
+	_spell_art = null
 
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
@@ -94,40 +98,33 @@ func setup(
 	root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root_box)
 
-	# Portrait with Castle Crush desaturation + diagonal glass sheen shader
-	_portrait_rect = TextureRect.new()
-	_portrait_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists(SHADER_PORTRAIT):
-		var sh: Shader = load(SHADER_PORTRAIT) as Shader
-		if sh != null:
-			_portrait_mat = ShaderMaterial.new()
-			_portrait_mat.shader = sh
-			_portrait_mat.set_shader_parameter("desaturate", 0.0)
-			_portrait_mat.set_shader_parameter("sheen_strength", 0.22)
-			_portrait_rect.material = _portrait_mat
-
+	# Portrait / Painted Spell Illustration
 	if is_spell:
-		var sp_icon_path: String = "res://assets/ui/icons/spells/%s.svg" % card_id
-		if ResourceLoader.exists(sp_icon_path):
-			_portrait_rect.texture = load(sp_icon_path) as Texture2D
-		_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var pad: float = 12.0 if not is_mini else 6.0
-		_portrait_rect.offset_left = pad
-		_portrait_rect.offset_right = -pad
-		_portrait_rect.offset_top = 14.0 if not is_mini else 6.0
-		_portrait_rect.offset_bottom = (-6.0 if hide_name else -22.0) if not is_mini else (-4.0 if hide_name else -14.0)
-		_portrait_rect.modulate = trait_col.lightened(0.32)
+		_spell_art = CcSpellArt.new(card_id)
+		_spell_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_spell_art.offset_bottom = (-1.0 if hide_name else -20.0) if not is_mini else (-1.0 if hide_name else -13.0)
+		root_box.add_child(_spell_art)
 	else:
+		_portrait_rect = TextureRect.new()
+		_portrait_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_portrait_rect.offset_bottom = (-2.0 if hide_name else -20.0) if not is_mini else (-2.0 if hide_name else -13.0)
+		_portrait_rect.offset_bottom = (-1.0 if hide_name else -20.0) if not is_mini else (-1.0 if hide_name else -13.0)
+		if ResourceLoader.exists(SHADER_PORTRAIT):
+			var sh: Shader = load(SHADER_PORTRAIT) as Shader
+			if sh != null:
+				_portrait_mat = ShaderMaterial.new()
+				_portrait_mat.shader = sh
+				_portrait_mat.set_shader_parameter("desaturate", 0.0)
+				_portrait_mat.set_shader_parameter("sheen_strength", 0.22)
+				_portrait_mat.set_shader_parameter("aura_color", trait_col)
+				_portrait_rect.material = _portrait_mat
 		if Portraits != null:
 			_portrait_rect.texture = Portraits.get_portrait(card_id)
-	root_box.add_child(_portrait_rect)
+		root_box.add_child(_portrait_rect)
 
-	# Custom Rarity Frame Corner Accents (Legendary Ruby Triangles & Metallic Inner Bevel)
+	# Custom 3D Rarity Frame Corner Accents (Faceted Ruby Gems, Metallic Bevel & Inner Shadow Groove)
 	_frame_overlay = Control.new()
 	_frame_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -135,19 +132,35 @@ func setup(
 	var bcol_cap: Color = _border_col
 	_frame_overlay.draw.connect(func() -> void:
 		var s: Vector2 = _frame_overlay.size
-		if tier_cap >= 4 and s.x >= 70.0:
-			# Legendary Storm-Elemental style ruby corner triangles (top-right & bottom-left)
-			var tri: float = minf(22.0, s.x * 0.20)
+		# Inner shadow groove + bright metallic inner bevel
+		_frame_overlay.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
+		_frame_overlay.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
+		if tier_cap >= 4 and s.x >= 68.0:
+			# Storm-Elemental Faceted 3D Ruby Corner Gems (top-right & bottom-left)
+			var tri: float = minf(26.0, s.x * 0.22)
+			# Top-Right Ruby
 			_frame_overlay.draw_colored_polygon(PackedVector2Array([
 				Vector2(s.x - tri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, tri)
-			]), Color("#DC2626"))
-			_frame_overlay.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FDE047"), 2.0)
+			]), Color("#991B1B"))
+			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+				Vector2(s.x - tri * 0.82, 1.0), Vector2(s.x - 1.0, 1.0), Vector2(s.x - tri * 0.34, tri * 0.34)
+			]), Color("#F87171"))
+			_frame_overlay.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FEF08A"), 2.4)
+			# Bottom-Left Ruby
 			_frame_overlay.draw_colored_polygon(PackedVector2Array([
 				Vector2(0.0, s.y - tri), Vector2(tri, s.y), Vector2(0.0, s.y)
-			]), Color("#DC2626"))
-			_frame_overlay.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FDE047"), 2.0)
-		# Crisp inner gold/rarity bevel line
-		_frame_overlay.draw_rect(Rect2(Vector2(1.0, 1.0), s - Vector2(2.0, 2.0)), Color(bcol_cap.r, bcol_cap.g, bcol_cap.b, 0.45), false, 1.2)
+			]), Color("#991B1B"))
+			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+				Vector2(1.0, s.y - tri * 0.82), Vector2(tri * 0.34, s.y - tri * 0.34), Vector2(1.0, s.y - 1.0)
+			]), Color("#F87171"))
+			_frame_overlay.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FEF08A"), 2.4)
+		elif tier_cap == 3 and s.x >= 68.0:
+			# Epic Amethyst corner bevel glints
+			var etri: float = minf(14.0, s.x * 0.13)
+			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+				Vector2(s.x - etri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, etri)
+			]), Color("#E879F9"))
+			_frame_overlay.draw_line(Vector2(s.x - etri, 0.0), Vector2(s.x, etri), Color("#FAE8FF"), 1.6)
 	)
 	root_box.add_child(_frame_overlay)
 
@@ -341,16 +354,17 @@ func set_marker(kind: String) -> void:
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(lbl)
 	elif kind.begins_with("count:"):
-		# Castle Crush green/blue bottom Copy Progress Bar ("▲ 2/3")!
+		# Castle Crush Storm-Elemental 3D Copy Progress Bar with Protruding Upgrade Arrow!
 		var n_val: int = int(kind.substr(6))
 		var max_c: int = 1 if is_spell else 3
 		var bar_ctrl: Control = Control.new()
-		bar_ctrl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		var bar_h: float = 14.0 if is_mini else 18.0
-		bar_ctrl.offset_top = -(bar_h + (17.0 if is_mini else 24.0))
-		bar_ctrl.offset_bottom = -(17.0 if is_mini else 24.0)
-		bar_ctrl.offset_left = 2.0
-		bar_ctrl.offset_right = -2.0
+		bar_ctrl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		var name_h: float = 0.0 if _name_bg == null else (17.0 if is_mini else 24.0)
+		var bar_h: float = 15.0 if is_mini else 20.0
+		bar_ctrl.offset_top = -(bar_h + name_h)
+		bar_ctrl.offset_bottom = -name_h
+		bar_ctrl.offset_left = 1.0
+		bar_ctrl.offset_right = -1.0
 		bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var is_full: bool = n_val >= max_c
 		var txt_cap: String = "%d/%d" % [n_val, max_c]
@@ -358,22 +372,36 @@ func set_marker(kind: String) -> void:
 		var ratio_cap: float = clampf(float(n_val) / float(maxi(1, max_c)), 0.0, 1.0)
 		bar_ctrl.draw.connect(func() -> void:
 			var s: Vector2 = bar_ctrl.size
-			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#09070FD8"))
-			var fill_col: Color = Color("#22C55E") if is_full else Color("#38BDF8")
-			bar_ctrl.draw_rect(Rect2(1.0, 1.0, (s.x - 2.0) * ratio_cap, s.y - 2.0), fill_col)
-			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#0F172A"), false, 1.2)
-			# Upward upgrade arrow on left
+			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#07060CE8"))
+			var f_top: Color = Color("#4ADE80") if is_full else Color("#7DD3FC")
+			var f_bot: Color = Color("#15803D") if is_full else Color("#0284C7")
+			var fw: float = maxf(0.0, (s.x - 2.0) * ratio_cap)
+			if fw > 1.0:
+				CcDraw.draw_grad_poly(bar_ctrl, PackedVector2Array([
+					Vector2(1.0, 1.0), Vector2(1.0 + fw, 1.0), Vector2(1.0 + fw, s.y - 1.0), Vector2(1.0, s.y - 1.0)
+				]), f_top, f_bot)
+				bar_ctrl.draw_rect(Rect2(1.0, 1.0, fw, 3.0), Color(1, 1, 1, 0.30))
+			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#09070F"), false, 1.5)
+			# Chunky protruding 3D Upgrade Arrow on bottom-left (exact Storm Elemental style!)
 			if not mini_cap:
-				var ac: Vector2 = Vector2(9.0, s.y * 0.5)
-				bar_ctrl.draw_colored_polygon(PackedVector2Array([
-					ac + Vector2(0, -6), ac + Vector2(6, 2), ac + Vector2(2.5, 2),
-					ac + Vector2(2.5, 6), ac + Vector2(-2.5, 6), ac + Vector2(-2.5, 2), ac + Vector2(-6, 2)
-				]), Color("#4ADE80") if is_full else Color("#7DD3FC"))
+				var ac: Vector2 = Vector2(10.0, s.y * 0.42)
+				var arr: PackedVector2Array = PackedVector2Array([
+					ac + Vector2(0.0, -11.0),
+					ac + Vector2(10.0, 0.0),
+					ac + Vector2(4.5, 0.0),
+					ac + Vector2(4.5, 10.0),
+					ac + Vector2(-4.5, 10.0),
+					ac + Vector2(-4.5, 0.0),
+					ac + Vector2(-10.0, 0.0),
+				])
+				bar_ctrl.draw_colored_polygon(CcDraw.shift_poly(arr, Vector2(0, 2)), Color(0, 0, 0, 0.6))
+				CcDraw.draw_grad_poly(bar_ctrl, arr, f_top.lightened(0.22), f_bot)
+				bar_ctrl.draw_polyline(CcDraw.close_polyline(arr), Color("#09070F"), 1.8, true)
 			var f: Font = ThemeFactory.font_bold()
 			if f != null:
-				var fs: int = 9 if mini_cap else 11
-				bar_ctrl.draw_string_outline(f, Vector2(0.0, s.y - 3.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, 4, Color("#000000"))
-				bar_ctrl.draw_string(f, Vector2(0.0, s.y - 3.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, Color("#FFFFFF"))
+				var fs: int = 9 if mini_cap else 12
+				bar_ctrl.draw_string_outline(f, Vector2(8.0, s.y - 4.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x - 8.0, fs, 4, Color("#000000"))
+				bar_ctrl.draw_string(f, Vector2(8.0, s.y - 4.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x - 8.0, fs, Color("#FFFFFF"))
 		)
 		_marker_layer.add_child(bar_ctrl)
 
@@ -382,7 +410,9 @@ func set_affordable(ok: bool) -> void:
 	_affordable = ok
 	if _portrait_mat != null:
 		_portrait_mat.set_shader_parameter("desaturate", 0.0 if ok else 1.0)
-		_portrait_mat.set_shader_parameter("sheen_strength", 0.18 if ok else 0.72)
+		_portrait_mat.set_shader_parameter("sheen_strength", 0.18 if ok else 0.78)
+	if _spell_art != null:
+		_spell_art.set_desaturated(not ok)
 	if _mana_crystal != null:
 		_mana_crystal.set_state(cost, ok, false)
 	var b_col: Color = _border_col if ok else Color("#64748B")

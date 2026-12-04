@@ -11,3 +11,4 @@ void fragment() {
 	float band = 1.0 - smoothstep(0.0, width, d);
 	COLOR = vec4(shine_color.rgb, shine_color.a * band);
 }
+

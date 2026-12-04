@@ -56,6 +56,69 @@ func _resolve_result() -> Dictionary:
 
 
 func _build_3d() -> void:
+	# Torchlit Castle Victory Hall Floor, Columns & Braziers behind MVP Pedestal
+	var floor_mi: MeshInstance3D = MeshInstance3D.new()
+	var fpm: PlaneMesh = PlaneMesh.new()
+	fpm.size = Vector2(26.0, 18.0)
+	floor_mi.mesh = fpm
+	var fmat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-diffuse.webp"):
+		fmat.albedo_texture = load("res://assets/textures/arena/arena-stone-diffuse.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-normal.webp"):
+		fmat.normal_enabled = true
+		fmat.normal_texture = load("res://assets/textures/arena/arena-stone-normal.webp") as Texture2D
+	fmat.albedo_color = Color("#463C58")
+	fmat.uv1_scale = Vector3(6.0, 4.0, 1.0)
+	floor_mi.material_override = fmat
+	stage.add_child(floor_mi)
+
+	var col_mat: StandardMaterial3D = StandardMaterial3D.new()
+	col_mat.albedo_color = Color("#241C38")
+	col_mat.roughness = 0.88
+	for cx_pos: float in [-4.4, -1.55, 1.4, 4.2]:
+		var col_mi: MeshInstance3D = MeshInstance3D.new()
+		var ccm: CylinderMesh = CylinderMesh.new()
+		ccm.top_radius = 0.72
+		ccm.bottom_radius = 0.85
+		ccm.height = 6.2
+		col_mi.mesh = ccm
+		col_mi.position = Vector3(cx_pos, 2.8, -4.8)
+		col_mi.material_override = col_mat
+		stage.add_child(col_mi)
+
+	var fire_mat: StandardMaterial3D = StandardMaterial3D.new()
+	fire_mat.albedo_color = Color("#FACC15")
+	fire_mat.emission_enabled = true
+	fire_mat.emission = Color("#F97316")
+	fire_mat.emission_energy_multiplier = 3.0
+	for bx: float in [-3.4, 0.35]:
+		var braz: MeshInstance3D = MeshInstance3D.new()
+		var bcm: CylinderMesh = CylinderMesh.new()
+		bcm.top_radius = 0.42
+		bcm.bottom_radius = 0.28
+		bcm.height = 1.35
+		braz.mesh = bcm
+		braz.position = Vector3(bx, 0.68, -1.6)
+		braz.material_override = col_mat
+		stage.add_child(braz)
+
+		var flm: MeshInstance3D = MeshInstance3D.new()
+		var flcm: CylinderMesh = CylinderMesh.new()
+		flcm.top_radius = 0.05
+		flcm.bottom_radius = 0.32
+		flcm.height = 0.72
+		flm.mesh = flcm
+		flm.position = Vector3(bx, 1.65, -1.6)
+		flm.material_override = fire_mat
+		stage.add_child(flm)
+
+		var tl: OmniLight3D = OmniLight3D.new()
+		tl.position = Vector3(bx, 2.2, -1.1)
+		tl.light_color = Color("#FB923C")
+		tl.light_energy = 1.9
+		tl.omni_range = 6.5
+		stage.add_child(tl)
+
 	var ped: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
 	cm.top_radius = 1.35

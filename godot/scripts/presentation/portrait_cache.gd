@@ -70,26 +70,41 @@ func _bake_one(hero_id: String) -> Texture2D:
 	vp.add_child(we)
 
 	var light: DirectionalLight3D = DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
-	light.light_color = Color("#FFF4E0")
-	light.light_energy = 1.5
+	light.rotation_degrees = Vector3(-30.0, 32.0, 0.0)
+	light.light_color = Color("#FFF3DC")
+	light.light_energy = 1.65
 	vp.add_child(light)
+
+	var fill_light: DirectionalLight3D = DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-12.0, -48.0, 0.0)
+	fill_light.light_color = Color("#93C5FD")
+	fill_light.light_energy = 0.62
+	vp.add_child(fill_light)
 
 	var model: HeroModel = HeroModel.new()
 	vp.add_child(model)
 	model.setup(hero_id, 0, 1)
+	if model._ring_mesh != null:
+		model._ring_mesh.visible = false
 	model.play_state("idle")
-	# Face +Z toward portrait camera
+	# Slight 3/4 heroic angle toward portrait camera
 	if model.has_node("FacingPivot"):
 		var fp: Node3D = model.get_node("FacingPivot") as Node3D
-		fp.rotation.y = 0.25
+		fp.rotation.y = 0.28
 
 	var h: float = maxf(1.2, model.resolved_height)
+	var rim_light: OmniLight3D = OmniLight3D.new()
+	rim_light.position = Vector3(-0.35, h * 0.88, -1.55)
+	rim_light.light_color = Color("#E9D5FF")
+	rim_light.light_energy = 2.8
+	rim_light.omni_range = 4.8
+	vp.add_child(rim_light)
+
 	var cam: Camera3D = Camera3D.new()
-	cam.fov = 40.0
+	cam.fov = 32.0
 	cam.current = true
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, h * 0.66, 2.75), Vector3(0.0, h * 0.56, 0.0), Vector3.UP)
+	cam.look_at_from_position(Vector3(0.0, h * 0.70, 2.05), Vector3(0.0, h * 0.64, 0.0), Vector3.UP)
 
 	add_child(vp)
 	await get_tree().process_frame
@@ -138,6 +153,10 @@ static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictio
 	var min_z: float = INF
 	var max_z: float = -INF
 	var count: int = 0
+	var core_xs: Array[float] = []
+	var core_ys: Array[float] = []
+	var core_zs: Array[float] = []
+	var head_y: float = -INF
 	for s_node: Node in skels:
 		var skel: Skeleton3D = s_node as Skeleton3D
 		if skel == null:
@@ -154,13 +173,32 @@ static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictio
 			min_z = minf(min_z, p.z)
 			max_z = maxf(max_z, p.z)
 			count += 1
+			var bname: String = skel.get_bone_name(b).to_lower()
+			if bname.contains("head") or bname.contains("neck") or bname.contains("spine") or bname.contains("chest") or bname.contains("pelvis") or bname.contains("hips"):
+				if not bname.contains("cape") and not bname.contains("cloak") and not bname.contains("weapon") and not bname.contains("hair") and not bname.contains("tail"):
+					core_xs.append(p.x)
+					core_ys.append(p.y)
+					core_zs.append(p.z)
+			if bname.contains("head") and not bname.contains("end"):
+				head_y = maxf(head_y, p.y)
 	if count < 3:
-		return { "cx": 0.0, "cy": fallback_h * 0.56, "cz": 0.0, "dist": maxf(2.65, fallback_h * 1.45) }
+		return { "cx": 0.0, "cy": fallback_h * 0.60, "cz": 0.0, "dist": clampf(fallback_h * 1.38, 2.05, 2.85) }
+
 	var cx: float = clampf((min_x + max_x) * 0.5, -0.95, 0.95)
-	var cy: float = clampf((min_y + max_y) * 0.52, fallback_h * 0.42, fallback_h * 0.66)
 	var cz: float = clampf((min_z + max_z) * 0.5, -0.85, 0.85)
-	var span: float = maxf(max_x - min_x, max_y - min_y)
-	var dist: float = clampf(maxf(2.65, span * 1.55), 2.55, 3.35)
+	if not core_xs.is_empty():
+		var sum_x: float = 0.0
+		var sum_z: float = 0.0
+		for vx: float in core_xs:
+			sum_x += vx
+		for vz: float in core_zs:
+			sum_z += vz
+		cx = clampf(sum_x / float(core_xs.size()), -1.1, 1.1)
+		cz = clampf(sum_z / float(core_zs.size()), -0.95, 0.95)
+
+	var top_ref: float = (head_y + fallback_h * 0.22) if head_y > 0.2 else (max_y + fallback_h * 0.16)
+	var cy: float = clampf(top_ref - fallback_h * 0.34, fallback_h * 0.46, fallback_h * 0.72)
+	var dist: float = clampf(maxf(fallback_h * 1.36, 2.05), 2.05, 2.95)
 	return { "cx": cx, "cy": cy, "cz": cz, "dist": dist }
 
 

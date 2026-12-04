@@ -17,3 +17,4 @@ void fragment() {
 	ALBEDO = col * intensity * pulse;
 	ALPHA = clamp((aura * 0.65 + core * 0.55) * end_taper * fade * beam_color.a, 0.0, 1.0);
 }
+

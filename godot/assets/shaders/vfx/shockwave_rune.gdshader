@@ -27,3 +27,4 @@ void fragment() {
 	ALBEDO = mix(rune_color.rgb, vec3(1.0), clamp(wave_ring * 0.55, 0.0, 1.0)) * intensity;
 	ALPHA = clamp(total * circle_clip * rune_color.a, 0.0, 1.0);
 }
+

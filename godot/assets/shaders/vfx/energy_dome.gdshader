@@ -21,3 +21,4 @@ void fragment() {
 	ALBEDO = col * intensity;
 	ALPHA = clamp((rim * 0.82 + lattice + base_glow) * fade * dome_color.a, 0.0, 1.0);
 }
+

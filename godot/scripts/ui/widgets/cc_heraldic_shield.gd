@@ -1,6 +1,7 @@
 class_name CcHeraldicShield
 extends Control
-## Ornate Castle Crush Victory/Defeat Heraldic Shield with Golden Crown, 4 Trumpets, Stone Shield & Flowing Ribbon.
+## High-depth 3D Castle Crush Victory/Defeat Heraldic Shield with Flared Royal Crown,
+## 4 Conical Brass Trumpets w/ Hollow Bells, Chiseled Cracked Stone Shield & Tattered Ribbon.
 
 var victory: bool = true
 var banner_text: String = "CHIẾN THẮNG!"
@@ -21,141 +22,178 @@ func set_outcome(p_victory: bool, p_delta: String = "") -> void:
 
 
 func _draw() -> void:
-	var c: Vector2 = Vector2(size.x * 0.5, size.y * 0.52)
+	var c: Vector2 = Vector2(size.x * 0.5, size.y * 0.54)
 	var s: float = minf(size.x / 440.0, size.y / 310.0)
 
-	# 1. Four Golden Trumpets radiating symmetrically behind both sides of the shield
-	for side_dir: float in [-1.0, 1.0]:
-		_draw_trumpet(c + Vector2(side_dir * 74.0 * s, -48.0 * s), c + Vector2(side_dir * 168.0 * s, -104.0 * s), s)
-		_draw_trumpet(c + Vector2(side_dir * 82.0 * s, 4.0 * s), c + Vector2(side_dir * 188.0 * s, -24.0 * s), s)
+	# Soft radiant golden/blue aura behind shield
+	var aura_c: Color = Color(0.98, 0.78, 0.18, 0.16) if victory else Color(0.18, 0.45, 0.96, 0.16)
+	draw_circle(c + Vector2(0, -12.0 * s), 156.0 * s, aura_c)
 
-	# 2. Jeweled Golden Crown atop shield
+	# 1. Four Sculpted 3D Brass Trumpets radiating symmetrically behind both sides of the shield
+	for side_dir: float in [-1.0, 1.0]:
+		_draw_trumpet(c + Vector2(side_dir * 68.0 * s, -52.0 * s), c + Vector2(side_dir * 164.0 * s, -110.0 * s), s)
+		_draw_trumpet(c + Vector2(side_dir * 78.0 * s, 4.0 * s), c + Vector2(side_dir * 192.0 * s, -22.0 * s), s)
+
+	# 2. Sweeping Flared Royal Golden Crown + Faceted Diamond Centerpiece
 	var cy: float = c.y - 84.0 * s
 	var crown_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(c.x - 66.0 * s, cy + 12.0 * s),
-		Vector2(c.x - 82.0 * s, cy - 42.0 * s),
-		Vector2(c.x - 34.0 * s, cy - 16.0 * s),
-		Vector2(c.x, cy - 58.0 * s),
-		Vector2(c.x + 34.0 * s, cy - 16.0 * s),
-		Vector2(c.x + 82.0 * s, cy - 42.0 * s),
-		Vector2(c.x + 66.0 * s, cy + 12.0 * s),
+		Vector2(c.x - 68.0 * s, cy + 14.0 * s),
+		Vector2(c.x - 96.0 * s, cy - 48.0 * s),
+		Vector2(c.x - 36.0 * s, cy - 18.0 * s),
+		Vector2(c.x, cy - 66.0 * s),
+		Vector2(c.x + 36.0 * s, cy - 18.0 * s),
+		Vector2(c.x + 96.0 * s, cy - 48.0 * s),
+		Vector2(c.x + 68.0 * s, cy + 14.0 * s),
 	])
-	draw_colored_polygon(crown_pts, Color("#D97706"))
+	draw_colored_polygon(CcDraw.shift_poly(crown_pts, Vector2(0, 5.0 * s)), Color(0, 0, 0, 0.58))
+	CcDraw.draw_grad_poly(self, crown_pts, Color("#FEF08A"), Color("#92400E"))
 	var crown_in: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in crown_pts:
-		crown_in.append(Vector2(c.x, cy - 12.0 * s) + (p - Vector2(c.x, cy - 12.0 * s)) * 0.86)
-	draw_colored_polygon(crown_in, Color("#FACC15"))
-	draw_polyline(CcDraw.close_polyline(crown_pts), Color("#451A03"), 2.2, true)
-	# Center sapphire/ruby jewel on crown
-	var gem_col: Color = Color("#EF4444") if victory else Color("#2563EB")
-	var gem_c: Vector2 = Vector2(c.x, cy - 24.0 * s)
-	draw_colored_polygon(PackedVector2Array([
-		gem_c + Vector2(0, -13 * s), gem_c + Vector2(11 * s, 0),
-		gem_c + Vector2(0, 13 * s), gem_c + Vector2(-11 * s, 0),
-	]), gem_col)
+		crown_in.append(Vector2(c.x, cy - 12.0 * s) + (p - Vector2(c.x, cy - 12.0 * s)) * 0.84)
+	CcDraw.draw_grad_poly(self, crown_in, Color("#FDE047"), Color("#D97706"))
+	draw_polyline(CcDraw.close_polyline(crown_pts), Color("#271505"), 2.4, true)
 
-	# 3. Crenellated Castle Stone Shield with Gold Rim
+	# Flared tip pearls & large faceted center gem (Ruby for Victory, Sapphire for Defeat)
+	for tp: Vector2 in [crown_pts[1], crown_pts[3], crown_pts[5]]:
+		draw_circle(tp, 4.5 * s, Color("#FEF9C3"))
+		draw_arc(tp, 4.5 * s, 0, TAU, 10, Color("#451A03"), 1.3)
+	CcDraw.draw_gem_3d(self, Vector2(c.x, cy - 24.0 * s), 16.5 * s, Color("#EF4444") if victory else Color("#2563EB"))
+
+	# 3. Crenellated Castle Ashlar Stone Shield with 3-Tone Gold Rim & Battle Cracks
 	var shield_outer: PackedVector2Array = PackedVector2Array([
-		c + Vector2(-112.0 * s, -72.0 * s),
-		c + Vector2(-58.0 * s, -72.0 * s),
+		c + Vector2(-116.0 * s, -74.0 * s),
+		c + Vector2(-58.0 * s, -74.0 * s),
 		c + Vector2(-58.0 * s, -54.0 * s),
 		c + Vector2(-26.0 * s, -54.0 * s),
-		c + Vector2(-26.0 * s, -74.0 * s),
-		c + Vector2(26.0 * s, -74.0 * s),
+		c + Vector2(-26.0 * s, -76.0 * s),
+		c + Vector2(26.0 * s, -76.0 * s),
 		c + Vector2(26.0 * s, -54.0 * s),
 		c + Vector2(58.0 * s, -54.0 * s),
-		c + Vector2(58.0 * s, -72.0 * s),
-		c + Vector2(112.0 * s, -72.0 * s),
-		c + Vector2(96.0 * s, 32.0 * s),
-		c + Vector2(0.0, 128.0 * s),
-		c + Vector2(-96.0 * s, 32.0 * s),
+		c + Vector2(58.0 * s, -74.0 * s),
+		c + Vector2(116.0 * s, -74.0 * s),
+		c + Vector2(98.0 * s, 32.0 * s),
+		c + Vector2(0.0, 132.0 * s),
+		c + Vector2(-98.0 * s, 32.0 * s),
 	])
-	var sh_drop: PackedVector2Array = PackedVector2Array()
-	for p: Vector2 in shield_outer:
-		sh_drop.append(p + Vector2(0.0, 8.0 * s))
-	draw_colored_polygon(sh_drop, Color(0, 0, 0, 0.52))
-	draw_colored_polygon(shield_outer, Color("#D97706"))
+	draw_colored_polygon(CcDraw.shift_poly(shield_outer, Vector2(0.0, 9.0 * s)), Color(0, 0, 0, 0.62))
+	CcDraw.draw_grad_poly(self, shield_outer, Color("#FEF08A"), Color("#78350F"))
 
 	var shield_stone: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in shield_outer:
-		shield_stone.append(c + (p - c) * 0.88)
-	draw_colored_polygon(shield_stone, Color("#78716C"))
-	# Stone facet highlights & cracks
-	draw_colored_polygon(PackedVector2Array([
-		c + Vector2(-92.0 * s, -58.0 * s),
-		c + Vector2(0.0, -58.0 * s),
-		c + Vector2(0.0, 108.0 * s),
-		c + Vector2(-80.0 * s, 26.0 * s),
-	]), Color(1.0, 1.0, 1.0, 0.12))
-	draw_line(c + Vector2(-38.0 * s, -48.0 * s), c + Vector2(-12.0 * s, -22.0 * s), Color("#292524"), 2.0)
-	draw_line(c + Vector2(44.0 * s, 36.0 * s), c + Vector2(18.0 * s, 68.0 * s), Color("#292524"), 2.0)
-	draw_polyline(CcDraw.close_polyline(shield_outer), Color("#451A03"), 2.4, true)
+		shield_stone.append(c + (p - c) * 0.87)
+	CcDraw.draw_grad_poly(self, shield_stone, Color("#A8A29E"), Color("#44403C"))
 
-	# 4. Billowing Ribbon Banner across Shield
-	var rib_main: Color = Color("#DC2626") if victory else Color("#1D4ED8")
-	var rib_dark: Color = Color("#991B1B") if victory else Color("#1E3A8A")
-	var rib_hi: Color = Color("#F87171") if victory else Color("#60A5FA")
+	# Left-half chiseled stone highlight & masonry block joints
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-96.0 * s, -60.0 * s),
+		c + Vector2(0.0, -60.0 * s),
+		c + Vector2(0.0, 112.0 * s),
+		c + Vector2(-82.0 * s, 28.0 * s),
+	]), Color(1.0, 1.0, 1.0, 0.14))
 
-	# Left & Right ribbon tails hanging down
-	draw_colored_polygon(PackedVector2Array([
-		c + Vector2(-132.0 * s, -6.0 * s),
-		c + Vector2(-88.0 * s, 10.0 * s),
-		c + Vector2(-98.0 * s, 82.0 * s),
-		c + Vector2(-118.0 * s, 58.0 * s),
-		c + Vector2(-146.0 * s, 72.0 * s),
-	]), rib_dark)
-	draw_colored_polygon(PackedVector2Array([
-		c + Vector2(88.0 * s, 10.0 * s),
-		c + Vector2(132.0 * s, -6.0 * s),
-		c + Vector2(146.0 * s, 86.0 * s),
-		c + Vector2(118.0 * s, 64.0 * s),
-		c + Vector2(98.0 * s, 92.0 * s),
-	]), rib_dark)
+	# Stone block mortar lines + jagged battle cracks with specular rim
+	draw_line(c + Vector2(-92.0 * s, -36.0 * s), c + Vector2(92.0 * s, -36.0 * s), Color(0, 0, 0, 0.35), 2.0)
+	draw_line(c + Vector2(0.0, -60.0 * s), c + Vector2(0.0, -36.0 * s), Color(0, 0, 0, 0.38), 2.0)
+	var crack1: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-22.0 * s, -54.0 * s),
+		c + Vector2(-4.0 * s, -34.0 * s),
+		c + Vector2(-16.0 * s, -18.0 * s),
+	])
+	draw_polyline(crack1, Color("#1C1917"), 2.6, true)
+	draw_polyline(CcDraw.shift_poly(crack1, Vector2(1.5, 1.0)), Color(1, 1, 1, 0.25), 1.2, true)
+
+	var crack2: PackedVector2Array = PackedVector2Array([
+		c + Vector2(52.0 * s, 32.0 * s),
+		c + Vector2(26.0 * s, 56.0 * s),
+		c + Vector2(34.0 * s, 74.0 * s),
+	])
+	draw_polyline(crack2, Color("#1C1917"), 2.4, true)
+	draw_polyline(CcDraw.close_polyline(shield_stone), Color("#1C1917"), 2.0, true)
+	draw_polyline(CcDraw.close_polyline(shield_outer), Color("#271505"), 2.6, true)
+
+	# 4. Tattered Billowing Ribbon Banner across Shield
+	var rib_top: Color = Color("#EF4444") if victory else Color("#3B82F6")
+	var rib_bot: Color = Color("#991B1B") if victory else Color("#1D4ED8")
+	var rib_fold: Color = Color("#450A0A") if victory else Color("#172554")
+
+	# Left & Right tattered ribbon tails + dark fold triangles
+	var tail_l: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-138.0 * s, -6.0 * s),
+		c + Vector2(-88.0 * s, 12.0 * s),
+		c + Vector2(-98.0 * s, 88.0 * s),
+		c + Vector2(-120.0 * s, 62.0 * s),
+		c + Vector2(-152.0 * s, 76.0 * s),
+	])
+	CcDraw.draw_grad_poly(self, tail_l, rib_bot, rib_fold)
+	draw_polyline(CcDraw.close_polyline(tail_l), Color("#09070F"), 1.8, true)
+
+	var tail_r: PackedVector2Array = PackedVector2Array([
+		c + Vector2(88.0 * s, 12.0 * s),
+		c + Vector2(138.0 * s, -6.0 * s),
+		c + Vector2(150.0 * s, 94.0 * s),
+		c + Vector2(122.0 * s, 68.0 * s),
+		c + Vector2(102.0 * s, 98.0 * s),
+	])
+	CcDraw.draw_grad_poly(self, tail_r, rib_bot, rib_fold)
+	draw_polyline(CcDraw.close_polyline(tail_r), Color("#09070F"), 1.8, true)
 
 	var rib_body: PackedVector2Array = PackedVector2Array([
-		c + Vector2(-128.0 * s, -28.0 * s),
-		c + Vector2(0.0, -36.0 * s),
-		c + Vector2(128.0 * s, -28.0 * s),
-		c + Vector2(122.0 * s, 30.0 * s),
-		c + Vector2(0.0, 22.0 * s),
-		c + Vector2(-122.0 * s, 30.0 * s),
+		c + Vector2(-132.0 * s, -28.0 * s),
+		c + Vector2(-45.0 * s, -38.0 * s),
+		c + Vector2(45.0 * s, -36.0 * s),
+		c + Vector2(132.0 * s, -26.0 * s),
+		c + Vector2(124.0 * s, 32.0 * s),
+		c + Vector2(45.0 * s, 22.0 * s),
+		c + Vector2(-45.0 * s, 20.0 * s),
+		c + Vector2(-124.0 * s, 30.0 * s),
 	])
-	draw_colored_polygon(rib_body, rib_main)
-	draw_line(rib_body[0] + Vector2(4, 4), rib_body[2] + Vector2(-4, 4), Color(rib_hi.r, rib_hi.g, rib_hi.b, 0.55), 3.0)
-	draw_polyline(CcDraw.close_polyline(rib_body), Color("#09070F"), 2.2, true)
+	draw_colored_polygon(CcDraw.shift_poly(rib_body, Vector2(0, 6.0 * s)), Color(0, 0, 0, 0.52))
+	CcDraw.draw_grad_poly(self, rib_body, rib_top, rib_bot)
+	draw_polyline(PackedVector2Array([rib_body[0] + Vector2(4, 4), rib_body[1] + Vector2(0, 4), rib_body[2] + Vector2(0, 4), rib_body[3] + Vector2(-4, 4)]), Color(1, 1, 1, 0.36), 3.0, true)
+	draw_polyline(CcDraw.close_polyline(rib_body), Color("#09070F"), 2.4, true)
 
 	var f_bold: Font = ThemeFactory.font_bold()
 	if f_bold != null:
 		var fs: int = maxi(20, int(round(32.0 * s)))
-		draw_string_outline(f_bold, Vector2(0.0, c.y + 8.0 * s), banner_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 8, Color("#09070F"))
-		draw_string(f_bold, Vector2(0.0, c.y + 8.0 * s), banner_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color("#FEF9C3") if victory else Color("#FFFFFF"))
+		draw_string(f_bold, Vector2(0.0, c.y + 10.5 * s), banner_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(0, 0, 0, 0.7))
+		draw_string_outline(f_bold, Vector2(0.0, c.y + 7.5 * s), banner_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 8, Color("#09070F"))
+		draw_string(f_bold, Vector2(0.0, c.y + 7.5 * s), banner_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color("#FFFFFF"))
 
-		# Trophy delta pill on lower shield
-		var pill_r: Rect2 = Rect2(c.x - 54.0 * s, c.y + 44.0 * s, 108.0 * s, 32.0 * s)
-		draw_colored_polygon(CcDraw.chamfer_poly(pill_r, 8.0 * s), Color("#09070F"))
-		# Trophy cup on left of pill
-		var tc: Vector2 = Vector2(pill_r.position.x + 16.0 * s, pill_r.get_center().y)
-		draw_colored_polygon(PackedVector2Array([
-			tc + Vector2(-9 * s, -10 * s), tc + Vector2(9 * s, -10 * s),
-			tc + Vector2(5 * s, 2 * s), tc + Vector2(-5 * s, 2 * s),
-		]), Color("#FACC15"))
-		draw_rect(Rect2(tc.x - 6.0 * s, tc.y + 6.0 * s, 12.0 * s, 4.0 * s), Color("#D97706"))
-		var t_fs: int = maxi(14, int(round(20.0 * s)))
-		draw_string_outline(f_bold, Vector2(pill_r.position.x + 26.0 * s, pill_r.position.y + 23.0 * s), trophy_delta, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 30.0 * s, t_fs, 5, Color("#000000"))
-		draw_string(f_bold, Vector2(pill_r.position.x + 26.0 * s, pill_r.position.y + 23.0 * s), trophy_delta, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 30.0 * s, t_fs, Color("#4ADE80") if victory else Color("#FFFFFF"))
+		# Trophy delta plaque + overlapping 3D Golden Chalice Trophy on lower shield!
+		var pill_r: Rect2 = Rect2(c.x - 52.0 * s, c.y + 42.0 * s, 112.0 * s, 34.0 * s)
+		draw_colored_polygon(CcDraw.chamfer_poly(pill_r, 8.0 * s), Color("#07060CE8"))
+		draw_polyline(CcDraw.close_polyline(CcDraw.chamfer_poly(pill_r, 8.0 * s)), Color("#44403C"), 1.6, true)
+		CcDraw.draw_emblem(self, Rect2(pill_r.position.x - 14.0 * s, pill_r.position.y - 5.0 * s, 42.0 * s, 42.0 * s), "dock_trophy")
+
+		var t_fs: int = maxi(14, int(round(21.0 * s)))
+		draw_string_outline(f_bold, Vector2(pill_r.position.x + 24.0 * s, pill_r.position.y + 24.0 * s), trophy_delta, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 28.0 * s, t_fs, 5, Color("#000000"))
+		draw_string(f_bold, Vector2(pill_r.position.x + 24.0 * s, pill_r.position.y + 24.0 * s), trophy_delta, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 28.0 * s, t_fs, Color("#4ADE80") if victory else Color("#FFFFFF"))
 
 
 func _draw_trumpet(base_pos: Vector2, bell_pos: Vector2, s: float) -> void:
 	var dir: Vector2 = (bell_pos - base_pos).normalized()
 	var nrm: Vector2 = Vector2(-dir.y, dir.x)
 	var tube: PackedVector2Array = PackedVector2Array([
-		base_pos - nrm * 5.0 * s,
-		bell_pos - dir * 20.0 * s - nrm * 8.0 * s,
-		bell_pos - nrm * 24.0 * s,
-		bell_pos + nrm * 24.0 * s,
-		bell_pos - dir * 20.0 * s + nrm * 8.0 * s,
-		base_pos + nrm * 5.0 * s,
+		base_pos - nrm * 5.5 * s,
+		bell_pos - dir * 24.0 * s - nrm * 9.5 * s,
+		bell_pos - nrm * 27.0 * s,
+		bell_pos + nrm * 27.0 * s,
+		bell_pos - dir * 24.0 * s + nrm * 9.5 * s,
+		base_pos + nrm * 5.5 * s,
 	])
-	draw_colored_polygon(tube, Color("#D97706"))
-	draw_line(base_pos, bell_pos - dir * 8.0 * s, Color("#FEF08A"), 4.0 * s)
-	draw_polyline(CcDraw.close_polyline(tube), Color("#451A03"), 1.8, true)
+	draw_colored_polygon(CcDraw.shift_poly(tube, Vector2(0, 4.5 * s)), Color(0, 0, 0, 0.55))
+	CcDraw.draw_grad_poly(self, tube, Color("#FEF08A"), Color("#92400E"))
+	# Specular brass ridge along center of horn
+	draw_line(base_pos, bell_pos - dir * 10.0 * s, Color("#FFFFFF"), 3.0 * s)
+	# Decorative brass band collar
+	var collar_p: Vector2 = base_pos.lerp(bell_pos, 0.48)
+	draw_line(collar_p - nrm * 9.0 * s, collar_p + nrm * 9.0 * s, Color("#FDE047"), 4.2 * s)
+	draw_polyline(CcDraw.close_polyline(tube), Color("#271505"), 2.0, true)
+
+	# Hollow dark 3D bell mouth opening at end of trumpet!
+	var mouth_pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(12):
+		var a: float = float(i) * TAU / 12.0
+		mouth_pts.append(bell_pos + dir * (cos(a) * 6.5 * s) + nrm * (sin(a) * 24.0 * s))
+	CcDraw.draw_grad_poly(self, mouth_pts, Color("#451A03"), Color("#92400E"))
+	draw_polyline(CcDraw.close_polyline(mouth_pts), Color("#FEF08A"), 2.0, true)

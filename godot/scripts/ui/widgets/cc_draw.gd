@@ -1,6 +1,6 @@
 class_name CcDraw
 extends RefCounted
-## Shared procedural vector drawing helpers for Castle Crush / UI-baseline beveled fantasy widgets.
+## High-depth 3D procedural vector & GPU vertex-gradient painter modeled on Castle Crush UI-baseline.
 
 
 static func chamfer_poly(rect: Rect2, cut: float) -> PackedVector2Array:
@@ -28,6 +28,29 @@ static func close_polyline(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
+static func shift_poly(pts: PackedVector2Array, delta: Vector2) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in pts:
+		out.append(p + delta)
+	return out
+
+
+static func draw_grad_poly(ci: CanvasItem, pts: PackedVector2Array, top_col: Color, bot_col: Color) -> void:
+	if pts.size() < 3:
+		return
+	var min_y: float = INF
+	var max_y: float = -INF
+	for p: Vector2 in pts:
+		min_y = minf(min_y, p.y)
+		max_y = maxf(max_y, p.y)
+	var span: float = maxf(1.0, max_y - min_y)
+	var cols: PackedColorArray = PackedColorArray()
+	for p: Vector2 in pts:
+		var t: float = clampf((p.y - min_y) / span, 0.0, 1.0)
+		cols.append(top_col.lerp(bot_col, t))
+	ci.draw_polygon(pts, cols)
+
+
 static func draw_beveled_octagon(
 	ci: CanvasItem,
 	rect: Rect2,
@@ -36,116 +59,167 @@ static func draw_beveled_octagon(
 	top_hi: Color,
 	bot_lip: Color,
 	rim_col: Color,
-	rim_width: float = 3.0,
+	rim_width: float = 3.2,
 	pressed: bool = false,
 ) -> void:
-	var lip_h: float = 2.0 if pressed else 6.0
-	var shadow_rect: Rect2 = Rect2(rect.position + Vector2(0.0, 3.0), rect.size)
-	ci.draw_colored_polygon(chamfer_poly(shadow_rect, cut), Color(0.02, 0.01, 0.05, 0.52))
+	var outer_pts: PackedVector2Array = chamfer_poly(rect, cut)
 
-	# Outer gold/metal rim fill
-	ci.draw_colored_polygon(chamfer_poly(rect, cut), rim_col)
+	# 1. Dual-layer soft ambient + contact drop shadow
+	if not pressed:
+		ci.draw_colored_polygon(shift_poly(outer_pts, Vector2(0.0, 5.5)), Color(0.01, 0.01, 0.04, 0.30))
+	ci.draw_colored_polygon(shift_poly(outer_pts, Vector2(0.0, 2.5)), Color(0.02, 0.01, 0.06, 0.62))
 
-	var inner: Rect2 = rect.grow(-rim_width)
-	var icut: float = maxf(2.0, cut - rim_width * 0.7)
-	# Bottom 3D lip
-	ci.draw_colored_polygon(chamfer_poly(inner, icut), bot_lip)
+	# 2. 3-tone Metallic Rim Casing (bright gold/steel top -> rich mid -> dark bronze underside)
+	draw_grad_poly(ci, outer_pts, rim_col.lightened(0.34), rim_col.darkened(0.46))
 
-	# Main face shifted above lip
-	var face_rect: Rect2 = Rect2(inner.position + Vector2(0.0, 2.0 if pressed else 0.0), Vector2(inner.size.x, maxf(8.0, inner.size.y - lip_h)))
-	ci.draw_colored_polygon(chamfer_poly(face_rect, icut), face_col)
+	# 3. Recessed dark seam inside metallic casing
+	var seam_r: Rect2 = rect.grow(-rim_width)
+	var seam_cut: float = maxf(2.0, cut - rim_width * 0.68)
+	var ring_outer: PackedVector2Array = chamfer_poly(seam_r, seam_cut)
+	ci.draw_colored_polygon(ring_outer, Color(0.05, 0.03, 0.09, 0.90))
 
-	# Top bevel highlight facet
-	var hi_h: float = minf(face_rect.size.y * 0.36, 18.0)
-	var hi_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(face_rect.position.x + icut, face_rect.position.y + 1.0),
-		Vector2(face_rect.end.x - icut, face_rect.position.y + 1.0),
-		Vector2(face_rect.end.x - 2.0, face_rect.position.y + minf(icut, hi_h)),
-		Vector2(face_rect.position.x + 2.0, face_rect.position.y + minf(icut, hi_h)),
-	])
-	ci.draw_colored_polygon(hi_pts, Color(top_hi.r, top_hi.g, top_hi.b, 0.42))
+	# 4. 8-Facet 3D Chiseled Gem/Stone Bevel Ring around inner face!
+	var bev_top: float = clampf(seam_r.size.y * 0.14, 4.0, 10.0)
+	var bev_side: float = clampf(seam_r.size.x * 0.055, 4.0, 11.0)
+	var bev_bot: float = (bev_top * 0.65) if pressed else clampf(seam_r.size.y * 0.19, 6.0, 14.0)
+	var press_shift: float = 2.0 if pressed else 0.0
 
-	# Crisp dark outer hairline
-	ci.draw_polyline(close_polyline(chamfer_poly(rect, cut)), Color(0.06, 0.04, 0.10, 0.88), 1.5, true)
+	var face_r: Rect2 = Rect2(
+		Vector2(seam_r.position.x + bev_side, seam_r.position.y + bev_top + press_shift),
+		Vector2(maxf(8.0, seam_r.size.x - bev_side * 2.0), maxf(6.0, seam_r.size.y - bev_top - bev_bot)),
+	)
+	var face_cut: float = maxf(2.0, seam_cut - bev_side * 0.62)
+	var ring_inner: PackedVector2Array = chamfer_poly(face_r, face_cut)
+
+	var facet_cols: Array[Color] = [
+		top_hi.lightened(0.16),                   # 0: Top horizontal facet (brightest specular)
+		face_col.lerp(top_hi, 0.56),              # 1: Top-right diagonal facet
+		face_col.darkened(0.08),                  # 2: Right vertical facet
+		bot_lip.lightened(0.06),                  # 3: Bottom-right diagonal facet
+		bot_lip.darkened(0.16),                   # 4: Bottom 3D lip facet (deepest shadow)
+		bot_lip.lightened(0.10),                  # 5: Bottom-left diagonal facet
+		face_col.lightened(0.08),                 # 6: Left vertical facet
+		face_col.lerp(top_hi, 0.74),              # 7: Top-left diagonal facet (key light)
+	]
+	for i: int in range(8):
+		var ni: int = (i + 1) % 8
+		var quad: PackedVector2Array = PackedVector2Array([
+			ring_outer[i], ring_outer[ni], ring_inner[ni], ring_inner[i]
+		])
+		ci.draw_colored_polygon(quad, facet_cols[i])
+
+	# 5. Inner Face with Rich Vertical Gradient + Glossy Upper Specular Sheen
+	draw_grad_poly(ci, ring_inner, face_col.lightened(0.15), face_col.darkened(0.18))
+
+	var gloss_h: float = face_r.size.y * 0.44
+	var gloss_r: Rect2 = Rect2(face_r.position + Vector2(2.0, 1.5), Vector2(maxf(4.0, face_r.size.x - 4.0), maxf(3.0, gloss_h)))
+	var gloss_pts: PackedVector2Array = chamfer_poly(gloss_r, maxf(1.5, face_cut * 0.85))
+	draw_grad_poly(ci, gloss_pts, Color(1.0, 1.0, 1.0, 0.22), Color(1.0, 1.0, 1.0, 0.0))
+
+	# 6. Facet ridge lines & crisp outer silhouette stroke
+	for i: int in range(8):
+		var ridge_a: float = 0.34 if (i == 0 or i == 1 or i == 7) else 0.18
+		ci.draw_line(ring_outer[i], ring_inner[i], Color(1.0, 1.0, 1.0, ridge_a), 1.1)
+	ci.draw_polyline(close_polyline(ring_inner), Color(top_hi.r, top_hi.g, top_hi.b, 0.42), 1.2, true)
+	ci.draw_polyline(close_polyline(outer_pts), Color(0.05, 0.03, 0.09, 0.92), 1.6, true)
 
 
-static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active: bool = true, empty_slot: bool = false) -> void:
+static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active: bool = true, empty_slot: bool = false, gold_frame: bool = false) -> void:
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(6):
 		var ang: float = -PI * 0.5 + float(i) * (TAU / 6.0)
 		pts.append(center + Vector2(cos(ang), sin(ang) * 1.06) * radius)
 
-	# Drop shadow
-	var sh_pts: PackedVector2Array = PackedVector2Array()
-	for p: Vector2 in pts:
-		sh_pts.append(p + Vector2(0.0, 2.0))
-	ci.draw_colored_polygon(sh_pts, Color(0.0, 0.0, 0.0, 0.55))
+	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0.0, 0.0, 0.0, 0.62))
 
 	if empty_slot:
-		ci.draw_colored_polygon(pts, Color("#182235"))
+		draw_grad_poly(ci, pts, Color("#1E293B"), Color("#090D16"))
 		var in_pts_e: PackedVector2Array = PackedVector2Array()
 		for p: Vector2 in pts:
-			in_pts_e.append(center + (p - center) * 0.78)
-		ci.draw_colored_polygon(in_pts_e, Color("#0E1525"))
+			in_pts_e.append(center + (p - center) * 0.76)
+		draw_grad_poly(ci, in_pts_e, Color("#0B111E"), Color("#172033"))
 		ci.draw_polyline(close_polyline(pts), Color("#475569"), 1.6, true)
 		return
 
-	var outer_c: Color = Color("#082F49") if active else Color("#1E293B")
-	var mid_c: Color = Color("#0284C7") if active else Color("#64748B")
-	var hi_c: Color = Color("#7DD3FC") if active else Color("#CBD5E1")
-	var dark_c: Color = Color("#0369A1") if active else Color("#475569")
+	if gold_frame:
+		var g_pts: PackedVector2Array = PackedVector2Array()
+		for p: Vector2 in pts:
+			g_pts.append(center + (p - center) * 1.16)
+		ci.draw_colored_polygon(shift_poly(g_pts, Vector2(0.0, 3.0)), Color(0, 0, 0, 0.55))
+		draw_grad_poly(ci, g_pts, Color("#FEF08A"), Color("#92400E"))
+		ci.draw_polyline(close_polyline(g_pts), Color("#451A03"), 1.8, true)
 
-	ci.draw_colored_polygon(pts, outer_c)
+	var rim_top: Color = Color("#E0F2FE") if active else Color("#CBD5E1")
+	var rim_bot: Color = Color("#082F49") if active else Color("#1E293B")
+	draw_grad_poly(ci, pts, rim_top, rim_bot)
 
 	var inner: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
 		inner.append(center + (p - center) * 0.88)
-	ci.draw_colored_polygon(inner, mid_c)
-
-	# Upper-left crystal facets
-	ci.draw_colored_polygon(PackedVector2Array([center, inner[5], inner[0], inner[1]]), hi_c)
-	# Lower-right crystal facets
-	ci.draw_colored_polygon(PackedVector2Array([center, inner[2], inner[3], inner[4]]), dark_c)
 
 	var core: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
 		core.append(center + (p - center) * 0.54)
-	ci.draw_colored_polygon(core, Color("#0EA5E9") if active else Color("#94A3B8"))
-	ci.draw_polyline(close_polyline(inner), Color(1.0, 1.0, 1.0, 0.45), 1.2, true)
+
+	# 6 individual 3D jewel facets radiating around crystal core
+	var f_cols_on: Array[Color] = [
+		Color("#BAE6FD"), Color("#38BDF8"), Color("#0284C7"),
+		Color("#0369A1"), Color("#075985"), Color("#7DD3FC"),
+	]
+	var f_cols_off: Array[Color] = [
+		Color("#E2E8F0"), Color("#94A3B8"), Color("#64748B"),
+		Color("#475569"), Color("#334155"), Color("#CBD5E1"),
+	]
+	for i: int in range(6):
+		var ni: int = (i + 1) % 6
+		var fquad: PackedVector2Array = PackedVector2Array([inner[i], inner[ni], core[ni], core[i]])
+		ci.draw_colored_polygon(fquad, f_cols_on[i] if active else f_cols_off[i])
+
+	draw_grad_poly(ci, core, Color("#38BDF8") if active else Color("#94A3B8"), Color("#0284C7") if active else Color("#475569"))
+	# Specular white glint on top-left facet
+	ci.draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-radius * 0.36, -radius * 0.42),
+		center + Vector2(0.0, -radius * 0.68),
+		center + Vector2(-radius * 0.08, -radius * 0.26),
+	]), Color(1.0, 1.0, 1.0, 0.58 if active else 0.25))
+	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
 
 
 static func draw_crown_shield(ci: CanvasItem, center: Vector2, radius: float, fill_col: Color, rim_col: Color) -> void:
-	# Shield base + 3-point royal crown matching UI-baseline Castle Level badge
 	var r: float = radius
 	var shield: PackedVector2Array = PackedVector2Array([
-		center + Vector2(-r * 0.82, -r * 0.25),
-		center + Vector2(r * 0.82, -r * 0.25),
-		center + Vector2(r * 0.68, r * 0.48),
-		center + Vector2(0.0, r * 0.98),
-		center + Vector2(-r * 0.68, r * 0.48),
+		center + Vector2(-r * 0.84, -r * 0.24),
+		center + Vector2(r * 0.84, -r * 0.24),
+		center + Vector2(r * 0.70, r * 0.50),
+		center + Vector2(0.0, r * 1.02),
+		center + Vector2(-r * 0.70, r * 0.50),
 	])
-	ci.draw_colored_polygon(shield, rim_col)
+	ci.draw_colored_polygon(shift_poly(shield, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.55))
+	draw_grad_poly(ci, shield, rim_col.lightened(0.25), rim_col.darkened(0.35))
 	var s_in: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in shield:
-		s_in.append(center + (p - center) * 0.82)
-	ci.draw_colored_polygon(s_in, fill_col)
+		s_in.append(center + (p - center) * 0.80)
+	draw_grad_poly(ci, s_in, fill_col.lightened(0.20), fill_col.darkened(0.28))
 
 	var crown: PackedVector2Array = PackedVector2Array([
-		center + Vector2(-r * 0.85, -r * 0.18),
-		center + Vector2(-r * 0.98, -r * 0.82),
+		center + Vector2(-r * 0.86, -r * 0.18),
+		center + Vector2(-r * 1.02, -r * 0.86),
 		center + Vector2(-r * 0.42, -r * 0.44),
-		center + Vector2(0.0, -r * 0.96),
+		center + Vector2(0.0, -r * 1.02),
 		center + Vector2(r * 0.42, -r * 0.44),
-		center + Vector2(r * 0.98, -r * 0.82),
-		center + Vector2(r * 0.85, -r * 0.18),
+		center + Vector2(r * 1.02, -r * 0.86),
+		center + Vector2(r * 0.86, -r * 0.18),
 	])
-	ci.draw_colored_polygon(crown, rim_col)
+	draw_grad_poly(ci, crown, rim_col.lightened(0.30), rim_col.darkened(0.30))
 	var c_in: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in crown:
-		c_in.append(center + Vector2(0.0, -r * 0.45) + (p - (center + Vector2(0.0, -r * 0.45))) * 0.78)
-	ci.draw_colored_polygon(c_in, fill_col.lightened(0.18))
-	ci.draw_polyline(close_polyline(crown), Color("#0F172A"), 1.6, true)
-	ci.draw_polyline(close_polyline(shield), Color("#0F172A"), 1.6, true)
+		c_in.append(center + Vector2(0.0, -r * 0.45) + (p - (center + Vector2(0.0, -r * 0.45))) * 0.76)
+	draw_grad_poly(ci, c_in, fill_col.lightened(0.28), fill_col.darkened(0.12))
+	# Crown tip pearls
+	for tip_p: Vector2 in [crown[1], crown[3], crown[5]]:
+		ci.draw_circle(tip_p, maxf(1.8, r * 0.09), rim_col.lightened(0.35))
+	ci.draw_polyline(close_polyline(crown), Color("#09070F"), 1.6, true)
+	ci.draw_polyline(close_polyline(shield), Color("#09070F"), 1.6, true)
 
 
 static func draw_diamond_plus(ci: CanvasItem, center: Vector2, radius: float) -> void:
@@ -155,44 +229,344 @@ static func draw_diamond_plus(ci: CanvasItem, center: Vector2, radius: float) ->
 		center + Vector2(0.0, radius),
 		center + Vector2(-radius, 0.0),
 	])
-	ci.draw_colored_polygon(pts, Color("#14532D"))
+	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.55))
+	draw_grad_poly(ci, pts, Color("#BBF7D0"), Color("#14532D"))
 	var in_pts: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
-		in_pts.append(center + (p - center) * 0.84)
-	ci.draw_colored_polygon(in_pts, Color("#22C55E"))
-	ci.draw_colored_polygon(PackedVector2Array([center, in_pts[3], in_pts[0], in_pts[1]]), Color("#4ADE80"))
+		in_pts.append(center + (p - center) * 0.82)
+	draw_grad_poly(ci, in_pts, Color("#4ADE80"), Color("#15803D"))
+	ci.draw_colored_polygon(PackedVector2Array([center, in_pts[3], in_pts[0], in_pts[1]]), Color(1, 1, 1, 0.28))
 	var w: float = radius * 0.22
 	var l: float = radius * 0.48
+	ci.draw_rect(Rect2(center.x - l, center.y - w + 1.0, l * 2.0, w * 2.0), Color(0, 0, 0, 0.45))
+	ci.draw_rect(Rect2(center.x - w, center.y - l + 1.0, w * 2.0, l * 2.0), Color(0, 0, 0, 0.45))
 	ci.draw_rect(Rect2(center.x - l, center.y - w, l * 2.0, w * 2.0), Color("#FFFFFF"))
 	ci.draw_rect(Rect2(center.x - w, center.y - l, w * 2.0, l * 2.0), Color("#FFFFFF"))
-	ci.draw_polyline(close_polyline(pts), Color("#86EFAC"), 1.5, true)
+	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
+
+
+static func draw_coin_3d(ci: CanvasItem, center: Vector2, radius: float) -> void:
+	ci.draw_circle(center + Vector2(1.5, 2.5), radius, Color(0, 0, 0, 0.5))
+	# 3D angled bronze edge thickness on right
+	ci.draw_circle(center + Vector2(radius * 0.14, 0.8), radius, Color("#92400E"))
+	# Main gold disc
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(16):
+		var a: float = float(i) * TAU / 16.0
+		pts.append(center + Vector2(cos(a) * 0.92, sin(a)) * radius)
+	draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
+	var in_pts: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in pts:
+		in_pts.append(center + (p - center) * 0.74)
+	draw_grad_poly(ci, in_pts, Color("#FACC15"), Color("#B45309"))
+	ci.draw_polyline(close_polyline(pts), Color("#451A03"), 1.4, true)
+
+
+static func draw_gem_3d(ci: CanvasItem, center: Vector2, radius: float, col: Color = Color("#22C55E")) -> void:
+	var pts: PackedVector2Array = PackedVector2Array([
+		center + Vector2(0.0, -radius),
+		center + Vector2(radius * 0.78, -radius * 0.36),
+		center + Vector2(radius * 0.78, radius * 0.36),
+		center + Vector2(0.0, radius),
+		center + Vector2(-radius * 0.78, radius * 0.36),
+		center + Vector2(-radius * 0.78, -radius * 0.36),
+	])
+	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.52))
+	draw_grad_poly(ci, pts, col.lightened(0.45), col.darkened(0.48))
+	var inner: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in pts:
+		inner.append(center + (p - center) * 0.62)
+	draw_grad_poly(ci, inner, col.lightened(0.28), col.darkened(0.18))
+	ci.draw_colored_polygon(PackedVector2Array([pts[0], pts[1], inner[1], inner[0]]), Color(1, 1, 1, 0.42))
+	ci.draw_colored_polygon(PackedVector2Array([pts[5], pts[0], inner[0], inner[5]]), Color(1, 1, 1, 0.55))
+	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.4, true)
 
 
 static func draw_chest(ci: CanvasItem, rect: Rect2, tier: String = "silver") -> void:
-	var body_c: Color = Color("#3B82F6")
-	var trim_c: Color = Color("#CBD5E1")
-	if tier == "gold" or tier == "ready":
-		body_c = Color("#D97706")
-		trim_c = Color("#FDE047")
-	elif tier == "wood":
-		body_c = Color("#92400E")
-		trim_c = Color("#94A3B8")
-	elif tier == "magic":
-		body_c = Color("#9333EA")
-		trim_c = Color("#FACC15")
+	var body_top: Color = Color("#60A5FA")
+	var body_bot: Color = Color("#1D4ED8")
+	var trim_top: Color = Color("#F8FAFC")
+	var trim_bot: Color = Color("#64748B")
+	var gem_c: Color = Color(0, 0, 0, 0)
 
-	var lid_r: Rect2 = Rect2(rect.position.x + 2.0, rect.position.y + 3.0, rect.size.x - 4.0, rect.size.y * 0.44)
-	var base_r: Rect2 = Rect2(rect.position.x + 3.0, rect.position.y + rect.size.y * 0.44, rect.size.x - 6.0, rect.size.y * 0.52)
-	ci.draw_rect(Rect2(base_r.position + Vector2(0.0, 3.0), base_r.size), Color(0, 0, 0, 0.42))
-	ci.draw_rect(base_r, body_c.darkened(0.18))
-	ci.draw_rect(lid_r, body_c.lightened(0.12))
-	# Metal straps
-	var strap_w: float = maxf(4.0, rect.size.x * 0.13)
-	ci.draw_rect(Rect2(rect.position.x + 5.0, lid_r.position.y, strap_w, lid_r.size.y + base_r.size.y), trim_c)
-	ci.draw_rect(Rect2(rect.end.x - 5.0 - strap_w, lid_r.position.y, strap_w, lid_r.size.y + base_r.size.y), trim_c)
-	ci.draw_rect(Rect2(lid_r.position.x, base_r.position.y - 2.0, lid_r.size.x, 4.0), Color("#1E293B"))
-	# Center keyhole clasp
-	var clasp: Rect2 = Rect2(rect.get_center().x - 6.0, base_r.position.y - 6.0, 12.0, 14.0)
-	ci.draw_rect(clasp, Color("#FACC15"))
-	ci.draw_circle(clasp.get_center(), 2.2, Color("#0F172A"))
-	ci.draw_rect(Rect2(lid_r.position, Vector2(lid_r.size.x, base_r.end.y - lid_r.position.y)), Color("#0F172A"), false, 1.8)
+	if tier == "gold" or tier == "ready":
+		body_top = Color("#F59E0B")
+		body_bot = Color("#92400E")
+		trim_top = Color("#FEF08A")
+		trim_bot = Color("#B45309")
+		# Radiant ready halo behind gold chest
+		if tier == "ready":
+			ci.draw_circle(rect.get_center(), rect.size.x * 0.56, Color(0.98, 0.88, 0.25, 0.24))
+	elif tier == "wood":
+		body_top = Color("#B45309")
+		body_bot = Color("#451A03")
+		trim_top = Color("#CBD5E1")
+		trim_bot = Color("#475569")
+	elif tier == "magic":
+		body_top = Color("#A855F7")
+		body_bot = Color("#4C1D95")
+		trim_top = Color("#FEF08A")
+		trim_bot = Color("#B45309")
+		gem_c = Color("#EF4444")
+
+	var x0: float = rect.position.x + 2.0
+	var x1: float = rect.end.x - 2.0
+	var ym: float = rect.position.y + rect.size.y * 0.46
+	var y1: float = rect.end.y - 2.0
+
+	# Drop shadow
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(x0 + 2, ym + 4), Vector2(x1 - 2, ym + 4),
+		Vector2(x1 - 5, y1 + 4), Vector2(x0 + 5, y1 + 4),
+	]), Color(0, 0, 0, 0.52))
+
+	# Tapered 3D Chest Base
+	var base_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(x0 + 1.0, ym),
+		Vector2(x1 - 1.0, ym),
+		Vector2(x1 - 4.5, y1),
+		Vector2(x0 + 4.5, y1),
+	])
+	draw_grad_poly(ci, base_pts, body_top.darkened(0.08), body_bot.darkened(0.22))
+	# Horizontal plank groove
+	var py: float = lerpf(ym, y1, 0.52)
+	ci.draw_line(Vector2(x0 + 3.0, py), Vector2(x1 - 3.0, py), Color(0, 0, 0, 0.35), 1.4)
+
+	# Domed Vaulted 3D Lid
+	var lid_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(x0, ym),
+		Vector2(x0 + rect.size.x * 0.08, rect.position.y + rect.size.y * 0.16),
+		Vector2(rect.get_center().x, rect.position.y + 2.0),
+		Vector2(x1 - rect.size.x * 0.08, rect.position.y + rect.size.y * 0.16),
+		Vector2(x1, ym),
+	])
+	draw_grad_poly(ci, lid_pts, body_top.lightened(0.22), body_bot)
+
+	# Metallic Ribbed Straps + Rivets
+	var sw: float = maxf(4.5, rect.size.x * 0.14)
+	for sx: float in [x0 + 4.5, x1 - 4.5 - sw]:
+		var s_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(sx, rect.position.y + 5.0),
+			Vector2(sx + sw, rect.position.y + 5.0),
+			Vector2(sx + sw - 1.0, y1),
+			Vector2(sx + 1.0, y1),
+		])
+		draw_grad_poly(ci, s_pts, trim_top, trim_bot)
+		ci.draw_circle(Vector2(sx + sw * 0.5, ym - 6.0), 1.4, Color("#0F172A"))
+		ci.draw_circle(Vector2(sx + sw * 0.5, ym + 8.0), 1.4, Color("#0F172A"))
+
+	# Center Seam + Shield Clasp Lock
+	ci.draw_line(Vector2(x0, ym), Vector2(x1, ym), Color("#09070F"), 2.6)
+	var cx: float = rect.get_center().x
+	var clasp_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - 7.0, ym - 6.0),
+		Vector2(cx + 7.0, ym - 6.0),
+		Vector2(cx + 6.0, ym + 5.0),
+		Vector2(cx, ym + 10.0),
+		Vector2(cx - 6.0, ym + 5.0),
+	])
+	draw_grad_poly(ci, clasp_pts, Color("#FEF08A"), Color("#B45309"))
+	ci.draw_polyline(close_polyline(clasp_pts), Color("#451A03"), 1.3, true)
+	ci.draw_circle(Vector2(cx, ym + 0.5), 2.0, Color("#09070F"))
+	ci.draw_rect(Rect2(cx - 1.0, ym + 1.0, 2.0, 4.0), Color("#09070F"))
+
+	if gem_c.a > 0.1:
+		draw_gem_3d(ci, Vector2(cx, rect.position.y + rect.size.y * 0.22), 5.0, gem_c)
+
+	ci.draw_polyline(close_polyline(lid_pts), Color("#09070F"), 1.6, true)
+	ci.draw_polyline(close_polyline(base_pts), Color("#09070F"), 1.6, true)
+
+
+static func draw_open_chest_rays(ci: CanvasItem, rect: Rect2) -> void:
+	# Dramatic Castle Crush Open Chest shooting magenta-gold light rays upward!
+	var c: Vector2 = Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.54)
+	# Volumetric light rays fanning upward
+	for i: int in range(-3, 4):
+		var ang: float = -PI * 0.5 + float(i) * 0.22
+		var r_len: float = rect.size.y * (0.95 if i % 2 == 0 else 0.72)
+		var w_ang: float = 0.09
+		var ray: PackedVector2Array = PackedVector2Array([
+			c,
+			c + Vector2(cos(ang - w_ang), sin(ang - w_ang)) * r_len,
+			c + Vector2(cos(ang + w_ang), sin(ang + w_ang)) * r_len,
+		])
+		draw_grad_poly(ci, ray, Color(1.0, 0.55, 0.98, 0.0), Color(1.0, 0.85, 0.98, 0.45))
+
+	var x0: float = rect.position.x + rect.size.x * 0.14
+	var x1: float = rect.end.x - rect.size.x * 0.14
+	var ym: float = c.y
+	var y1: float = rect.end.y - 4.0
+
+	# Tilted open lid behind glow
+	var lid: PackedVector2Array = PackedVector2Array([
+		Vector2(x0 + 4.0, ym),
+		Vector2(x0 - 4.0, rect.position.y + rect.size.y * 0.16),
+		Vector2(x1 + 4.0, rect.position.y + rect.size.y * 0.16),
+		Vector2(x1 - 4.0, ym),
+	])
+	draw_grad_poly(ci, lid, Color("#92400E"), Color("#F97316"))
+	ci.draw_polyline(close_polyline(lid), Color("#CBD5E1"), 3.0, true)
+
+	# Glowing magenta-white treasure core inside open mouth
+	ci.draw_circle(c + Vector2(0, -6), rect.size.x * 0.28, Color(0.95, 0.35, 0.98, 0.55))
+	ci.draw_circle(c + Vector2(0, -2), rect.size.x * 0.18, Color(1.0, 0.96, 1.0, 0.92))
+
+	# Wooden + Silver riveted base in front
+	var base: PackedVector2Array = PackedVector2Array([
+		Vector2(x0, ym), Vector2(x1, ym), Vector2(x1 - 8.0, y1), Vector2(x0 + 8.0, y1)
+	])
+	draw_grad_poly(ci, base, Color("#B45309"), Color("#451A03"))
+	for sx: float in [x0 + 8.0, x1 - 18.0]:
+		draw_grad_poly(ci, PackedVector2Array([
+			Vector2(sx, ym), Vector2(sx + 10.0, ym), Vector2(sx + 8.0, y1), Vector2(sx + 2.0, y1)
+		]), Color("#F1F5F9"), Color("#64748B"))
+	ci.draw_polyline(close_polyline(base), Color("#09070F"), 2.0, true)
+
+
+static func draw_card_back(ci: CanvasItem, rect: Rect2, is_red: bool = false) -> void:
+	# Ornate Castle Crush Blue/Red Shield Card Back
+	ci.draw_rect(Rect2(rect.position + Vector2(0, 3), rect.size), Color(0, 0, 0, 0.52))
+	var rim_top: Color = Color("#FDE047") if not is_red else Color("#F8FAFC")
+	var rim_bot: Color = Color("#B45309") if not is_red else Color("#94A3B8")
+	var outer: PackedVector2Array = chamfer_poly(rect, 4.0)
+	draw_grad_poly(ci, outer, rim_top, rim_bot)
+
+	var in_r: Rect2 = rect.grow(-3.0)
+	var bg_top: Color = Color("#2563EB") if not is_red else Color("#EF4444")
+	var bg_bot: Color = Color("#1E3A8A") if not is_red else Color("#7F1D1D")
+	draw_grad_poly(ci, chamfer_poly(in_r, 2.5), bg_top, bg_bot)
+
+	# Diamond lattice pattern
+	var c: Vector2 = rect.get_center()
+	var s: float = minf(rect.size.x, rect.size.y) * 0.34
+	var sh_pts: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-s, -s * 0.65),
+		c + Vector2(s, -s * 0.65),
+		c + Vector2(s * 0.82, s * 0.35),
+		c + Vector2(0.0, s * 1.05),
+		c + Vector2(-s * 0.82, s * 0.35),
+	])
+	draw_grad_poly(ci, sh_pts, Color("#FEF08A") if not is_red else Color("#FCA5A5"), Color("#D97706") if not is_red else Color("#991B1B"))
+	var sh_in: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in sh_pts:
+		sh_in.append(c + (p - c) * 0.72)
+	draw_grad_poly(ci, sh_in, Color("#1D4ED8") if not is_red else Color("#B91C1C"), Color("#0F172A"))
+	ci.draw_polyline(close_polyline(outer), Color("#09070F"), 1.5, true)
+
+
+static func draw_emblem(ci: CanvasItem, rect: Rect2, kind: String) -> void:
+	var c: Vector2 = rect.get_center()
+	var s: float = minf(rect.size.x, rect.size.y) * 0.5
+	match kind:
+		"victory_v":
+			var v_pts: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-s * 0.85, -s * 0.55),
+				c + Vector2(-s * 0.32, -s * 0.55),
+				c + Vector2(0.0, s * 0.22),
+				c + Vector2(s * 0.32, -s * 0.55),
+				c + Vector2(s * 0.85, -s * 0.55),
+				c + Vector2(0.0, s * 0.82),
+			])
+			ci.draw_colored_polygon(shift_poly(v_pts, Vector2(0, 2.5)), Color(0, 0, 0, 0.55))
+			draw_grad_poly(ci, v_pts, Color("#FEF08A"), Color("#D97706"))
+			ci.draw_polyline(close_polyline(v_pts), Color("#451A03"), 1.6, true)
+		"twin_chests":
+			draw_chest(ci, Rect2(c.x - s * 0.25, c.y - s * 0.78, s * 1.15, s * 0.98), "wood")
+			draw_chest(ci, Rect2(c.x - s * 0.92, c.y - s * 0.32, s * 1.18, s * 1.02), "gold")
+		"treasure_pile":
+			# Fanned gold cards + emeralds + stacked 3D gold coins (Store plaque!)
+			draw_card_back(ci, Rect2(c.x + s * 0.15, c.y - s * 0.15, s * 0.65, s * 0.75), false)
+			for dy: float in [0.22, 0.02, -0.18, -0.38]:
+				draw_coin_3d(ci, c + Vector2(0.0, dy * s), s * 0.32)
+			for dy2: float in [0.30, 0.10]:
+				draw_coin_3d(ci, c + Vector2(-s * 0.42, dy2 * s), s * 0.30)
+			draw_gem_3d(ci, c + Vector2(-s * 0.62, s * 0.28), s * 0.34, Color("#22C55E"))
+			draw_gem_3d(ci, c + Vector2(s * 0.52, s * 0.26), s * 0.30, Color("#22C55E"))
+		"deck_anvil":
+			# 3 fanned blue shield cards + 3D blacksmith anvil & hammer (Deck & Forge plaque!)
+			for idx: int in range(3):
+				var ox: float = (-0.85 + float(idx) * 0.42) * s
+				var oy: float = absf(float(idx - 1)) * 0.12 * s
+				draw_card_back(ci, Rect2(c.x + ox - s * 0.28, c.y - s * 0.62 + oy, s * 0.56, s * 0.76), false)
+			# Anvil on right
+			var ax: float = c.x + s * 0.56
+			var ay: float = c.y + s * 0.12
+			var anvil: PackedVector2Array = PackedVector2Array([
+				Vector2(ax - s * 0.48, ay - s * 0.22),
+				Vector2(ax + s * 0.42, ay - s * 0.22),
+				Vector2(ax + s * 0.24, ay + s * 0.06),
+				Vector2(ax + s * 0.36, ay + s * 0.36),
+				Vector2(ax - s * 0.36, ay + s * 0.36),
+				Vector2(ax - s * 0.22, ay + s * 0.06),
+			])
+			draw_grad_poly(ci, anvil, Color("#CBD5E1"), Color("#334155"))
+			ci.draw_polyline(close_polyline(anvil), Color("#09070F"), 1.5, true)
+			# Hammer above anvil
+			ci.draw_line(Vector2(ax - s * 0.25, ay - s * 0.62), Vector2(ax + s * 0.15, ay - s * 0.24), Color("#92400E"), 3.5)
+			ci.draw_rect(Rect2(ax - s * 0.38, ay - s * 0.74, s * 0.32, s * 0.18), Color("#94A3B8"))
+		"coin_stack":
+			for i: int in range(5):
+				draw_coin_3d(ci, c + Vector2(-s * 0.26, (0.42 - float(i) * 0.22) * s), s * 0.36)
+			for j: int in range(3):
+				draw_coin_3d(ci, c + Vector2(s * 0.28, (0.46 - float(j) * 0.22) * s), s * 0.36)
+		"arcane_piggy":
+			# Teal & Gold Vault Reliquary (Kho Tinh Hoa / Piggy Bank)
+			ci.draw_circle(c, s * 0.88, Color(0.22, 0.88, 0.98, 0.18))
+			var v_pts: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-s * 0.68, -s * 0.38),
+				c + Vector2(0.0, -s * 0.72),
+				c + Vector2(s * 0.68, -s * 0.38),
+				c + Vector2(s * 0.76, s * 0.36),
+				c + Vector2(0.0, s * 0.68),
+				c + Vector2(-s * 0.76, s * 0.36),
+			])
+			draw_grad_poly(ci, v_pts, Color("#2DD4BF"), Color("#115E59"))
+			ci.draw_polyline(close_polyline(v_pts), Color("#FACC15"), 3.0, true)
+			draw_coin_3d(ci, c, s * 0.34)
+		"dock_mail":
+			var er: Rect2 = Rect2(c.x - s * 0.76, c.y - s * 0.54, s * 1.52, s * 1.08)
+			ci.draw_rect(Rect2(er.position + Vector2(0, 2), er.size), Color(0, 0, 0, 0.45))
+			draw_grad_poly(ci, chamfer_poly(er, 3.0), Color("#F8FAFC"), Color("#CBD5E1"))
+			var flap: PackedVector2Array = PackedVector2Array([er.position, Vector2(er.end.x, er.position.y), c + Vector2(0, s * 0.12)])
+			draw_grad_poly(ci, flap, Color("#E2E8F0"), Color("#94A3B8"))
+			ci.draw_polyline(close_polyline(flap), Color("#475569"), 1.5, true)
+			ci.draw_circle(c + Vector2(0, s * 0.08), s * 0.22, Color("#2563EB"))
+			ci.draw_rect(er, Color("#09070F"), false, 1.6)
+		"dock_target":
+			ci.draw_circle(c + Vector2(0, 2), s * 0.76, Color(0, 0, 0, 0.48))
+			ci.draw_circle(c, s * 0.76, Color("#DC2626"))
+			ci.draw_circle(c, s * 0.54, Color("#F8FAFC"))
+			ci.draw_circle(c, s * 0.34, Color("#DC2626"))
+			ci.draw_circle(c, s * 0.15, Color("#FACC15"))
+			ci.draw_arc(c, s * 0.76, 0, TAU, 20, Color("#09070F"), 1.8)
+			ci.draw_line(c + Vector2(s * 0.78, -s * 0.78), c, Color("#FEF08A"), 3.0)
+		"dock_clan":
+			draw_crown_shield(ci, c + Vector2(0, s * 0.06), s * 0.78, Color("#1D4ED8"), Color("#FACC15"))
+			ci.draw_line(c + Vector2(0, -s * 0.56), c + Vector2(0, s * 0.58), Color("#F8FAFC"), 3.2)
+			ci.draw_line(c + Vector2(-s * 0.28, -s * 0.20), c + Vector2(s * 0.28, -s * 0.20), Color("#FACC15"), 3.0)
+		"dock_scroll":
+			var sr: Rect2 = Rect2(c.x - s * 0.54, c.y - s * 0.72, s * 1.08, s * 1.44)
+			draw_grad_poly(ci, chamfer_poly(sr, 3.0), Color("#FEF3C7"), Color("#D97706"))
+			ci.draw_rect(Rect2(sr.position.x - 3.0, sr.position.y, sr.size.x + 6.0, 6.0), Color("#92400E"))
+			ci.draw_rect(Rect2(sr.position.x - 3.0, sr.end.y - 6.0, sr.size.x + 6.0, 6.0), Color("#92400E"))
+			for ly: float in [-0.25, 0.0, 0.25]:
+				ci.draw_line(c + Vector2(-s * 0.30, ly * s), c + Vector2(s * 0.30, ly * s), Color("#78350F"), 2.0)
+			ci.draw_rect(sr, Color("#09070F"), false, 1.5)
+		"dock_shop":
+			draw_gem_3d(ci, c + Vector2(-s * 0.26, s * 0.14), s * 0.48, Color("#22C55E"))
+			draw_coin_3d(ci, c + Vector2(s * 0.30, s * 0.22), s * 0.40)
+			draw_gem_3d(ci, c + Vector2(s * 0.14, -s * 0.28), s * 0.38, Color("#38BDF8"))
+		"dock_trophy":
+			var cup: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-s * 0.52, -s * 0.48),
+				c + Vector2(s * 0.52, -s * 0.48),
+				c + Vector2(s * 0.30, s * 0.12),
+				c + Vector2(-s * 0.30, s * 0.12),
+			])
+			ci.draw_colored_polygon(shift_poly(cup, Vector2(0, 2)), Color(0, 0, 0, 0.5))
+			draw_grad_poly(ci, cup, Color("#FEF08A"), Color("#D97706"))
+			ci.draw_arc(c + Vector2(-s * 0.46, -s * 0.20), s * 0.19, PI * 0.5, PI * 1.5, 10, Color("#FACC15"), 2.5)
+			ci.draw_arc(c + Vector2(s * 0.46, -s * 0.20), s * 0.19, -PI * 0.5, PI * 0.5, 10, Color("#FACC15"), 2.5)
+			ci.draw_rect(Rect2(c.x - s * 0.11, c.y + s * 0.12, s * 0.22, s * 0.28), Color("#B45309"))
+			ci.draw_rect(Rect2(c.x - s * 0.38, c.y + s * 0.38, s * 0.76, s * 0.18), Color("#FACC15"))
+			ci.draw_polyline(close_polyline(cup), Color("#451A03"), 1.5, true)

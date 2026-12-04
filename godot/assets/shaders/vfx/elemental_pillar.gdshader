@@ -17,3 +17,4 @@ void fragment() {
 	ALBEDO = col * intensity;
 	ALPHA = clamp((ribbons * 0.78 + 0.22) * v_fade * fade * pillar_color.a, 0.0, 1.0);
 }
+

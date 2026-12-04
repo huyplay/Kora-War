@@ -34,3 +34,4 @@ func _draw() -> void:
 			var baseline_y: float = c.y + float(fs) * 0.36
 			draw_string_outline(f, Vector2(0.0, baseline_y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 6, Color("#06101E"))
 			draw_string(f, Vector2(0.0, baseline_y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color("#FFFFFF"))
+

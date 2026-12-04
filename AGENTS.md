@@ -10,7 +10,11 @@
 - Giữ 10 tướng Aetherfall; catalog có 8 phép: Gió, Lửa, Sét, Băng, Hồi Sinh Lực, Khiên Aether, Suy Yếu, Gia Tốc. Người dùng đã chọn thêm 4 phép hỗ trợ để có lựa chọn xây deck.
 - Băng trong `cycle-v1` đóng băng, dừng di chuyển/đánh/kỹ năng trong 2 giây. Làm chậm khác vẫn giữ hiệu ứng mạnh nhất còn hiệu lực. Nyx ưu tiên áp sát hậu tuyến đánh xa, đặc biệt Du Hiệp, trong 5m.
 - Giữ ba lane, mana đầu 4/10, hồi 1,05/giây, trụ/lõi, quá tải 180 giây, lore và chỉ số chuẩn hóa. Không áp dụng luật của game tham khảo ngoài các thay đổi được xác nhận.
-- `new Battle()` và `tacticalBattle()` phục vụ fixture/replay cũ; không đổi hash golden. App mới gọi `cycleBattle()`; replay lưu ruleset và mã thẻ trên tay.
+- `new Battle()` và `tacticalBattle()` phục vụ fixture/replay cũ; không đổi hash golden. App mới gọi `cycleBattle()` hoặc `arenaBattle()` (`ruleset: 'arena-v2'`).
+- Quy tắc `arena-v2`:
+  - Sử dụng factory `arenaBattle()` (`src/core/arena-battle.ts`), cấu hình qua module `arena` trong `GameplayConfig.arena` và `RULE_MODULES`.
+  - Không gán `star`, `baseMaxHp`, `baseAttack` hoặc chạy logic gộp sao / `updateFieldSynergies` trên các trận không phải `arena-v2` (để bảo toàn `cycle-v1`, `tactical-v1`, và golden hash).
+  - `Draft` (`src/core/draft.ts`) và `MatchmakingQueue` (`server/matchmaking.ts`) phải thuần xác định / dùng clock tiêm vào (`now`).
 
 ## Các quyết định đã chốt ngày 13/10/2026
 

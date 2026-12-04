@@ -35,8 +35,15 @@ npm run preview
 
 ## Đã triển khai
 
-- Sân đá PBR ba đường, camera nghiêng và zoom 1–1,85×; cờ vải chuyển động, đuốc/tàn lửa, ba trụ mỗi bên và hai lõi 1.500 HP.
-- 10 tướng gốc, 5 tộc, 5 hệ; xây deck **14 thẻ khác nhau** từ catalog 18 thẻ và lưu trên thiết bị.
+- **Arena v2 (TFT × Liên Quân trên nền Castle Crush):** Xem chi tiết phân tích và thiết kế tại [Arena v2](docs/ARENA-V2.md).
+  - **20 tướng gốc Elyndra** (4 tướng/tộc, 4 tướng/hệ) kèm 20 model 3D rigged từ Khada CDN và 8 phép.
+  - **Nâng sao 1★ → 2★ → 3★:** Gộp tự động 3 bản cùng tướng trên sân (HP/ATK ×1/1,8/3,24, kỹ năng ×1/1,5/2,25) kèm VFX gộp sao và vạch sao trên thanh máu.
+  - **Liên kết tộc/hệ 2 / 4 / 6 trên sân:** Tính động theo quân đang sống mỗi tick, hiển thị trên HUD trái.
+  - **Ban/Pick Competitive Draft:** Chế độ **Arena v2 · Draft vs AI**, **PvP · Ban/Pick**, và **Đấu Xếp Hạng** (cấm 2 tướng ẩn, chọn luân phiên 5 tướng theo thứ tự đối kháng).
+  - **Tài khoản, Matchmaking & Xếp hạng:** Đăng ký/đăng nhập bảo mật scrypt, tìm trận xếp hạng theo MMR, Elo (Đồng → Cao Thủ) và bảng xếp hạng Top 50.
+  - **Hạ tầng triển khai Internet:** Đóng gói Docker + Caddy HTTPS reverse proxy, cấu hình qua `KORA_HOST` và `KORA_PUBLIC_ORIGIN`; xem [hướng dẫn triển khai](docs/DEPLOY.md).
+- Sân đá PBR ba đường (tích hợp bộ texture PBR và mobile HUD từ nhánh Gemini), camera nghiêng và zoom 1–1,85×; cờ vải chuyển động, đuốc/tàn lửa, ba trụ mỗi bên và hai lõi 1.500 HP.
+- Chế độ **Luyện tập (cổ điển)** (`cycle-v1`) vẫn giữ nguyên deck **14 thẻ khác nhau** từ catalog tướng và 8 phép.
 - Tay **6 thẻ**, mở đầu ít nhất 4 tướng + 1 phép, được đổi tối đa 2 thẻ. Dùng thẻ rút thẻ kế tiếp vào cùng ô; hết chồng rút chỉ xáo các thẻ đã dùng, giữ các thẻ đang cầm.
 - Tám phép: Gió/Lửa/Sét/Băng và Hồi Sinh Lực/Khiên Aether/Suy Yếu/Gia Tốc. Băng đóng băng di chuyển/đánh/kỹ năng 2 giây; Nyx ưu tiên áp sát hậu tuyến đánh xa. Mana chung, hồi chiêu riêng, vùng cảnh báo và hiệu ứng theo fixed tick; bắt đầu 4/10.
 - Phòng PvP có mã mời, chỉ số chuẩn hóa, server quyết định trận; reconnect cùng profile trong 30 giây, đầu hàng và kết quả.
@@ -52,7 +59,7 @@ npm run preview
 - 10 model rigged từ Khada, trụ/lõi nhập ngoài, clip animation có ánh xạ, map prop và sprite CommunityDragon; bản mobile bỏ dữ liệu animation không dùng.
 - Content Studio: upload/preview/ẩn/khôi phục asset, sửa chỉ số và chuỗi kỹ năng, map/VFX/economy, ví người chơi, lưu nháp/phát hành/khôi phục revision.
 - [Gameplay từ database](docs/GAMEPLAY-CONFIG.md): admin cấu hình deck/tay bài/phép/synergy/AI/mana/combat/PvP/bộ sưu tập; trận khóa content revision, giữ nguyên các mặc định đã chốt.
-- [17 module rule](docs/RULE-MODULES.md) có schema/data version, dữ liệu draft/published và history riêng trong database; API admin sửa module, pipeline combat tách theo system.
+- [18 module rule](docs/RULE-MODULES.md) có schema/data version, dữ liệu draft/published và history riêng trong database (gồm module `arena` mới); API admin sửa module, pipeline combat tách theo system.
 - [Đội hình hiển thị và chat nhanh](docs/BATTLE-PRESENTATION.md): 17 module gồm presentation/communication, packing model, câu/emoji/mute, art reaction qua asset service.
 - [8 reaction art của Gemini](docs/REACTION-ART-QA.md): ảnh trong suốt, manifest/checksum và tool nhập/gán database; Codex QA/tích hợp, admin tiếp tục điều chỉnh ảnh.
 - Ví vàng, mảnh thẻ, rương, cửa hàng và nâng cấp lưu SQLite; server mô phỏng lại command log để xác minh thưởng trận.
@@ -100,10 +107,10 @@ npm run preview
 - [Ghi chú triển khai](docs/06-implementation/aetherfall-v0.1.md): luật chính xác và giới hạn.
 - [Hồ sơ nghiên cứu Castle Crush trước đó](docs/README.md): tài liệu tham khảo lịch sử, không phải cam kết parity của Aetherfall.
 
-PvP MVP dùng phòng riêng trong bộ nhớ một Node process; restart server làm mất phòng. Chưa có matchmaking/ranked, tài khoản đa thiết bị hay benchmark iOS/Android thật. Luyện tập mô phỏng trên client và được replay để xác minh thưởng; PvP chạy trên server, chưa phát thưởng vàng. Số FPS trong inspector là số đo runtime, không phải cam kết 60 FPS trên mọi máy.
+PvP, hàng chờ xếp hạng và phòng mời hiện chạy trong bộ nhớ một Node process; restart server làm mất phòng đang diễn ra (tài khoản, MMR và ví được lưu bền vững trong SQLite). Các phần chưa hoàn tất kiểm chứng: QA trình duyệt trực quan (do Chrome DevTools remote debugging không khả dụng trong môi trường build), `docker build` trên máy có Docker daemon bật, và triển khai thực tế lên VPS/WAN. Số FPS trong inspector là số đo runtime, không phải cam kết 60 FPS trên mọi máy.
 
-## Chơi PvP
+## Chơi PvP, Draft và Xếp hạng
 
-Chạy `npm run start`, mở game ở hai trình duyệt/profile khác nhau để có hai cookie người chơi. Chọn bộ bài trước trận; người thứ nhất bấm **PvP · Đấu bạn bè → Tạo phòng**, người thứ hai nhập mã và bấm **Vào phòng**. Chọn tối đa 2 thẻ đổi rồi chốt bài; sau 15 giây server tự giữ bài nếu chưa chốt. Cả hai luôn thấy đội mình bên trái, chỉ thấy lưng bài đối thủ. Trận không tạm dừng khi ẩn tab. Server mặc định chỉ nghe loopback; chơi qua Internet cần triển khai cùng origin/HTTPS riêng.
+Chạy `npm run start`, mở game ở hai trình duyệt/profile khác nhau để có hai cookie người chơi. Có thể tạo phòng **Arena v2 · Ban/Pick** hoặc **Cổ điển**, hay đăng nhập tài khoản để bấm **Xếp hạng → Tìm trận xếp hạng**. Trong pha Ban/Pick, mỗi bên cấm 2 tướng rồi luân phiên chọn 5 tướng để tạo deck 14 thẻ tự động; sau đó chốt bài mở đầu (tối đa 2 thẻ đổi). Cả hai luôn thấy đội mình bên trái, chỉ thấy lưng bài đối thủ. Trận không tạm dừng khi ẩn tab. Để triển khai qua Internet/HTTPS, xem [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Cấp thẻ trong kho là cấp sưu tập; trận tactical dùng chỉ số chuẩn hóa. [Phân tích toàn project và đối chiếu thiết kế](docs/PROJECT-REVIEW.md), [quyết định MVP](docs/DECISIONS.md), [thiết kế nguồn](Game_desgin.md).

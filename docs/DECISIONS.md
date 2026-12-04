@@ -1,5 +1,19 @@
 # Các quyết định đang áp dụng
 
+## 04/12/2026 — Arena v2 (TFT + Liên Quân trên nền Castle Crush)
+
+Người dùng chốt nâng cấp dự án lên bản `arena-v2` (giữ nguyên toàn bộ ruleset `cycle-v1` / `tactical-v1` / `legacy` cho tương thích và fixture cũ):
+
+- **Bản quyền & Asset 3D:** Chủ sở hữu dự án xác nhận ngày 04/12/2026 nắm giữ giấy phép thương mại từ Riot Games cho các model TFT/LoL dùng trong Kora War (thông tin do chủ dự án khai báo, chưa xác minh độc lập; ghi trong `assets/riot/manifest.json`). Không sử dụng asset của Liên Quân hoặc Castle Crush.
+- **Đội hình 20 tướng:** Bổ sung 10 tướng gốc Elyndra (`seren`, `ezran`, `faelynn`, `kira`, `zhar`, `vael`, `isolde`, `bjorn`, `zephyr`, `lumi`), đạt 4 tướng/tộc và 4 tướng/hệ trên tổng 20 tướng, kèm 20 model rigged từ Khada CDN. Content 10 tướng lịch sử vẫn hợp lệ cho replay cũ.
+- **Cơ chế TFT (`arena-v2`):**
+  - Deck 14 thẻ cho phép tối đa `heroCopies: 3` bản/tướng và `spellCopies: 1` bản/phép.
+  - **Nâng sao:** Thả tướng khi có ít nhất 2 đơn vị sống cùng `heroId` và cùng cấp sao tự động gộp 2 đơn vị cũ nhất thành đơn vị cấp sao tiếp theo (tối đa 3★), phát event `merge`. Hệ số sao: HP/ATK `[1, 1.8, 3.24]`, kỹ năng `[1, 1.5, 2.25]`.
+  - **Liên kết trên sân (`synergyMode: 'field'`):** Module pipeline `synergy` đếm đơn vị đang sống mỗi tick và áp dụng mốc cao nhất đạt được (`2 / 4 / 6`, không cộng dồn mốc thấp). Tái tỉ lệ `maxHp`/`attack` an toàn (không làm unit chết).
+- **Cơ chế Liên Quân:** **Ban/Pick Competitive Draft** (`src/core/draft.ts`) — mỗi bên cấm tối đa 2 tướng (ẩn khi chưa khóa đủ hai bên), chọn luân phiên 5 tướng theo thứ tự `[0,1,1,0,0,1,1,0,0,1]`, mỗi tướng sinh `copiesPerPick: 2` bản vào deck 14 thẻ cùng 4 phép.
+- **Tài khoản, Matchmaking & Ranked:** Đăng ký/đăng nhập `accounts` (scrypt + rate limit 5 lần/phút/IP), ghép cặp mở rộng cửa sổ `100 + 50 × floor(giây chờ / 10)` tối đa 500 MMR, Elo `K=40` (10 trận đầu) / `K=32`, 7 bậc rank Đồng → Cao Thủ, bảng xếp hạng Top 50.
+- **Triển khai Production & Art:** Hợp nhất Gemini Arena PBR textures (`gemini/4-arena-art`) và mobile HUD (`gemini/5-hud-polish`); bổ sung `KORA_HOST`, `KORA_PUBLIC_ORIGIN`, `Dockerfile`, `deploy/docker-compose.yml` + Caddy HTTPS.
+
 ## 14/10/2026 — Đội hình hiển thị, chat nhanh và hai agent
 
 Người dùng chọn giãn đội hình ở renderer, giữ luật combat; bổ sung emoji/câu soạn sẵn giữa hai người chơi. `presentation`/`communication` lưu module database; chat transient nằm trong phòng PvP, không đổi mô phỏng/replay. Xem [triển khai và QA](BATTLE-PRESENTATION.md).

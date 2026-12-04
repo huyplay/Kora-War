@@ -127,44 +127,45 @@ func setup(
 		root_box.add_child(_portrait_rect)
 
 	# Custom 3D Rarity Frame Corner Accents (Faceted Ruby Gems, Metallic Bevel & Inner Shadow Groove)
-	_frame_overlay = Control.new()
-	_frame_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_frame_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fo: Control = Control.new()
+	_frame_overlay = fo
+	fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tier_cap: int = _rarity_tier
 	var bcol_cap: Color = _border_col
-	_frame_overlay.draw.connect(func() -> void:
-		var s: Vector2 = _frame_overlay.size
+	fo.draw.connect(func() -> void:
+		var s: Vector2 = fo.size
 		# Inner shadow groove + bright metallic inner bevel
-		_frame_overlay.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
-		_frame_overlay.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
+		fo.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
+		fo.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
 		if tier_cap >= 4 and s.x >= 68.0:
 			# Storm-Elemental Faceted 3D Ruby Corner Gems (top-right & bottom-left)
 			var tri: float = minf(26.0, s.x * 0.22)
 			# Top-Right Ruby
-			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+			fo.draw_colored_polygon(PackedVector2Array([
 				Vector2(s.x - tri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, tri)
 			]), Color("#991B1B"))
-			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+			fo.draw_colored_polygon(PackedVector2Array([
 				Vector2(s.x - tri * 0.82, 1.0), Vector2(s.x - 1.0, 1.0), Vector2(s.x - tri * 0.34, tri * 0.34)
 			]), Color("#F87171"))
-			_frame_overlay.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FEF08A"), 2.4)
+			fo.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FEF08A"), 2.4)
 			# Bottom-Left Ruby
-			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+			fo.draw_colored_polygon(PackedVector2Array([
 				Vector2(0.0, s.y - tri), Vector2(tri, s.y), Vector2(0.0, s.y)
 			]), Color("#991B1B"))
-			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+			fo.draw_colored_polygon(PackedVector2Array([
 				Vector2(1.0, s.y - tri * 0.82), Vector2(tri * 0.34, s.y - tri * 0.34), Vector2(1.0, s.y - 1.0)
 			]), Color("#F87171"))
-			_frame_overlay.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FEF08A"), 2.4)
+			fo.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FEF08A"), 2.4)
 		elif tier_cap == 3 and s.x >= 68.0:
 			# Epic Amethyst corner bevel glints
 			var etri: float = minf(14.0, s.x * 0.13)
-			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+			fo.draw_colored_polygon(PackedVector2Array([
 				Vector2(s.x - etri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, etri)
 			]), Color("#E879F9"))
-			_frame_overlay.draw_line(Vector2(s.x - etri, 0.0), Vector2(s.x, etri), Color("#FAE8FF"), 1.6)
+			fo.draw_line(Vector2(s.x - etri, 0.0), Vector2(s.x, etri), Color("#FAE8FF"), 1.6)
 	)
-	root_box.add_child(_frame_overlay)
+	root_box.add_child(fo)
 
 	if _rarity_tier >= 4 and not is_mini and ResourceLoader.exists(SHADER_SHINE):
 		var shine_rect: ColorRect = ColorRect.new()

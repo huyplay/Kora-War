@@ -107,6 +107,10 @@ var _tut_spawns: int = 0
 var _tut_anim_t: float = 0.0
 var _tut_active: bool = false
 
+var _replay_bar: PanelContainer = null
+var _replay_info_lbl: Label = null
+var _replay_spd_btns: Array[CcBevelButton] = []
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -159,6 +163,11 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 
 	_refresh_hand()
 	_on_state_changed()
+	if _replay_bar != null:
+		_replay_bar.visible = controller.is_replay
+		if controller.is_replay and _tut_layer != null:
+			_tut_active = false
+			_tut_layer.visible = false
 
 
 func _build_ui() -> void:
@@ -182,6 +191,7 @@ func _build_ui() -> void:
 	_build_emote_drawer(root_ctrl)
 	_build_emote_bubble(root_ctrl)
 	_build_tutorial_coach(root_ctrl)
+	_build_replay_bar(root_ctrl)
 	_build_toast(root_ctrl)
 
 	_ghost_layer = Control.new()
@@ -1015,6 +1025,8 @@ func _on_state_changed() -> void:
 	_pulse_btn.queue_redraw()
 
 	_check_hand_sync()
+	if _replay_bar != null and _replay_bar.visible and _replay_info_lbl != null:
+		_replay_info_lbl.text = "🎬 REPLAY 3D · TICK %d (%ds)" % [sim.tick, int(sim.time)]
 
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - _last_syn_ms >= 250:
@@ -1466,6 +1478,60 @@ func _on_toggle_speed() -> void:
 		return
 	controller.speed = 2.0 if controller.speed < 1.5 else 1.0
 	_speed_btn.text = "2×" if controller.speed > 1.5 else "1×"
+
+
+func _build_replay_bar(parent: Control) -> void:
+	var wrap: CenterContainer = CenterContainer.new()
+	wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	wrap.offset_top = -224.0
+	wrap.offset_bottom = -176.0
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(wrap)
+
+	_replay_bar = PanelContainer.new()
+	_replay_bar.visible = false
+	_replay_bar.custom_minimum_size = Vector2(590.0, 44.0)
+	_replay_bar.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1835F2"), Color("#FACC15"), Color("#0E0A1B"), 3, 10, 12, 6))
+	wrap.add_child(_replay_bar)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+	_replay_bar.add_child(hb)
+
+	_replay_info_lbl = Label.new()
+	_replay_info_lbl.text = "🎬 REPLAY 3D · TICK 0"
+	_replay_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_replay_info_lbl.add_theme_font_size_override("font_size", 13)
+	_replay_info_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	hb.add_child(_replay_info_lbl)
+
+	_replay_spd_btns.clear()
+	for sp_pair: Array in [[1.0, "1×"], [2.0, "2×"], [4.0, "4×"]]:
+		var spd_val: float = float(sp_pair[0])
+		var sb: CcBevelButton = CcBevelButton.new(str(sp_pair[1]), "amber" if is_equal_approx(spd_val, 1.0) else "stone", 6.0)
+		sb.custom_minimum_size = Vector2(52.0, 30.0)
+		sb.add_theme_font_size_override("font_size", 13)
+		_replay_spd_btns.append(sb)
+		sb.pressed.connect(func() -> void:
+			if controller != null:
+				controller.speed = spd_val
+				_speed_btn.text = str(sp_pair[1])
+			for b_other: CcBevelButton in _replay_spd_btns:
+				b_other.configure("amber" if b_other == sb else "stone")
+		)
+		hb.add_child(sb)
+
+	var exit_b: CcBevelButton = CcBevelButton.new("⏹ VỀ SẢNH", "crimson", 6.0)
+	exit_b.custom_minimum_size = Vector2(104.0, 30.0)
+	exit_b.add_theme_font_size_override("font_size", 12)
+	exit_b.pressed.connect(func() -> void:
+		if Session != null:
+			Session.active_replay = {}
+			Session.active_battle = null
+		Router.go("lobby")
+	)
+	hb.add_child(exit_b)
 
 
 func _on_pause_pressed() -> void:

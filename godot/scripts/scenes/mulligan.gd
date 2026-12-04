@@ -82,6 +82,14 @@ func _ensure_battle() -> void:
 		_sim.ai_enabled = false
 		_sync_hand_from_pvp(PvpClient.latest_state)
 	if Session != null:
+		Session.active_replay = {}
+		Session.last_match_meta = {
+			"seed": seed_val,
+			"playerDeck": p_deck.duplicate(),
+			"enemyDeck": e_deck.duplicate(),
+			"difficulty": diff,
+			"mulligan": [],
+		}
 		Session.active_battle = _sim
 
 
@@ -205,6 +213,8 @@ func confirm() -> String:
 	if not _sim.mulligan_done[1]:
 		_sim.mulligan(1, [])
 	_sim.start()
+	if Session != null and not Session.last_match_meta.is_empty():
+		Session.last_match_meta["mulligan"] = selected_uids.duplicate()
 	_confirmed = true
 	if AudioBus != null:
 		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)

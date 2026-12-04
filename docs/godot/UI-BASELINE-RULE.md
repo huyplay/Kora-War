@@ -136,6 +136,21 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - `Session.save_to_disk` ghi ra tệp tạm `.tmp` rồi đổi tên nguyên tử sang `save.json` kèm bản sao lưu `.bak` tự động khôi phục khi tệp chính hỏng (`test_session.gd`).
    - Toàn bộ Vàng, Ngọc, XP và `cardLevels` cập nhật trực tiếp khi mở rương, mua tướng ưu đãi hằng ngày, rèn thẻ trong `CardTooltip` và kết thúc trận đấu.
 
+---
+
+## 7. Quy chuẩn Cấm Chọn Online 1v1, Rạp Phát Lại Replay 3D & Xuất Bản 4 Nền Tảng (`v7`)
+
+1. **Đấu Trường Cấm & Chọn Trực Tuyến 1v1 (`PvpClient` + `Draft` + `Lobby`):**
+   - Sảnh Phòng Đấu PvP cho phép chọn giữa **Bộ Bài 14 Lá (`mode: "custom"`)** và **Cấm Chọn 1v1 (`mode: "draft"`)**; màn hình `draft.gd` đồng bộ trực tiếp `packet.draft` từ máy chủ (`/api/pvp/draft` `ban`/`pick`) và tự động chuyển thẳng sang trận chiến khi hoàn tất 10 lượt chọn.
+
+2. **Nhật Ký Chiến Sự & Rạp Phát Lại Replay 3D Tất Định (`BattleController` + `BattleHUD` + `Lobby`):**
+   - `BattleController` ghi lại các lệnh người chơi theo đúng tick 20 Hz vào `Session.matchHistory` (tối đa 8 trận gần nhất) và phát lại khớp 100% trạng thái PRNG từng bit ở tốc độ `1× / 2× / 4×` với thanh điều khiển **Rạp Replay 3D** trên `BattleHUD`.
+
+3. **Hồ Sơ Chiến Tướng, Máy Chủ LAN/Cloud & Cấu Hình 4 Nền Tảng (`SettingsPopup` + `export_presets.cfg`):**
+   - Hộp thoại Cài Đặt cho phép đổi Danh hiệu Chiến Tướng, cấu hình địa chỉ máy chủ PvP (`http://...`) và kích hoạt lại **Hướng Dẫn Tân Thủ Bàn Tay Vàng** bất kỳ lúc nào.
+   - `export_presets.cfg` cấu hình sẵn đủ 4 nền tảng xuất bản (`macOS`, `iOS`, `Web` tắt `SharedArrayBuffer` tránh lỗi COOP/COEP, và `Android` `arm64-v8a` `ETC2/ASTC`).
+
+
 
 
 

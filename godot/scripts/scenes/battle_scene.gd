@@ -98,8 +98,33 @@ func _setup_environment() -> void:
 
 
 func _setup_qa_scenario(scen: String) -> void:
+	if scen == "battle-replay" and Session != null:
+		Session.active_battle = null
+		Session.active_replay = {
+			"seed": 2026,
+			"playerDeck": GameData.default_arena_deck.duplicate(),
+			"enemyDeck": GameData.enemy_arena_deck.duplicate(),
+			"difficulty": "normal",
+			"mulligan": [],
+			"commands": [
+				{ "tick": 30, "type": "play", "cid": "seren", "uid": 0, "lane": 1, "x": -9.8 },
+				{ "tick": 95, "type": "play", "cid": "solan", "uid": 1, "lane": 1, "x": -10.5 },
+				{ "tick": 170, "type": "play", "cid": "ezran", "uid": 2, "lane": 2, "x": -11.2 },
+			],
+		}
+		controller.start_match()
+		for _rt: int in range(560):
+			if controller.sim.phase != "playing":
+				break
+			controller._apply_due_replay_commands()
+			controller.sim.step()
+			controller.track_tick_telemetry()
+		controller.last_event_id = int((controller.sim.events.back() as Dictionary).get("id", 0)) if not controller.sim.events.is_empty() else 0
+		controller.sync_views(1.0)
+		return
 	if Session != null:
 		Session.active_battle = null
+		Session.active_replay = {}
 	var p_deck: Array = GameData.default_arena_deck.duplicate()
 	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
 	controller.start_match(p_deck, e_deck, 2026, "normal")

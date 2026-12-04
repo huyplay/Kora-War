@@ -68,6 +68,50 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			var gr: Rect2 = cv.get_global_rect()
 			t.assert_true(screen_rect.encloses(gr), "battle_ctrl: hand CardView %d enclosed in 1280x720 (%s)" % [i, str(gr)])
 
+	# Bit-exact Deterministic 3D Replay verification
+	if Session != null:
+		Session.active_battle = null
+		Session.active_replay = {}
+	ctrl.speed = 1.0
+	ctrl.start_match(GameData.default_arena_deck.duplicate(), GameData.enemy_arena_deck.duplicate(), 2026, "normal")
+	ctrl.advance(4.0) # 80 natural ticks -> plenty of mana
+	var rep_uid: int = -1
+	for c_rep: Variant in ctrl.sim.hands[0]:
+		var crd: Dictionary = c_rep as Dictionary
+		var r_cid: String = str(crd.get("id", ""))
+		if not DrawDeck.is_spell_id(r_cid) and float(GameData.get_hero(r_cid).get("cost", 3)) <= ctrl.sim.mana[0]:
+			rep_uid = int(crd.get("uid", -1))
+			break
+	t.assert_true(rep_uid >= 0, "replay: found naturally affordable hero at tick 80")
+	t.assert_eq(ctrl.command_play_card(rep_uid, Vector3(-10.2, 0.0, 0.0)), "", "replay: live command recorded")
+	t.assert_eq(ctrl.recorded_commands.size(), 1, "replay: recorded_commands has 1 entry")
+	ctrl.advance(3.0) # total 140 ticks
+	var orig_rng: int = ctrl.sim.rng.state
+	var orig_c1: float = ctrl.sim.cores[1]
+	var orig_ucnt: int = ctrl.sim.units.size()
+	var saved_cmds: Array = ctrl.recorded_commands.duplicate(true)
+
+	if Session != null:
+		Session.active_battle = null
+		Session.active_replay = {
+			"seed": 2026,
+			"playerDeck": GameData.default_arena_deck.duplicate(),
+			"enemyDeck": GameData.enemy_arena_deck.duplicate(),
+			"difficulty": "normal",
+			"mulligan": [],
+			"commands": saved_cmds,
+		}
+	ctrl.start_match()
+	t.assert_true(ctrl.is_replay, "replay: controller enters is_replay mode")
+	t.assert_true(ctrl.command_play_card(0, Vector3(-10.0, 0.0, 0.0)) != "", "replay: blocks manual card play during replay")
+	ctrl.advance(7.0) # replay all 140 ticks
+	t.assert_eq(ctrl.sim.tick, 140, "replay: reaches exact tick 140")
+	t.assert_eq(ctrl.sim.rng.state, orig_rng, "replay: bit-identical PRNG state after replay")
+	t.assert_near(ctrl.sim.cores[1], orig_c1, 0.0001, "replay: bit-identical enemy core HP")
+	t.assert_eq(ctrl.sim.units.size(), orig_ucnt, "replay: identical live unit count")
+	if Session != null:
+		Session.active_replay = {}
+
 	vp.queue_free()
 	await tree.process_frame
 	return true

@@ -134,7 +134,7 @@ func ensure_player() -> bool:
 	return st == 200 and token != ""
 
 
-static func build_loadout_payload(cards: Array, code_opt: String = "") -> Dictionary:
+static func build_loadout_payload(cards: Array, code_opt: String = "", room_mode: String = "custom") -> Dictionary:
 	var clean_cards: Array[String] = []
 	var heroes: Array[String] = []
 	var spells: Array[String] = []
@@ -147,19 +147,21 @@ static func build_loadout_payload(cards: Array, code_opt: String = "") -> Dictio
 		else:
 			if not heroes.has(cid):
 				heroes.append(cid)
+	var use_mode: String = "draft" if room_mode == "draft" else "custom"
 	var out: Dictionary = {
-		"deck": heroes,
+		"deck": [] if use_mode == "draft" else heroes,
 		"spells": spells,
-		"cards": clean_cards,
-		"mode": "custom",
+		"mode": use_mode,
 		"ruleset": "arena-v2",
 	}
+	if use_mode != "draft":
+		out["cards"] = clean_cards
 	if code_opt != "":
 		out["code"] = code_opt.strip_edges().to_upper()
 	return out
 
 
-func create_room(cards: Array) -> Dictionary:
+func create_room(cards: Array, room_mode: String = "custom") -> Dictionary:
 	if not await ensure_player():
 		var msg: String = "Không kết nối được máy chủ PvP (%s)." % base_url
 		pvp_error.emit(msg)
@@ -169,7 +171,7 @@ func create_room(cards: Array) -> Dictionary:
 	if cur.has("code") and str(cur.get("code", "")) != "":
 		await _request_json("/api/pvp/leave", HTTPClient.METHOD_POST, { "code": str(cur["code"]) })
 	_reset_local_room()
-	var res: Dictionary = await _request_json("/api/pvp/create", HTTPClient.METHOD_POST, build_loadout_payload(cards))
+	var res: Dictionary = await _request_json("/api/pvp/create", HTTPClient.METHOD_POST, build_loadout_payload(cards, "", room_mode))
 	if int(res.get("_status", 0)) >= 400 or res.has("_http_error"):
 		var err_s: String = str(res.get("error", res.get("_http_error", "Tạo phòng thất bại.")))
 		pvp_error.emit(err_s)
@@ -178,7 +180,7 @@ func create_room(cards: Array) -> Dictionary:
 	return res
 
 
-func join_room(code_in: String, cards: Array) -> Dictionary:
+func join_room(code_in: String, cards: Array, room_mode: String = "custom") -> Dictionary:
 	var clean_code: String = code_in.strip_edges().to_upper()
 	if clean_code == "":
 		return { "error": "Vui lòng nhập mã phòng." }
@@ -187,13 +189,46 @@ func join_room(code_in: String, cards: Array) -> Dictionary:
 		pvp_error.emit(msg)
 		return { "error": msg }
 	_reset_local_room()
-	var res: Dictionary = await _request_json("/api/pvp/join", HTTPClient.METHOD_POST, build_loadout_payload(cards, clean_code))
+	var res: Dictionary = await _request_json("/api/pvp/join", HTTPClient.METHOD_POST, build_loadout_payload(cards, clean_code, room_mode))
 	if int(res.get("_status", 0)) >= 400 or res.has("_http_error"):
 		var err_s: String = str(res.get("error", res.get("_http_error", "Vào phòng thất bại.")))
 		pvp_error.emit(err_s)
 		return { "error": err_s }
 	_accept_packet(res)
 	return res
+
+
+func send_draft_bans(hero_ids: Array) -> String:
+	if room_code == "":
+		return "Chưa có phòng PvP."
+	var clean_h: Array[String] = []
+	for h: Variant in hero_ids:
+		clean_h.append(str(h))
+	var body: Dictionary = {
+		"code": room_code,
+		"action": "ban",
+		"heroes": clean_h,
+	}
+	var res: Dictionary = await _request_json("/api/pvp/draft", HTTPClient.METHOD_POST, body)
+	if int(res.get("_status", 0)) >= 400 or res.has("_http_error"):
+		return str(res.get("error", res.get("_http_error", "Lỗi gửi lượt cấm.")))
+	_accept_packet(res)
+	return str(res.get("error", "")) if res.get("error", null) != null else ""
+
+
+func send_draft_pick(hero_id: String) -> String:
+	if room_code == "":
+		return "Chưa có phòng PvP."
+	var body: Dictionary = {
+		"code": room_code,
+		"action": "pick",
+		"hero": hero_id,
+	}
+	var res: Dictionary = await _request_json("/api/pvp/draft", HTTPClient.METHOD_POST, body)
+	if int(res.get("_status", 0)) >= 400 or res.has("_http_error"):
+		return str(res.get("error", res.get("_http_error", "Lỗi gửi lượt chọn.")))
+	_accept_packet(res)
+	return str(res.get("error", "")) if res.get("error", null) != null else ""
 
 
 func poll_once() -> Dictionary:

@@ -16,6 +16,8 @@ var match_seed: int = 20261013
 var match_difficulty: String = "normal"
 var pending_player_deck: Array[String] = []
 var pending_enemy_deck: Array[String] = []
+var last_match_meta: Dictionary = {}
+var active_replay: Dictionary = {}
 var tutorial_step: int = 0
 
 
@@ -36,6 +38,7 @@ func default_save() -> Dictionary:
 		"gems": 455,
 		"xp": 2040,
 		"cardLevels": {},
+		"matchHistory": [],
 		"pvpToken": "",
 		"tutorialSeen": false,
 		"settings": {
@@ -107,6 +110,12 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		for ck: Variant in raw_lv.keys():
 			clean_lv[str(ck)] = clampi(int(raw_lv[ck]), 0, 20)
 		out["cardLevels"] = clean_lv
+	if raw.get("matchHistory", null) is Array:
+		var clean_hist: Array = []
+		for h_item: Variant in (raw["matchHistory"] as Array):
+			if h_item is Dictionary and clean_hist.size() < 8:
+				clean_hist.append((h_item as Dictionary).duplicate(true))
+		out["matchHistory"] = clean_hist
 	out["tutorialSeen"] = bool(raw.get("tutorialSeen", false))
 	var raw_deck: Variant = raw.get("deck", [])
 	if raw_deck is Array and not (raw_deck as Array).is_empty():
@@ -213,6 +222,28 @@ func spend_gems(cost: int) -> bool:
 func get_card_level(card_id: String) -> int:
 	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
 	return int(lv_map.get(card_id, 1))
+
+
+func set_player_name(new_name: String) -> void:
+	var clean: String = new_name.strip_edges().substr(0, 22)
+	if clean == "":
+		return
+	save_data["playerName"] = clean
+	save_to_disk()
+	stats_changed.emit()
+
+
+func add_replay_history(entry: Dictionary) -> void:
+	var hist: Array = (save_data.get("matchHistory", []) as Array).duplicate(true)
+	hist.push_front(entry.duplicate(true))
+	while hist.size() > 8:
+		hist.pop_back()
+	save_data["matchHistory"] = hist
+	save_to_disk()
+
+
+func get_replay_history() -> Array:
+	return save_data.get("matchHistory", []) as Array
 
 
 func forge_card(card_id: String, gold_cost: int, xp_gain: int) -> bool:

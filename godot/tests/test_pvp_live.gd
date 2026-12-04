@@ -91,7 +91,57 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 
 	await client_a.leave_room()
 	await client_b.leave_room()
+	print("  PVP_LIVE custom room=%s hero=%s mirrored=OK reaction=fire" % [code, play_cid])
+
+	# 2. Live 2-Player Online Ban/Pick Snake Draft -> Auto Battle Start
+	var d_created: Dictionary = await client_a.create_room(deck_a, "draft")
+	t.assert_true(not d_created.has("error"), "pvp_draft: create_room(draft) succeeds")
+	var d_code: String = str(d_created.get("code", ""))
+	var d_joined: Dictionary = await client_b.join_room(d_code, deck_b, "draft")
+	t.assert_true(not d_joined.has("error"), "pvp_draft: join_room(draft) succeeds")
+	t.assert_true(d_joined.get("draft", null) is Dictionary, "pvp_draft: server issued draft view")
+
+	t.assert_eq(await client_a.send_draft_bans(["solan", "vesper"]), "", "pvp_draft: client_a locks 2 bans")
+	t.assert_eq(await client_b.send_draft_bans(["kael", "nyx"]), "", "pvp_draft: client_b locks 2 bans")
+	await client_a.poll_once()
+	await client_b.poll_once()
+
+	var heroes_all: Array = gd.get("heroes_list") as Array
+	for _turn_i: int in range(12):
+		await client_a.poll_once()
+		await client_b.poll_once()
+		if not client_a.packet.has("draft") and client_a.packet.get("state", null) is Dictionary:
+			break
+		var dv_a: Dictionary = client_a.packet.get("draft", {}) as Dictionary
+		if str(dv_a.get("phase", "")) != "pick":
+			break
+		var a_turn: bool = (int(dv_a.get("currentSide", -1)) == 0)
+		var active_c: PvpClientNode = client_a if a_turn else client_b
+		var dv_cur: Dictionary = active_c.packet.get("draft", {}) as Dictionary
+		var used: Dictionary = {}
+		for arr_v: Variant in [
+			(dv_cur.get("bans", [[], []]) as Array)[0],
+			(dv_cur.get("bans", [[], []]) as Array)[1],
+			(dv_cur.get("picks", [[], []]) as Array)[0],
+			(dv_cur.get("picks", [[], []]) as Array)[1],
+		]:
+			for uid_s: Variant in (arr_v as Array):
+				used[str(uid_s)] = true
+		var pick_hid: String = ""
+		for h_entry: Variant in heroes_all:
+			var hid_c: String = str((h_entry as Dictionary).get("id", ""))
+			if not used.has(hid_c):
+				pick_hid = hid_c
+				break
+		t.assert_eq(await active_c.send_draft_pick(pick_hid), "", "pvp_draft: snake pick %s accepted" % pick_hid)
+
+	await client_a.poll_once()
+	await client_b.poll_once()
+	t.assert_true(not client_a.latest_state.is_empty(), "pvp_draft: server transitioned completed draft into live battle")
+	print("  PVP_LIVE draft room=%s -> battle phase=%s" % [d_code, str(client_a.latest_state.get("phase", ""))])
+
+	await client_a.leave_room()
+	await client_b.leave_room()
 	client_a.queue_free()
 	client_b.queue_free()
-	print("  PVP_LIVE room=%s hero=%s mirrored=OK reaction=fire" % [code, play_cid])
 	return true

@@ -39,6 +39,11 @@ var _hit_stop_id: int = 0
 var _last_hit_sfx_msec: int = 0
 var _ended_reported: bool = false
 var is_online_pvp: bool = false
+var is_replay: bool = false
+var recorded_commands: Array[Dictionary] = []
+var _replay_commands: Array = []
+var _replay_cmd_idx: int = 0
+var _match_meta: Dictionary = {}
 
 
 func bind_scene(p_arena: ArenaBuilder, p_units: Node3D, p_vfx: VfxPool, p_cam: CameraRig) -> void:
@@ -66,10 +71,26 @@ func start_match(
 	hero_damage.clear()
 	hero_skills.clear()
 	_prev_enemy_tower_hp.clear()
+	recorded_commands.clear()
+	_replay_commands.clear()
+	_replay_cmd_idx = 0
 	_ended_reported = false
-	is_online_pvp = (PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
+	is_replay = (Session != null and not Session.active_replay.is_empty() and (QA == null or not QA.active or QA.scenario == "battle-replay"))
+	is_online_pvp = (not is_replay and PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
 
-	if is_online_pvp:
+	if is_replay:
+		var rep: Dictionary = Session.active_replay
+		var rp_deck: Array = rep.get("playerDeck", GameData.default_arena_deck.duplicate()) as Array
+		var re_deck: Array = rep.get("enemyDeck", GameData.enemy_arena_deck.duplicate()) as Array
+		var r_seed: int = int(rep.get("seed", 2026))
+		var r_diff: String = str(rep.get("difficulty", "normal"))
+		var r_mull: Array = rep.get("mulligan", []) as Array
+		_replay_commands = (rep.get("commands", []) as Array).duplicate(true)
+		sim = BattleFactory.arena_battle(rp_deck, GameData.content, r_seed, re_deck, r_diff)
+		sim.mulligan(0, r_mull)
+		sim.mulligan(1, [])
+		sim.start()
+	elif is_online_pvp:
 		var p_deck_on: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
 		var e_deck_on: Array = GameData.enemy_arena_deck.duplicate()
 		sim = BattleFactory.arena_battle(p_deck_on, GameData.content, 1, e_deck_on, "normal")
@@ -81,6 +102,13 @@ func start_match(
 			apply_online_state(PvpClient.latest_state)
 	elif Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
 		sim = Session.active_battle
+		_match_meta = Session.last_match_meta.duplicate(true) if not Session.last_match_meta.is_empty() else {
+			"seed": sim.seed_val,
+			"playerDeck": Session.get_deck(),
+			"enemyDeck": GameData.enemy_arena_deck.duplicate(),
+			"difficulty": sim.difficulty,
+			"mulligan": [],
+		}
 		if sim.phase == "ready":
 			if not sim.mulligan_done[0]:
 				sim.mulligan(0, [])
@@ -96,6 +124,13 @@ func start_match(
 		sim.mulligan(0, [])
 		sim.mulligan(1, [])
 		sim.start()
+		_match_meta = {
+			"seed": use_seed,
+			"playerDeck": p_deck.duplicate(),
+			"enemyDeck": e_deck.duplicate(),
+			"difficulty": use_diff,
+			"mulligan": [],
+		}
 		if Session != null:
 			Session.active_battle = sim
 
@@ -121,6 +156,8 @@ func advance(delta: float) -> void:
 		return
 	acc += delta * speed
 	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
+		if is_replay:
+			_apply_due_replay_commands()
 		sim.step()
 		acc = maxf(0.0, acc - sim.step_dt)
 		track_tick_telemetry()
@@ -205,6 +242,8 @@ func sync_views(alpha: float) -> void:
 
 
 func command_play_card(uid: int, world: Vector3) -> String:
+	if is_replay:
+		return "Đang ở chế độ xem lại Replay."
 	if sim == null or sim.phase != "playing":
 		return "Trận đấu chưa sẵn sàng."
 	var card: Dictionary = _find_hand_card(0, uid)
@@ -225,6 +264,8 @@ func command_play_card(uid: int, world: Vector3) -> String:
 			_send_online_play(cid, uid, lane, cx)
 			return ""
 		err = sim.cast(0, cid, lane, cx, uid)
+		if err == "" and not is_replay and not is_online_pvp:
+			recorded_commands.append({ "tick": sim.tick, "type": "spell", "cid": cid, "uid": uid, "lane": lane, "x": cx })
 	else:
 		var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
 		if not bool(pick_res.get("valid", false)):
@@ -244,6 +285,8 @@ func command_play_card(uid: int, world: Vector3) -> String:
 			deploy_counts[cid] = int(deploy_counts.get(cid, 0)) + 1
 			if not max_star_by_hero.has(cid):
 				max_star_by_hero[cid] = 1
+			if not is_replay and not is_online_pvp:
+				recorded_commands.append({ "tick": sim.tick, "type": "play", "cid": cid, "uid": uid, "lane": p_lane, "x": world.x })
 
 	if err == "":
 		track_tick_telemetry()
@@ -255,6 +298,8 @@ func command_play_card(uid: int, world: Vector3) -> String:
 
 
 func command_pulse(world: Vector3) -> String:
+	if is_replay:
+		return "Đang ở chế độ xem lại Replay."
 	if sim == null or sim.phase != "playing":
 		return "Trận đấu chưa sẵn sàng."
 	var lane: int = LaneSpace.nearest_lane(world.z)
@@ -263,9 +308,35 @@ func command_pulse(world: Vector3) -> String:
 		return ""
 	var err: String = sim.pulse(0, lane)
 	if err == "":
+		if not is_replay and not is_online_pvp:
+			recorded_commands.append({ "tick": sim.tick, "type": "pulse", "lane": lane })
 		_consume_events()
 		state_changed.emit()
 	return err
+
+
+func _apply_due_replay_commands() -> void:
+	if sim == null:
+		return
+	while _replay_cmd_idx < _replay_commands.size():
+		var cmd: Dictionary = _replay_commands[_replay_cmd_idx] as Dictionary
+		if int(cmd.get("tick", 999999)) > sim.tick:
+			break
+		_replay_cmd_idx += 1
+		var ctype: String = str(cmd.get("type", ""))
+		var cid: String = str(cmd.get("cid", ""))
+		var cuid: int = int(cmd.get("uid", -1))
+		var clane: int = int(cmd.get("lane", 1))
+		var cx: float = float(cmd.get("x", -10.0))
+		if ctype == "play":
+			if sim.play(0, cid, clane, cx, cuid) == "":
+				deploy_counts[cid] = int(deploy_counts.get(cid, 0)) + 1
+				if not max_star_by_hero.has(cid):
+					max_star_by_hero[cid] = 1
+		elif ctype == "spell":
+			sim.cast(0, cid, clane, cx, cuid)
+		elif ctype == "pulse":
+			sim.pulse(0, clane)
 
 
 func _send_online_play(cid: String, uid: int, lane: int, x: float) -> void:
@@ -696,7 +767,21 @@ func _finish_match() -> void:
 			mvp_dmg = float(breakdown[0].get("damage", 0))
 	var tiers: Array[Dictionary] = SynergySystem.active_arena_tiers(sim, 0)
 	if Session != null:
-		Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, mvp_dmg, tiers, breakdown)
+		if is_replay:
+			Session.active_replay = {}
+		else:
+			if not is_online_pvp and not _match_meta.is_empty():
+				var rep_entry: Dictionary = _match_meta.duplicate(true)
+				rep_entry["commands"] = recorded_commands.duplicate(true)
+				rep_entry["winner"] = win_side
+				rep_entry["mvpHero"] = mvp_hero
+				rep_entry["mvpDamage"] = int(round(mvp_dmg))
+				rep_entry["highestStar"] = highest_star
+				rep_entry["towers"] = int((sim.stats[0] as Dictionary).get("towers", 0))
+				rep_entry["kills"] = int((sim.stats[0] as Dictionary).get("kills", 0))
+				rep_entry["durationSec"] = int(round(sim.time))
+				Session.add_replay_history(rep_entry)
+			Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, mvp_dmg, tiers, breakdown)
 	match_ended.emit(win_side)
 
 

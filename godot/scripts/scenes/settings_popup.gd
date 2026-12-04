@@ -29,12 +29,12 @@ func _build_ui() -> void:
 	add_child(cc)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(660.0, 520.0)
+	panel.custom_minimum_size = Vector2(740.0, 588.0)
 	panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 7)
 	panel.add_child(vb)
 
 	# Header Row with Gold Ribbon + Yellow X
@@ -42,7 +42,7 @@ func _build_ui() -> void:
 	top_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(top_hb)
 
-	var rib: CcRibbonHeader = CcRibbonHeader.new("CÀI ĐẶT HỆ THỐNG", "gold")
+	var rib: CcRibbonHeader = CcRibbonHeader.new("CÀI ĐẶT HỆ THỐNG & HỒ SƠ CHIẾN TƯỚNG", "gold")
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hb.add_child(rib)
 
@@ -59,6 +59,51 @@ func _build_ui() -> void:
 	top_hb.add_child(x_btn)
 
 	var settings: Dictionary = Session.get_settings() if Session != null else {}
+
+	# Warlord Name & PvP Server URL Row
+	var prof_p: PanelContainer = PanelContainer.new()
+	prof_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+	vb.add_child(prof_p)
+
+	var prof_hb: HBoxContainer = HBoxContainer.new()
+	prof_hb.add_theme_constant_override("separation", 10)
+	prof_p.add_child(prof_hb)
+
+	var nm_lbl: Label = Label.new()
+	nm_lbl.text = "Danh hiệu:"
+	nm_lbl.add_theme_font_size_override("font_size", 14)
+	prof_hb.add_child(nm_lbl)
+
+	var nm_in: LineEdit = LineEdit.new()
+	nm_in.text = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
+	nm_in.max_length = 22
+	nm_in.custom_minimum_size = Vector2(164.0, 32.0)
+	nm_in.add_theme_font_size_override("font_size", 14)
+	nm_in.text_changed.connect(func(txt: String) -> void:
+		if Session != null and txt.strip_edges() != "":
+			Session.set_player_name(txt)
+	)
+	prof_hb.add_child(nm_in)
+
+	var srv_lbl: Label = Label.new()
+	srv_lbl.text = "Máy chủ PvP:"
+	srv_lbl.add_theme_font_size_override("font_size", 14)
+	prof_hb.add_child(srv_lbl)
+
+	var srv_in: LineEdit = LineEdit.new()
+	srv_in.text = str(settings.get("serverUrl", "http://127.0.0.1:8787"))
+	srv_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	srv_in.custom_minimum_size = Vector2(210.0, 32.0)
+	srv_in.add_theme_font_size_override("font_size", 13)
+	srv_in.text_changed.connect(func(txt: String) -> void:
+		var clean_u: String = txt.strip_edges().trim_suffix("/")
+		if clean_u != "":
+			if Session != null:
+				Session.update_settings({ "serverUrl": clean_u })
+			if PvpClient != null:
+				PvpClient.base_url = clean_u
+	)
+	prof_hb.add_child(srv_in)
 
 	var sliders: Array[Array] = [
 		["masterVolume", "Âm lượng tổng", 0.9],
@@ -90,7 +135,7 @@ func _build_ui() -> void:
 		sl.max_value = 1.0
 		sl.step = 0.05
 		sl.value = cur_val
-		sl.custom_minimum_size = Vector2(200.0, 28.0)
+		sl.custom_minimum_size = Vector2(200.0, 22.0)
 		row.add_child(sl)
 
 		var pct: Label = Label.new()
@@ -154,7 +199,7 @@ func _build_ui() -> void:
 		)
 		d_row.add_child(db_btn)
 
-	# Reduce Flash toggle
+	# Reduce Flash toggle + Footer Action Row (Replay Tutorial & OK)
 	var fl_btn: CheckButton = CheckButton.new()
 	fl_btn.text = "Giảm nháy sáng hiệu ứng (bảo vệ mắt)"
 	fl_btn.button_pressed = bool(settings.get("reduceFlash", false))
@@ -164,15 +209,33 @@ func _build_ui() -> void:
 	)
 	vb.add_child(fl_btn)
 
+	var foot_hb: HBoxContainer = HBoxContainer.new()
+	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot_hb.add_theme_constant_override("separation", 16)
+	vb.add_child(foot_hb)
+
+	var tut_btn: CcBevelButton = CcBevelButton.new("📖 HỌC LẠI TÂN THỦ", "blue", 12.0)
+	tut_btn.custom_minimum_size = Vector2(220.0, 50.0)
+	tut_btn.add_theme_font_size_override("font_size", 16)
+	tut_btn.pressed.connect(func() -> void:
+		if Session != null:
+			Session.save_data["tutorialSeen"] = false
+			Session.active_replay = {}
+			Session.active_battle = null
+			Session.save_to_disk()
+		if Router != null:
+			Router.go("mulligan")
+	)
+	foot_hb.add_child(tut_btn)
+
 	var ok_btn: CcBevelButton = CcBevelButton.new("OK · ĐÓNG", "green", 14.0)
-	ok_btn.custom_minimum_size = Vector2(220.0, 56.0)
-	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ok_btn.add_theme_font_size_override("font_size", 22)
+	ok_btn.custom_minimum_size = Vector2(220.0, 50.0)
+	ok_btn.add_theme_font_size_override("font_size", 20)
 	ok_btn.pressed.connect(func() -> void:
 		if Router != null:
 			Router.pop_overlay()
 	)
-	vb.add_child(ok_btn)
+	foot_hb.add_child(ok_btn)
 	close_btn = ok_btn
 
 	panel.pivot_offset = panel.custom_minimum_size * 0.5

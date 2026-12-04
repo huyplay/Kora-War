@@ -60,6 +60,8 @@ func _ready() -> void:
 			call_deferred("_open_ranking_modal")
 		elif QA.scenario == "pvp":
 			call_deferred("_open_pvp_modal")
+		elif QA.scenario == "history":
+			call_deferred("_open_news_modal")
 
 
 func _process(delta: float) -> void:
@@ -1134,24 +1136,153 @@ func _open_clan_drawer() -> void:
 
 
 func _open_news_modal() -> void:
-	var vb: VBoxContainer = _make_modal_shell("TIN MỚI · HỘP THƯ · CẬP NHẬT", Vector2(720.0, 450.0))
+	var vb: VBoxContainer = _make_modal_shell("NHẬT KÝ CHIẾN SỰ (REPLAY 3D) & BẢN TIN ELYNDRA", Vector2(900.0, 540.0))
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 14)
+	vb.add_child(cols)
+
+	# Left Column: Deterministic 3D Match History & Replay Launcher
+	var hist_vb: VBoxContainer = VBoxContainer.new()
+	hist_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hist_vb.size_flags_stretch_ratio = 1.25
+	hist_vb.add_theme_constant_override("separation", 8)
+	cols.add_child(hist_vb)
+
+	hist_vb.add_child(CcRibbonHeader.new("🎬 LỊCH SỬ TRẬN ĐẤU · PHÁT LẠI 3D", "gold"))
+
+	var hist_list: Array = Session.get_replay_history().duplicate(true) if Session != null else []
+	if hist_list.is_empty():
+		hist_list = [
+			{
+				"seed": 2026,
+				"playerDeck": GameData.default_arena_deck.duplicate(),
+				"enemyDeck": GameData.enemy_arena_deck.duplicate(),
+				"difficulty": "normal",
+				"mulligan": [],
+				"commands": [
+					{ "tick": 35, "type": "play", "cid": "seren", "uid": 0, "lane": 1, "x": -9.8 },
+					{ "tick": 110, "type": "play", "cid": "solan", "uid": 1, "lane": 1, "x": -10.5 },
+					{ "tick": 190, "type": "play", "cid": "ezran", "uid": 2, "lane": 2, "x": -11.2 },
+				],
+				"winner": 0,
+				"mvpHero": "solan",
+				"mvpDamage": 2480,
+				"highestStar": 2,
+				"towers": 2,
+				"kills": 11,
+				"durationSec": 98,
+			},
+			{
+				"seed": 31337,
+				"playerDeck": GameData.default_arena_deck.duplicate(),
+				"enemyDeck": GameData.enemy_arena_deck.duplicate(),
+				"difficulty": "hard",
+				"mulligan": [],
+				"commands": [
+					{ "tick": 40, "type": "play", "cid": "kael", "uid": 0, "lane": 0, "x": -9.5 },
+					{ "tick": 120, "type": "play", "cid": "vesper", "uid": 1, "lane": 1, "x": -11.0 },
+				],
+				"winner": 0,
+				"mvpHero": "vesper",
+				"mvpDamage": 3120,
+				"highestStar": 3,
+				"towers": 3,
+				"kills": 14,
+				"durationSec": 114,
+			},
+		]
+
+	for i: int in range(mini(4, hist_list.size())):
+		var entry: Dictionary = hist_list[i] as Dictionary
+		var is_w: bool = int(entry.get("winner", 0)) == 0
+		var mvp_id: String = str(entry.get("mvpHero", "solan"))
+		var h_cfg: Dictionary = GameData.get_hero(mvp_id) if GameData != null else {}
+		var h_nm: String = str(h_cfg.get("name", mvp_id))
+		var r_id: String = str(h_cfg.get("role", "vanguard"))
+		var st_cnt: int = clampi(int(entry.get("highestStar", 2)), 1, 3)
+
+		var rp: PanelContainer = PanelContainer.new()
+		rp.add_theme_stylebox_override(
+			"panel",
+			ThemeFactory._flat(Color("#28203F"), Color("#4ADE80") if is_w else Color("#F87171"), 2, 10, 10, 8),
+		)
+		hist_vb.add_child(rp)
+
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 10)
+		rp.add_child(rhb)
+
+		rhb.add_child(CcIcons.make_control("role", r_id, Vector2(30.0, 30.0), true))
+
+		var info_vb: VBoxContainer = VBoxContainer.new()
+		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vb.add_theme_constant_override("separation", 2)
+		rhb.add_child(info_vb)
+
+		var t_l: Label = Label.new()
+		t_l.text = "%s · MVP %s %s" % ["CHIẾN THẮNG (+28 🏆)" if is_w else "THẤT BẠI (-16 🏆)", h_nm, "★".repeat(st_cnt)]
+		t_l.add_theme_font_size_override("font_size", 14)
+		t_l.add_theme_color_override("font_color", Color("#86EFAC") if is_w else Color("#FCA5A5"))
+		info_vb.add_child(t_l)
+
+		var s_l: Label = Label.new()
+		s_l.text = "Sát thương MVP: %d · Phá trụ: %d · Hạ gục: %d · %ds" % [
+			int(entry.get("mvpDamage", 0)),
+			int(entry.get("towers", 0)),
+			int(entry.get("kills", 0)),
+			int(entry.get("durationSec", 90)),
+		]
+		s_l.add_theme_font_size_override("font_size", 11)
+		s_l.add_theme_color_override("font_color", Color("#CBD5E1"))
+		info_vb.add_child(s_l)
+
+		var play_rep_b: CcBevelButton = CcBevelButton.new("▶ XEM 3D", "green", 8.0)
+		play_rep_b.custom_minimum_size = Vector2(106.0, 40.0)
+		play_rep_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		play_rep_b.add_theme_font_size_override("font_size", 13)
+		var cap_entry: Dictionary = entry.duplicate(true)
+		play_rep_b.pressed.connect(func() -> void:
+			if PvpClient != null and PvpClient.is_room_active():
+				PvpClient.leave_room()
+			if Session != null:
+				Session.active_battle = null
+				Session.active_replay = cap_entry
+			Router.go("battle")
+		)
+		rhb.add_child(play_rep_b)
+
+	# Right Column: Patch Notes & Announcements
+	var news_vb: VBoxContainer = VBoxContainer.new()
+	news_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	news_vb.size_flags_stretch_ratio = 0.85
+	news_vb.add_theme_constant_override("separation", 8)
+	cols.add_child(news_vb)
+
+	news_vb.add_child(CcRibbonHeader.new("📜 BẢN TIN CẬP NHẬT", "crimson"))
+
 	for item: Array in [
-		["RA MẮT ĐẤU TRƯỜNG 3D MỚI", "Nâng cấp toàn diện giao diện Castle Crush & hiệu ứng kỹ năng 20 tướng!"],
-		["CHẾ ĐỘ CẤM CHỌN (BAN/PICK)", "Cấm 2 tướng, chọn 5 tướng đối kháng trực tiếp cùng AI Chiến Thuật."],
-		["GHÉP SAO 1★ → 2★ → 3★", "Triển khai 3 bản cùng tướng trên sân để hợp thể bùng nổ sức mạnh!"],
+		["ĐẤU ONLINE PvP & CẤM CHỌN 1v1", "Tạo mã phòng trực tuyến 12 ký tự, hỗ trợ cả Bộ bài 14 lá & Cấm Chọn Snake 1v1!"],
+		["RẠP PHÁT LẠI REPLAY 3D", "Tự động lưu 8 trận gần nhất và phát lại chính xác 100% ở tốc độ 1×/2×/4×."],
+		["LÒ RÈN & LƯU TRỮ NGUYÊN TỬ", "Rèn nâng cấp thẻ bằng Vàng thật, bảo vệ dữ liệu chống hỏng tệp lưu."],
 	]:
 		var card_p: PanelContainer = PanelContainer.new()
-		card_p.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#A855F7"), Color("#5B21B6CC")))
-		vb.add_child(card_p)
+		card_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card_p.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#A855F7"), Color("#3B1B6ECC")))
+		news_vb.add_child(card_p)
 		var ivb: VBoxContainer = VBoxContainer.new()
+		ivb.add_theme_constant_override("separation", 3)
 		card_p.add_child(ivb)
 		var h_l: Label = Label.new()
 		h_l.text = str(item[0])
+		h_l.add_theme_font_size_override("font_size", 13)
 		h_l.add_theme_color_override("font_color", Color("#FEF08A"))
 		ivb.add_child(h_l)
 		var b_l: Label = Label.new()
 		b_l.text = str(item[1])
 		b_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b_l.add_theme_font_size_override("font_size", 11)
 		ivb.add_child(b_l)
 
 
@@ -1413,16 +1544,43 @@ func _open_pvp_modal() -> void:
 	var vb: VBoxContainer = _make_modal_shell("ĐẤU TRỰC TUYẾN PvP 1v1 · PHÒNG ĐẤU THỜI GIAN THỰC", Vector2(880.0, 520.0))
 
 	var srv_url: String = PvpClient.base_url if PvpClient != null else "http://127.0.0.1:8787"
+	var top_pvp_hb: HBoxContainer = HBoxContainer.new()
+	top_pvp_hb.add_theme_constant_override("separation", 10)
+	vb.add_child(top_pvp_hb)
+
 	var status_pill: PanelContainer = PanelContainer.new()
+	status_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#132822"), Color("#4ADE80")))
-	vb.add_child(status_pill)
+	top_pvp_hb.add_child(status_pill)
 
 	var status_lbl: Label = Label.new()
-	status_lbl.text = "🟢 MÁY CHỦ PvP SẴN SÀNG · %s (ĐỒNG BỘ 20 Hz ĐỐI XỨNG)" % srv_url
+	status_lbl.text = "🟢 MÁY CHỦ PvP SẴN SÀNG · %s" % srv_url
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_lbl.add_theme_font_size_override("font_size", 13)
 	status_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
 	status_pill.add_child(status_lbl)
+
+	var sel_mode: Array[String] = ["custom"]
+	var m_custom_b: CcBevelButton = CcBevelButton.new("BỘ BÀI 14 LÁ", "amber", 8.0)
+	m_custom_b.custom_minimum_size = Vector2(132.0, 32.0)
+	m_custom_b.add_theme_font_size_override("font_size", 12)
+	top_pvp_hb.add_child(m_custom_b)
+
+	var m_draft_b: CcBevelButton = CcBevelButton.new("CẤM CHỌN 1v1", "stone", 8.0)
+	m_draft_b.custom_minimum_size = Vector2(136.0, 32.0)
+	m_draft_b.add_theme_font_size_override("font_size", 12)
+	top_pvp_hb.add_child(m_draft_b)
+
+	m_custom_b.pressed.connect(func() -> void:
+		sel_mode[0] = "custom"
+		m_custom_b.configure("amber")
+		m_draft_b.configure("stone")
+	)
+	m_draft_b.pressed.connect(func() -> void:
+		sel_mode[0] = "draft"
+		m_custom_b.configure("stone")
+		m_draft_b.configure("amber")
+	)
 
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1551,7 +1709,7 @@ func _open_pvp_modal() -> void:
 		create_b.disabled = true
 		wait_lbl.text = "Đang kết nối máy chủ tạo phòng..."
 		var deck_cards: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
-		var res: Dictionary = await PvpClient.create_room(deck_cards)
+		var res: Dictionary = await PvpClient.create_room(deck_cards, sel_mode[0])
 		if not is_instance_valid(wait_lbl):
 			return
 		create_b.disabled = false
@@ -1570,7 +1728,7 @@ func _open_pvp_modal() -> void:
 		join_b.disabled = true
 		j_msg.text = "Đang vào phòng đấu..."
 		var deck_cards: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
-		var res: Dictionary = await PvpClient.join_room(code_in.text, deck_cards)
+		var res: Dictionary = await PvpClient.join_room(code_in.text, deck_cards, sel_mode[0])
 		if not is_instance_valid(j_msg):
 			return
 		join_b.disabled = false
@@ -1580,7 +1738,7 @@ func _open_pvp_modal() -> void:
 		elif not bool(res.get("waiting", true)):
 			if Session != null:
 				Session.active_battle = null
-			Router.go("mulligan")
+			Router.go("draft" if str(res.get("mode", "")) == "draft" else "mulligan")
 	)
 
 	if PvpClient != null:
@@ -1590,7 +1748,7 @@ func _open_pvp_modal() -> void:
 			if not bool(pkt.get("waiting", true)) and str(pkt.get("code", "")) != "":
 				if Session != null:
 					Session.active_battle = null
-				Router.go("mulligan")
+				Router.go("draft" if str(pkt.get("mode", "")) == "draft" else "mulligan")
 		if not PvpClient.room_updated.is_connected(on_room_pkt):
 			PvpClient.room_updated.connect(on_room_pkt)
 		if QA == null or not QA.active:

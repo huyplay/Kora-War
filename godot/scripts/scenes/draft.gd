@@ -9,6 +9,9 @@ var _selected_bans: Array[String] = []
 var _time_left: float = 20.0
 var _ai_pending: bool = false
 var _ai_delay: float = 0.0
+var _is_online_draft: bool = false
+var _online_current_side: int = -1
+var _online_submitting: bool = false
 
 var _header: CcHeaderBar
 var _phase_ribbon: CcRibbonHeader
@@ -34,10 +37,17 @@ func _ready() -> void:
 		seed_val = 2026
 	rng = Prng.new(seed_val)
 	draft = DraftState.new(GameData.content, rng.next_float)
+	_is_online_draft = (PvpClient != null and PvpClient.is_room_active() and str(PvpClient.packet.get("mode", "")) == "draft" and (QA == null or not QA.active))
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_slot_portrait_ready):
 		Portraits.portrait_ready.connect(_on_slot_portrait_ready)
 
 	_build_ui()
+	if _is_online_draft:
+		_quick_btn.visible = false
+		if not PvpClient.room_updated.is_connected(_on_online_draft_packet):
+			PvpClient.room_updated.connect(_on_online_draft_packet)
+		_sync_from_online_packet(PvpClient.packet)
+		return
 
 	if QA != null and QA.active:
 		if QA.scenario == "draft-ban":
@@ -63,6 +73,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if QA != null and QA.active:
+		return
+	if _is_online_draft:
+		_time_left = maxf(0.0, _time_left - delta)
+		if _timer_crystal != null:
+			_timer_crystal.set_state(maxi(0, int(ceil(_time_left))), true, false)
 		return
 	if draft == null or draft.phase == "done":
 		return
@@ -246,9 +261,65 @@ func _build_ui() -> void:
 	add_child(_tooltip)
 
 
+func _exit_tree() -> void:
+	if PvpClient != null and PvpClient.room_updated.is_connected(_on_online_draft_packet):
+		PvpClient.room_updated.disconnect(_on_online_draft_packet)
+
+
+func _effective_current_side() -> int:
+	return _online_current_side if _is_online_draft else draft.current_side()
+
+
+func _on_online_draft_packet(pkt: Dictionary) -> void:
+	_sync_from_online_packet(pkt)
+
+
+func _sync_from_online_packet(pkt: Dictionary) -> void:
+	if pkt.is_empty():
+		return
+	if not pkt.has("draft") and pkt.get("state", null) is Dictionary:
+		if Session != null:
+			Session.active_battle = null
+		Router.go("mulligan")
+		return
+	var dv_var: Variant = pkt.get("draft", null)
+	if not (dv_var is Dictionary):
+		return
+	var dv: Dictionary = dv_var as Dictionary
+	draft.phase = str(dv.get("phase", draft.phase))
+	draft.turn = int(dv.get("turn", draft.turn))
+	var cs_var: Variant = dv.get("currentSide", null)
+	_online_current_side = int(cs_var) if cs_var != null else -1
+	if dv.get("banSubmitted", null) is Array and (dv["banSubmitted"] as Array).size() >= 2:
+		draft.ban_submitted[0] = bool((dv["banSubmitted"] as Array)[0])
+		draft.ban_submitted[1] = bool((dv["banSubmitted"] as Array)[1])
+	if dv.get("bans", null) is Array and (dv["bans"] as Array).size() >= 2:
+		(draft.bans[0] as Array).clear()
+		for b0: Variant in ((dv["bans"] as Array)[0] as Array):
+			(draft.bans[0] as Array).append(str(b0))
+		(draft.bans[1] as Array).clear()
+		for b1: Variant in ((dv["bans"] as Array)[1] as Array):
+			(draft.bans[1] as Array).append(str(b1))
+	if dv.get("picks", null) is Array and (dv["picks"] as Array).size() >= 2:
+		(draft.picks[0] as Array).clear()
+		for p0: Variant in ((dv["picks"] as Array)[0] as Array):
+			(draft.picks[0] as Array).append(str(p0))
+		(draft.picks[1] as Array).clear()
+		for p1: Variant in ((dv["picks"] as Array)[1] as Array):
+			(draft.picks[1] as Array).append(str(p1))
+	if pkt.has("draftSeconds"):
+		_time_left = float(pkt.get("draftSeconds", 15.0))
+	_refresh_ui()
+
+
 func _on_hero_tapped(cv: CardView) -> void:
+	if _online_submitting:
+		return
 	var hid: String = cv.card_id
 	if draft.phase == "ban":
+		if _is_online_draft and draft.ban_submitted[0]:
+			_show_toast("Đã khóa lượt cấm, đang chờ đối thủ.")
+			return
 		var max_bans: int = int((draft.arena.get("draft", {}) as Dictionary).get("bansPerSide", 2))
 		if _selected_bans.has(hid):
 			_selected_bans.erase(hid)
@@ -258,8 +329,11 @@ func _on_hero_tapped(cv: CardView) -> void:
 			_show_toast("Tối đa %d tướng cấm." % max_bans)
 		_refresh_ui()
 	elif draft.phase == "pick":
-		if draft.current_side() != 0:
+		if _effective_current_side() != 0:
 			_show_toast("Đang chờ lượt đối thủ.")
+			return
+		if _is_online_draft:
+			_submit_online_pick(hid)
 			return
 		var err: String = draft.pick(0, hid)
 		if err != "":
@@ -272,6 +346,30 @@ func _on_hero_tapped(cv: CardView) -> void:
 		_check_ai_turn()
 
 
+func _submit_online_pick(hid: String) -> void:
+	_online_submitting = true
+	var err: String = await PvpClient.send_draft_pick(hid)
+	_online_submitting = false
+	if not is_inside_tree():
+		return
+	if err != "":
+		_show_toast(err)
+	elif AudioBus != null:
+		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -4.0)
+
+
+func _submit_online_bans() -> void:
+	_online_submitting = true
+	var err: String = await PvpClient.send_draft_bans(_selected_bans)
+	_online_submitting = false
+	if not is_inside_tree():
+		return
+	if err != "":
+		_show_toast(err)
+	else:
+		_refresh_ui()
+
+
 func _on_action_pressed() -> void:
 	if draft.phase == "ban":
 		lock_bans()
@@ -281,6 +379,10 @@ func _on_action_pressed() -> void:
 
 func lock_bans() -> void:
 	if draft.phase != "ban":
+		return
+	if _is_online_draft:
+		if not draft.ban_submitted[0] and not _online_submitting:
+			_submit_online_bans()
 		return
 	var ai_bans: Array[String] = DraftState.ai_draft_bans(
 		GameData.content,
@@ -347,15 +449,20 @@ func _reset_phase_timer() -> void:
 
 func _refresh_ui() -> void:
 	if draft.phase == "ban":
-		_phase_ribbon.title_text = "GIAI ĐOẠN CẤM TƯỚNG — CHỌN TỐI ĐA 2"
+		if _is_online_draft and draft.ban_submitted[0]:
+			_phase_ribbon.title_text = "ĐÃ KHÓA CẤM — ĐANG CHỜ ĐỐI THỦ…"
+			_action_btn.visible = false
+		else:
+			_phase_ribbon.title_text = "GIAI ĐOẠN CẤM TƯỚNG — CHỌN TỐI ĐA 2"
+			_action_btn.visible = true
+			_action_btn.text = "KHÓA CẤM (%d/2)" % _selected_bans.size()
+			_action_btn.configure("purple")
 		_phase_ribbon.style_kind = "crimson"
 		_phase_ribbon.queue_redraw()
-		_action_btn.visible = true
-		_action_btn.text = "KHÓA CẤM (%d/2)" % _selected_bans.size()
-		_action_btn.configure("purple")
 	elif draft.phase == "pick":
-		_phase_ribbon.title_text = "LƯỢT CỦA BẠN — CHỌN 1 TƯỚNG" if draft.current_side() == 0 else "ĐỐI THỦ ĐANG CHỌN…"
-		_phase_ribbon.style_kind = "gold" if draft.current_side() == 0 else "crimson"
+		var my_turn: bool = (_effective_current_side() == 0)
+		_phase_ribbon.title_text = "LƯỢT CỦA BẠN — CHỌN 1 TƯỚNG" if my_turn else "ĐỐI THỦ ĐANG CHỌN…"
+		_phase_ribbon.style_kind = "gold" if my_turn else "crimson"
 		_phase_ribbon.queue_redraw()
 		_action_btn.visible = false
 	else:

@@ -242,3 +242,4 @@ static func cast_ability(
 		ev["toX"] = float((target as Dictionary).get("x", 0.0))
 	battle.emit(ev)
 	return true
+

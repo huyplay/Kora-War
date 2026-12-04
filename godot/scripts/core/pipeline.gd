@@ -27,3 +27,4 @@ static func update_simulation(battle: BattleState) -> void:
 	battle.units = alive
 
 	VictorySystem.update_victory(battle)
+

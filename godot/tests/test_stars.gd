@@ -43,3 +43,4 @@ static func run(t: TestContext) -> bool:
 	t.assert_eq(int(sim.units[0].get("star", 1)), 3, "stars: reached 3*")
 	t.assert_near(float(sim.units[0]["baseMaxHp"]), base_hp * 3.24, 0.05, "stars: 3* HP = 3.24x")
 	return true
+

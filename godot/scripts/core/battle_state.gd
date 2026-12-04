@@ -167,3 +167,4 @@ func buff(side: int, hero_id: String, kind: String, initial: float) -> float:
 			else:
 				val *= amount
 	return val
+

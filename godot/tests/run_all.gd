@@ -20,3 +20,4 @@ func _initialize() -> void:
 
 	print("Godot Headless Tests: %d passed, %d failed" % [t.passed, t.failed])
 	quit(1 if t.failed > 0 else 0)
+

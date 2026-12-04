@@ -138,3 +138,4 @@ static func update_units(battle: BattleState) -> void:
 			var slow_f: float = float(u.get("slowFactor", 1.0)) if float(u.get("slowUntil", 0.0)) > battle.time else 1.0
 			var spd: float = float(u.get("speed", 2.0)) * haste * slow_f
 			u["x"] = LaneSpace.advance_along_lane(u_x, dir, spd, battle.step_dt, board_cfg)
+

@@ -36,3 +36,4 @@ func _run_qa() -> void:
 		if img != null:
 			img.save_png(out_path)
 	get_tree().quit(0)
+

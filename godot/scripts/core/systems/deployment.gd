@@ -176,3 +176,4 @@ static func deploy_unit(
 	})
 	battle.consume_card(side, hero_id, uid)
 	return ""
+

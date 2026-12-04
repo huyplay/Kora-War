@@ -228,3 +228,4 @@ func view(side: int) -> Dictionary:
 		"picks": [picks[0].duplicate(), picks[1].duplicate()],
 		"order": (arena.get("draft", {}) as Dictionary).get("order", []).duplicate(),
 	}
+

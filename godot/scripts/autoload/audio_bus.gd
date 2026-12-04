@@ -73,3 +73,4 @@ func play_sfx(res_path: String, pitch_jitter: float = 0.06, volume_db: float = -
 	player.volume_db = volume_db
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
+

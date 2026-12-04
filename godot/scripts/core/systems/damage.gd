@@ -85,3 +85,4 @@ static func apply_healing(battle: BattleState, unit: Dictionary, amount: float) 
 			"x": float(unit.get("x", 0.0)),
 			"value": int(round(value)),
 		})
+

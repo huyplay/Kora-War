@@ -43,3 +43,4 @@ static func cast_pulse(battle: BattleState, side: int, lane: int) -> String:
 		"label": "CỘNG HƯỞNG LÕI",
 	})
 	return ""
+

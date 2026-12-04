@@ -17,3 +17,4 @@ func next_float() -> float:
 	x = (x ^ ((x << 5) & 0xFFFFFFFF)) & 0xFFFFFFFF
 	state = x
 	return float(x) / 4294967296.0
+

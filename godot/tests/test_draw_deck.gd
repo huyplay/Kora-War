@@ -44,3 +44,4 @@ static func run(t: TestContext) -> bool:
 		t.assert_eq(dd.hand.size() + dd.pile.size() + dd.discard.size(), 14, "draw_deck: 14 cards conserved")
 	t.assert_true(dd.cycle > 10, "draw_deck: recycled multiple times")
 	return true
+

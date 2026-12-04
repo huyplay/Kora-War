@@ -23,3 +23,4 @@ godot --path godot
 ## Quy tắc kiến trúc
 - `scripts/core/` chỉ chứa lớp `RefCounted` thuần túy (20 Hz cố định, `Prng` xorshift32, `StableSort`) — không phụ thuộc `Node`, GPU hay đồng hồ hệ thống, sẵn sàng dùng cho Godot Headless Server.
 - Tài liệu thiết kế đầy đủ nằm tại `docs/godot/`.
+

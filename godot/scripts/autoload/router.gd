@@ -65,3 +65,4 @@ func clear_overlays() -> void:
 		if is_instance_valid(ctrl):
 			ctrl.queue_free()
 	_overlay_stack.clear()
+

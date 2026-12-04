@@ -179,3 +179,4 @@ static func run_ai(battle: BattleState, side: int = 1) -> void:
 			return float(b.get("score", 0.0)) - float(a.get("score", 0.0))
 		)
 		DeploymentSystem.deploy_unit(battle, side, str((affordable[0] as Dictionary).get("id", "")), lane)
+

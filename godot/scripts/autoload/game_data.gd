@@ -79,3 +79,4 @@ func get_spell(spell_id: String) -> Dictionary:
 func get_model_binding(hero_id: String) -> Dictionary:
 	var heroes_map: Dictionary = model_bindings.get("heroes", {}) as Dictionary
 	return heroes_map.get(hero_id, {}) as Dictionary
+

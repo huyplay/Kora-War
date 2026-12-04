@@ -14,3 +14,4 @@ static func update_mana(battle: BattleState) -> void:
 		var rate: float = battle.buff(side, "", "mana", 1.0)
 		battle.mana[side] = minf(max_mana, battle.mana[side] + battle.step_dt * mana_per_sec * rate)
 		battle.resonance[side] = minf(res_cap, battle.resonance[side] + battle.step_dt * res_passive)
+

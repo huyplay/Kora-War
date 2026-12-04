@@ -37,3 +37,4 @@ static func run(t: TestContext) -> bool:
 	sim.step()
 	t.assert_true(not sim.has_trait(0, "dawn"), "synergy: dawn drops when unit dies")
 	return true
+

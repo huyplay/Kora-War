@@ -80,3 +80,4 @@ static func active_arena_tiers(battle: BattleState, side: int) -> Array[Dictiona
 				"required": req,
 			})
 	return out
+

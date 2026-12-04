@@ -50,3 +50,4 @@ static func update_victory(battle: BattleState) -> void:
 			"lane": 1,
 			"x": 0.0,
 		})
+

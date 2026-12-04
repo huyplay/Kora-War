@@ -78,7 +78,7 @@ func _init(
 		for side: int in [0, 1]:
 			var dd: DrawDeck = DrawDeck.new(
 				card_decks[side] as Array,
-				func() -> float: return random(),
+				rng.next_float,
 				gameplay,
 				heroes,
 				has_arena,

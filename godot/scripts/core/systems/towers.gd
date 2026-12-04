@@ -39,3 +39,4 @@ static func update_towers(battle: BattleState) -> void:
 				"x": t_x,
 				"toX": float(target.get("x", 0.0)),
 			})
+

@@ -72,3 +72,4 @@ static func cycle_battle(
 			"cardDecks": [cards.duplicate(), eff_enemy.duplicate()],
 		},
 	)
+

@@ -47,3 +47,4 @@ static func apply_slow_effect(unit: Dictionary, factor: float, until: float, sim
 		if not matched:
 			list.append({ "factor": factor, "until": until })
 	refresh_slow_effects(unit, sim_time)
+

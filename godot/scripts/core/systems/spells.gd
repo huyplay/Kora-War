@@ -119,3 +119,4 @@ static func update_spells(battle: BattleState) -> void:
 		if battle.time + battle.step_dt + 1e-8 < ends_t or battle.time + 1e-8 < starts_t:
 			kept.append(z)
 	battle.spell_zones = kept
+

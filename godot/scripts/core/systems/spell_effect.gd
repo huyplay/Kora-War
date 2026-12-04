@@ -52,3 +52,4 @@ static func apply_spell_effect(
 		if not ignore_active or float(unit.get("hasteUntil", 0.0)) <= battle.time:
 			unit["hasteUntil"] = until
 			unit["hasteFactor"] = amount
+

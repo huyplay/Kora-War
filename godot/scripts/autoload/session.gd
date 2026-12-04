@@ -134,3 +134,4 @@ func record_match_result(winner_side: int, stats_arr: Array, highest_star: int, 
 	}
 	save_to_disk()
 	stats_changed.emit()
+

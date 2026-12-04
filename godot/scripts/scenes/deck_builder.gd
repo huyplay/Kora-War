@@ -31,13 +31,15 @@ func _ready() -> void:
 		vp.size_changed.connect(_update_grid_cols)
 	call_deferred("_update_grid_cols")
 
-	if QA != null and QA.active and QA.scenario == "card-detail":
+	if QA != null and QA.active and (QA.scenario == "card-detail" or QA.scenario == "forge-upgrade"):
 		call_deferred("_open_qa_card_detail")
 
 
 func _open_qa_card_detail() -> void:
 	if _tooltip != null:
 		_tooltip.show_for("vesper")
+		if QA != null and QA.scenario == "forge-upgrade":
+			_tooltip.play_forge_ceremony("vesper", 2)
 
 
 func _build_ui() -> void:
@@ -193,6 +195,7 @@ func _build_ui() -> void:
 	add_child(_toast_lbl)
 
 	_tooltip = CardTooltip.new()
+	_tooltip.header_ref = _header
 	add_child(_tooltip)
 
 

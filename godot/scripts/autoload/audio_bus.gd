@@ -140,6 +140,10 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 	_bgm_player.play()
 
 
+static func synthesize_sfx_preview(kind: String) -> AudioStreamWAV:
+	return _build_archetype_wav(kind)
+
+
 static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 	var mix_rate: int = 22050
 	var dur: float = 0.28
@@ -160,6 +164,28 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 			dur = 0.42
 		"banner_horn":
 			dur = 0.52
+		"chest_rumble":
+			dur = 0.38
+		"chest_burst":
+			dur = 0.68
+		"card_flip":
+			dur = 0.22
+		"card_reveal_common":
+			dur = 0.30
+		"card_reveal_rare":
+			dur = 0.42
+		"card_reveal_epic":
+			dur = 0.54
+		"card_reveal_legendary":
+			dur = 0.74
+		"anvil_strike":
+			dur = 0.46
+		"hero_ascend":
+			dur = 0.76
+		"coin_fly":
+			dur = 0.18
+		"quest_claim":
+			dur = 0.54
 	var n: int = int(round(float(mix_rate) * dur))
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(n * 2)
@@ -207,6 +233,68 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 				var f_h: float = 220.0 if t < 0.18 else 329.63
 				var swell: float = clampf(t / 0.05, 0.0, 1.0) * exp(-maxf(0.0, t - 0.18) * 5.2)
 				s = (sin(TAU * f_h * t) * 0.50 + sin(TAU * f_h * 2.0 * t) * 0.28 + sin(TAU * f_h * 3.0 * t) * 0.16) * swell
+			"chest_rumble":
+				# Wooden chest iron latch rattle + rising sub-bass anticipation
+				var rf: float = lerpf(62.0, 138.0, clampf(t / 0.36, 0.0, 1.0))
+				var rattle: float = 1.0 if fmod(t, 0.075) < 0.022 else 0.15
+				s = sin(TAU * rf * t) * 0.54 * (0.4 + 0.6 * t / 0.38)
+				s += (wn * 0.38 + sin(TAU * 420.0 * t) * 0.26) * rattle * exp(-fmod(t, 0.075) * 45.0)
+			"chest_burst":
+				# Brass lock pop + cascading 5-note golden major9 crystal fanfare
+				var pop: float = (sin(TAU * 110.0 * t) * 0.65 + wn * 0.45) * exp(-t * 24.0)
+				var notes_c: Array[float] = [523.25, 659.25, 783.99, 987.77, 1174.66]
+				var idx_c: int = clampi(int(floor(t / 0.085)), 0, notes_c.size() - 1)
+				var nt_c: float = t - float(idx_c) * 0.085
+				var fn_c: float = notes_c[idx_c]
+				var chime: float = (sin(TAU * fn_c * t) * 0.46 + sin(TAU * fn_c * 2.0 * t) * 0.24) * exp(-maxf(0.0, nt_c) * 5.5)
+				s = pop + chime * exp(-t * 1.8)
+			"card_flip":
+				# Crisp parchment air-swipe + subtle crystal harmonic
+				var sw_f: float = lerpf(420.0, 1480.0, clampf(t / 0.16, 0.0, 1.0))
+				s = wn * 0.36 * sin(PI * clampf(t / 0.18, 0.0, 1.0))
+				s += sin(TAU * sw_f * t) * exp(-t * 14.0) * 0.34
+			"card_reveal_common":
+				s = (sin(TAU * 587.33 * t) * 0.50 + sin(TAU * 880.0 * t) * 0.28) * exp(-t * 9.5)
+			"card_reveal_rare":
+				var fr: float = 523.25 if t < 0.11 else (659.25 if t < 0.22 else 783.99)
+				s = (sin(TAU * fr * t) * 0.48 + sin(TAU * fr * 2.0 * t) * 0.25) * exp(-t * 5.2)
+			"card_reveal_epic":
+				var fe: float = 440.0 if t < 0.10 else (554.37 if t < 0.20 else (659.25 if t < 0.30 else 880.0))
+				var fm_e: float = sin(TAU * fe * 1.5 * t) * 0.9 * exp(-t * 6.0)
+				s = (sin(TAU * fe * t + fm_e) * 0.48 + sin(TAU * fe * 2.0 * t) * 0.24) * exp(-t * 4.2)
+			"card_reveal_legendary":
+				# Thunderous sub-drop + soaring celestial royal chord
+				var sub_l: float = sin(TAU * lerpf(96.0, 44.0, clampf(t / 0.35, 0.0, 1.0)) * t) * exp(-t * 5.5) * 0.56
+				var fl: float = 523.25 if t < 0.10 else (659.25 if t < 0.20 else (783.99 if t < 0.32 else (1046.5 if t < 0.46 else 1318.5)))
+				var bell_l: float = (sin(TAU * fl * t) * 0.44 + sin(TAU * fl * 2.0 * t) * 0.24 + sin(TAU * fl * 0.5 * t) * 0.20) * exp(-t * 2.8)
+				s = sub_l + bell_l
+			"anvil_strike":
+				# Heavy steel hammer clanging against forged iron anvil + hot ember sizzle
+				var clang: float = (
+					sin(TAU * 880.0 * t) * 0.48
+					+ sin(TAU * 1342.0 * t) * 0.36
+					+ sin(TAU * 2185.0 * t) * 0.24
+				) * exp(-t * 10.5)
+				var thud_a: float = sin(TAU * 115.0 * t) * exp(-t * 22.0) * 0.58
+				var sizzle: float = wn * exp(-maxf(0.0, t - 0.04) * 8.5) * 0.24
+				s = clang + thud_a + sizzle
+			"hero_ascend":
+				# 5-note royal brass & bell level-up fanfare (C4 -> G4 -> C5 -> E5 -> G5)
+				var notes_a: Array[float] = [261.63, 392.00, 523.25, 659.25, 783.99]
+				var idx_a: int = clampi(int(floor(t / 0.11)), 0, notes_a.size() - 1)
+				var fa: float = notes_a[idx_a]
+				var env_a: float = exp(-maxf(0.0, t - 0.44) * 4.5)
+				s = (sin(TAU * fa * t) * 0.46 + sin(TAU * fa * 2.0 * t) * 0.28 + sin(TAU * fa * 3.0 * t) * 0.14) * env_a
+			"coin_fly":
+				# High metallic gold coin/gem clink
+				var fc: float = 1760.0 if t < 0.05 else 2349.32
+				s = (sin(TAU * fc * t) * 0.52 + sin(TAU * fc * 1.5 * t) * 0.26) * exp(-t * 18.0)
+			"quest_claim":
+				# Joyful 4-step emerald reward arpeggio (D5 -> F#5 -> A5 -> D6)
+				var notes_q: Array[float] = [587.33, 739.99, 880.00, 1174.66]
+				var idx_q: int = clampi(int(floor(t / 0.095)), 0, notes_q.size() - 1)
+				var fq: float = notes_q[idx_q]
+				s = (sin(TAU * fq * t) * 0.48 + sin(TAU * fq * 2.0 * t) * 0.24) * exp(-maxf(0.0, t - 0.28) * 5.8)
 			_:
 				s = sin(TAU * 440.0 * t) * env * 0.4
 		var val: int = clampi(int(round(s * 18500.0)), -32767, 32767)

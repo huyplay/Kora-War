@@ -15,6 +15,8 @@ const QA_ROUTES: Dictionary = {
 	"event": "res://scenes/lobby.tscn",
 	"deck": "res://scenes/deck_builder.tscn",
 	"card-detail": "res://scenes/deck_builder.tscn",
+	"forge-upgrade": "res://scenes/deck_builder.tscn",
+	"sandbox": "res://scenes/battle.tscn",
 	"draft-ban": "res://scenes/draft.tscn",
 	"draft-pick": "res://scenes/draft.tscn",
 	"mulligan": "res://scenes/mulligan.tscn",

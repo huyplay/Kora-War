@@ -2,9 +2,11 @@ class_name CardTooltip
 extends Control
 ## Castle Crush "Storm Elemental"-style Royal Violet Card Detail & Stat Inspector Modal.
 
+var header_ref: CcHeaderBar = null
 var _backdrop: ColorRect
 var _dialog: PanelContainer
 var _content_vb: VBoxContainer
+var _fx_layer: Control
 
 
 func _ready() -> void:
@@ -36,6 +38,12 @@ func _ready() -> void:
 	_content_vb.add_theme_constant_override("separation", 10)
 	_dialog.add_child(_content_vb)
 
+	_fx_layer = Control.new()
+	_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_layer.z_index = 96
+	add_child(_fx_layer)
+
 
 func hide_modal() -> void:
 	visible = false
@@ -55,10 +63,14 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	var origin_badge_key: String = ""
 	var stat_rows: Array[Dictionary] = []
 
+	var cur_lv: int = Session.get_card_level(card_id) if Session != null else 1
+	var lv_mult: float = 1.0 + float(cur_lv - 1) * 0.05
+	var next_mult: float = 1.0 + float(cur_lv) * 0.05
+
 	if is_sp:
 		var sp: Dictionary = GameData.get_spell(card_id)
 		cost = int(sp.get("cost", 3))
-		title_txt = str(sp.get("name", card_id))
+		title_txt = "Cấp %d · %s" % [cur_lv, str(sp.get("name", card_id))]
 		var tier_s: int = CardView.rarity_for_cost(cost)
 		rarity_txt = "%s · Phép Chiến Thuật" % CardView.rarity_name_vi(tier_s)
 		rarity_col = CardView.border_for_rarity(tier_s).lightened(0.25)
@@ -67,12 +79,12 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 			{ "group": "stat", "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost) },
 			{ "group": "stat", "icon": "bow", "label": "Bán kính tác dụng", "value": "%s m" % str(sp.get("radius", 2.5)) },
 			{ "group": "stat", "icon": "cooldown", "label": "Hồi chiêu phép", "value": "%s giây" % str(sp.get("cooldown", 8)) },
-			{ "group": "stat", "icon": "star", "label": "Độ trễ cảnh báo", "value": "%s giây" % str(sp.get("warning", 0.4)) },
+			{ "group": "stat", "icon": "star", "label": "Tinh thông Lò Rèn", "value": "Cấp %d → Cấp %d (+%d XP)" % [cur_lv, cur_lv + 1, cost * 50] },
 		]
 	else:
 		var h: Dictionary = GameData.get_hero(card_id)
 		cost = int(h.get("cost", 3))
-		title_txt = "Cấp 1 · %s" % str(h.get("name", card_id))
+		title_txt = "Cấp %d · %s" % [cur_lv, str(h.get("name", card_id))]
 		var tier_h: int = CardView.rarity_for_cost(cost)
 		role_badge_key = str(h.get("role", "vanguard"))
 		origin_badge_key = str(h.get("origin", "dawn"))
@@ -82,14 +94,18 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 		var role_meta: Dictionary = GameData.traits_roles.get(role_badge_key, {}) as Dictionary
 		var sk_cd: String = str(h.get("skillCooldown", 8))
 		desc_txt = "Tuyệt kỹ [%s · Hồi %ss]: %s" % [str(h.get("ability", "")), sk_cd, str(h.get("description", ""))]
-		var hp1: int = int(h.get("hp", 100))
-		var atk1: int = int(h.get("attack", 20))
+		var hp_base: float = float(h.get("hp", 100))
+		var atk_base: float = float(h.get("attack", 20))
+		var hp_cur: int = int(round(hp_base * lv_mult))
+		var hp_nxt: int = maxi(hp_cur + 1, int(round(hp_base * next_mult)))
+		var atk_cur: int = int(round(atk_base * lv_mult))
+		var atk_nxt: int = maxi(atk_cur + 1, int(round(atk_base * next_mult)))
 		stat_rows = [
-			{ "group": "stat", "icon": "sword", "label": "Sát thương đòn đánh", "value": str(atk1) },
-			{ "group": "stat", "icon": "heart", "label": "Sinh lực tối đa", "value": str(hp1) },
+			{ "group": "stat", "icon": "sword", "label": "Sát thương đòn đánh", "value": "%d  (Rèn → %d  ▲+%d)" % [atk_cur, atk_nxt, atk_nxt - atk_cur], "highlight": true },
+			{ "group": "stat", "icon": "heart", "label": "Sinh lực tối đa", "value": "%d  (Rèn → %d  ▲+%d)" % [hp_cur, hp_nxt, hp_nxt - hp_cur], "highlight": true },
 			{ "group": "role", "icon": role_badge_key, "label": "Vai trò & Tầm đánh", "value": "%s (%s)" % [CcIcons.role_combat_title_vi(role_badge_key).split(" · ")[0], ("Cận chiến" if float(h.get("range", 1.2)) <= 2.0 else ("%sm" % str(h.get("range", 4.0))))] },
 			{ "group": "stat", "icon": "boot", "label": "Tốc độ & Hồi kỹ năng", "value": "%s m/s · Kỹ năng %ss" % [str(h.get("speed", 2.0)), sk_cd] },
-			{ "group": "stat", "icon": "star", "label": "Hợp thể 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp1) * 1.8)), int(round(float(hp1) * 3.24))] },
+			{ "group": "stat", "icon": "star", "label": "Hợp thể 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp_cur) * 1.8)), int(round(float(hp_cur) * 3.24))] },
 			{ "group": "origin", "icon": origin_badge_key, "label": "Tộc & Hệ Cộng Hưởng", "value": "%s · %s" % [str(org_meta.get("name", origin_badge_key)), str(role_meta.get("name", role_badge_key))] },
 		]
 
@@ -170,8 +186,8 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 
 		var sv: Label = Label.new()
 		sv.text = str(s_row["value"])
-		sv.add_theme_font_size_override("font_size", 16)
-		sv.add_theme_color_override("font_color", Color("#FFFFFF"))
+		sv.add_theme_font_size_override("font_size", 15)
+		sv.add_theme_color_override("font_color", Color("#86EFAC") if bool(s_row.get("highlight", false)) else Color("#FFFFFF"))
 		rvb.add_child(sv)
 
 	# Bottom Inset Ability Description Box (#2B394C)
@@ -223,21 +239,23 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	xp_val.add_theme_font_size_override("font_size", 20)
 	xp_row.add_child(xp_val)
 
-	var cur_lv: int = Session.get_card_level(card_id) if Session != null else 1
 	var forge_cost: int = cost * 300 + (cur_lv - 1) * 150
-	var forge_btn: CcBevelButton = CcBevelButton.new("RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if deck_copies >= 1 else "silver", 12.0)
-	forge_btn.custom_minimum_size = Vector2(216.0, 56.0)
+	var can_afford_forge: bool = (Session == null or int(Session.save_data.get("gold", 7320)) >= forge_cost)
+	var forge_btn: CcBevelButton = CcBevelButton.new("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if can_afford_forge else "stone", 12.0)
+	if can_afford_forge:
+		forge_btn.set_sparkle(true)
+	forge_btn.custom_minimum_size = Vector2(226.0, 56.0)
 	forge_btn.add_theme_font_size_override("font_size", 15)
 	forge_btn.pressed.connect(func() -> void:
 		if Session != null and Session.forge_card(card_id, forge_cost, cost * 50):
-			if AudioBus != null:
-				AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -2.0)
 			var nlv: int = Session.get_card_level(card_id)
-			forge_btn.text = "ĐÃ RÈN CẤP %d ✓" % nlv
-			forge_btn.configure("amber")
+			var card_center: Vector2 = big_card.global_position + big_card.size * 0.5
+			show_for(card_id)
+			play_forge_ceremony(card_id, nlv, card_center)
 		else:
 			if AudioBus != null:
 				AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.02, -4.0)
+			UiFx.shake_control(forge_btn, 6.0, 0.22)
 			forge_btn.text = "KHÔNG ĐỦ VÀNG"
 			forge_btn.configure("stone")
 	)
@@ -248,6 +266,78 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	_dialog.scale = Vector2(0.86, 0.86)
 	var tw: Tween = create_tween()
 	tw.tween_property(_dialog, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vector2.ZERO) -> void:
+	if _fx_layer == null:
+		return
+	for ch: Node in _fx_layer.get_children():
+		ch.queue_free()
+	var center: Vector2 = impact_pos if impact_pos.length() > 10.0 else (get_viewport_rect().size * 0.5 + Vector2(-185.0, 6.0))
+	if AudioBus != null:
+		AudioBus.duck_bgm(-7.0, 0.45)
+		AudioBus.play_archetype_sfx("anvil_strike", 0.04, -2.0)
+		AudioBus.play_archetype_sfx("hero_ascend", 0.02, -3.5)
+
+	UiFx.shake_control(_dialog, 10.5, 0.34)
+	UiFx.spawn_shockwave_sparks(_fx_layer, center, Color("#FACC15"), 22)
+	UiFx.spawn_currency_burst(_fx_layer, center + Vector2(180.0, 180.0), header_ref, 0, 0, 4)
+
+	# Animated 3D Golden Blacksmith Hammer Swing + Royal Ascension Ribbon!
+	var hammer_ctrl: Control = Control.new()
+	hammer_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hammer_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_layer.add_child(hammer_ctrl)
+
+	var h_prog: Array[float] = [0.46 if (QA != null and QA.active) else 0.0]
+	var h_name: String = str(GameData.get_spell(card_id).get("name", card_id)) if DrawDeck.is_spell_id(card_id) else str(GameData.get_hero(card_id).get("name", card_id))
+	hammer_ctrl.draw.connect(func() -> void:
+		var u: float = clampf(h_prog[0], 0.0, 1.0)
+		var fade: float = 1.0 - maxf(0.0, (u - 0.68) / 0.32)
+		# Golden starlight aura behind forged card
+		hammer_ctrl.draw_circle(center, 118.0 * (0.85 + 0.15 * sin(u * PI)), Color(1.0, 0.85, 0.22, 0.24 * fade))
+		# Swinging 3D Blacksmith War-Hammer striking the card corner
+		var swing_a: float = lerpf(-1.05, 0.22, clampf(u / 0.32, 0.0, 1.0)) if u <= 0.32 else lerpf(0.22, -0.15, clampf((u - 0.32) / 0.35, 0.0, 1.0))
+		var hpiv: Vector2 = center + Vector2(96.0, 56.0)
+		var dir_h: Vector2 = Vector2(cos(swing_a - PI * 0.72), sin(swing_a - PI * 0.72))
+		var nrm_h: Vector2 = Vector2(-dir_h.y, dir_h.x)
+		var head_c: Vector2 = hpiv + dir_h * 68.0
+		hammer_ctrl.draw_line(hpiv, head_c, Color("#78350F").lerp(Color(0, 0, 0, 0), 1.0 - fade), 7.5, true)
+		var h_pts: PackedVector2Array = PackedVector2Array([
+			head_c - dir_h * 14.0 - nrm_h * 24.0,
+			head_c + dir_h * 14.0 - nrm_h * 26.0,
+			head_c + dir_h * 14.0 + nrm_h * 26.0,
+			head_c - dir_h * 14.0 + nrm_h * 24.0,
+		])
+		CcDraw.draw_grad_poly(hammer_ctrl, h_pts, Color(1.0, 0.96, 0.68, fade), Color(0.85, 0.52, 0.06, fade))
+		hammer_ctrl.draw_polyline(CcDraw.close_polyline(h_pts), Color(0.04, 0.03, 0.06, fade), 2.2, true)
+
+		# Ascension Ribbon Banner above modal!
+		var vp_c: Vector2 = hammer_ctrl.size * 0.5
+		var ban_r: Rect2 = Rect2(Vector2(vp_c.x - 245.0, vp_c.y - 294.0), Vector2(490.0, 44.0))
+		CcDraw.draw_beveled_octagon(
+			hammer_ctrl,
+			ban_r,
+			10.0,
+			Color(0.85, 0.55, 0.06, fade),
+			Color(1.0, 0.96, 0.68, fade),
+			Color(0.47, 0.21, 0.05, fade),
+			Color(1.0, 0.92, 0.35, fade),
+			2.6,
+		)
+		var f: Font = ThemeFactory.font_bold()
+		if f != null:
+			var btxt: String = "⚒ THĂNG CẤP RÈN: %s CẤP %d! (+5%% SỨC MẠNH)" % [h_name.to_upper(), new_lv]
+			hammer_ctrl.draw_string_outline(f, Vector2(ban_r.position.x, ban_r.position.y + 29.0), btxt, HORIZONTAL_ALIGNMENT_CENTER, ban_r.size.x, 16, 5, Color(0.04, 0.03, 0.06, fade))
+			hammer_ctrl.draw_string(f, Vector2(ban_r.position.x, ban_r.position.y + 29.0), btxt, HORIZONTAL_ALIGNMENT_CENTER, ban_r.size.x, 16, Color(1.0, 1.0, 1.0, fade))
+	)
+
+	var htw: Tween = hammer_ctrl.create_tween()
+	htw.tween_method(func(v: float) -> void:
+		h_prog[0] = v
+		hammer_ctrl.queue_redraw()
+	, h_prog[0], 1.0, 1.15)
+	htw.tween_callback(hammer_ctrl.queue_free)
 
 
 static func _make_stat_icon(kind: String, col: Color) -> Control:

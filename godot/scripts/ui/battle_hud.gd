@@ -111,6 +111,13 @@ var _replay_bar: PanelContainer = null
 var _replay_info_lbl: Label = null
 var _replay_spd_btns: Array[CcBevelButton] = []
 
+var _sandbox_toggle_btn: CcBevelButton = null
+var _sandbox_drawer: PanelContainer = null
+var _sandbox_star: int = 3
+var _sandbox_lane: int = 1
+var _sandbox_side: int = 0
+var _sandbox_ai_btn: CcBevelButton = null
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -128,7 +135,9 @@ func _ready() -> void:
 		call_deferred("_open_qa_dps_and_banner")
 	elif QA != null and QA.active and QA.scenario == "battle-tutorial":
 		call_deferred("_start_tutorial_coach")
-	elif (QA == null or not QA.active) and Session != null and not bool(Session.save_data.get("tutorialSeen", false)):
+	elif QA != null and QA.active and QA.scenario == "sandbox":
+		call_deferred("_open_qa_sandbox")
+	elif (QA == null or not QA.active) and Session != null and not Session.sandbox_mode and not bool(Session.save_data.get("tutorialSeen", false)):
 		call_deferred("_start_tutorial_coach")
 
 	if PvpClient != null and not PvpClient.reaction_received.is_connected(_on_pvp_reaction_received):
@@ -168,6 +177,13 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		if controller.is_replay and _tut_layer != null:
 			_tut_active = false
 			_tut_layer.visible = false
+	if _sandbox_toggle_btn != null:
+		_sandbox_toggle_btn.visible = controller.is_sandbox
+	if _sandbox_drawer != null:
+		_sandbox_drawer.visible = controller.is_sandbox
+		if controller.is_sandbox and _tut_layer != null:
+			_tut_active = false
+			_tut_layer.visible = false
 
 
 func _build_ui() -> void:
@@ -192,6 +208,7 @@ func _build_ui() -> void:
 	_build_emote_bubble(root_ctrl)
 	_build_tutorial_coach(root_ctrl)
 	_build_replay_bar(root_ctrl)
+	_build_sandbox_console(root_ctrl)
 	_build_toast(root_ctrl)
 
 	_ghost_layer = Control.new()
@@ -301,6 +318,16 @@ func _build_top_bar(parent: Control) -> void:
 	_dps_btn.add_theme_font_size_override("font_size", 11)
 	_dps_btn.pressed.connect(_toggle_dps_drawer)
 	syn_row.add_child(_dps_btn)
+
+	_sandbox_toggle_btn = CcBevelButton.new("🎯 SANDBOX 3D", "green", 5.0)
+	_sandbox_toggle_btn.visible = false
+	_sandbox_toggle_btn.custom_minimum_size = Vector2(96.0, 22.0)
+	_sandbox_toggle_btn.add_theme_font_size_override("font_size", 11)
+	_sandbox_toggle_btn.pressed.connect(func() -> void:
+		if _sandbox_drawer != null:
+			_sandbox_drawer.visible = not _sandbox_drawer.visible
+	)
+	syn_row.add_child(_sandbox_toggle_btn)
 
 	_synergy_box = HBoxContainer.new()
 	_synergy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1594,10 +1621,225 @@ func _build_replay_bar(parent: Control) -> void:
 	exit_b.pressed.connect(func() -> void:
 		if Session != null:
 			Session.active_replay = {}
+			Session.sandbox_mode = false
 			Session.active_battle = null
 		Router.go("lobby")
 	)
 	hb.add_child(exit_b)
+
+
+func _open_qa_sandbox() -> void:
+	if _dps_drawer != null:
+		_dps_drawer.visible = true
+		_refresh_dps_drawer()
+	if _sandbox_drawer != null:
+		_sandbox_drawer.visible = true
+	show_herald_banner("🎯 PHÒNG TẬP SANDBOX 3D · MANA VÔ HẠN!", "gold")
+
+
+func _build_sandbox_console(parent: Control) -> void:
+	_sandbox_drawer = PanelContainer.new()
+	_sandbox_drawer.visible = false
+	_sandbox_drawer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_sandbox_drawer.offset_left = -386.0
+	_sandbox_drawer.offset_right = -8.0
+	_sandbox_drawer.offset_top = 74.0
+	_sandbox_drawer.offset_bottom = 492.0
+	_sandbox_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	parent.add_child(_sandbox_drawer)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	_sandbox_drawer.add_child(vb)
+
+	var hdr_hb: HBoxContainer = HBoxContainer.new()
+	hdr_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(hdr_hb)
+	var rib: CcRibbonHeader = CcRibbonHeader.new("🎯 TẬP LUYỆN SANDBOX 3D", "gold")
+	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rib.custom_minimum_size = Vector2(220.0, 28.0)
+	hdr_hb.add_child(rib)
+	hdr_hb.add_child(ThemeFactory.make_close_button(func() -> void: _sandbox_drawer.visible = false, Vector2(28.0, 28.0)))
+
+	# Star Selector (1*, 2*, 3*) + Side Selector (Ta / Địch)
+	var row1: HBoxContainer = HBoxContainer.new()
+	row1.alignment = BoxContainer.ALIGNMENT_CENTER
+	row1.add_theme_constant_override("separation", 4)
+	vb.add_child(row1)
+
+	var star_btns: Array[CcBevelButton] = []
+	for st_i: int in [1, 2, 3]:
+		var sb: CcBevelButton = CcBevelButton.new("★".repeat(st_i), "amber" if st_i == _sandbox_star else "stone", 6.0)
+		sb.custom_minimum_size = Vector2(54.0, 28.0)
+		sb.add_theme_font_size_override("font_size", 12)
+		star_btns.append(sb)
+		var cap_st: int = st_i
+		sb.pressed.connect(func() -> void:
+			_sandbox_star = cap_st
+			for b_s: CcBevelButton in star_btns:
+				b_s.configure("amber" if b_s == sb else "stone")
+		)
+		row1.add_child(sb)
+
+	var side_btn: CcBevelButton = CcBevelButton.new("PHE TA", "blue", 6.0)
+	side_btn.custom_minimum_size = Vector2(78.0, 28.0)
+	side_btn.add_theme_font_size_override("font_size", 11)
+	side_btn.pressed.connect(func() -> void:
+		_sandbox_side = 1 - _sandbox_side
+		side_btn.text = "PHE TA" if _sandbox_side == 0 else "PHE ĐỊCH"
+		side_btn.configure("blue" if _sandbox_side == 0 else "crimson")
+	)
+	row1.add_child(side_btn)
+
+	_sandbox_ai_btn = CcBevelButton.new("AI: TẮT", "stone", 6.0)
+	_sandbox_ai_btn.custom_minimum_size = Vector2(68.0, 28.0)
+	_sandbox_ai_btn.add_theme_font_size_override("font_size", 11)
+	_sandbox_ai_btn.pressed.connect(func() -> void:
+		if controller != null:
+			var on: bool = controller.sandbox_toggle_ai()
+			_sandbox_ai_btn.text = "AI: BẬT" if on else "AI: TẮT"
+			_sandbox_ai_btn.configure("green" if on else "stone")
+	)
+	row1.add_child(_sandbox_ai_btn)
+
+	# Lane Selector (Trên / Giữa / Dưới)
+	var row2: HBoxContainer = HBoxContainer.new()
+	row2.alignment = BoxContainer.ALIGNMENT_CENTER
+	row2.add_theme_constant_override("separation", 4)
+	vb.add_child(row2)
+	var lane_names: Array[String] = ["Làn Trên", "Làn Giữa", "Làn Dưới"]
+	var lane_btns: Array[CcBevelButton] = []
+	for ln_i: int in range(3):
+		var lb: CcBevelButton = CcBevelButton.new(lane_names[ln_i], "purple" if ln_i == _sandbox_lane else "stone", 6.0)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lb.custom_minimum_size = Vector2(88.0, 26.0)
+		lb.add_theme_font_size_override("font_size", 11)
+		lane_btns.append(lb)
+		var cap_ln: int = ln_i
+		lb.pressed.connect(func() -> void:
+			_sandbox_lane = cap_ln
+			for b_l: CcBevelButton in lane_btns:
+				b_l.configure("purple" if b_l == lb else "stone")
+		)
+		row2.add_child(lb)
+
+	# Scrollable 20 Heroes + 4 Spells Quick-Spawn Grid
+	var scroll_sb: ScrollContainer = ScrollContainer.new()
+	scroll_sb.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll_sb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll_sb)
+
+	var grid_sb: GridContainer = GridContainer.new()
+	grid_sb.columns = 4
+	grid_sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_sb.add_theme_constant_override("h_separation", 5)
+	grid_sb.add_theme_constant_override("v_separation", 5)
+	scroll_sb.add_child(grid_sb)
+
+	for h_dict: Dictionary in GameData.heroes_list:
+		var hid: String = str(h_dict.get("id", ""))
+		var hname: String = str(h_dict.get("name", hid))
+		var hcost: int = int(h_dict.get("cost", 3))
+		var bcol: Color = CardView.border_for_rarity(CardView.rarity_for_cost(hcost))
+		var cell_b: Button = Button.new()
+		cell_b.custom_minimum_size = Vector2(76.0, 56.0)
+		cell_b.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(Color("#241D38"), bcol, Color("#120E1D"), 2, 6, 3, 2))
+		cell_b.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(Color("#352B52"), Color("#FEF08A"), Color("#191329"), 2, 6, 3, 2))
+		var cvb: VBoxContainer = VBoxContainer.new()
+		cvb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cvb.alignment = BoxContainer.ALIGNMENT_END
+		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell_b.add_child(cvb)
+		var tr: TextureRect = TextureRect.new()
+		tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if Portraits != null:
+			tr.texture = Portraits.get_portrait(hid)
+			Portraits.portrait_ready.connect(func(pid: String, tex: Texture2D) -> void:
+				if pid == hid and is_instance_valid(tr):
+					tr.texture = tex
+			)
+		cvb.add_child(tr)
+		var clbl: Label = Label.new()
+		clbl.text = hname
+		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clbl.clip_text = true
+		clbl.add_theme_font_size_override("font_size", 10)
+		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(clbl)
+		var cap_hid: String = hid
+		cell_b.pressed.connect(func() -> void:
+			if controller != null:
+				controller.sandbox_spawn_hero(_sandbox_side, cap_hid, _sandbox_star, _sandbox_lane)
+				if _dps_drawer != null and _dps_drawer.visible:
+					_refresh_dps_drawer()
+		)
+		grid_sb.add_child(cell_b)
+
+	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
+	for sp_k: Variant in spells_map.keys():
+		var sp_id: String = str(sp_k)
+		var sp_d: Dictionary = spells_map[sp_k] as Dictionary
+		if not bool(sp_d.get("enabled", true)):
+			continue
+		var sb_sp: CcBevelButton = CcBevelButton.new("✦ " + str(sp_d.get("name", sp_id)), "blue", 6.0)
+		sb_sp.custom_minimum_size = Vector2(76.0, 42.0)
+		sb_sp.add_theme_font_size_override("font_size", 10)
+		var cap_sp: String = sp_id
+		sb_sp.pressed.connect(func() -> void:
+			if controller != null:
+				var tx: float = -4.0 if str(sp_d.get("target", "enemy")) == "ally" else 5.5
+				controller.sandbox_cast_spell(_sandbox_side, cap_sp, _sandbox_lane, tx)
+		)
+		grid_sb.add_child(sb_sp)
+
+	# Bottom Utility Action Row: Dummy 5000HP | Reset Towers | Clear Field | Exit to Lobby
+	var util_hb: HBoxContainer = HBoxContainer.new()
+	util_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	util_hb.add_theme_constant_override("separation", 4)
+	vb.add_child(util_hb)
+
+	var dum_b: CcBevelButton = CcBevelButton.new("🪵 CỌC ĐAM", "amber", 6.0)
+	dum_b.custom_minimum_size = Vector2(82.0, 32.0)
+	dum_b.add_theme_font_size_override("font_size", 10)
+	dum_b.pressed.connect(func() -> void:
+		if controller != null:
+			controller.sandbox_spawn_dummy(_sandbox_lane)
+	)
+	util_hb.add_child(dum_b)
+
+	var rst_b: CcBevelButton = CcBevelButton.new("🏰 HỒI TRỤ", "green", 6.0)
+	rst_b.custom_minimum_size = Vector2(78.0, 32.0)
+	rst_b.add_theme_font_size_override("font_size", 10)
+	rst_b.pressed.connect(func() -> void:
+		if controller != null:
+			controller.sandbox_reset_structures(true)
+	)
+	util_hb.add_child(rst_b)
+
+	var clr_b: CcBevelButton = CcBevelButton.new("🧹 XOÁ SÂN", "stone", 6.0)
+	clr_b.custom_minimum_size = Vector2(78.0, 32.0)
+	clr_b.add_theme_font_size_override("font_size", 10)
+	clr_b.pressed.connect(func() -> void:
+		if controller != null:
+			controller.sandbox_clear_units()
+			if _dps_drawer != null and _dps_drawer.visible:
+				_refresh_dps_drawer()
+	)
+	util_hb.add_child(clr_b)
+
+	var out_b: CcBevelButton = CcBevelButton.new("⏹ SẢNH", "crimson", 6.0)
+	out_b.custom_minimum_size = Vector2(68.0, 32.0)
+	out_b.add_theme_font_size_override("font_size", 10)
+	out_b.pressed.connect(func() -> void:
+		if Session != null:
+			Session.sandbox_mode = false
+			Session.active_battle = null
+		Router.go("lobby")
+	)
+	util_hb.add_child(out_b)
 
 
 func _on_pause_pressed() -> void:

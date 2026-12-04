@@ -29,7 +29,7 @@ func _ready() -> void:
 	add_child(card_drag)
 
 	controller.bind_scene(arena, units_root, vfx, camera_rig)
-	if QA != null and QA.active and QA.scenario.begins_with("battle"):
+	if QA != null and QA.active and (QA.scenario.begins_with("battle") or QA.scenario == "sandbox"):
 		_setup_qa_scenario(QA.scenario)
 	else:
 		controller.start_match()
@@ -125,6 +125,21 @@ func _setup_qa_scenario(scen: String) -> void:
 	if Session != null:
 		Session.active_battle = null
 		Session.active_replay = {}
+	if scen == "sandbox":
+		if Session != null:
+			Session.sandbox_mode = true
+		controller.start_match()
+		controller.sandbox_spawn_dummy(1)
+		controller.sandbox_spawn_hero(0, "solan", 3, 1, -4.5)
+		controller.sandbox_spawn_hero(0, "vesper", 2, 0, -5.2)
+		controller.sandbox_spawn_hero(0, "seren", 3, 2, -3.8)
+		for _st: int in range(135):
+			controller.sim.mana[0] = 10.0
+			controller.sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+		controller.sync_views(1.0)
+		return
 	var p_deck: Array = GameData.default_arena_deck.duplicate()
 	var e_deck: Array = GameData.enemy_arena_deck.duplicate()
 	controller.start_match(p_deck, e_deck, 2026, "normal")

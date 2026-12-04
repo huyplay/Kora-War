@@ -184,6 +184,23 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - Các nút hành động trọng tâm (`CHIẾN ĐẤU`, rương `MỞ NGAY`, `XUẤT TRẬN NGAY!`, `NHẬN THƯỞNG`, `LƯU & VỀ SẢNH`, `OK · VỀ SẢNH`) bật `set_sparkle(true)` tạo dải phản quang quét chéo và các ngôi sao vàng 4 cánh lấp lánh theo chu kỳ.
    - Hoạt cảnh Mở Rương tại Sảnh cho phép nhấn chồng bài lam có huy hiệu đếm lùi đỏ-vàng hoặc nút `LẬT THẺ TIẾP` để **lật 3D từng thẻ tướng nhận thưởng** rồi chuyển sang màn **Tổng Kết Báu Vật (3/3 Thẻ)** trước khi cộng Vàng/Ngọc/XP vào hồ sơ.
 
+---
+
+## 10. Quy chuẩn Hiệu Ứng Mở Rương / Rèn Tướng, Bộ Âm Thanh `SFX`, Nhiệm Vụ Ngày & Tập Luyện Sandbox 3D (`v10`)
+
+1. **Bộ Âm Thanh Tổng Hợp 16-bit & Hạt Tiền Tệ Bay (`AudioBus` + `UiFx` + `CcHeaderBar`):**
+   - `AudioBus` bổ sung 11 hiệu ứng âm thanh riêng biệt không cần tệp ngoài: `chest_rumble` (rung chốt sắt rương), `chest_burst` (bung nắp rương + hợp âm pha lê 5 nốt), `card_flip`, 4 cấp âm thanh lật thẻ theo phẩm chất (`card_reveal_common` → `rare` → `epic` → `legendary`), `anvil_strike` (búa thép đập đe kèm tiếng xèo tàn lửa), `hero_ascend` (kèn đồng thăng cấp 5 nốt), `coin_fly` và `quest_claim`.
+   - `UiFx.spawn_currency_burst` phóng các đồng xu vương miện 3D, ngọc lục bảo 8 giác và khiên XP bay theo đường cong Bezier từ Rương / Lò Rèn / Nhiệm Vụ bay thẳng vào đúng ô Vàng, Ngọc, XP trên `CcHeaderBar` kèm nháy sáng viền ô (`pulse_well`) và rung chấn `shake_control` tuân thủ cài đặt `shakeStrength` / `reduceFlash`.
+
+2. **Nghi Thức Búa Thợ Rèn Thăng Cấp Tướng (`CardTooltip` + `Lobby`):**
+   - Mọi thẻ tướng trong `CardTooltip` hiển thị trực tiếp **chỉ số tăng thêm khi rèn (`Rèn → X ▲+Y`)** màu xanh ngọc; nhấn `⚒ RÈN CẤP` kích hoạt hoạt cảnh búa vàng 3D giáng xuống góc thẻ bắn 22 tia lửa kim cương, rung hộp thoại, hiện biểu ngữ **`⚒ THĂNG CẤP RÈN (+5% SỨC MẠNH)`** và phóng 4 vương miện XP bay lên thanh đỉnh.
+   - Rương mở tại Sảnh có vòng 10 tia sáng vàng xoay liên tục 60 FPS cùng xu vàng và ngọc lục bảo nhấp nhô bên trong miệng rương phát sáng.
+
+3. **Vòng Lặp Nhiệm Vụ Ngày, Thành Tựu & Tập Luyện Sandbox 3D (`Session` + `Lobby` + `BattleController` + `BattleHUD`):**
+   - Sảnh Chính gắn trực tiếp nút **`📜 NHIỆM VỤ`** và ô dock **`NHIỆM VỤ`** có huy hiệu đếm số phần thưởng sẵn sàng nhận (`claimable_quest_count`) cho 5 Nhiệm Vụ Ngày + 5 Thành Tựu Chiến Trường, hỗ trợ nút **`ĐẾN NGAY ▶`** điều hướng thẳng tới hoạt động tương ứng.
+   - Nút **`🎯 TẬP LUYỆN`** ở Sảnh mở thẳng **Phòng Tập Sandbox 3D**: Mana & Lõi Cộng Hưởng tự hồi đầy `10/10` (`100%`), bảng điều khiển góc phải cho phép chọn `★ / ★★ / ★★★`, phe Ta / Địch, 3 làn đường, thả tự do mọi tướng trong 20 tướng + 4 phép, gọi **Cọc Thử Đam 5000 Máu**, bật/tắt AI, hồi đầy máu Trụ/Thành và xoá sân đo sát thương trực tiếp cùng bảng `⚔ DPS`.
+
+
 
 
 

@@ -111,6 +111,26 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_eq(ctrl.sim.units.size(), orig_ucnt, "replay: identical live unit count")
 	if Session != null:
 		Session.active_replay = {}
+		Session.active_battle = null
+		Session.sandbox_mode = true
+
+	ctrl.start_match()
+	t.assert_true(ctrl.is_sandbox, "sandbox: controller enters is_sandbox mode")
+	t.assert_true(not ctrl.sim.ai_enabled, "sandbox: enemy AI starts disabled")
+	var s3_id: int = ctrl.sandbox_spawn_hero(0, "solan", 3, 1, -4.0)
+	var dum_id: int = ctrl.sandbox_spawn_dummy(1)
+	t.assert_true(s3_id > 0 and dum_id > 0, "sandbox: spawns 3-star hero and 5000HP dummy")
+	ctrl.advance(1.5)
+	t.assert_near(ctrl.sim.mana[0], 10.0, 0.01, "sandbox: infinite mana stays at cap 10")
+	t.assert_true(ctrl.get_hero_breakdown().size() >= 1, "sandbox: DPS breakdown tracks 3-star hero against dummy")
+	ctrl.sim.cores[1] = 200.0
+	ctrl.sandbox_reset_structures(false)
+	t.assert_near(ctrl.sim.cores[1], ctrl.sim.max_core, 0.01, "sandbox: reset_structures restores core HP")
+	ctrl.sandbox_clear_units()
+	t.assert_eq(ctrl.sim.units.size(), 0, "sandbox: clear_units empties battlefield")
+	if Session != null:
+		Session.sandbox_mode = false
+		Session.active_battle = null
 
 	vp.queue_free()
 	await tree.process_frame

@@ -19,6 +19,7 @@ var pending_enemy_deck: Array[String] = []
 var last_match_meta: Dictionary = {}
 var active_replay: Dictionary = {}
 var tutorial_step: int = 0
+var sandbox_mode: bool = false
 
 
 func _ready() -> void:
@@ -41,6 +42,17 @@ func default_save() -> Dictionary:
 		"matchHistory": [],
 		"pvpToken": "",
 		"tutorialSeen": false,
+		"questStats": {
+			"matchesPlayed": 1,
+			"wins": 1,
+			"towersDestroyed": 2,
+			"merges2Star": 1,
+			"merges3Star": 0,
+			"cardsForged": 1,
+			"chestsOpened": 1,
+			"sandboxTested": 0,
+		},
+		"claimedQuests": {},
 		"settings": {
 			"masterVolume": 0.9,
 			"sfxVolume": 0.9,
@@ -117,6 +129,19 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 				clean_hist.append((h_item as Dictionary).duplicate(true))
 		out["matchHistory"] = clean_hist
 	out["tutorialSeen"] = bool(raw.get("tutorialSeen", false))
+	if raw.get("questStats", null) is Dictionary:
+		var q_def: Dictionary = out["questStats"] as Dictionary
+		var q_raw: Dictionary = raw["questStats"] as Dictionary
+		for qk: Variant in q_def.keys():
+			if q_raw.has(qk):
+				q_def[qk] = maxi(0, int(q_raw[qk]))
+	if raw.get("claimedQuests", null) is Dictionary:
+		var cl_clean: Dictionary = {}
+		var cl_raw: Dictionary = raw["claimedQuests"] as Dictionary
+		for ck_q: Variant in cl_raw.keys():
+			if bool(cl_raw[ck_q]):
+				cl_clean[str(ck_q)] = true
+		out["claimedQuests"] = cl_clean
 	var raw_deck: Variant = raw.get("deck", [])
 	if raw_deck is Array and not (raw_deck as Array).is_empty():
 		var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
@@ -178,6 +203,16 @@ func record_match_result(
 		save_data["gold"] = int(save_data.get("gold", 7320)) + 45
 		save_data["xp"] = int(save_data.get("xp", 2040)) + 40
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)
+	var q_st: Dictionary = _ensure_quest_stats()
+	q_st["matchesPlayed"] = int(q_st.get("matchesPlayed", 0)) + 1
+	if winner_side == 0:
+		q_st["wins"] = int(q_st.get("wins", 0)) + 1
+	if stats_arr.size() > 0 and stats_arr[0] is Dictionary:
+		q_st["towersDestroyed"] = int(q_st.get("towersDestroyed", 0)) + maxi(0, int((stats_arr[0] as Dictionary).get("towers", 0)))
+	if highest_star >= 2:
+		q_st["merges2Star"] = int(q_st.get("merges2Star", 0)) + 1
+	if highest_star >= 3:
+		q_st["merges3Star"] = int(q_st.get("merges3Star", 0)) + 1
 	last_result = {
 		"winner": winner_side,
 		"stats": stats_arr.duplicate(true),
@@ -255,7 +290,210 @@ func forge_card(card_id: String, gold_cost: int, xp_gain: int) -> bool:
 	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
 	lv_map[card_id] = mini(20, int(lv_map.get(card_id, 1)) + 1)
 	save_data["cardLevels"] = lv_map
+	var q_st_f: Dictionary = _ensure_quest_stats()
+	q_st_f["cardsForged"] = int(q_st_f.get("cardsForged", 0)) + 1
 	save_to_disk()
 	stats_changed.emit()
 	return true
+
+
+func _ensure_quest_stats() -> Dictionary:
+	if not (save_data.get("questStats", null) is Dictionary):
+		save_data["questStats"] = {
+			"matchesPlayed": 0,
+			"wins": 0,
+			"towersDestroyed": 0,
+			"merges2Star": 0,
+			"merges3Star": 0,
+			"cardsForged": 0,
+			"chestsOpened": 0,
+			"sandboxTested": 0,
+		}
+	return save_data["questStats"] as Dictionary
+
+
+func bump_quest_stat(stat_key: String, delta: int = 1) -> void:
+	if delta <= 0:
+		return
+	var q_st: Dictionary = _ensure_quest_stats()
+	q_st[stat_key] = maxi(0, int(q_st.get(stat_key, 0)) + delta)
+	save_to_disk()
+	stats_changed.emit()
+
+
+func get_quests_catalog() -> Array[Dictionary]:
+	var q_st: Dictionary = _ensure_quest_stats()
+	var claimed: Dictionary = save_data.get("claimedQuests", {}) as Dictionary
+	var defs: Array[Dictionary] = [
+		# 5 Daily Quests ("daily")
+		{
+			"id": "dq_play_1",
+			"category": "daily",
+			"title": "Ra Quân Đầu Ngày",
+			"desc": "Hoàn thành 1 trận chiến tại Đấu Trường Elyndra",
+			"iconGroup": "stat",
+			"iconKey": "sword",
+			"stat": "matchesPlayed",
+			"target": 1,
+			"gold": 250,
+			"gems": 10,
+			"xp": 60,
+		},
+		{
+			"id": "dq_chest_1",
+			"category": "daily",
+			"title": "Thợ Săn Kho Báu",
+			"desc": "Mở 1 Rương Báu Vật tại Sảnh Chính",
+			"iconGroup": "stat",
+			"iconKey": "star",
+			"stat": "chestsOpened",
+			"target": 1,
+			"gold": 200,
+			"gems": 15,
+			"xp": 50,
+		},
+		{
+			"id": "dq_towers_3",
+			"category": "daily",
+			"title": "Công Thành Đại Pháo",
+			"desc": "Bắn sập 3 Trụ phòng thủ của đối phương",
+			"iconGroup": "role",
+			"iconKey": "ranger",
+			"stat": "towersDestroyed",
+			"target": 3,
+			"gold": 350,
+			"gems": 15,
+			"xp": 80,
+		},
+		{
+			"id": "dq_forge_2",
+			"category": "daily",
+			"title": "Bậc Thầy Lò Rèn",
+			"desc": "Rèn thăng cấp hoặc chiêu mộ 2 thẻ tướng",
+			"iconGroup": "role",
+			"iconKey": "guardian",
+			"stat": "cardsForged",
+			"target": 2,
+			"gold": 400,
+			"gems": 20,
+			"xp": 100,
+		},
+		{
+			"id": "dq_sandbox_1",
+			"category": "daily",
+			"title": "Thử Nghiệm Tuyệt Kỹ 3★",
+			"desc": "Triển khai tướng trong Chế độ Tập Luyện Sandbox 3D",
+			"iconGroup": "origin",
+			"iconKey": "storm",
+			"stat": "sandboxTested",
+			"target": 1,
+			"gold": 300,
+			"gems": 20,
+			"xp": 75,
+		},
+		# 5 Battlefield Achievements ("achieve")
+		{
+			"id": "ac_wins_3",
+			"category": "achieve",
+			"title": "Chiến Tướng Bất Bại I",
+			"desc": "Giành 3 chiến thắng tại Đấu Trường",
+			"iconGroup": "origin",
+			"iconKey": "dawn",
+			"stat": "wins",
+			"target": 3,
+			"gold": 600,
+			"gems": 35,
+			"xp": 180,
+		},
+		{
+			"id": "ac_merge2_3",
+			"category": "achieve",
+			"title": "Cộng Hưởng Tinh Anh",
+			"desc": "Đạt Hợp Nhất 2★ trong 3 trận đấu",
+			"iconGroup": "stat",
+			"iconKey": "star",
+			"stat": "merges2Star",
+			"target": 3,
+			"gold": 550,
+			"gems": 30,
+			"xp": 150,
+		},
+		{
+			"id": "ac_merge3_1",
+			"category": "achieve",
+			"title": "Thánh Hoá Hoàng Kim 3★",
+			"desc": "Hợp nhất thành công tướng 3★ tối thượng",
+			"iconGroup": "role",
+			"iconKey": "vanguard",
+			"stat": "merges3Star",
+			"target": 1,
+			"gold": 1000,
+			"gems": 60,
+			"xp": 300,
+		},
+		{
+			"id": "ac_towers_10",
+			"category": "achieve",
+			"title": "Kẻ Huỷ Diệt Thành Trì",
+			"desc": "Phá huỷ tổng cộng 10 Trụ bảo vệ địch",
+			"iconGroup": "origin",
+			"iconKey": "void",
+			"stat": "towersDestroyed",
+			"target": 10,
+			"gold": 850,
+			"gems": 50,
+			"xp": 240,
+		},
+		{
+			"id": "ac_forge_5",
+			"category": "achieve",
+			"title": "Thần Thợ Rèn Elyndra",
+			"desc": "Rèn nâng cấp tổng cộng 5 cấp thẻ tướng",
+			"iconGroup": "role",
+			"iconKey": "support",
+			"stat": "cardsForged",
+			"target": 5,
+			"gold": 900,
+			"gems": 55,
+			"xp": 250,
+		},
+	]
+	var out: Array[Dictionary] = []
+	for d: Dictionary in defs:
+		var q: Dictionary = d.duplicate()
+		var qid: String = str(q["id"])
+		var cur_v: int = int(q_st.get(str(q["stat"]), 0))
+		var tgt_v: int = maxi(1, int(q["target"]))
+		var is_cl: bool = bool(claimed.get(qid, false))
+		q["current"] = cur_v
+		q["claimed"] = is_cl
+		q["claimable"] = (cur_v >= tgt_v and not is_cl)
+		out.append(q)
+	return out
+
+
+func claim_quest(qid: String) -> Dictionary:
+	var catalog: Array[Dictionary] = get_quests_catalog()
+	for q: Dictionary in catalog:
+		if str(q["id"]) == qid:
+			if not bool(q["claimable"]):
+				return {}
+			if not (save_data.get("claimedQuests", null) is Dictionary):
+				save_data["claimedQuests"] = {}
+			(save_data["claimedQuests"] as Dictionary)[qid] = true
+			var g: int = int(q.get("gold", 0))
+			var gm: int = int(q.get("gems", 0))
+			var xp_v: int = int(q.get("xp", 0))
+			add_currency(g, gm, xp_v)
+			return { "gold": g, "gems": gm, "xp": xp_v, "title": str(q.get("title", "")) }
+	return {}
+
+
+func claimable_quest_count() -> int:
+	var cnt: int = 0
+	for q: Dictionary in get_quests_catalog():
+		if bool(q["claimable"]):
+			cnt += 1
+	return cnt
+
 

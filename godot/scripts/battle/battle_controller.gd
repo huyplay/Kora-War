@@ -40,6 +40,8 @@ var _last_hit_sfx_msec: int = 0
 var _ended_reported: bool = false
 var is_online_pvp: bool = false
 var is_replay: bool = false
+var is_sandbox: bool = false
+var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
 var _replay_cmd_idx: int = 0
@@ -76,7 +78,8 @@ func start_match(
 	_replay_cmd_idx = 0
 	_ended_reported = false
 	is_replay = (Session != null and not Session.active_replay.is_empty() and (QA == null or not QA.active or QA.scenario == "battle-replay"))
-	is_online_pvp = (not is_replay and PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
+	is_sandbox = (not is_replay and ((Session != null and Session.sandbox_mode) or (QA != null and QA.active and QA.scenario == "sandbox")))
+	is_online_pvp = (not is_replay and not is_sandbox and PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
 
 	if is_replay:
 		var rep: Dictionary = Session.active_replay
@@ -138,6 +141,12 @@ func start_match(
 		var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
 		arena.build(board, vfx)
 
+	if is_sandbox and sim != null:
+		sim.ai_enabled = false
+		sim.mana[0] = float(sim.rules.get("maxMana", 10.0))
+		sim.cooldowns[0].clear()
+		sim.resonance[0] = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
+
 	sync_views(1.0)
 	state_changed.emit()
 	hand_changed.emit()
@@ -156,12 +165,19 @@ func advance(delta: float) -> void:
 		return
 	acc += delta * speed
 	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
+		if is_sandbox and sandbox_inf_mana:
+			sim.mana[0] = float(sim.rules.get("maxMana", 10.0))
+			sim.cooldowns[0].clear()
+			sim.resonance[0] = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
 		if is_replay:
 			_apply_due_replay_commands()
 		sim.step()
 		acc = maxf(0.0, acc - sim.step_dt)
 		track_tick_telemetry()
 		_consume_events()
+		if is_sandbox and sim.phase == "ended":
+			sandbox_reset_structures(false)
+			toast.emit("🎯 Đã sập Thành mục tiêu! Đã tự hồi đầy Trụ & Thành để tập tiếp.")
 	var alpha: float = clampf(acc / sim.step_dt, 0.0, 1.0)
 	sync_views(alpha)
 	state_changed.emit()
@@ -808,4 +824,182 @@ func _clear_unit_views() -> void:
 		if uv != null and is_instance_valid(uv):
 			uv.queue_free()
 	unit_views.clear()
+
+
+func sandbox_spawn_hero(side: int, hero_id: String, star_lv: int = 1, lane: int = 1, custom_x: float = INF) -> int:
+	if sim == null or not sim.heroes.has(hero_id):
+		return -1
+	var eff_side: int = clampi(side, 0, 1)
+	var eff_lane: int = clampi(lane, 0, sim.lanes.size() - 1)
+	var eff_star: int = clampi(star_lv, 1, 3)
+	var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+	var spawn_x: float = float(board.get("spawnX", 12.0)) * 0.72
+	var eff_x: float = custom_x if not is_inf(custom_x) else ((-1.0 if eff_side == 0 else 1.0) * spawn_x)
+
+	var base: Dictionary = sim.heroes[hero_id] as Dictionary
+	var combat_cfg: Dictionary = sim.gameplay.get("combat", {}) as Dictionary
+	var lvl: int = Session.get_card_level(hero_id) if (eff_side == 0 and Session != null) else 1
+	var lv_mult: float = 1.0 + float(lvl - 1) * float(combat_cfg.get("levelGrowth", 0.05))
+	var stars_cfg: Dictionary = sim.arena.get("stars", {}) as Dictionary
+	var hp_mults: Array = stars_cfg.get("health", [1.0, 1.8, 3.24]) as Array
+	var atk_mults: Array = stars_cfg.get("attack", [1.0, 1.75, 3.0]) as Array
+	var hp_m: float = float(hp_mults[eff_star - 1]) if (eff_star - 1) < hp_mults.size() else pow(1.8, float(eff_star - 1))
+	var atk_m: float = float(atk_mults[eff_star - 1]) if (eff_star - 1) < atk_mults.size() else pow(1.75, float(eff_star - 1))
+
+	var scaled_hp: float = float(base.get("hp", 100.0)) * lv_mult * hp_m
+	var scaled_atk: float = float(base.get("attack", 15.0)) * lv_mult * atk_m
+	var new_id: int = sim.next_id
+	sim.next_id += 1
+
+	var u: Dictionary = {
+		"id": new_id,
+		"heroId": hero_id,
+		"side": eff_side,
+		"lane": eff_lane,
+		"x": eff_x,
+		"previousX": eff_x,
+		"hp": scaled_hp,
+		"maxHp": scaled_hp,
+		"shield": 0.0,
+		"attack": scaled_atk,
+		"range": float(base.get("range", 1.5)),
+		"speed": float(base.get("speed", 2.0)),
+		"attackCd": 0.25,
+		"skillCd": 0.75,
+		"slowUntil": 0.0,
+		"slowFactor": 1.0,
+		"stunUntil": 0.0,
+		"born": sim.time,
+		"attackAt": -10.0,
+		"skillAt": -10.0,
+		"state": "move",
+		"star": eff_star,
+		"baseMaxHp": scaled_hp,
+		"baseAttack": scaled_atk,
+	}
+	sim.units.append(u)
+	if sim.has_arena:
+		SynergySystem.update_field_synergies(sim)
+		u["shield"] = sim.buff(eff_side, hero_id, "shield", 0.0)
+
+	if eff_side == 0:
+		deploy_counts[hero_id] = int(deploy_counts.get(hero_id, 0)) + 1
+		max_star_by_hero[hero_id] = maxi(int(max_star_by_hero.get(hero_id, 1)), eff_star)
+		highest_star = maxi(highest_star, eff_star)
+		if Session != null and (QA == null or not QA.active):
+			Session.bump_quest_stat("sandboxTested", 1)
+
+	sim.emit({ "type": "spawn", "side": eff_side, "lane": eff_lane, "x": eff_x, "heroId": hero_id })
+	if eff_star >= 2:
+		sim.emit({
+			"type": "merge",
+			"side": eff_side,
+			"lane": eff_lane,
+			"x": eff_x,
+			"toX": eff_x,
+			"heroId": hero_id,
+			"value": eff_star,
+			"targetId": new_id,
+		})
+	_consume_events()
+	sync_views(1.0)
+	state_changed.emit()
+	return new_id
+
+
+func sandbox_spawn_dummy(lane: int = 1) -> int:
+	var uid: int = sandbox_spawn_hero(1, "brann", 3, lane, 2.8)
+	if uid < 0 or sim == null:
+		return -1
+	for u: Dictionary in sim.units:
+		if int(u.get("id", -1)) == uid:
+			u["hp"] = 5000.0
+			u["maxHp"] = 5000.0
+			u["baseMaxHp"] = 5000.0
+			u["speed"] = 0.0
+			u["attack"] = 0.0
+			u["baseAttack"] = 0.0
+			u["skillCd"] = 9999.0
+			break
+	sync_views(1.0)
+	state_changed.emit()
+	toast.emit("🪵 Đã đặt Cọc Thử Đam (5000 Máu) tại làn %d!" % (lane + 1))
+	return uid
+
+
+func sandbox_cast_spell(side: int, spell_id: String, lane: int = 1, x: float = 4.5) -> void:
+	if sim == null:
+		return
+	var spells_cfg: Dictionary = sim.gameplay.get("spells", {}) as Dictionary
+	if not spells_cfg.has(spell_id):
+		return
+	var s: Dictionary = spells_cfg[spell_id] as Dictionary
+	var warn: float = float(s.get("warning", 0.3))
+	var dur: float = float(s.get("duration", 1.5))
+	sim.event_id += 1
+	sim.spell_zones.append({
+		"id": sim.event_id,
+		"spellId": str(s.get("id", spell_id)),
+		"side": side,
+		"lane": clampi(lane, 0, sim.lanes.size() - 1),
+		"x": x,
+		"starts": sim.time + warn,
+		"ends": sim.time + warn + dur,
+	})
+	sim.emit({
+		"type": "skill",
+		"side": side,
+		"lane": clampi(lane, 0, sim.lanes.size() - 1),
+		"x": x,
+		"label": str(s.get("name", spell_id)),
+	})
+	_consume_events()
+	sync_views(1.0)
+	state_changed.emit()
+
+
+func sandbox_reset_structures(announce: bool = true) -> void:
+	if sim == null:
+		return
+	sim.phase = "playing"
+	sim.winner = null
+	_ended_reported = false
+	sim.cores[0] = sim.max_core
+	sim.cores[1] = sim.max_core
+	var tower_hp: float = float(sim.rules.get("towerHp", 400.0))
+	for t: Dictionary in sim.towers:
+		t["hp"] = tower_hp
+		t["maxHp"] = tower_hp
+		t["cooldown"] = 0.0
+	sync_views(1.0)
+	state_changed.emit()
+	if announce:
+		toast.emit("🏰 Đã hồi đầy 100% máu toàn bộ Trụ & Thành!")
+
+
+func sandbox_clear_units() -> void:
+	if sim == null:
+		return
+	sim.units.clear()
+	sim.spell_zones.clear()
+	hero_damage.clear()
+	hero_skills.clear()
+	deploy_counts.clear()
+	max_star_by_hero.clear()
+	_clear_unit_views()
+	if vfx != null:
+		vfx.clear_all_spell_zones()
+	if sim.has_arena:
+		SynergySystem.update_field_synergies(sim)
+	sync_views(1.0)
+	state_changed.emit()
+	toast.emit("🧹 Đã dọn sạch chiến trường & đặt lại bảng DPS!")
+
+
+func sandbox_toggle_ai() -> bool:
+	if sim == null:
+		return false
+	sim.ai_enabled = not sim.ai_enabled
+	toast.emit("🤖 AI Đối Thủ: %s" % ("ĐANG BẬT" if sim.ai_enabled else "ĐÃ TẮT"))
+	return sim.ai_enabled
 

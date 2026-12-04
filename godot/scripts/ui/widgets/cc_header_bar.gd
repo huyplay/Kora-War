@@ -20,6 +20,9 @@ var gold_count: int = 7250
 var left_btn: Button
 var gems_btn: Button
 var gold_btn: Button
+var _pulse_kind: String = ""
+var _pulse_alpha: float = 0.0
+var _pulse_tw: Tween = null
 
 
 func _init(p_subscreen: bool = false, p_title: String = "Chiến Tướng") -> void:
@@ -70,15 +73,20 @@ func _ready() -> void:
 		gold_pressed.emit()
 	)
 	add_child(gold_btn)
+	if Session != null and not Session.stats_changed.is_connected(_on_session_stats_changed):
+		Session.stats_changed.connect(_on_session_stats_changed)
 	_layout_buttons()
 
 
+func _on_session_stats_changed() -> void:
+	refresh_from_session(center_title if is_subscreen else "")
+
+
 func refresh_from_session(override_title: String = "") -> void:
-	if override_title != "":
-		center_title = override_title
-	elif Session != null:
+	if Session != null:
 		var d: Dictionary = Session.save_data
-		center_title = str(d.get("playerName", "Chiến Tướng"))
+		if override_title == "":
+			center_title = str(d.get("playerName", "Chiến Tướng"))
 		var wins: int = int(d.get("wins", 0))
 		var losses: int = int(d.get("losses", 0))
 		trophy_count = maxi(0, 1212 + wins * 28 - losses * 16)
@@ -89,7 +97,34 @@ func refresh_from_session(override_title: String = "") -> void:
 		xp_ratio = float(cur_xp) / 3000.0
 		gems_count = int(d.get("gems", 455))
 		gold_count = int(d.get("gold", 7320))
+	if override_title != "":
+		center_title = override_title
 	queue_redraw()
+
+
+func gold_target_pos() -> Vector2:
+	return global_position + (gold_btn.position + gold_btn.size * 0.35 if gold_btn != null else Vector2(_effective_w() - 140.0, 28.0))
+
+
+func gems_target_pos() -> Vector2:
+	return global_position + (gems_btn.position + gems_btn.size * 0.35 if gems_btn != null else Vector2(_effective_w() - 295.0, 28.0))
+
+
+func xp_target_pos() -> Vector2:
+	return global_position + Vector2(165.0, 28.0)
+
+
+func pulse_well(kind: String) -> void:
+	_pulse_kind = kind
+	_pulse_alpha = 1.0
+	refresh_from_session(center_title if is_subscreen else "")
+	if _pulse_tw != null and _pulse_tw.is_valid():
+		_pulse_tw.kill()
+	_pulse_tw = create_tween()
+	_pulse_tw.tween_method(func(v: float) -> void:
+		_pulse_alpha = v
+		queue_redraw()
+	, 1.0, 0.0, 0.28)
 
 
 func _effective_w() -> float:
@@ -245,6 +280,12 @@ func _draw() -> void:
 	var gems_r: Rect2 = Rect2(gold_r.position.x - slot_w - 28.0, 14.0, slot_w - 4.0, 33.0)
 	_draw_currency_slot(gems_r, str(gems_count), true, f_bold)
 	_draw_currency_slot(gold_r, _format_num(gold_count), false, f_bold)
+
+	if _pulse_alpha > 0.02:
+		var p_rect: Rect2 = gold_r if _pulse_kind == "gold" else (gems_r if _pulse_kind == "gem" else Rect2(pad_x + 76.0, 14.0, 166.0, 32.0))
+		var p_col: Color = Color("#FDE047") if _pulse_kind == "gold" else (Color("#4ADE80") if _pulse_kind == "gem" else Color("#C084FC"))
+		p_col.a = _pulse_alpha * 0.85
+		draw_rect(p_rect.grow(4.0 * (1.2 - _pulse_alpha * 0.5)), p_col, false, 3.2)
 
 
 func _draw_currency_slot(r: Rect2, txt: String, is_gem: bool, f_bold: Font) -> void:

@@ -56,6 +56,23 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	sess.call("load_save", test_path)
 	t.assert_eq(int((sess.get("save_data") as Dictionary).get("wins", 0)), prev_wins + 1, "session: recovers from .bak when main save is corrupted")
 
+	# Daily Quests & Achievements loop + Procedural SFX synthesis verification
+	var q_cat: Array = sess.call("get_quests_catalog") as Array
+	t.assert_eq(q_cat.size(), 10, "quests: catalog contains 5 daily + 5 achievements")
+	var pre_claimable: int = int(sess.call("claimable_quest_count"))
+	t.assert_true(pre_claimable >= 2, "quests: completed quests ready to claim")
+	var pre_gold: int = int((sess.get("save_data") as Dictionary).get("gold", 0))
+	var claim_res: Dictionary = sess.call("claim_quest", "ac_merge3_1") as Dictionary
+	t.assert_true(not claim_res.is_empty(), "quests: claim ac_merge3_1 succeeds after 3-star match")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), pre_gold + 1000, "quests: claiming ac_merge3_1 awards +1000 gold")
+	t.assert_true((sess.call("claim_quest", "ac_merge3_1") as Dictionary).is_empty(), "quests: duplicate claim rejected idempotently")
+
+	var ab: Node = tree.root.get_node_or_null("AudioBus")
+	if ab != null:
+		for sfx_k: String in ["chest_rumble", "chest_burst", "card_flip", "card_reveal_legendary", "anvil_strike", "hero_ascend", "coin_fly", "quest_claim"]:
+			var wav: AudioStreamWAV = ab.call("synthesize_sfx_preview", sfx_k) as AudioStreamWAV
+			t.assert_true(wav != null and wav.data.size() > 2000, "audio: synthesized %s PCM buffer valid" % sfx_k)
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

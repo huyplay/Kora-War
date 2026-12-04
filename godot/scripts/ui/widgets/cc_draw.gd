@@ -477,39 +477,57 @@ static func draw_chest(ci: CanvasItem, rect: Rect2, tier: String = "silver") -> 
 	ci.draw_polyline(close_polyline(base_pts), Color("#09070F"), 1.6, true)
 
 
-static func draw_open_chest_rays(ci: CanvasItem, rect: Rect2) -> void:
-	# Dramatic Castle Crush Open Chest shooting magenta-gold light rays upward!
-	var c: Vector2 = Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.54)
+static func draw_open_chest_rays(ci: CanvasItem, rect: Rect2, phase_rad: float = 0.0) -> void:
+	# Dramatic Castle Crush Open Chest shooting rotating magenta-gold volumetric rays & floating coins!
+	var c: Vector2 = Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.56)
+	# Rotating golden halo wheel behind open chest
+	for k_ray: int in range(10):
+		var a_rot: float = phase_rad + float(k_ray) * TAU / 10.0
+		var r_rot: float = rect.size.y * 0.62
+		var rw: float = 0.11
+		var rot_tri: PackedVector2Array = PackedVector2Array([
+			c + Vector2(0.0, -8.0),
+			c + Vector2(0.0, -8.0) + Vector2(cos(a_rot - rw), sin(a_rot - rw)) * r_rot,
+			c + Vector2(0.0, -8.0) + Vector2(cos(a_rot + rw), sin(a_rot + rw)) * r_rot,
+		])
+		ci.draw_colored_polygon(rot_tri, Color(1.0, 0.86, 0.32, 0.13))
+
 	# Volumetric light rays fanning upward
 	for i: int in range(-3, 4):
-		var ang: float = -PI * 0.5 + float(i) * 0.22
-		var r_len: float = rect.size.y * (0.95 if i % 2 == 0 else 0.72)
-		var w_ang: float = 0.09
+		var sway: float = sin(phase_rad * 1.8 + float(i)) * 0.03
+		var ang: float = -PI * 0.5 + float(i) * 0.22 + sway
+		var r_len: float = rect.size.y * (0.98 if i % 2 == 0 else 0.76)
+		var w_ang: float = 0.095
 		var ray: PackedVector2Array = PackedVector2Array([
 			c,
 			c + Vector2(cos(ang - w_ang), sin(ang - w_ang)) * r_len,
 			c + Vector2(cos(ang + w_ang), sin(ang + w_ang)) * r_len,
 		])
-		draw_grad_poly(ci, ray, Color(1.0, 0.55, 0.98, 0.0), Color(1.0, 0.85, 0.98, 0.45))
+		draw_grad_poly(ci, ray, Color(1.0, 0.75, 0.28, 0.0), Color(1.0, 0.85, 0.98, 0.48))
 
 	var x0: float = rect.position.x + rect.size.x * 0.14
 	var x1: float = rect.end.x - rect.size.x * 0.14
 	var ym: float = c.y
 	var y1: float = rect.end.y - 4.0
 
-	# Tilted open lid behind glow
+	# Tilted open lid behind glow with iron bands
 	var lid: PackedVector2Array = PackedVector2Array([
 		Vector2(x0 + 4.0, ym),
-		Vector2(x0 - 4.0, rect.position.y + rect.size.y * 0.16),
-		Vector2(x1 + 4.0, rect.position.y + rect.size.y * 0.16),
+		Vector2(x0 - 6.0, rect.position.y + rect.size.y * 0.16),
+		Vector2(x1 + 6.0, rect.position.y + rect.size.y * 0.16),
 		Vector2(x1 - 4.0, ym),
 	])
 	draw_grad_poly(ci, lid, Color("#92400E"), Color("#F97316"))
-	ci.draw_polyline(close_polyline(lid), Color("#CBD5E1"), 3.0, true)
+	ci.draw_polyline(close_polyline(lid), Color("#FDE047"), 3.0, true)
 
-	# Glowing magenta-white treasure core inside open mouth
-	ci.draw_circle(c + Vector2(0, -6), rect.size.x * 0.28, Color(0.95, 0.35, 0.98, 0.55))
-	ci.draw_circle(c + Vector2(0, -2), rect.size.x * 0.18, Color(1.0, 0.96, 1.0, 0.92))
+	# Glowing magenta-gold treasure core + erupting coins & emeralds inside open mouth!
+	ci.draw_circle(c + Vector2(0, -8), rect.size.x * 0.30, Color(0.98, 0.45, 0.95, 0.55))
+	ci.draw_circle(c + Vector2(0, -3), rect.size.x * 0.20, Color(1.0, 0.97, 0.86, 0.95))
+	var bob1: float = sin(phase_rad * 2.5) * 4.0
+	var bob2: float = cos(phase_rad * 2.8) * 4.5
+	draw_coin_3d(ci, c + Vector2(-22.0, -18.0 + bob1), 9.5)
+	draw_gem_3d(ci, c + Vector2(0.0, -26.0 + bob2), 10.5, Color("#22C55E"))
+	draw_coin_3d(ci, c + Vector2(22.0, -16.0 - bob1), 9.5)
 
 	# Wooden + Silver riveted base in front
 	var base: PackedVector2Array = PackedVector2Array([

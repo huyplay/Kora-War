@@ -400,6 +400,15 @@ func _build_pause_overlay() -> void:
 	resume_btn.pressed.connect(func() -> void: _set_paused(false))
 	vb.add_child(resume_btn)
 
+	var settings_btn: Button = Button.new()
+	settings_btn.text = "CÀI ĐẶT"
+	settings_btn.custom_minimum_size = Vector2(260.0, 56.0)
+	settings_btn.pressed.connect(func() -> void:
+		if Router != null:
+			Router.push_overlay(str(Router.SCENES["settings"]))
+	)
+	vb.add_child(settings_btn)
+
 	var restart_btn: Button = Button.new()
 	restart_btn.text = "CHƠI LẠI"
 	restart_btn.custom_minimum_size = Vector2(260.0, 56.0)
@@ -648,14 +657,14 @@ func _on_restart_pressed() -> void:
 	_set_paused(false)
 	if Session != null:
 		Session.active_battle = null
-	Router.go("battle")
+	Router.go("mulligan")
 
 
 func _on_replay_new_seed() -> void:
 	if Session != null:
 		Session.active_battle = null
 		Session.match_seed += 1
-	Router.go("battle")
+	Router.go("mulligan")
 
 
 func _on_surrender_pressed() -> void:

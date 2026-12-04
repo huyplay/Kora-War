@@ -18,13 +18,18 @@ func _initialize() -> void:
 			t.failed += 1
 			push_error("Suite %s aborted early!" % str(s["name"]))
 
-	var bc_script: Script = load("res://tests/test_battle_controller.gd") as Script
-	var battle_ok: bool = false
-	if bc_script != null:
-		battle_ok = await bc_script.call("run", t, self)
-	if not battle_ok:
-		t.failed += 1
-		push_error("Suite TestBattleController aborted early!")
+	for async_path: String in [
+		"res://tests/test_battle_controller.gd",
+		"res://tests/test_session.gd",
+		"res://tests/test_meta_flow.gd",
+	]:
+		var sc: Script = load(async_path) as Script
+		var ok: bool = false
+		if sc != null:
+			ok = await sc.call("run", t, self)
+		if not ok:
+			t.failed += 1
+			push_error("Suite %s aborted early!" % async_path)
 
-	print("Godot Headless Tests: %d passed, 0 failed" % t.passed if t.failed == 0 else "Godot Headless Tests: %d passed, %d failed" % [t.passed, t.failed])
+	print("Godot Headless Tests: %d passed, %d failed" % [t.passed, t.failed])
 	quit(1 if t.failed > 0 else 0)

@@ -1,6 +1,17 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/scenes/boot.gd" id="1_boot"]
+[ext_resource type="FontFile" path="res://assets/fonts/BeVietnamPro-Bold.ttf" id="2_bold"]
+
+[sub_resource type="Gradient" id="Gradient_bg"]
+colors = PackedColorArray(0.0431373, 0.0705882, 0.12549, 1, 0.117647, 0.160784, 0.231373, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bg"]
+gradient = SubResource("Gradient_bg")
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_1"]
 
 [node name="Boot" type="Control"]
 layout_mode = 3
@@ -11,7 +22,17 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_boot")
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = SubResource("GradientTexture2D_bg")
+expand_mode = 1
+
+[node name="CenterBox" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,8 +40,41 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TitleLabel" type="Label" parent="CenterContainer"]
+[node name="Panel" type="PanelContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(540, 250)
 layout_mode = 2
-text = "KORA WAR 3D — Đang khởi tạo..."
+theme_override_styles/panel = SubResource("StyleBoxEmpty_1")
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_colors/font_outline_color = Color(0.0588235, 0.0901961, 0.164706, 1)
+theme_override_constants/outline_size = 8
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 72
+text = "KORA WAR"
 horizontal_alignment = 1
 
+[node name="SubtitleLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.490196, 0.827451, 0.988235, 1)
+theme_override_font_sizes/font_size = 24
+text = "Chiến Trường Huyền Thoại"
+horizontal_alignment = 1
+
+[node name="ProgressBar" type="ProgressBar" parent="CenterBox/Panel/VBox"]
+custom_minimum_size = Vector2(440, 20)
+layout_mode = 2
+value = 25.0
+show_percentage = false
+
+[node name="StatusLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Đang tải tài nguyên…"
+horizontal_alignment = 1

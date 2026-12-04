@@ -15,6 +15,7 @@ var enemy_arena_deck: Array[String] = []
 var default_card_deck: Array[String] = []
 var enemy_card_deck: Array[String] = []
 var model_bindings: Dictionary = {}
+var preloaded: Dictionary = {}
 var loaded: bool = false
 
 

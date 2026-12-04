@@ -11,9 +11,12 @@ const SCENES: Dictionary = {
 	"mulligan": "res://scenes/mulligan.tscn",
 	"battle": "res://scenes/battle.tscn",
 	"result": "res://scenes/result.tscn",
+	"settings": "res://scenes/settings_popup.tscn",
 }
 
 var current_route: String = "boot"
+var last_requested_route: String = ""
+var suppress_navigation: bool = false
 var _overlay_stack: Array[Control] = []
 var _overlay_layer: CanvasLayer = null
 
@@ -26,6 +29,10 @@ func _ready() -> void:
 
 func go(route_name: String) -> Error:
 	clear_overlays()
+	last_requested_route = route_name
+	if suppress_navigation:
+		current_route = route_name
+		return OK
 	var path: String = str(SCENES.get(route_name, route_name))
 	if not ResourceLoader.exists(path):
 		push_error("Router: missing scene %s" % path)

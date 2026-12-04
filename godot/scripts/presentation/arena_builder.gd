@@ -23,6 +23,7 @@ var _spell_ring_mat: StandardMaterial3D
 var _spell_disc_mat: StandardMaterial3D
 var _spell_target_rings: Array[MeshInstance3D] = []
 var _spell_target_mats: Array[StandardMaterial3D] = []
+var _spell_preview_labels: Array[Label3D] = []
 
 var _holo_root: Node3D = null
 var _holo_model: HeroModel = null
@@ -47,6 +48,7 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_lane_highlights.clear()
 	_spell_target_rings.clear()
 	_spell_target_mats.clear()
+	_spell_preview_labels.clear()
 	_holo_root = null
 	_holo_model = null
 	_holo_hero_id = ""
@@ -355,7 +357,8 @@ func _build_overlays(board: Dictionary) -> void:
 	_spell_disc.material_override = _spell_disc_mat
 	add_child(_spell_disc)
 
-	for ti: int in range(8):
+	var bold_font: Font = ThemeFactory.font_bold()
+	for ti: int in range(16):
 		var tr_mi: MeshInstance3D = MeshInstance3D.new()
 		tr_mi.name = "SpellTargetRing_%d" % ti
 		var ttm: TorusMesh = TorusMesh.new()
@@ -373,6 +376,37 @@ func _build_overlays(board: Dictionary) -> void:
 		add_child(tr_mi)
 		_spell_target_rings.append(tr_mi)
 		_spell_target_mats.append(tmat)
+
+		var plbl: Label3D = Label3D.new()
+		plbl.name = "SpellPreviewLbl_%d" % ti
+		plbl.visible = false
+		plbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		plbl.no_depth_test = true
+		plbl.render_priority = 48
+		plbl.outline_render_priority = 47
+		plbl.outline_size = 11
+		plbl.outline_modulate = Color("#09070F")
+		plbl.font_size = 44
+		plbl.pixel_size = 0.0052
+		if bold_font != null:
+			plbl.font = bold_font
+		var pill: MeshInstance3D = MeshInstance3D.new()
+		pill.name = "PillBg"
+		var pqm: QuadMesh = QuadMesh.new()
+		pqm.size = Vector2(1.8, 0.44)
+		pill.mesh = pqm
+		var pmat: StandardMaterial3D = StandardMaterial3D.new()
+		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		pmat.billboard_keep_scale = true
+		pmat.no_depth_test = true
+		pmat.render_priority = 46
+		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.88)
+		pill.material_override = pmat
+		plbl.add_child(pill)
+		add_child(plbl)
+		_spell_preview_labels.append(plbl)
 
 	_build_holo_preview_nodes()
 
@@ -505,11 +539,77 @@ func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bo
 			var td: Dictionary = targets[i] as Dictionary
 			var tpos: Vector3 = td.get("pos", Vector3.ZERO) as Vector3
 			var friendly: bool = bool(td.get("friendly", false))
+			var lethal: bool = bool(td.get("lethal", false))
+			var struct_kind: String = str(td.get("structure", ""))
+			var t_kind: String = str(td.get("kind", ""))
+			var t_amt: int = int(td.get("amount", 0))
+
 			_spell_target_rings[i].visible = true
 			_spell_target_rings[i].position = Vector3(tpos.x, 0.12, tpos.z)
-			_spell_target_mats[i].albedo_color = Color(0.28, 0.95, 0.55, 0.92) if friendly else Color(1.0, 0.42, 0.22, 0.94)
+			if lethal:
+				_spell_target_rings[i].scale = Vector3(1.22, 0.28, 1.22)
+				_spell_target_mats[i].albedo_color = Color(0.98, 0.20, 0.24, 0.96)
+			elif struct_kind != "":
+				_spell_target_rings[i].scale = Vector3(1.38, 0.25, 1.38)
+				_spell_target_mats[i].albedo_color = Color(0.98, 0.62, 0.18, 0.94)
+			elif friendly:
+				_spell_target_rings[i].scale = Vector3(1.0, 0.25, 1.0)
+				_spell_target_mats[i].albedo_color = Color(0.28, 0.95, 0.55, 0.92)
+			else:
+				_spell_target_rings[i].scale = Vector3(1.0, 0.25, 1.0)
+				_spell_target_mats[i].albedo_color = Color(1.0, 0.42, 0.22, 0.94)
+
+			if i < _spell_preview_labels.size():
+				var plbl: Label3D = _spell_preview_labels[i]
+				var txt: String = ""
+				var lcol: Color = Color.WHITE
+				var y_h: float = 3.25
+				if struct_kind == "tower" and t_amt > 0:
+					txt = "TRỤ -%d" % t_amt
+					lcol = Color("#FB923C")
+					y_h = 3.85
+				elif struct_kind == "core" and t_amt > 0:
+					txt = "LÕI -%d" % t_amt
+					lcol = Color("#FB923C")
+					y_h = 4.95
+				elif t_kind == "damage" and t_amt > 0:
+					if lethal:
+						txt = "-%d\n☠ HẠ GỤC" % t_amt
+						lcol = Color("#FCA5A5")
+						y_h = 2.95
+					else:
+						txt = "-%d" % t_amt
+						lcol = Color("#F87171")
+						y_h = 2.65
+				elif t_kind == "heal" and t_amt > 0:
+					txt = "+%d" % t_amt
+					lcol = Color("#4ADE80")
+					y_h = 2.75
+				elif t_kind == "shield" and t_amt > 0:
+					txt = "KHIÊN +%d" % t_amt
+					lcol = Color("#FDE047")
+					y_h = 2.75
+
+				if txt != "":
+					plbl.visible = true
+					plbl.text = txt
+					plbl.modulate = lcol
+					plbl.position = Vector3(tpos.x, y_h, tpos.z)
+					var pill_n: MeshInstance3D = plbl.get_node_or_null("PillBg") as MeshInstance3D
+					if pill_n != null and pill_n.mesh is QuadMesh:
+						var lines: PackedStringArray = txt.split("\n")
+						var max_len: int = 0
+						for ln: String in lines:
+							max_len = maxi(max_len, ln.length())
+						var pw: float = clampf(float(max_len) * 0.16 + 0.45, 1.15, 3.2)
+						var ph: float = 0.72 if lines.size() >= 2 else 0.42
+						(pill_n.mesh as QuadMesh).size = Vector2(pw, ph)
+				else:
+					plbl.visible = false
 		else:
 			_spell_target_rings[i].visible = false
+			if i < _spell_preview_labels.size():
+				_spell_preview_labels[i].visible = false
 
 
 func hide_spell_preview() -> void:
@@ -520,6 +620,9 @@ func hide_spell_preview() -> void:
 	for r: MeshInstance3D in _spell_target_rings:
 		if r != null:
 			r.visible = false
+	for plbl: Label3D in _spell_preview_labels:
+		if plbl != null:
+			plbl.visible = false
 
 
 func show_hero_preview(

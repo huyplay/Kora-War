@@ -549,23 +549,121 @@ func preview_card(uid: int, world: Vector3) -> Dictionary:
 		var err: String = sim.can_cast(0, cid, lane, cx, uid)
 		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(cid, {}) as Dictionary
 		var rad: float = float(sp_cfg.get("radius", 2.5))
-		var friendly_spell: bool = (cid == "heal" or cid == "shield")
+		var target_mode: String = str(sp_cfg.get("target", "enemy"))
+		var effects_arr: Array = sp_cfg.get("effects", []) as Array
+		var sp_dur: float = float(sp_cfg.get("duration", 0.0))
+		var dot_mult: float = sp_dur if sp_dur > 0.0 else 1.0
+
+		var raw_dmg: float = 0.0
+		var has_dmg: bool = false
+		var heal_eff: Dictionary = {}
+		var shield_eff: Dictionary = {}
+		var first_kind: String = ""
+		for eff_var: Variant in effects_arr:
+			var eff_d: Dictionary = eff_var as Dictionary
+			var ekind: String = str(eff_d.get("kind", ""))
+			if first_kind == "":
+				first_kind = ekind
+			if ekind == "damage":
+				has_dmg = true
+				raw_dmg += float(eff_d.get("amount", 0.0)) * dot_mult
+			elif ekind == "heal":
+				heal_eff = eff_d
+			elif ekind == "shield":
+				shield_eff = eff_d
+
 		var targets: Array[Dictionary] = []
+		var lethal_cnt: int = 0
+		var struct_dmg_total: int = 0
+		var heal_total: int = 0
+		var shield_total: int = 0
 		var lz: float = LaneSpace.LANES[clampi(lane, 0, 2)]
+
 		for u_t: Dictionary in sim.units:
+			if float(u_t.get("hp", 0.0)) <= 0.0:
+				continue
 			if int(u_t.get("lane", -1)) != lane:
 				continue
+			var u_side: int = int(u_t.get("side", 1))
+			var side_ok: bool = (target_mode == "all") or ((u_side == 0) if target_mode == "ally" else (u_side != 0))
+			if not side_ok:
+				continue
 			var ux: float = float(u_t.get("x", 0.0))
-			if absf(ux - cx) <= rad + 0.35:
-				var is_ally: bool = int(u_t.get("side", 1)) == 0
-				if (friendly_spell and is_ally) or (not friendly_spell and not is_ally):
-					targets.append({ "pos": Vector3(ux, 0.0, lz), "friendly": is_ally })
-		if not friendly_spell:
+			if absf(ux - cx) <= rad:
+				var is_ally: bool = (u_side == 0)
+				var t_kind: String = first_kind
+				var t_amt: int = 0
+				var t_lethal: bool = false
+				if has_dmg and not is_ally:
+					t_kind = "damage"
+					t_amt = int(round(raw_dmg))
+					t_lethal = raw_dmg >= (float(u_t.get("hp", 0.0)) + float(u_t.get("shield", 0.0)))
+					if t_lethal:
+						lethal_cnt += 1
+				elif not heal_eff.is_empty() and is_ally:
+					t_kind = "heal"
+					var max_hp: float = float(u_t.get("maxHp", 0.0))
+					var cur_hp: float = float(u_t.get("hp", 0.0))
+					var h_amt: float = float(heal_eff.get("amount", 0.0)) + float(heal_eff.get("percentMaxHp", 0.0)) * max_hp
+					t_amt = int(round(minf(maxf(0.0, max_hp - cur_hp), h_amt)))
+					heal_total += t_amt
+				elif not shield_eff.is_empty() and is_ally:
+					t_kind = "shield"
+					var max_hp_s: float = float(u_t.get("maxHp", 0.0))
+					var cur_sh: float = float(u_t.get("shield", 0.0))
+					var cap_eff: float = INF
+					if shield_eff.has("cap") and shield_eff["cap"] != null:
+						cap_eff = minf(cap_eff, float(shield_eff["cap"]))
+					if shield_eff.has("capPercentMaxHp") and shield_eff["capPercentMaxHp"] != null:
+						cap_eff = minf(cap_eff, float(shield_eff["capPercentMaxHp"]) * max_hp_s)
+					var s_amt: float = float(shield_eff.get("amount", 0.0)) + float(shield_eff.get("percentMaxHp", 0.0)) * max_hp_s
+					var add_s: float = minf(maxf(0.0, cap_eff - cur_sh), s_amt) if not is_inf(cap_eff) else s_amt
+					t_amt = int(round(maxf(0.0, add_s)))
+					shield_total += t_amt
+				targets.append({
+					"pos": Vector3(ux, 0.0, lz),
+					"friendly": is_ally,
+					"kind": t_kind,
+					"amount": t_amt,
+					"lethal": t_lethal,
+					"structure": "",
+				})
+
+		var arena_cfg: Dictionary = sim.gameplay.get("arena", {}) as Dictionary
+		var struct_mult: float = 0.0
+		if sim.has_arena and arena_cfg.has("spellStructureMultiplier") and arena_cfg["spellStructureMultiplier"] != null:
+			struct_mult = float(arena_cfg["spellStructureMultiplier"])
+		if has_dmg and struct_mult > 0.0:
+			var s_dmg: int = int(round(raw_dmg * struct_mult + 1e-4))
 			for tw_t: Dictionary in sim.towers:
-				if int(tw_t.get("side", 0)) == 1 and int(tw_t.get("lane", -1)) == lane and float(tw_t.get("hp", 0.0)) > 0.0:
+				if (
+					int(tw_t.get("side", 0)) == 1
+					and int(tw_t.get("lane", -1)) == lane
+					and float(tw_t.get("hp", 0.0)) > 0.0
+				):
 					var tx: float = float(tw_t.get("x", 9.0))
-					if absf(tx - cx) <= rad + 0.65:
-						targets.append({ "pos": Vector3(tx, 0.0, lz), "friendly": false })
+					if absf(tx - cx) <= rad:
+						struct_dmg_total += s_dmg
+						targets.append({
+							"pos": Vector3(tx, 0.0, lz),
+							"friendly": false,
+							"kind": "damage",
+							"amount": s_dmg,
+							"lethal": false,
+							"structure": "tower",
+						})
+			var core_x: float = float(board.get("coreX", 14.0))
+			if sim.cores[1] > 0.0 and absf(core_x - cx) <= rad:
+				struct_dmg_total += s_dmg
+				targets.append({
+					"pos": Vector3(core_x, 0.0, 0.0),
+					"friendly": false,
+					"kind": "damage",
+					"amount": s_dmg,
+					"lethal": false,
+					"structure": "core",
+				})
+
 		return {
 			"valid": err == "",
 			"lane": lane,
@@ -576,6 +674,13 @@ func preview_card(uid: int, world: Vector3) -> Dictionary:
 			"is_spell": true,
 			"spell_id": cid,
 			"targets": targets,
+			"summary": {
+				"targets": targets.size(),
+				"lethal": lethal_cnt,
+				"structure_dmg": struct_dmg_total,
+				"heal_total": heal_total,
+				"shield_total": shield_total,
+			},
 		}
 	var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
 	var p_lane: int = int(pick_res["lane"])

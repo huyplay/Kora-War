@@ -16,6 +16,8 @@ var ghost_layer: Control = null
 var _dragging_card: CardView = null
 var _dragging_pulse: bool = false
 var _ghost: CardView = null
+var _spell_chip: PanelContainer = null
+var _spell_chip_lbl: Label = null
 var _finger_index: int = -1
 var _origin_pos: Vector2 = Vector2.ZERO
 
@@ -95,6 +97,7 @@ func _update_drag(pos: Vector2) -> void:
 	var over_field: bool = pos.y < hand_top
 
 	if _dragging_pulse:
+		_hide_spell_chip()
 		if over_field and camera_rig != null and arena != null:
 			var world: Variant = camera_rig.screen_to_ground(pos)
 			if world is Vector3:
@@ -115,11 +118,14 @@ func _update_drag(pos: Vector2) -> void:
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.5
 
 	if arena == null or camera_rig == null:
+		_hide_spell_chip()
 		return
 	if over_field:
 		var world: Variant = camera_rig.screen_to_ground(pos)
 		if world is Vector3:
 			_apply_preview(_dragging_card.card_uid, world as Vector3)
+		else:
+			_hide_spell_chip()
 	else:
 		_hide_previews()
 
@@ -138,7 +144,9 @@ func _apply_preview(uid: int, world: Vector3) -> void:
 			valid,
 			res.get("targets", []) as Array,
 		)
+		_show_spell_chip(res)
 	else:
+		_hide_spell_chip()
 		arena.hide_spell_preview()
 		arena.show_deploy_zones(true, valid)
 		var snapped_z: float = LaneSpace.LANES[clampi(lane, 0, 2)]
@@ -219,11 +227,39 @@ func debug_preview(hand_index: int, world: Vector3) -> void:
 
 
 func _hide_previews() -> void:
+	_hide_spell_chip()
 	if arena != null:
 		arena.show_deploy_zones(false)
 		arena.highlight_lane(-1)
 		arena.hide_spell_preview()
 		arena.hide_hero_preview()
+
+
+func _show_spell_chip(res: Dictionary) -> void:
+	if ghost_layer == null or not is_instance_valid(ghost_layer):
+		return
+	if _spell_chip == null or not is_instance_valid(_spell_chip):
+		var built: Dictionary = BattleHud.create_spell_summary_chip()
+		_spell_chip = built["panel"] as PanelContainer
+		_spell_chip_lbl = built["label"] as Label
+		ghost_layer.add_child(_spell_chip)
+	BattleHud.update_spell_summary_chip(_spell_chip, _spell_chip_lbl, res)
+	_spell_chip.visible = true
+	_spell_chip.reset_size()
+	var chip_sz: Vector2 = _spell_chip.get_combined_minimum_size()
+	var anchor_pt: Vector2 = Vector2(640.0, 260.0)
+	if _ghost != null and is_instance_valid(_ghost):
+		var top_inset: float = _ghost.custom_minimum_size.y * 0.5 * (1.0 - _ghost.scale.y)
+		anchor_pt = Vector2(_ghost.position.x + _ghost.custom_minimum_size.x * 0.5, _ghost.position.y + top_inset - 8.0)
+	var vp_sz: Vector2 = ghost_layer.get_viewport_rect().size
+	var cx: float = clampf(anchor_pt.x - chip_sz.x * 0.5, 10.0, maxf(10.0, vp_sz.x - chip_sz.x - 10.0))
+	var cy: float = clampf(anchor_pt.y - chip_sz.y, 10.0, maxf(10.0, vp_sz.y - chip_sz.y - 10.0))
+	_spell_chip.position = Vector2(cx, cy)
+
+
+func _hide_spell_chip() -> void:
+	if _spell_chip != null and is_instance_valid(_spell_chip):
+		_spell_chip.visible = false
 
 
 func _animate_valid_drop_ghost(drop_pos: Vector2, src_cv: CardView, world_pos: Vector3 = Vector3.ZERO) -> void:
@@ -303,6 +339,7 @@ func _spawn_spell_throw_flight(from_pos: Vector2, to_pos: Vector2, accent_col: C
 
 
 func _clear_ghost() -> void:
+	_hide_spell_chip()
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_ghost = null

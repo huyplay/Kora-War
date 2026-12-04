@@ -37,6 +37,10 @@ func _ready() -> void:
 	hud.bind(controller, card_drag, camera_rig, arena)
 	if QA != null and QA.active and QA.scenario == "battle-spell":
 		_trigger_qa_spell_preview()
+	elif QA != null and QA.active and QA.scenario == "battle-spell-preview":
+		_trigger_qa_spell_preview_v15()
+	elif QA != null and QA.active and QA.scenario == "battle-heal-preview":
+		_trigger_qa_heal_preview_v15()
 	elif QA != null and QA.active and QA.scenario == "battle-drag":
 		_trigger_qa_hero_drag_preview()
 	elif QA != null and QA.active and QA.scenario == "battle-vfx":
@@ -147,7 +151,7 @@ func _setup_qa_scenario(scen: String) -> void:
 	if scen in ["battle-boss", "battle-nightmare", "battle-daily", "battle-boss-vfx"]:
 		_setup_qa_campaign_showcase(scen)
 		return
-	if scen in ["battle-spells", "battle-spells-support", "battle-x2"]:
+	if scen in ["battle-spells", "battle-spells-support", "battle-x2", "battle-spell-preview", "battle-heal-preview"]:
 		_setup_qa_v14_showcase(scen)
 		return
 	var p_deck: Array = GameData.default_arena_deck.duplicate()
@@ -249,6 +253,53 @@ func _trigger_qa_spell_preview() -> void:
 	elif not hand.is_empty():
 		controller.sim.mana[0] = 10.0
 		card_drag.debug_preview(0, Vector3(-9.0, 0.0, 0.0))
+
+
+func _trigger_qa_spell_preview_v15() -> void:
+	if controller.sim == null:
+		return
+	var board: Dictionary = controller.sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+	var tower_x: float = float(board.get("towerX", 9.0))
+	var lt_uid: int = _ensure_qa_hand_spell("lightning", 9901)
+	var target_world: Vector3 = Vector3(tower_x - 0.6, 0.0, LaneSpace.LANES[1])
+	_apply_qa_spell_preview_at(lt_uid, target_world)
+
+
+func _trigger_qa_heal_preview_v15() -> void:
+	if controller.sim == null:
+		return
+	var heal_uid: int = _ensure_qa_hand_spell("heal", 9902)
+	var target_world: Vector3 = Vector3(-2.2, 0.0, LaneSpace.LANES[1])
+	_apply_qa_spell_preview_at(heal_uid, target_world)
+
+
+func _ensure_qa_hand_spell(spell_id: String, fallback_uid: int) -> int:
+	if controller.sim == null:
+		return fallback_uid
+	if controller.sim.spell_decks.size() > 0:
+		var sp_deck: Array = controller.sim.spell_decks[0] as Array
+		if not sp_deck.has(spell_id):
+			sp_deck.append(spell_id)
+	for c_var: Variant in controller.sim.hands[0]:
+		var c: Dictionary = c_var as Dictionary
+		if str(c.get("id", "")) == spell_id:
+			return int(c.get("uid", fallback_uid))
+	(controller.sim.hands[0] as Array).append({ "id": spell_id, "uid": fallback_uid })
+	return fallback_uid
+
+
+func _apply_qa_spell_preview_at(uid: int, target_world: Vector3) -> void:
+	var res: Dictionary = controller.preview_card(uid, target_world)
+	if arena != null:
+		arena.show_spell_preview(
+			target_world,
+			float(res.get("radius", 2.5)),
+			res.get("color", Color("#38BDF8")) as Color,
+			bool(res.get("valid", false)),
+			res.get("targets", []) as Array,
+		)
+	if hud != null and hud.has_method("qa_show_spell_preview_summary") and camera_rig != null and camera_rig.cam != null:
+		hud.call("qa_show_spell_preview_summary", res, camera_rig.cam.unproject_position(target_world + Vector3(0.0, 3.1, 0.0)))
 
 
 func _trigger_qa_hero_drag_preview() -> void:
@@ -408,6 +459,8 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			var uid_s: int = int(u_s.get("id", -1))
 			if uid_s == u1 or uid_s == u2 or uid_s == u3:
 				u_s["hp"] = float(u_s.get("maxHp", 100.0)) * 0.55
+			if uid_s == u1 or uid_s == u3:
+				u_s["skillCd"] = 0.05
 		controller.sandbox_cast_spell(0, "heal", 1, -2.2)
 		controller.sandbox_cast_spell(0, "shield", 1, -2.2)
 		# Step 7 ticks (0.35s): past shield (0.25s) and heal (0.30s)
@@ -418,6 +471,50 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
+		controller.sync_views(1.0)
+	elif scen == "battle-spell-preview":
+		for _st3: int in range(40):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		var nyx_uid: int = controller.sandbox_spawn_hero(1, "nyx", 1, 1, 6.8)
+		var brann_uid: int = controller.sandbox_spawn_hero(1, "brann", 2, 1, 8.0)
+		controller.sandbox_spawn_hero(0, "solan", 2, 0, -2.0)
+		for u_sp: Dictionary in sim.units:
+			var uid_sp: int = int(u_sp.get("id", -1))
+			if uid_sp == nyx_uid:
+				u_sp["hp"] = 180.0
+			elif uid_sp == brann_uid:
+				u_sp["hp"] = 500.0
+		_ensure_qa_hand_spell("lightning", 9901)
+		sim.mana[0] = 10.0
+		sim.cooldowns[0].clear()
+		battle_paused = true
+		controller.sync_views(1.0)
+	elif scen == "battle-heal-preview":
+		for _st4: int in range(40):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		var s_uid: int = controller.sandbox_spawn_hero(0, "solan", 3, 1, -2.2)
+		var r_uid: int = controller.sandbox_spawn_hero(0, "seren", 3, 1, -3.7)
+		var b_uid: int = controller.sandbox_spawn_hero(0, "brann", 3, 1, -0.7)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 2.5)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 0, 3.2)
+		for u_hp: Dictionary in sim.units:
+			var uid_hp: int = int(u_hp.get("id", -1))
+			if uid_hp == s_uid or uid_hp == r_uid or uid_hp == b_uid:
+				u_hp["hp"] = float(u_hp.get("maxHp", 100.0)) * 0.55
+		_ensure_qa_hand_spell("heal", 9902)
+		sim.mana[0] = 10.0
+		sim.cooldowns[0].clear()
+		battle_paused = true
 		controller.sync_views(1.0)
 	elif scen == "battle-x2":
 		# Deterministically advance to t >= 125.0s (2520 ticks) while keeping cores alive

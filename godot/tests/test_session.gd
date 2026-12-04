@@ -79,6 +79,15 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			t.assert_true(wav != null and wav.data.size() > 2000, "audio: synthesized %s PCM buffer valid" % sfx_k)
 		var wav_tick: AudioStreamWAV = ab.call("synthesize_sfx_preview", "count_tick") as AudioStreamWAV
 		t.assert_true(wav_tick != null and wav_tick.data.size() > 500, "audio: synthesized count_tick PCM buffer valid")
+		var bgm0: AudioStreamWAV = ab.call("build_bgm_preview", 0) as AudioStreamWAV
+		var bgm1: AudioStreamWAV = ab.call("build_bgm_preview", 1) as AudioStreamWAV
+		var bgm2: AudioStreamWAV = ab.call("build_bgm_preview", 2) as AudioStreamWAV
+		t.assert_true(bgm0 != null and bgm0.data.size() > 10000, "audio: BGM preview intensity 0 PCM buffer valid")
+		t.assert_true(bgm1 != null and bgm1.data.size() > 10000, "audio: BGM preview intensity 1 PCM buffer valid")
+		t.assert_true(bgm2 != null and bgm2.data.size() > 10000, "audio: BGM preview intensity 2 PCM buffer valid")
+		t.assert_true(bgm1 != null and bgm0 != null and bgm1.data != bgm0.data, "audio: BGM intensity 1 differs from intensity 0")
+		t.assert_true(bgm2 != null and bgm0 != null and bgm2.data != bgm0.data, "audio: BGM intensity 2 differs from intensity 0")
+		t.assert_true(bgm1 != null and bgm2 != null and bgm1.data != bgm2.data, "audio: BGM intensity 1 differs from intensity 2")
 
 	# 3-Deck Slot Migration, Isolation & Meta Presets Validation
 	var presets: Array = sess.call("get_meta_presets") as Array

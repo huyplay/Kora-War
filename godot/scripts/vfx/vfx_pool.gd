@@ -27,6 +27,7 @@ var _burst_pool: Array[CPUParticles3D] = []
 var _dust_pool: Array[CPUParticles3D] = []
 var _soul_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
+var _active_callouts: Array[Dictionary] = []
 
 var _bold_font: Font = null
 var _sh_slash: Shader = null
@@ -421,7 +422,24 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.font_size = 46
 	lbl.pixel_size = 0.0052
-	lbl.position = pos + Vector3(0.0, y_offset, 0.0)
+
+	var now_ms: int = Time.get_ticks_msec()
+	var kept_callouts: Array[Dictionary] = []
+	var overlap_count: int = 0
+	var p2: Vector2 = Vector2(pos.x, pos.z)
+	for c_rec: Dictionary in _active_callouts:
+		var age_ms: int = now_ms - int(c_rec.get("time_ms", 0))
+		if age_ms <= 650:
+			kept_callouts.append(c_rec)
+			var cp: Vector3 = c_rec.get("pos", Vector3.ZERO) as Vector3
+			if age_ms <= 600 and p2.distance_to(Vector2(cp.x, cp.z)) <= 1.6:
+				overlap_count += 1
+	var level: int = clampi(overlap_count, 0, 3)
+	kept_callouts.append({ "pos": pos, "time_ms": now_ms, "level": level })
+	_active_callouts = kept_callouts
+	var eff_y: float = y_offset + 0.42 * float(level)
+
+	lbl.position = pos + Vector3(0.0, eff_y, 0.0)
 	lbl.scale = Vector3.ONE * 0.55
 
 	var pill: MeshInstance3D = lbl.get_node_or_null("PillBg") as MeshInstance3D

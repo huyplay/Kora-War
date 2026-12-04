@@ -271,5 +271,22 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
 3. **Đồng Bộ Hiển Thị Chỉ Số Phép `Arena v2` (`DeckBuilder` + `CardTooltip` + `GameData`):**
    - `CardTooltip` và `DeckBuilder` đọc trực tiếp `GameData.arena_spell(id)` (đã gộp đè `gameplay.arena.spells`), hiển thị đúng thông số mới (`60 + 30% HP tối đa`, `330 sát thương · 35% trụ/lõi`, `70/s × 3s · 35% trụ/lõi`, v.v.) và thu gọn hàng danh sách bộ bài để dòng thứ 7 hiển thị trọn vẹn ở `1280×720`.
 
+---
+
+## 15. Dự Báo Tác Động Phép Khi Kéo Thả, Nhạc Nền Thích Ứng & Xếp Chồng Nhãn Kỹ Năng (`v15`)
+
+1. **Dự Báo Sát Thương / Hồi Máu / Khiên Trực Quan Khi Ngắm Phép (`BattleController` + `ArenaBuilder` + `CardDrag` + `BattleHUD`):**
+   - `BattleController.preview_card()` tính đọc-only sát thương dự kiến khớp `core/` (cộng dồn DoT `damage × duration`, sát thương `35%` lên Trụ và Lõi chính đối phương trong bán kính, hồi máu kẹp trần máu thiếu, khiên kẹp `min(cap, capPercentMaxHp × maxHp)`), đồng thời trả về từ điển `summary` (`targets`, `lethal`, `structure_dmg`, `heal_total`, `shield_total`).
+   - `ArenaBuilder` dựng sẵn pool `Label3D` billboarded (`render_priority = 48`) + `PillBg` (`46`) trên từng mục tiêu: `-330` hoặc `-330 / ☠ HẠ GỤC` kèm vòng đỏ nhấp nháy ở tướng địch đủ kết liễu, `TRỤ -116` / `LÕI -116` cam-vàng trên công trình, `+HP` lục trên đồng minh và `KHIÊN +X` vàng.
+   - `CardDrag` hiển thị chip tóm tắt phía trên thẻ ma (ví dụ `"3 mục tiêu · 1 hạ gục · Trụ -116"`, `"3 đồng minh · Hồi +1919"`, hoặc báo đỏ lý do lỗi khi không hợp lệ), và tự ẩn ngay khi rời sân hoặc kéo thẻ tướng.
+
+2. **Nhạc Nền Chiến Đấu Thích Ứng Theo Pha & Quá Tải (`AudioBus` + `BattleHUD`):**
+   - `AudioBus` bổ sung `_bgm_player_alt` trên bus `BGM` hiện có và `set_bgm_intensity(level)` để chuyển mượt (`~0.8s` crossfade giữ pha phát) giữa `battle` (bình thường), `battle_x2` (nhịp ~`1.25×` kèm arpeggio & trống dồn từ phút thứ 2) và `battle_overtime` (hòa âm trầm căng kèm nhịp tim đập ở giây `180`), chỉ kích hoạt trong trận đấu thật (bỏ qua headless / QA / replay).
+   - Hàm tĩnh `AudioBus.build_bgm_preview(intensity)` cho phép kiểm thử headless sinh và đối chiếu 3 luồng PCM riêng biệt.
+
+3. **Xếp Chồng Nhãn Kỹ Năng `VfxPool.skill_callout`:**
+   - Theo dõi các callout hoạt động trong `650ms`; khi nhiều tướng cạnh nhau (`<= 1.6m`) tung chiêu cách nhau `< 0.6s`, các nhãn mới tự nâng thêm `+0.42m` mỗi tầng (tối đa 3 tầng) để tránh chồng chữ.
+
+
 
 

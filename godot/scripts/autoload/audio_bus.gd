@@ -11,7 +11,10 @@ var _bgm_cache: Dictionary = {}
 var _current_bgm: String = ""
 var _bgm_base_db: float = -10.0
 var _bgm_duck_tw: Tween = null
+var _bgm_xfade_tw: Tween = null
+var _bgm_intensity: int = 0
 var _bgm_player: AudioStreamPlayer
+var _bgm_player_alt: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
 var _last_announce_ms: int = -10000
@@ -39,6 +42,11 @@ func _ready() -> void:
 	_bgm_player.name = "BGMPlayer"
 	_bgm_player.bus = BUS_BGM
 	add_child(_bgm_player)
+
+	_bgm_player_alt = AudioStreamPlayer.new()
+	_bgm_player_alt.name = "BGMPlayerAlt"
+	_bgm_player_alt.bus = BUS_BGM
+	add_child(_bgm_player_alt)
 
 	for i: int in range(12):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -180,12 +188,22 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 	_bgm_base_db = volume_db
 	if _current_bgm == track and _bgm_player.playing:
 		return
+	if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+		_bgm_xfade_tw.kill()
+	if _bgm_player_alt != null and _bgm_player_alt.playing:
+		_bgm_player_alt.stop()
+	var intensity_val: int = 0
+	if track == "battle_x2":
+		intensity_val = 1
+	elif track == "battle_overtime":
+		intensity_val = 2
+	_bgm_intensity = intensity_val
 	var stream: AudioStream = _bgm_cache.get(track, null) as AudioStream
 	if stream == null:
 		if track.begins_with("res://") and ResourceLoader.exists(track):
 			stream = load(track) as AudioStream
 		else:
-			stream = _build_procedural_bgm(track == "battle")
+			stream = _build_procedural_bgm(track.begins_with("battle"), intensity_val)
 		if stream != null:
 			_bgm_cache[track] = stream
 	if stream == null:
@@ -194,6 +212,64 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 	_bgm_player.stream = stream
 	_bgm_player.volume_db = volume_db
 	_bgm_player.play()
+
+
+## Crossfades battle BGM smoothly between normal (0), MANA X2 (1), and overtime (2).
+func set_bgm_intensity(level: int) -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if QA != null and QA.active:
+		return
+	if _bgm_player == null or _bgm_player_alt == null:
+		return
+	var lvl: int = clampi(level, 0, 2)
+	var target_track: String = "battle" if lvl == 0 else ("battle_x2" if lvl == 1 else "battle_overtime")
+	if _current_bgm == target_track and _bgm_player.playing:
+		return
+
+	var stream: AudioStream = _bgm_cache.get(target_track, null) as AudioStream
+	if stream == null:
+		stream = _build_procedural_bgm(true, lvl)
+		if stream != null:
+			_bgm_cache[target_track] = stream
+	if stream == null:
+		return
+
+	if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+		_bgm_xfade_tw.kill()
+
+	var cur_pos: float = _bgm_player.get_playback_position() if _bgm_player.playing else 0.0
+	var was_playing: bool = _bgm_player.playing
+	var old_player: AudioStreamPlayer = _bgm_player
+	var new_player: AudioStreamPlayer = _bgm_player_alt
+	_bgm_player = new_player
+	_bgm_player_alt = old_player
+
+	_current_bgm = target_track
+	_bgm_intensity = lvl
+	new_player.stream = stream
+	if not was_playing:
+		new_player.volume_db = _bgm_base_db
+		new_player.play()
+		return
+
+	new_player.volume_db = -40.0
+	new_player.play()
+	var new_len: float = stream.get_length()
+	if new_len > 0.05:
+		new_player.seek(fmod(cur_pos, new_len))
+
+	_bgm_xfade_tw = create_tween().set_parallel(true)
+	_bgm_xfade_tw.tween_property(old_player, "volume_db", -40.0, 0.80).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bgm_xfade_tw.tween_property(new_player, "volume_db", _bgm_base_db, 0.80).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bgm_xfade_tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(old_player):
+			old_player.stop()
+	)
+
+
+static func build_bgm_preview(intensity: int) -> AudioStream:
+	return _build_procedural_bgm(true, intensity)
 
 
 static func synthesize_sfx_preview(kind: String) -> AudioStreamWAV:
@@ -429,24 +505,67 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 
-static func _build_procedural_bgm(combat: bool) -> AudioStreamWAV:
+static func _build_procedural_bgm(combat: bool, intensity: int = 0) -> AudioStreamWAV:
 	var mix_rate: int = 11025
 	var duration_s: int = 4
 	var total_samples: int = mix_rate * duration_s
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(total_samples * 2)
-	var freqs: Array[float] = [146.83, 220.0, 293.66, 349.23] if combat else [130.81, 196.0, 246.94, 329.63]
+	var lvl: int = clampi(intensity, 0, 2) if combat else 0
+	var freqs: Array[float] = []
+	if combat:
+		freqs = [146.83, 220.0, 293.66, 349.23]
+	else:
+		freqs = [130.81, 196.0, 246.94, 329.63]
+	var arp_x2: Array[float] = [293.66, 349.23, 440.0, 587.33]
+	var tense_a: Array[float] = [146.83, 174.61, 207.65, 277.18]
+	var tense_b: Array[float] = [138.59, 164.81, 220.0, 261.63]
+	var noise_seed: int = 135791
 	for i: int in range(total_samples):
 		var t: float = float(i) / float(mix_rate)
-		# Exact integer cycles over 4.0s for click-free loop
-		var lfo: float = 0.72 + 0.28 * sin(TAU * (2.0 if combat else 0.5) * t / float(duration_s))
-		var pulse: float = (0.65 + 0.35 * maxf(0.0, sin(TAU * 8.0 * t / float(duration_s)))) if combat else 1.0
+		var norm_t: float = float(i) / float(total_samples)
+		noise_seed = int((noise_seed * 1103515245 + 12345) & 0x7fffffff)
+		var wn: float = (float(noise_seed % 65536) / 32768.0) - 1.0
 		var s: float = 0.0
-		for fi: int in range(freqs.size()):
-			var cyc: float = round(freqs[fi] * float(duration_s))
-			var w: float = 0.36 / float(fi + 1)
-			s += sin(TAU * cyc * (float(i) / float(total_samples))) * w
-		var val: int = clampi(int(round(s * lfo * pulse * 9500.0)), -32767, 32767)
+		if not combat or lvl == 0:
+			# Exact integer cycles over 4.0s for click-free loop
+			var lfo: float = 0.72 + 0.28 * sin(TAU * (2.0 if combat else 0.5) * norm_t)
+			var pulse: float = (0.65 + 0.35 * maxf(0.0, sin(TAU * 8.0 * norm_t))) if combat else 1.0
+			for fi: int in range(freqs.size()):
+				var cyc: float = round(freqs[fi] * float(duration_s))
+				var w: float = 0.36 / float(fi + 1)
+				s += sin(TAU * cyc * norm_t) * w
+			s *= lfo * pulse
+		elif lvl == 1:
+			# MANA X2: ~1.25x tempo (10 beats/4s), energetic arpeggio + driving percussion layer
+			var lfo1: float = 0.76 + 0.24 * sin(TAU * 2.5 * norm_t)
+			var pulse1: float = 0.68 + 0.32 * maxf(0.0, sin(TAU * 10.0 * norm_t))
+			for fi: int in range(freqs.size()):
+				var cyc1: float = round(freqs[fi] * float(duration_s))
+				s += sin(TAU * cyc1 * norm_t) * (0.30 / float(fi + 1))
+			var step_idx: int = int(floor(norm_t * 20.0)) % arp_x2.size()
+			var step_t: float = fmod(t, 0.20)
+			var arp_cyc: float = round(arp_x2[step_idx] * float(duration_s))
+			s += sin(TAU * arp_cyc * norm_t) * exp(-step_t * 14.0) * 0.28
+			var beat_t1: float = fmod(t, 0.40)
+			var kick1: float = sin(TAU * lerpf(110.0, 46.0, clampf(beat_t1 / 0.14, 0.0, 1.0)) * beat_t1) * exp(-beat_t1 * 18.0) * 0.42
+			var hat_t1: float = fmod(t + 0.20, 0.40)
+			var hat1: float = wn * exp(-hat_t1 * 48.0) * 0.22
+			s = s * lfo1 * pulse1 + kick1 + hat1
+		else:
+			# Overtime: darker minor/tense harmonic progression + unmistakable low heartbeat pulse
+			var bar_b: bool = fmod(t, 2.0) >= 1.0
+			var chord: Array[float] = tense_b if bar_b else tense_a
+			var lfo2: float = 0.74 + 0.26 * sin(TAU * 3.0 * norm_t)
+			for fi: int in range(chord.size()):
+				var cyc2: float = round(chord[fi] * float(duration_s))
+				s += sin(TAU * cyc2 * norm_t) * (0.28 / float(fi + 1))
+			s *= lfo2
+			var hb_t: float = fmod(t, 1.0)
+			var lub: float = sin(TAU * 52.0 * hb_t) * exp(-pow((hb_t - 0.08) / 0.045, 2.0)) * 0.62
+			var dub: float = sin(TAU * 42.0 * hb_t) * exp(-pow((hb_t - 0.26) / 0.055, 2.0)) * 0.48
+			s += lub + dub
+		var val: int = clampi(int(round(s * 9500.0)), -32767, 32767)
 		bytes.encode_s16(i * 2, val)
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS

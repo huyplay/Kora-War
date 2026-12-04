@@ -75,6 +75,9 @@ var _mana_gems: Array[CcManaCrystal] = []
 var _last_pacing_id: String = ""
 var _last_phase_pill_id: String = ""
 var _is_double_mana_phase: bool = false
+var _last_bgm_intensity: int = -1
+var _qa_spell_chip: PanelContainer = null
+var _qa_spell_chip_lbl: Label = null
 var _hand_cards: Array[CardView] = []
 var _pulse_btn: Button
 var _deck_status_lbl: Label
@@ -275,6 +278,7 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 	_last_pacing_id = ""
 	_last_phase_pill_id = ""
 	_is_double_mana_phase = false
+	_last_bgm_intensity = -1
 	_last_known_kills = int(controller.sim.stats[0].get("kills", 0)) if controller.sim != null else 0
 
 	var is_camp: bool = bool(controller.get("is_campaign"))
@@ -1314,6 +1318,12 @@ func _on_state_changed() -> void:
 			AudioBus.announce("mana_double")
 	_last_pacing_id = phase_id
 
+	var bgm_level: int = 2 if sim.time >= overtime_at else (1 if phase_id == "double" else 0)
+	if AudioBus != null and (QA == null or not QA.active) and not controller.is_replay and not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
+		if bgm_level != _last_bgm_intensity:
+			_last_bgm_intensity = bgm_level
+			AudioBus.set_bgm_intensity(bgm_level)
+
 	# Mana Hexagon + 10 Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
 	var whole: int = int(floor(cur_mana))
@@ -1696,6 +1706,113 @@ static func _format_rate(v: float) -> String:
 		if drop_dot:
 			break
 	return s
+
+
+## Formats spell preview summary payload into Vietnamese chip text + tone ("gold" | "emerald" | "cyan" | "crimson").
+static func format_spell_summary(res: Dictionary) -> Dictionary:
+	if not bool(res.get("valid", false)):
+		var err_txt: String = str(res.get("error", "Không hợp lệ"))
+		return { "text": err_txt if err_txt != "" else "Không hợp lệ", "tone": "crimson" }
+
+	var summary: Dictionary = res.get("summary", {}) as Dictionary
+	var spell_id: String = str(res.get("spell_id", ""))
+	var raw_targets: Variant = res.get("targets", [])
+	var fallback_cnt: int = (raw_targets as Array).size() if raw_targets is Array else 0
+	var targets_cnt: int = int(summary.get("targets", fallback_cnt))
+	var lethal_cnt: int = int(summary.get("lethal", 0))
+	var struct_dmg: int = int(summary.get("structure_dmg", 0))
+	var heal_tot: int = int(summary.get("heal_total", 0))
+	var shield_tot: int = int(summary.get("shield_total", 0))
+
+	if heal_tot > 0 or spell_id == "heal":
+		if targets_cnt <= 0:
+			return { "text": "0 đồng minh trong vùng", "tone": "emerald" }
+		if heal_tot > 0:
+			return { "text": "%d đồng minh · Hồi +%d" % [targets_cnt, heal_tot], "tone": "emerald" }
+		return { "text": "%d đồng minh trong vùng" % targets_cnt, "tone": "emerald" }
+	if shield_tot > 0 or spell_id == "shield":
+		if targets_cnt <= 0:
+			return { "text": "0 đồng minh trong vùng", "tone": "cyan" }
+		if shield_tot > 0:
+			return { "text": "%d đồng minh · Khiên +%d" % [targets_cnt, shield_tot], "tone": "cyan" }
+		return { "text": "%d đồng minh trong vùng" % targets_cnt, "tone": "cyan" }
+
+	if targets_cnt <= 0 and struct_dmg <= 0:
+		return { "text": "0 mục tiêu trong vùng", "tone": "gold" }
+	var parts: Array[String] = []
+	if targets_cnt > 0:
+		parts.append("%d mục tiêu" % targets_cnt)
+	if lethal_cnt > 0:
+		parts.append("%d hạ gục" % lethal_cnt)
+	if struct_dmg > 0:
+		parts.append("Trụ -%d" % struct_dmg)
+	return { "text": " · ".join(parts), "tone": "gold" }
+
+
+static func create_spell_summary_chip() -> Dictionary:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.z_index = 98
+	panel.visible = false
+	var lbl: Label = Label.new()
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_outline_color", Color("#09070F"))
+	lbl.add_theme_constant_override("outline_size", 4)
+	if ThemeFactory.font_bold() != null:
+		lbl.add_theme_font_override("font", ThemeFactory.font_bold())
+	panel.add_child(lbl)
+	return { "panel": panel, "label": lbl }
+
+
+static func update_spell_summary_chip(panel: PanelContainer, lbl: Label, res: Dictionary) -> void:
+	if panel == null or lbl == null:
+		return
+	var fmt: Dictionary = format_spell_summary(res)
+	var tone: String = str(fmt.get("tone", "gold"))
+	lbl.text = str(fmt.get("text", ""))
+	var bg_col: Color = Color("#181228F2")
+	var bd_col: Color = Color("#FACC15")
+	var sh_col: Color = Color("#451A03")
+	var tx_col: Color = Color("#FEF9C3")
+	if tone == "emerald":
+		bg_col = Color("#0D241CF2")
+		bd_col = Color("#34D399")
+		sh_col = Color("#064E3B")
+		tx_col = Color("#D1FAE5")
+	elif tone == "cyan":
+		bg_col = Color("#0D1F2EF2")
+		bd_col = Color("#38BDF8")
+		sh_col = Color("#0C4A6E")
+		tx_col = Color("#E0F2FE")
+	elif tone == "crimson":
+		bg_col = Color("#2A0E14F2")
+		bd_col = Color("#EF4444")
+		sh_col = Color("#450A0A")
+		tx_col = Color("#FECACA")
+	lbl.add_theme_color_override("font_color", tx_col)
+	var sb: StyleBoxFlat = ThemeFactory._bevel_box(bg_col, bd_col, sh_col, 2, 7, 12, 5)
+	panel.add_theme_stylebox_override("panel", sb)
+
+
+## Displays a static spell preview summary chip above screen_pos for QA screenshot capture.
+func qa_show_spell_preview_summary(res: Dictionary, screen_pos: Vector2) -> void:
+	if _qa_spell_chip == null or not is_instance_valid(_qa_spell_chip):
+		var built: Dictionary = create_spell_summary_chip()
+		_qa_spell_chip = built["panel"] as PanelContainer
+		_qa_spell_chip_lbl = built["label"] as Label
+		var host: Control = _ghost_layer if (_ghost_layer != null and is_instance_valid(_ghost_layer)) else self
+		host.add_child(_qa_spell_chip)
+	update_spell_summary_chip(_qa_spell_chip, _qa_spell_chip_lbl, res)
+	_qa_spell_chip.visible = true
+	_qa_spell_chip.reset_size()
+	var chip_sz: Vector2 = _qa_spell_chip.get_combined_minimum_size()
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var cx: float = clampf(screen_pos.x - chip_sz.x * 0.5, 12.0, maxf(12.0, vp_sz.x - chip_sz.x - 12.0))
+	var cy: float = clampf(screen_pos.y - chip_sz.y - 44.0, 12.0, maxf(12.0, vp_sz.y - chip_sz.y - 12.0))
+	_qa_spell_chip.position = Vector2(cx, cy)
 
 
 func _is_live_combat_for_announce() -> bool:

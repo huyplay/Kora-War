@@ -51,8 +51,8 @@ export class RuleModuleStore {
           this.write(scope, config[scope]);
           migrated = true;
         } else {
-          // Explicit upgrade from complete 15-module or 17-module releases. Partial stores still fail.
-          const additions = ['communication', 'presentation', 'arena'].filter(
+          // Explicit upgrade from complete 15-, 17-, or 18-module releases. Partial stores still fail.
+          const additions = ['communication', 'presentation', 'arena', 'meta'].filter(
             (id) => !old.some((m) => m.id === id),
           );
           const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
@@ -167,7 +167,9 @@ export class RuleModuleStore {
       }));
   }
   historicalModules(content: ContentConfig, modules: RuleModuleRecord[]) {
-    const additions = ['communication', 'presentation'];
+    const additions = ['communication', 'presentation', 'arena', 'meta'].filter(
+      (id) => !modules.some((m) => m.id === id),
+    );
     const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
     if (modules.length === previous.length && previous.every((d) => modules.some((m) => m.id === d.id)))
       return [...modules, ...extractRuleModules(content).filter((m) => additions.includes(m.id))];

@@ -63,13 +63,21 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	var origin_badge_key: String = ""
 	var stat_rows: Array[Dictionary] = []
 
+	var forge_cfg: Dictionary = Session.get_forge_config() if Session != null else {}
+	var max_lv: int = int(forge_cfg.get("maxLevel", 20))
+	var lv_growth: float = float(forge_cfg.get("levelStatGrowth", 0.05))
+	var cost_per_mana: int = int(forge_cfg.get("costPerMana", 300))
+	var cost_per_lv: int = int(forge_cfg.get("costPerLevel", 150))
+	var xp_per_mana: int = int(forge_cfg.get("xpPerMana", 50))
 	var cur_lv: int = Session.get_card_level(card_id) if Session != null else 1
-	var lv_mult: float = 1.0 + float(cur_lv - 1) * 0.05
-	var next_mult: float = 1.0 + float(cur_lv) * 0.05
+	var lv_mult: float = 1.0 + float(cur_lv - 1) * lv_growth
+	var next_mult: float = 1.0 + float(cur_lv) * lv_growth
+	var xp_reward: int = cost * xp_per_mana
 
 	if is_sp:
 		var sp: Dictionary = GameData.arena_spell(card_id)
 		cost = int(sp.get("cost", 3))
+		xp_reward = cost * xp_per_mana
 		title_txt = "Cấp %d · %s" % [cur_lv, str(sp.get("name", card_id))]
 		var tier_s: int = CardView.rarity_for_cost(cost)
 		rarity_txt = "%s · Phép Chiến Thuật (Arena v2)" % CardView.rarity_name_vi(tier_s)
@@ -81,11 +89,12 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 			{ "group": "stat", "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost) },
 			{ "group": "stat", "icon": "bow", "label": "Bán kính & Mục tiêu", "value": "%s m · %s" % [str(sp.get("radius", 2.5)), ("Đồng minh" if str(sp.get("target", "enemy")) == "ally" else "Kẻ địch")] },
 			{ "group": "stat", "icon": "cooldown", "label": "Hồi chiêu phép", "value": "%s giây" % str(sp.get("cooldown", 8)) },
-			{ "group": "stat", "icon": "star", "label": "Tinh thông Lò Rèn", "value": "Cấp %d → Cấp %d (+%d XP)" % [cur_lv, cur_lv + 1, cost * 50] },
+			{ "group": "stat", "icon": "star", "label": "Tinh thông Lò Rèn", "value": ("Cấp %d (Tối đa)" % cur_lv) if cur_lv >= max_lv else ("Cấp %d → Cấp %d (+%d XP)" % [cur_lv, cur_lv + 1, xp_reward]) },
 		]
 	else:
 		var h: Dictionary = GameData.get_hero(card_id)
 		cost = int(h.get("cost", 3))
+		xp_reward = cost * xp_per_mana
 		title_txt = "Cấp %d · %s" % [cur_lv, str(h.get("name", card_id))]
 		var tier_h: int = CardView.rarity_for_cost(cost)
 		role_badge_key = str(h.get("role", "vanguard"))
@@ -237,20 +246,23 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 	xp_row.add_child(crown_ic)
 
 	var xp_val: Label = Label.new()
-	xp_val.text = "+%d XP" % (cost * 50)
+	xp_val.text = "+%d XP" % xp_reward
 	xp_val.add_theme_font_size_override("font_size", 20)
 	xp_row.add_child(xp_val)
 
-	var forge_cost: int = cost * 300 + (cur_lv - 1) * 150
-	var can_afford_forge: bool = (Session == null or int(Session.save_data.get("gold", 7320)) >= forge_cost)
-	var forge_btn: CcBevelButton = CcBevelButton.new("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost], "green" if can_afford_forge else "silver", 12.0)
+	var forge_cost: int = cost * cost_per_mana + (cur_lv - 1) * cost_per_lv
+	var at_max_lv: bool = cur_lv >= max_lv
+	var can_afford_forge: bool = (not at_max_lv) and (Session == null or int(Session.save_data.get("gold", 7320)) >= forge_cost)
+	var forge_txt: String = ("ĐÃ ĐẠT CẤP TỐI ĐA (%d)" % max_lv) if at_max_lv else ("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost])
+	var forge_btn: CcBevelButton = CcBevelButton.new(forge_txt, "green" if can_afford_forge else "silver", 12.0)
+	forge_btn.disabled = at_max_lv
 	if can_afford_forge:
 		forge_btn.set_sparkle(true)
 		forge_btn.set_sheen(true)
 	forge_btn.custom_minimum_size = Vector2(226.0, 56.0)
 	forge_btn.add_theme_font_size_override("font_size", 15)
 	forge_btn.pressed.connect(func() -> void:
-		if Session != null and Session.forge_card(card_id, forge_cost, cost * 50):
+		if not at_max_lv and Session != null and Session.forge_card(card_id, forge_cost, xp_reward):
 			var nlv: int = Session.get_card_level(card_id)
 			var card_center: Vector2 = big_card.global_position + big_card.size * 0.5
 			show_for(card_id)
@@ -347,7 +359,8 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 		)
 		var f: Font = ThemeFactory.font_bold()
 		if f != null:
-			var btxt: String = "⚒ THĂNG CẤP RÈN: %s CẤP %d! (+5%% SỨC MẠNH)" % [h_name.to_upper(), new_lv]
+			var growth_pct: int = int(round(float(Session.get_forge_config().get("levelStatGrowth", 0.05) if Session != null else 0.05) * 100.0))
+			var btxt: String = "⚒ THĂNG CẤP RÈN: %s CẤP %d! (+%d%% SỨC MẠNH)" % [h_name.to_upper(), new_lv, growth_pct]
 			hammer_ctrl.draw_string_outline(f, Vector2(ban_r.position.x, ban_r.position.y + 29.0), btxt, HORIZONTAL_ALIGNMENT_CENTER, ban_r.size.x, 16, 5, Color(0.04, 0.03, 0.06, fade))
 			hammer_ctrl.draw_string(f, Vector2(ban_r.position.x, ban_r.position.y + 29.0), btxt, HORIZONTAL_ALIGNMENT_CENTER, ban_r.size.x, 16, Color(1.0, 1.0, 1.0, fade))
 	)

@@ -326,7 +326,11 @@ func _build_ui() -> void:
 	var old_lp: int = int(lp_info["oldLp"])
 	var new_lp: int = int(lp_info["newLp"])
 	var lp_delta: int = int(lp_info["delta"])
-	var xp_gain: int = int(_data.get("xpGain", 120 if is_win else 40))
+	var mr: Dictionary = _match_rewards_meta()
+	var win_cfg: Dictionary = mr.get("win", {}) as Dictionary
+	var loss_cfg: Dictionary = mr.get("loss", {}) as Dictionary
+	var default_xp: int = int(win_cfg.get("xp", 120)) if is_win else int(loss_cfg.get("xp", 40))
+	var xp_gain: int = int(_data.get("xpGain", default_xp))
 	var delta_txt: String = ("+%d" % lp_delta) if lp_delta >= 0 else str(lp_delta)
 	var camp_stars: int = clampi(int(camp_dict.get("stars", 0)), 0, 3)
 	var shield_badge_txt: String = ("%d ★" % camp_stars) if is_campaign else delta_txt
@@ -670,7 +674,8 @@ func _build_ui() -> void:
 
 	if is_campaign:
 		var st_idx_btn: int = int(camp_dict.get("stage", 0))
-		if is_win and camp_mode == "normal" and st_idx_btn + 1 < 10:
+		var total_stages: int = Session.get_campaign_stages().size() if Session != null else 10
+		if is_win and camp_mode == "normal" and st_idx_btn + 1 < total_stages:
 			var next_btn: CcBevelButton = CcBevelButton.new("ẢI TIẾP ▶", "green", 14.0)
 			next_btn.set_sparkle(true)
 			next_btn.custom_minimum_size = Vector2(168.0, 56.0)
@@ -883,8 +888,19 @@ func _animate_hero_bars(bar_anims: Array[Dictionary]) -> void:
 		, 0.0, 1.0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
+static func _match_rewards_meta() -> Dictionary:
+	if GameData != null:
+		var mr: Variant = GameData.meta().get("matchRewards", null)
+		if mr is Dictionary:
+			return mr as Dictionary
+	return {}
+
+
 func _compute_lp_info(is_win: bool) -> Dictionary:
-	var delta: int = int(_data.get("lpDelta", 28 if is_win else -16))
+	var mr: Dictionary = _match_rewards_meta()
+	var win_rp: int = int((mr.get("win", {}) as Dictionary).get("rankPoints", 28))
+	var loss_rp: int = int((mr.get("loss", {}) as Dictionary).get("rankPoints", 16))
+	var delta: int = int(_data.get("lpDelta", win_rp if is_win else -loss_rp))
 	var old_lp: int = -1
 	var new_lp: int = -1
 
@@ -905,7 +921,7 @@ func _compute_lp_info(is_win: bool) -> Dictionary:
 	else:
 		var wins: int = int(Session.save_data.get("wins", 0)) if Session != null else 0
 		var losses: int = int(Session.save_data.get("losses", 0)) if Session != null else 0
-		var base_lp: int = maxi(0, 1212 + wins * 28 - losses * 16)
+		var base_lp: int = maxi(0, 1212 + wins * win_rp - losses * loss_rp)
 		if Session != null and not Session.last_result.is_empty():
 			new_lp = base_lp
 			old_lp = maxi(0, new_lp - delta)

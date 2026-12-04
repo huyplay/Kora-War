@@ -262,6 +262,33 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	sess.call("end_campaign_run")
 	sess.set("daily_day_override", -1)
 
+	# v16 Config-Driven Meta Tests (dynamic overrides in GameData.content["meta"], restored cleanly)
+	var gd_content: Dictionary = gd.get("content") as Dictionary
+	var meta_backup: Dictionary = (gd_content.get("meta", {}) as Dictionary).duplicate(true)
+	var meta_mut: Dictionary = meta_backup.duplicate(true)
+	(meta_mut["matchRewards"]["win"] as Dictionary)["gold"] = 333
+	(meta_mut["chests"] as Dictionary)["readyOpenGems"] = 19
+	(meta_mut["forge"] as Dictionary)["costPerMana"] = 450
+	(meta_mut["campaign"] as Dictionary)["repeatRewardRatio"] = 0.5
+	var mut_quests: Array = meta_mut["quests"] as Array
+	if not mut_quests.is_empty():
+		(mut_quests[5] as Dictionary)["category"] = "achievement"
+	gd_content["meta"] = meta_mut
+
+	var g_pre_mr: int = int((sess.get("save_data") as Dictionary).get("gold", 0))
+	sess.call("record_match_result", 0, [{ "damage": 900.0 }], 2, "solan", 900.0, [])
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), g_pre_mr + 333, "meta: matchRewards.win.gold dynamically awards 333 gold")
+	t.assert_eq(int((sess.call("get_chests_config") as Dictionary).get("readyOpenGems", 0)), 19, "meta: chests.readyOpenGems reflects 19")
+	t.assert_eq(int((sess.call("get_forge_config") as Dictionary).get("costPerMana", 0)), 450, "meta: forge.costPerMana reflects 450")
+	var dyn_q: Array = sess.call("get_quests_catalog") as Array
+	t.assert_eq(str((dyn_q[5] as Dictionary).get("category", "")), "achieve", "meta: quests normalizes 'achievement' -> 'achieve'")
+	sess.call("start_campaign_stage", 0, "normal")
+	var rep_rwd_res: Dictionary = sess.call("record_campaign_result", 0, true, 0.9) as Dictionary
+	t.assert_eq(int((rep_rwd_res.get("rewards", {}) as Dictionary).get("gold", 0)), 125, "meta: campaign.repeatRewardRatio 0.5 awards 125 gold on repeat clear")
+	sess.call("end_campaign_run")
+
+	gd_content["meta"] = meta_backup
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

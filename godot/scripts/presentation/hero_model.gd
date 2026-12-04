@@ -95,11 +95,19 @@ func _process(delta: float) -> void:
 		_gold_feet_ring.rotation.y = -_crown_t * 1.4
 
 
+static func boss_visual_scale() -> float:
+	if GameData == null:
+		return 1.45
+	var camp: Dictionary = GameData.meta().get("campaign", {}) as Dictionary
+	var boss: Dictionary = camp.get("boss", {}) as Dictionary
+	return float(boss.get("visualScale", 1.45))
+
+
 func set_boss_mode(enabled: bool) -> void:
 	if is_boss_unit == enabled:
 		return
 	is_boss_unit = enabled
-	var mult: float = 1.45 if enabled else 1.0
+	var mult: float = boss_visual_scale() if enabled else 1.0
 	resolved_height = _base_resolved_height * mult
 	if _facing_pivot != null and is_instance_valid(_facing_pivot):
 		_facing_pivot.scale = Vector3.ONE * mult
@@ -260,7 +268,7 @@ func _find_head_bone() -> void:
 
 
 func _compute_target_crown_y() -> float:
-	var scale_mult: float = 1.45 if is_boss_unit else 1.0
+	var scale_mult: float = boss_visual_scale() if is_boss_unit else 1.0
 	var hover_off: float = 0.30 * scale_mult
 	if _head_skel != null and is_instance_valid(_head_skel) and _head_bone_idx >= 0 and is_inside_tree():
 		var head_world: Vector3 = _head_skel.global_transform * _head_skel.get_bone_global_pose(_head_bone_idx).origin

@@ -56,7 +56,9 @@ export class GameDatabase {
       !existing.draft.gameplay ||
       !existing.published.gameplay ||
       existing.draft.gameplay.board.quickSpawnX === undefined ||
-      existing.published.gameplay.board.quickSpawnX === undefined
+      existing.published.gameplay.board.quickSpawnX === undefined ||
+      !existing.draft.meta ||
+      !existing.published.meta
     ) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),

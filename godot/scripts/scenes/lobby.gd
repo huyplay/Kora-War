@@ -22,6 +22,7 @@ var btn_settings: Button
 var _header: CcHeaderBar
 var _rank_lbl: Label
 var _vic_chest_btn: CcBevelButton
+var _ready_chest_btn: CcBevelButton
 var _quests_btn: CcBevelButton
 var _campaign_btn: CcBevelButton
 var _dock_event_btn: CcBevelButton
@@ -63,6 +64,8 @@ func _ready() -> void:
 			Session.settings_changed.connect(_refresh_data)
 		if not Session.stats_changed.is_connected(_refresh_data):
 			Session.stats_changed.connect(_refresh_data)
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 
 	if QA != null and QA.active:
 		if QA.scenario == "settings":
@@ -506,14 +509,15 @@ func _build_ui() -> void:
 		chest_vb.add_child(locked_btn)
 		_chest_slot_btns.append(locked_btn)
 
-	var open_chest_btn: CcBevelButton = CcBevelButton.new("MỞ NGAY\n24 NGỌC · T9", "green", 10.0)
-	open_chest_btn.draw_chest_tier = "ready"
-	open_chest_btn.set_sparkle(true)
-	open_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	open_chest_btn.custom_minimum_size = Vector2(200.0, 98.0)
-	open_chest_btn.add_theme_font_size_override("font_size", 15)
-	open_chest_btn.pressed.connect(_open_chest_reward)
-	chest_vb.add_child(open_chest_btn)
+	var ready_gems_init: int = int(Session.get_chests_config().get("readyOpenGems", 24)) if Session != null else 24
+	_ready_chest_btn = CcBevelButton.new("MỞ NGAY\n%d NGỌC · T9" % ready_gems_init, "green", 10.0)
+	_ready_chest_btn.draw_chest_tier = "ready"
+	_ready_chest_btn.set_sparkle(true)
+	_ready_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ready_chest_btn.custom_minimum_size = Vector2(200.0, 98.0)
+	_ready_chest_btn.add_theme_font_size_override("font_size", 15)
+	_ready_chest_btn.pressed.connect(_open_chest_reward)
+	chest_vb.add_child(_ready_chest_btn)
 
 	# CENTER COLUMN: Showcase Window + League Rank Plaque + Giant Octagonal Purple BATTLE Button
 	var center_vb: VBoxContainer = VBoxContainer.new()
@@ -783,7 +787,15 @@ func _refresh_data() -> void:
 		_campaign_btn.text = "⚔ CHIẾN DỊCH\nẢi %d" % unlocked_st
 		_campaign_btn.set_badge("!" if Session.daily_available() else "", Color("#F59E0B"))
 		_campaign_btn.queue_redraw()
+	if _ready_chest_btn != null:
+		var r_gems: int = int(Session.get_chests_config().get("readyOpenGems", 24))
+		_ready_chest_btn.text = "MỞ NGAY\n%d NGỌC · T9" % r_gems
+		_ready_chest_btn.queue_redraw()
 	_refresh_chest_slots()
+
+
+func _on_content_reloaded(_rev: int) -> void:
+	_refresh_data()
 
 
 func _clear_modals() -> void:
@@ -902,8 +914,13 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		CcDraw.draw_emblem(coin_art, Rect2(Vector2.ZERO, coin_art.size), "coin_stack")
 	)
 	gold_vb.add_child(coin_art)
+	var open_rwd_cfg: Dictionary = (Session.get_chests_config().get("openReward", {}) as Dictionary) if Session != null else {}
+	var rw_gold: int = int(open_rwd_cfg.get("gold", 120))
+	var rw_gems: int = int(open_rwd_cfg.get("gems", 15))
+	var rw_xp: int = int(open_rwd_cfg.get("xp", 80))
+
 	var g_lbl: Label = Label.new()
-	g_lbl.text = "+120 Vàng · +15 Ngọc"
+	g_lbl.text = "+%d Vàng · +%d Ngọc" % [rw_gold, rw_gems]
 	g_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g_lbl.add_theme_font_size_override("font_size", 19)
 	g_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
@@ -937,9 +954,11 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		var burst_origin: Vector2 = open_ch.global_position + open_ch.size * 0.5
 		if Session != null:
 			Session.bump_quest_stat("chestsOpened", 1)
-			Session.add_currency(120, 15, 80)
+			Session.add_currency(rw_gold, rw_gems, rw_xp)
 			if reset_slot_idx >= 0 and reset_slot_idx < 3:
-				Session.set_chest_remaining(reset_slot_idx, CHEST_RESET_SECS[reset_slot_idx], true)
+				var reset_arr: Array = Session.get_chests_config().get("resetUnlockSeconds", CHEST_RESET_SECS) as Array
+				var rst_sec: int = int(reset_arr[reset_slot_idx]) if reset_slot_idx < reset_arr.size() else CHEST_RESET_SECS[reset_slot_idx]
+				Session.set_chest_remaining(reset_slot_idx, rst_sec, true)
 		if AudioBus != null:
 			AudioBus.play_archetype_sfx("quest_claim", 0.03, -3.0)
 		_open_chest_visual = null
@@ -1176,9 +1195,16 @@ func _open_store_modal() -> void:
 	deals_vb.add_child(cards_hb)
 
 	var pillar_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#646A73"), Color("#D4AF37"), Color("#2E3238"), 3, 8, 10, 10)
-	for deal_item: Array in [["lyra", "200 VÀNG", 200], ["solan", "600 VÀNG", 600], ["vesper", "1 200 VÀNG", 1200]]:
-		var hid: String = str(deal_item[0])
-		var price_gold: int = int(deal_item[2])
+	var deals_list: Array = (Session.get_forge_config().get("dailyDeals", []) as Array) if Session != null else [
+		{ "heroId": "lyra", "goldCost": 200, "xpGain": 60 },
+		{ "heroId": "solan", "goldCost": 600, "xpGain": 60 },
+		{ "heroId": "vesper", "goldCost": 1200, "xpGain": 60 },
+	]
+	for deal_var: Variant in deals_list:
+		var deal_d: Dictionary = deal_var as Dictionary
+		var hid: String = str(deal_d.get("heroId", "lyra"))
+		var price_gold: int = int(deal_d.get("goldCost", 200))
+		var deal_xp: int = int(deal_d.get("xpGain", 60))
 		var hd: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 		var rtier: int = CardView.rarity_for_cost(int(hd.get("cost", 3)))
 
@@ -1212,14 +1238,16 @@ func _open_store_modal() -> void:
 		cv.setup(hid, -1, false, Vector2(118.0, 154.0), true)
 		cv.set_marker("count:2")
 
-		var buy_b: CcBevelButton = CcBevelButton.new(str(deal_item[1]), "amber", 8.0)
+		var price_label: String = "%s VÀNG" % CcHeaderBar._format_num(price_gold)
+		var buy_b: CcBevelButton = CcBevelButton.new(price_label, "amber", 8.0)
 		buy_b.custom_minimum_size = Vector2(142.0, 42.0)
 		buy_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		buy_b.add_theme_font_size_override("font_size", 15)
 		var cap_id: String = hid
 		var cap_price: int = price_gold
+		var cap_xp: int = deal_xp
 		buy_b.pressed.connect(func() -> void:
-			if Session != null and Session.forge_card(cap_id, cap_price, 60):
+			if Session != null and Session.forge_card(cap_id, cap_price, cap_xp):
 				if AudioBus != null:
 					AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
 				buy_b.text = "ĐÃ MUA ✓"
@@ -2176,7 +2204,9 @@ func _open_quests_modal() -> void:
 		summary_lbl.text = "Hoàn thành: %d/%d · Có thể nhận: %d" % [done_cnt, all_q.size(), ready_cnt]
 
 		for q: Dictionary in all_q:
-			if str(q.get("category", "daily")) != cur_cat[0]:
+			var q_cat_raw: String = str(q.get("category", "daily"))
+			var norm_cat: String = "achieve" if q_cat_raw == "achievement" else q_cat_raw
+			if norm_cat != cur_cat[0]:
 				continue
 			var qid: String = str(q["id"])
 			var is_cl: bool = bool(q.get("claimed", false))
@@ -2402,8 +2432,12 @@ static func _format_hms(total_sec: int) -> String:
 	return "%d:%02d:%02d" % [h, m, sec]
 
 
-static func _speedup_gem_cost(rem_sec: int) -> int:
-	return clampi(int(ceil(float(maxi(1, rem_sec)) / 600.0)), 1, 24)
+func _speedup_gem_cost(rem_sec: int) -> int:
+	var sp_cfg: Dictionary = (Session.get_chests_config().get("speedup", {}) as Dictionary) if Session != null else {}
+	var sec_per_gem: float = maxf(1.0, float(sp_cfg.get("secondsPerGem", 600)))
+	var min_g: int = maxi(1, int(sp_cfg.get("minGems", 1)))
+	var max_g: int = maxi(min_g, int(sp_cfg.get("maxGems", 24)))
+	return clampi(int(ceil(float(maxi(1, rem_sec)) / sec_per_gem)), min_g, max_g)
 
 
 func _tick_chest_timers() -> void:
@@ -2431,12 +2465,12 @@ func _tick_chest_timers() -> void:
 
 func _refresh_chest_slots() -> void:
 	var castle_lv: int = _header.castle_level if _header != null else 9
-	var defaults_t: Array[int] = [6852, 10800, 14400]
+	var defaults_t: Array = (Session.get_chests_config().get("initialUnlockSeconds", [6852, 10800, 14400]) as Array) if Session != null else [6852, 10800, 14400]
 	for i: int in range(mini(3, _chest_slot_btns.size())):
 		var b: CcBevelButton = _chest_slot_btns[i]
 		if b == null or not is_instance_valid(b):
 			continue
-		var rem_s: int = Session.get_chest_remaining(i) if Session != null else defaults_t[i]
+		var rem_s: int = Session.get_chest_remaining(i) if Session != null else int(defaults_t[i])
 		if rem_s <= 0:
 			b.text = "MỞ NGAY!\nThành %d" % castle_lv
 			b.draw_chest_tier = "ready"
@@ -2497,7 +2531,12 @@ func _open_timed_chest_modal(slot_idx: int) -> void:
 	info_vb.add_child(preview_p)
 
 	var prev_lbl: Label = Label.new()
-	prev_lbl.text = "Phần thưởng dự kiến:\n• +120 Vàng · +15 Ngọc · +80 XP\n• 3 Thẻ Tướng từ Bộ Bài Hiện Tại"
+	var open_rwd_p: Dictionary = (Session.get_chests_config().get("openReward", {}) as Dictionary) if Session != null else {}
+	prev_lbl.text = "Phần thưởng dự kiến:\n• +%d Vàng · +%d Ngọc · +%d XP\n• 3 Thẻ Tướng từ Bộ Bài Hiện Tại" % [
+		int(open_rwd_p.get("gold", 120)),
+		int(open_rwd_p.get("gems", 15)),
+		int(open_rwd_p.get("xp", 80)),
+	]
 	prev_lbl.add_theme_font_size_override("font_size", 14)
 	prev_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 	preview_p.add_child(prev_lbl)

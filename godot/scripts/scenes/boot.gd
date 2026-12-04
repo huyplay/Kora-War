@@ -167,14 +167,32 @@ func _process(delta: float) -> void:
 	var all_done: bool = _pending_paths.is_empty()
 	if (all_done or timed_out) and _elapsed >= 0.8:
 		_routed = true
-		if progress_bar != null:
-			progress_bar.value = 100.0
-		if _bar_sheen != null:
-			_bar_sheen.queue_redraw()
-		if status_lbl != null:
-			status_lbl.text = "Sẵn sàng!"
-		if ResourceLoader.exists(str(Router.SCENES.get("lobby", ""))):
-			Router.go("lobby")
+		_finish_boot()
+
+
+func _finish_boot() -> void:
+	var skip_remote: bool = OS.has_feature("headless") or DisplayServer.get_name() == "headless" or (QA != null and QA.active) or GameData == null
+	if not skip_remote:
+		var base_url: String = ""
+		if PvpClient != null and str(PvpClient.base_url).strip_edges() != "":
+			base_url = str(PvpClient.base_url).strip_edges()
+		elif Session != null:
+			base_url = str(Session.get_settings().get("serverUrl", "http://127.0.0.1:8787")).strip_edges()
+		if base_url != "":
+			if status_lbl != null:
+				status_lbl.text = "Đồng bộ cấu hình…"
+			await GameData.sync_remote(base_url, 2.5)
+			if not is_inside_tree():
+				return
+
+	if progress_bar != null:
+		progress_bar.value = 100.0
+	if _bar_sheen != null:
+		_bar_sheen.queue_redraw()
+	if status_lbl != null:
+		status_lbl.text = "Sẵn sàng!"
+	if ResourceLoader.exists(str(Router.SCENES.get("lobby", ""))):
+		Router.go("lobby")
 
 
 func _draw_bar_sheen() -> void:

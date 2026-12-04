@@ -1231,6 +1231,31 @@ func sandbox_toggle_ai() -> bool:
 	return sim.ai_enabled
 
 
+static func _campaign_boss_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var camp: Dictionary = GameData.meta().get("campaign", {}) as Dictionary
+	return camp.get("boss", {}) as Dictionary
+
+
+static func _daily_mod_value(mod_id: String, fallback: float, stage_mods: Array = []) -> float:
+	for m_var: Variant in stage_mods:
+		if m_var is Dictionary:
+			var md: Dictionary = m_var as Dictionary
+			if str(md.get("id", "")) == mod_id and md.has("value"):
+				return float(md.get("value", fallback))
+	if GameData != null:
+		var camp: Dictionary = GameData.meta().get("campaign", {}) as Dictionary
+		var daily: Dictionary = camp.get("daily", {}) as Dictionary
+		var mods: Array = daily.get("modifiers", []) as Array
+		for m_var2: Variant in mods:
+			if m_var2 is Dictionary:
+				var md2: Dictionary = m_var2 as Dictionary
+				if str(md2.get("id", "")) == mod_id and md2.has("value"):
+					return float(md2.get("value", fallback))
+	return fallback
+
+
 func _setup_campaign() -> void:
 	if sim == null or Session == null:
 		is_campaign = false
@@ -1251,9 +1276,13 @@ func _setup_campaign() -> void:
 		if mid != "":
 			has_mod[mid] = true
 
+	var boss_cfg: Dictionary = _campaign_boss_cfg()
+	var boss_spawn_x: float = float(boss_cfg.get("spawnX", 9.2))
+	var twin_hp_ratio: float = float(boss_cfg.get("twinHpRatio", 0.5))
+
 	var tower_mult: float = float(stage.get("towerHpMult", 1.0))
 	if has_mod.has("iron_towers"):
-		tower_mult *= 1.35
+		tower_mult *= _daily_mod_value("iron_towers", 1.35, modifiers)
 	if absf(tower_mult - 1.0) > 0.001:
 		for t: Dictionary in sim.towers:
 			if int(t.get("side", 0)) == 1:
@@ -1262,7 +1291,7 @@ func _setup_campaign() -> void:
 				t["maxHp"] = new_thp
 
 	if has_mod.has("fragile_core"):
-		sim.cores[0] = maxf(1.0, sim.cores[0] * 0.85)
+		sim.cores[0] = maxf(1.0, sim.cores[0] * _daily_mod_value("fragile_core", 0.85, modifiers))
 	if has_mod.has("mana_surge"):
 		var max_m: float = float(sim.rules.get("maxMana", 10.0))
 		sim.mana[0] = max_m
@@ -1274,31 +1303,30 @@ func _setup_campaign() -> void:
 	var boss_star: int = clampi(int(stage.get("bossStar", 2)), 1, 3)
 	var boss_hp_mult: float = float(stage.get("bossHpMult", 2.5))
 	var boss_atk_mult: float = float(stage.get("bossAtkMult", 1.2))
-	var uid: int = sandbox_spawn_hero(1, boss_hero, boss_star, 1, 9.2)
+	var uid: int = sandbox_spawn_hero(1, boss_hero, boss_star, 1, boss_spawn_x)
 	var boss_max_hp: float = 100.0
+	var berserk_mult: float = _daily_mod_value("berserk_boss", 1.3, modifiers) if has_mod.has("berserk_boss") else 1.0
 	for u: Dictionary in sim.units:
 		if int(u.get("id", -1)) == uid:
 			boss_max_hp = float(u.get("maxHp", 100.0)) * boss_hp_mult
 			u["hp"] = boss_max_hp
 			u["maxHp"] = boss_max_hp
 			u["baseMaxHp"] = float(u.get("baseMaxHp", boss_max_hp)) * boss_hp_mult
-			var scaled_atk: float = float(u.get("attack", 15.0)) * boss_atk_mult
-			if has_mod.has("berserk_boss"):
-				scaled_atk *= 1.3
+			var scaled_atk: float = float(u.get("attack", 15.0)) * boss_atk_mult * berserk_mult
 			u["attack"] = scaled_atk
-			u["baseAttack"] = float(u.get("baseAttack", scaled_atk)) * boss_atk_mult * (1.3 if has_mod.has("berserk_boss") else 1.0)
+			u["baseAttack"] = float(u.get("baseAttack", scaled_atk)) * boss_atk_mult * berserk_mult
 			u["boss"] = true
 			break
 
 	if has_mod.has("twin_boss"):
 		var twin_star: int = maxi(1, boss_star - 1)
-		var twin_uid: int = sandbox_spawn_hero(1, boss_hero, twin_star, 0, 9.2)
+		var twin_uid: int = sandbox_spawn_hero(1, boss_hero, twin_star, 0, boss_spawn_x)
 		for u_tw: Dictionary in sim.units:
 			if int(u_tw.get("id", -1)) == twin_uid:
-				var twin_hp: float = float(u_tw.get("maxHp", 100.0)) * boss_hp_mult * 0.5
+				var twin_hp: float = float(u_tw.get("maxHp", 100.0)) * boss_hp_mult * twin_hp_ratio
 				u_tw["hp"] = twin_hp
 				u_tw["maxHp"] = twin_hp
-				u_tw["baseMaxHp"] = float(u_tw.get("baseMaxHp", twin_hp)) * boss_hp_mult * 0.5
+				u_tw["baseMaxHp"] = float(u_tw.get("baseMaxHp", twin_hp)) * boss_hp_mult * twin_hp_ratio
 				var twin_atk: float = float(u_tw.get("attack", 15.0)) * boss_atk_mult
 				u_tw["attack"] = twin_atk
 				u_tw["baseAttack"] = float(u_tw.get("baseAttack", twin_atk)) * boss_atk_mult
@@ -1316,7 +1344,7 @@ func _setup_campaign() -> void:
 	boss_spawned.emit(campaign_info)
 	sync_views(1.0)
 
-	var intro_pos: Vector3 = Vector3(9.2, 0.0, sim.lanes[1])
+	var intro_pos: Vector3 = Vector3(boss_spawn_x, 0.0, sim.lanes[1])
 	if vfx != null:
 		vfx.boss_intro_vfx(boss_hero, intro_pos)
 	if camera_rig != null and (QA == null or not QA.active):
@@ -1327,12 +1355,13 @@ func _process_campaign_tick() -> void:
 	if not is_campaign or sim == null or _boss_uid < 0:
 		return
 	if _has_swift_foes:
+		var swift_mult: float = _daily_mod_value("swift_foes", 1.15, campaign_info.get("modifiers", []) as Array)
 		for u_sf: Dictionary in sim.units:
 			if int(u_sf.get("side", 0)) == 1:
 				var sf_id: int = int(u_sf.get("id", -1))
 				if sf_id >= 0 and not _swift_foes_applied.has(sf_id):
 					_swift_foes_applied[sf_id] = true
-					u_sf["speed"] = float(u_sf.get("speed", 2.0)) * 1.15
+					u_sf["speed"] = float(u_sf.get("speed", 2.0)) * swift_mult
 
 	var boss_u: Dictionary = {}
 	for u: Dictionary in sim.units:
@@ -1364,7 +1393,8 @@ func _process_campaign_tick() -> void:
 		var b_max: float = maxf(1.0, float(campaign_info.get("maxHp", 1.0)))
 		boss_hp_changed.emit(0.0, b_max)
 		boss_defeated.emit()
-		sim.cores[1] = maxf(0.0, sim.cores[1] - sim.max_core * 0.15)
+		var defeat_core_ratio: float = float(_campaign_boss_cfg().get("defeatCoreDamageRatio", 0.15))
+		sim.cores[1] = maxf(0.0, sim.cores[1] - sim.max_core * defeat_core_ratio)
 		var e_core_pos: Vector3 = Vector3(14.0, 0.0, 0.0)
 		if vfx != null:
 			vfx.star_up_vfx(e_core_pos, 3)
@@ -1384,11 +1414,14 @@ func _trigger_boss_phase_effect(
 	var boss_hero: String = str(campaign_info.get("bossHero", ""))
 	if vfx != null:
 		vfx.boss_signature_vfx(boss_hero, boss_pos, p_kind, sim.lanes[boss_lane])
+	var boss_cfg: Dictionary = _campaign_boss_cfg()
 	match p_kind:
 		"enrage":
-			boss_u["attack"] = float(boss_u.get("attack", 15.0)) * 1.5
-			boss_u["baseAttack"] = float(boss_u.get("baseAttack", 15.0)) * 1.5
-			boss_u["speed"] = float(boss_u.get("speed", 2.0)) * 1.2
+			var enrage_atk_mult: float = float(boss_cfg.get("enrageAttackMult", 1.5))
+			var enrage_spd_mult: float = float(boss_cfg.get("enrageSpeedMult", 1.2))
+			boss_u["attack"] = float(boss_u.get("attack", 15.0)) * enrage_atk_mult
+			boss_u["baseAttack"] = float(boss_u.get("baseAttack", 15.0)) * enrage_atk_mult
+			boss_u["speed"] = float(boss_u.get("speed", 2.0)) * enrage_spd_mult
 			if vfx != null:
 				vfx.spawn_pillar(boss_pos, Color("#EF4444"), 1.35, 1.45, 0.65)
 				vfx.spawn_ring(boss_pos, Color("#FACC15"), 2.4, 0.55)
@@ -1407,9 +1440,10 @@ func _trigger_boss_phase_effect(
 				summon_pool = ["solan", "lyra"]
 			var lanes_to_spawn: Array[int] = [(boss_lane + 2) % 3, (boss_lane + 1) % 3]
 			var spawn_x: float = clampf(boss_x, -12.0, 12.0)
-			for si: int in range(2):
+			var summon_count: int = maxi(1, int(boss_cfg.get("summonCount", 2)))
+			for si: int in range(summon_count):
 				var s_cid: String = summon_pool[si % summon_pool.size()]
-				var s_lane: int = lanes_to_spawn[si]
+				var s_lane: int = lanes_to_spawn[si % lanes_to_spawn.size()]
 				sandbox_spawn_hero(1, s_cid, 1, s_lane, spawn_x)
 				if vfx != null:
 					var s_pos: Vector3 = Vector3(spawn_x, 0.0, sim.lanes[s_lane])
@@ -1418,13 +1452,15 @@ func _trigger_boss_phase_effect(
 			if vfx != null and p_label != "":
 				vfx.skill_callout(boss_pos, p_label, 1, 4.1)
 		"shockwave":
+			var shock_radius: float = float(boss_cfg.get("shockwaveRadius", 4.0))
+			var shock_hp_ratio: float = float(boss_cfg.get("shockwaveHpRatio", 0.18))
 			for u_p: Dictionary in sim.units:
 				if int(u_p.get("side", -1)) != 0 or int(u_p.get("lane", -1)) != boss_lane:
 					continue
 				var ux_p: float = float(u_p.get("x", 0.0))
-				if absf(ux_p - boss_x) <= 4.0:
+				if absf(ux_p - boss_x) <= shock_radius:
 					var max_hp_u: float = maxf(1.0, float(u_p.get("maxHp", 100.0)))
-					var dmg: float = max_hp_u * 0.18
+					var dmg: float = max_hp_u * shock_hp_ratio
 					u_p["hp"] = maxf(1.0, float(u_p.get("hp", 1.0)) - dmg)
 					if vfx != null:
 						var up_pos: Vector3 = Vector3(ux_p, 0.0, sim.lanes[boss_lane])

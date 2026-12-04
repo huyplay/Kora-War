@@ -62,3 +62,34 @@ Database chính đã được sao lưu bằng SQLite backup API trước migrati
 - **`gameplay.arena.spellStructureMultiplier`:** mặc định `0.35` — trong trận `arena-v2`, hiệu ứng `damage` của phép đồng thời gây `amount * scale * spellStructureMultiplier` sát thương lên trụ cùng làn và lõi chính đối phương trong bán kính phép (dùng chung đường gây sát thương công trình với lính; các hiệu ứng khống chế không tác động công trình).
 - **`gameplay.arena.spells`:** bảng ghi đè từng phần lên `gameplay.spells` khi khởi tạo trận `arena-v2` (hiệu ứng phép hỗ trợ bổ sung tùy chọn `percentMaxHp` cho `heal`/`shield` và `capPercentMaxHp` cho trần `shield`). Trận `cycle-v1` và `tactical-v1` bỏ qua các khóa này để bảo toàn 100% hash baseline cũ.
 
+---
+
+## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16` — 04/12/2026)
+
+Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
+
+### 1. Bổ sung trình chỉnh sửa `Gameplay` → `Arena & Phép thuật`
+- **Pacing (`gameplay.arena.pacing.phases`):** Thêm/xoá/chỉnh trực tiếp từng giai đoạn thời gian (`fromSec`, `manaPerSecond`, `cardCooldown`, `id`, `label`).
+- **Hệ số sát thương công trình (`gameplay.arena.spellStructureMultiplier`)** và **bảng ghi đè phép (`gameplay.arena.spells`)**: Chỉnh riêng từng phép cho `arena-v2` (kế thừa từ `gameplay.spells` khi để trống, hỗ trợ `enabled` kế thừa/bật/tắt, `#hex` màu, bán kính/cảnh báo/thời lượng, và `effects` với `percentMaxHp`, `capPercentMaxHp`).
+- **`gameplay.combat.levelGrowth`:** Cho phép chỉnh trực tiếp trong mục số liệu chiến đấu.
+
+### 2. Module quy tắc `meta` (`RULE_MODULES`, `schemaVersion = 1`) & mục `"Meta & Chiến dịch"` (`/admin`)
+Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự động migrate không mất dữ liệu từ `draft`/`published` cũ khi khởi động server (`gameplay.migrate` trong audit log). Danh sách khóa dưới `content.meta`:
+- **`matchRewards`:** Phần thưởng `win` / `loss` (`gold`, `gems`, `xp`, `rankPoints`).
+- **`chests`:** `initialUnlockSeconds` (3 ô ban đầu), `resetUnlockSeconds` (3 ô đặt lại), `readyOpenGems`, `speedup` (`secondsPerGem`, `minGems`, `maxGems`), `openReward` (`gold`, `gems`, `xp`).
+- **`forge`:** `maxLevel`, `levelStatGrowth`, `costPerMana`, `costPerLevel`, `xpPerMana`, `dailyDeals` (`heroId`, `goldCost`, `xpGain`).
+- **`deckPresets`:** Bộ bài gợi ý khởi tạo (`id`, `name`, `tag`, `color`, `cards` đúng 14 lá hợp lệ).
+- **`quests`:** Danh sách nhiệm vụ (`id`, `category`: `daily` | `achieve` | `achievement`, `title`, `desc`, `iconGroup`, `iconKey`, `stat`, `target`, `gold`, `gems`, `xp`).
+- **`campaign`:**
+  - `stages`: **Cố định đúng 10 ải** gắn với bản đồ 10 node cố định trong client Godot (`id`, `index` `0..9`, `chapter`, `name`, `bossHero`, `bossName`, `bossStar`, `isMajorBoss`, `bossHpMult`, `bossAtkMult`, `towerHpMult`, `difficulty`, `enemyDeck` 14 lá hợp lệ, `phases`: `atHpRatio`/`kind`/`label`, `rewards`: `gold`/`gems`/`xp`). Validator reject bằng HTTP 400 nếu khác 10 ải.
+  - `starThresholds` (`[0.5, 0.9]`), `repeatRewardRatio` (`0.3`).
+  - `nightmare`: `bossHpMult`, `bossAtkMult`, `towerHpMult`, `difficulty`, `bossStar`, `extraPhase`, `rewardMult` (`gold`, `gems`, `xp`).
+  - `daily`: `rewards` (`gold`, `gems`, `xp`) và 6 `modifiers` có ID cố định (`iron_towers`, `berserk_boss`, `swift_foes`, `mana_surge`, `fragile_core`, `twin_boss` — chỉnh được `label`, `desc`, `value`).
+  - `boss`: `spawnX`, `enrageAttackMult`, `enrageSpeedMult`, `summonCount`, `shockwaveRadius`, `shockwaveHpRatio`, `defeatCoreDamageRatio`, `twinHpRatio`, `visualScale`.
+
+### 3. Đồng bộ từ xa & Cache ngoại tuyến trên Godot (`GameData`)
+- Khi khởi động tại màn hình Boot (`boot.gd`), client hiển thị `"Đồng bộ cấu hình…"` và gọi `GameData.sync_remote(base_url, 2.5)` (`GET /api/content`, header `x-kora-request: 1`, tự động bỏ qua khi chạy headless hoặc chế độ `--qa`).
+- Dữ liệu từ xa được trộn có kiểm duyệt qua `GameData.merge_remote_content()` (từ chối dữ liệu lỗi/rỗng mà không làm hỏng cấu hình gốc). Khi hợp lệ, `GameData` áp dụng ngay qua `_apply_content()`, phát tín hiệu `content_reloaded(revision)`, và lưu xuống `user://content_cache.json`.
+- Khi ngoại tuyến hoặc server chưa phản hồi trong 2.5s, client fallback tuần tự sang `user://content_cache.json` hợp lệ hoặc bản đóng gói mặc định `res://data/content.json`.
+
+

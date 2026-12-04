@@ -1,5 +1,8 @@
 import { validateContent } from '../data/content';
 import { DEFAULT_ENGAGE } from '../data/abilities';
+import { defaultArena } from '../data/gameplay';
+import { defaultMeta } from '../data/meta';
+import type { SpellId } from '../data/spells';
 import { api } from '../services/api';
 import { esc } from './html';
 import { AssetPreview } from './preview';
@@ -79,6 +82,12 @@ function render() {
       markDirty();
     };
   });
+  document.querySelectorAll<HTMLSelectElement>('[data-opt-bool]').forEach((el) => {
+    el.onchange = () => {
+      setPath(el.dataset.optBool!, el.value === '' ? undefined : el.value === 'true');
+      markDirty();
+    };
+  });
   document.querySelectorAll<HTMLTextAreaElement>('[data-json]').forEach((el) => {
     el.oninput = () => {
       el.dataset.edited = 'true';
@@ -114,16 +123,28 @@ function readField(el: HTMLInputElement | HTMLSelectElement) {
       : el.value,
   );
 }
+function getPath(path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined),
+      state.draft,
+    );
+}
 function setPath(path: string, value: unknown) {
   const keys = path.split('.');
+  const remove = value === '' || value === undefined;
   let target: unknown = state.draft;
   for (const k of keys.slice(0, -1)) {
     const parent = target as Record<string, unknown>;
-    parent[k] ||= {};
+    if (!parent[k]) {
+      if (remove) return;
+      parent[k] = {};
+    }
     target = parent[k];
   }
   if (!target) return;
-  if (value === '' || value === undefined) delete (target as Record<string, unknown>)[keys.at(-1)!];
+  if (remove) delete (target as Record<string, unknown>)[keys.at(-1)!];
   else (target as Record<string, unknown>)[keys.at(-1)!] = value;
 }
 function syncAbilityJSON() {
@@ -162,6 +183,9 @@ async function save() {
     .querySelectorAll<HTMLInputElement>('[data-bool]')
     .forEach((el) => setPath(el.dataset.bool!, el.checked));
   document
+    .querySelectorAll<HTMLSelectElement>('[data-opt-bool]')
+    .forEach((el) => setPath(el.dataset.optBool!, el.value === '' ? undefined : el.value === 'true'));
+  document
     .querySelectorAll<HTMLTextAreaElement>('[data-card-list]')
     .forEach((el) => setPath(el.dataset.cardList!, el.value.split(/[\s,]+/).filter(Boolean)));
   document
@@ -193,11 +217,17 @@ async function save() {
     },
   );
   Object.assign(state, updated);
+  document.querySelectorAll<HTMLSelectElement>('[data-opt-bool]').forEach((el) => {
+    el.onchange = () => {
+      setPath(el.dataset.optBool!, el.value === '' ? undefined : el.value === 'true');
+      markDirty();
+    };
+  });
   document.querySelectorAll<HTMLTextAreaElement>('[data-json]').forEach((el) => {
     delete el.dataset.edited;
   });
   dirty = false;
-  if (section === 'gameplay') {
+  if (section === 'gameplay' || section === 'meta') {
     const manifest = document.querySelector('#config-modules');
     if (manifest) {
       const open = manifest.hasAttribute('open');
@@ -222,13 +252,18 @@ function wire() {
       render();
     };
   document.querySelectorAll<HTMLTextAreaElement>('[data-card-list]').forEach((el) => {
-    el.onchange = () => {
-      setPath(el.dataset.cardList!, el.value.split(/[\s,]+/).filter(Boolean));
+    const sync = () => {
+      const cards = el.value.split(/[\s,]+/).filter(Boolean);
+      setPath(el.dataset.cardList!, cards);
+      const countEl = document.querySelector<HTMLElement>(`[data-card-count="${el.dataset.cardList}"]`);
+      if (countEl) countEl.textContent = `${cards.length} / 14 thẻ`;
       markDirty();
     };
+    el.onchange = sync;
+    el.oninput = sync;
   });
   document.querySelectorAll<HTMLInputElement>('[data-num-list]').forEach((el) => {
-    el.onchange = () => {
+    const sync = () => {
       setPath(
         el.dataset.numList!,
         el.value
@@ -238,9 +273,10 @@ function wire() {
       );
       markDirty();
     };
+    el.onchange = sync;
+    el.oninput = sync;
   });
-  const effectList = (path: string) =>
-    path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], state.draft) as unknown[];
+  const effectList = (path: string) => getPath(path) as unknown[];
   document.querySelectorAll<HTMLButtonElement>('[data-config-add]').forEach((button) => {
     button.onclick = () => {
       effectList(button.dataset.configAdd!).push(
@@ -254,7 +290,180 @@ function wire() {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-config-remove]').forEach((button) => {
     button.onclick = () => {
-      effectList(button.dataset.configRemove!).splice(Number(button.dataset.index), 1);
+      const path = button.dataset.configRemove!;
+      const list = effectList(path);
+      list.splice(Number(button.dataset.index), 1);
+      if (path.startsWith('gameplay.arena.spells.') && path.endsWith('.effects') && list.length === 0)
+        setPath(path, undefined);
+      dirty = true;
+      render();
+    };
+  });
+  const arenaInitPacing = document.querySelector<HTMLButtonElement>('[data-arena-init-pacing]');
+  if (arenaInitPacing)
+    arenaInitPacing.onclick = () => {
+      if (!state.draft.gameplay?.arena) return;
+      state.draft.gameplay.arena.pacing = structuredClone(defaultArena().pacing!);
+      dirty = true;
+      render();
+    };
+  const arenaPhaseAdd = document.querySelector<HTMLButtonElement>('[data-arena-phase-add]');
+  if (arenaPhaseAdd)
+    arenaPhaseAdd.onclick = () => {
+      const phases = state.draft.gameplay?.arena?.pacing?.phases;
+      if (!phases || phases.length >= 10) return;
+      const last = phases.at(-1);
+      const n = phases.length + 1;
+      phases.push({
+        fromSec: (last?.fromSec ?? 0) + 60,
+        manaPerSecond: last?.manaPerSecond ?? 1.5,
+        cardCooldown: last?.cardCooldown ?? 1.5,
+        id: `phase_${n}`,
+        label: `GIAI ĐOẠN ${n}`,
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-arena-phase-remove]').forEach((button) => {
+    button.onclick = () => {
+      const phases = state.draft.gameplay?.arena?.pacing?.phases;
+      if (!phases || phases.length <= 1) return;
+      phases.splice(Number(button.dataset.arenaPhaseRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-arena-spell-init-effects]').forEach((button) => {
+    button.onclick = () => {
+      const g = state.draft.gameplay;
+      const id = button.dataset.arenaSpellInitEffects as SpellId;
+      if (!g?.arena) return;
+      g.arena.spells ??= {};
+      g.arena.spells[id] ??= {};
+      g.arena.spells[id]!.effects = structuredClone(g.spells[id].effects);
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-arena-spell-reset-effects]').forEach((button) => {
+    button.onclick = () => {
+      const id = button.dataset.arenaSpellResetEffects as SpellId;
+      const ov = state.draft.gameplay?.arena?.spells?.[id];
+      if (!ov) return;
+      delete ov.effects;
+      dirty = true;
+      render();
+    };
+  });
+  const ensureMeta = () => (state.draft.meta ??= defaultMeta());
+  const dealAdd = document.querySelector<HTMLButtonElement>('[data-meta-deal-add]');
+  if (dealAdd)
+    dealAdd.onclick = () => {
+      const deals = ensureMeta().forge.dailyDeals;
+      if (deals.length >= 10) return;
+      deals.push({ heroId: state.draft.heroes[0]?.id ?? 'solan', goldCost: 300, xpGain: 60 });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-deal-remove]').forEach((button) => {
+    button.onclick = () => {
+      const deals = ensureMeta().forge.dailyDeals;
+      if (deals.length <= 1) return;
+      deals.splice(Number(button.dataset.metaDealRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  const presetAdd = document.querySelector<HTMLButtonElement>('[data-meta-preset-add]');
+  if (presetAdd)
+    presetAdd.onclick = () => {
+      const presets = ensureMeta().deckPresets;
+      if (presets.length >= 10) return;
+      const base = presets[0]?.cards ?? defaultMeta().deckPresets[0].cards;
+      presets.push({
+        id: `preset_${Date.now()}`,
+        name: `Bộ bài mới ${presets.length + 1}`,
+        tag: 'Tùy chỉnh',
+        color: '#F59E0B',
+        cards: [...base],
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-preset-remove]').forEach((button) => {
+    button.onclick = () => {
+      const presets = ensureMeta().deckPresets;
+      if (presets.length <= 1) return;
+      presets.splice(Number(button.dataset.metaPresetRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  const questAdd = document.querySelector<HTMLButtonElement>('[data-meta-quest-add]');
+  if (questAdd)
+    questAdd.onclick = () => {
+      const quests = ensureMeta().quests;
+      if (quests.length >= 50) return;
+      quests.push({
+        id: `q_${Date.now()}`,
+        category: 'daily',
+        title: 'Nhiệm vụ mới',
+        desc: 'Hoàn thành mục tiêu mới',
+        iconGroup: 'stat',
+        iconKey: 'sword',
+        stat: 'matchesPlayed',
+        target: 1,
+        gold: 200,
+        gems: 10,
+        xp: 50,
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-quest-remove]').forEach((button) => {
+    button.onclick = () => {
+      const quests = ensureMeta().quests;
+      if (quests.length <= 1) return;
+      quests.splice(Number(button.dataset.metaQuestRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-stage-phase-add]').forEach((button) => {
+    button.onclick = () => {
+      const stage = ensureMeta().campaign.stages[Number(button.dataset.stagePhaseAdd)];
+      if (!stage || stage.phases.length >= 10) return;
+      stage.phases.push({ atHpRatio: 0.5, kind: 'enrage', label: 'Phase mới' });
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-stage-phase-remove]').forEach((button) => {
+    button.onclick = () => {
+      const stage = ensureMeta().campaign.stages[Number(button.dataset.stagePhaseRemove)];
+      if (!stage) return;
+      stage.phases.splice(Number(button.dataset.index), 1);
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-card-add]').forEach((button) => {
+    button.onclick = () => {
+      const path = button.dataset.cardAdd!;
+      const select = document.querySelector<HTMLSelectElement>(`[data-card-pick="${path}"]`);
+      const list = getPath(path);
+      if (!select?.value || !Array.isArray(list)) return;
+      list.push(select.value);
+      dirty = true;
+      render();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-card-remove]').forEach((button) => {
+    button.onclick = () => {
+      const path = button.dataset.cardRemove!;
+      const list = getPath(path);
+      if (!Array.isArray(list)) return;
+      list.splice(Number(button.dataset.index), 1);
       dirty = true;
       render();
     };

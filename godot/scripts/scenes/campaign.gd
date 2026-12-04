@@ -708,7 +708,8 @@ func _refresh_all() -> void:
 	for sv: Variant in stars_arr:
 		total_stars += clampi(int(sv), 0, 3)
 	if _header_stars_lbl != null:
-		_header_stars_lbl.text = "%d / 30 ★" % total_stars
+		var max_stars: int = maxi(1, _stages.size()) * 3
+		_header_stars_lbl.text = "%d / %d ★" % [total_stars, max_stars]
 
 	if _daily_dot != null:
 		_daily_dot.visible = (Session != null and Session.daily_available())
@@ -725,20 +726,36 @@ func _refresh_all() -> void:
 	_refresh_detail_panel()
 
 
+static func _campaign_meta() -> Dictionary:
+	if GameData != null:
+		var m: Dictionary = GameData.meta()
+		var c: Variant = m.get("campaign", null)
+		if c is Dictionary:
+			return c as Dictionary
+	return {}
+
+
 static func _stage_view_data(base: Dictionary, mode: String) -> Dictionary:
 	var out: Dictionary = base.duplicate(true)
 	if mode == "nightmare":
-		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * 1.6
-		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * 1.35
-		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * 1.25
-		out["difficulty"] = "hard"
-		out["bossStar"] = 3
+		var nm_cfg: Dictionary = _campaign_meta().get("nightmare", {}) as Dictionary
+		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * float(nm_cfg.get("bossHpMult", 1.6))
+		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * float(nm_cfg.get("bossAtkMult", 1.35))
+		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * float(nm_cfg.get("towerHpMult", 1.25))
+		out["difficulty"] = str(nm_cfg.get("difficulty", "hard"))
+		out["bossStar"] = int(nm_cfg.get("bossStar", 3))
 		var ph: Array = (out.get("phases", []) as Array).duplicate(true)
-		ph.append({ "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" })
+		var extra_ph: Variant = nm_cfg.get("extraPhase", null)
+		if extra_ph is Dictionary and not (extra_ph as Dictionary).is_empty():
+			ph.append((extra_ph as Dictionary).duplicate(true))
+		else:
+			ph.append({ "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" })
 		out["phases"] = ph
+		var rwd_mult: Dictionary = nm_cfg.get("rewardMult", {}) as Dictionary
 		var rwd: Dictionary = (out.get("rewards", {}) as Dictionary).duplicate()
-		rwd["gems"] = int(round(float(rwd.get("gems", 0)) * 1.5))
-		rwd["xp"] = int(round(float(rwd.get("xp", 0)) * 1.2))
+		rwd["gold"] = int(round(float(rwd.get("gold", 0)) * float(rwd_mult.get("gold", 1.0))))
+		rwd["gems"] = int(round(float(rwd.get("gems", 0)) * float(rwd_mult.get("gems", 1.5))))
+		rwd["xp"] = int(round(float(rwd.get("xp", 0)) * float(rwd_mult.get("xp", 1.2))))
 		out["rewards"] = rwd
 	return out
 
@@ -863,15 +880,16 @@ func _refresh_detail_panel() -> void:
 			_det_phases_vb.add_child(ph_l)
 
 	var rwd: Dictionary = st.get("rewards", {}) as Dictionary
+	var repeat_ratio: float = maxf(0.0, float(_campaign_meta().get("repeatRewardRatio", 0.3)))
 	var g0: int = int(rwd.get("gold", 0))
 	var m0: int = int(rwd.get("gems", 0))
 	var x0: int = int(rwd.get("xp", 0))
-	var g1: int = int(round(float(g0) * 0.3))
-	var m1: int = int(round(float(m0) * 0.3))
-	var x1: int = int(round(float(x0) * 0.3))
+	var g1: int = int(round(float(g0) * repeat_ratio))
+	var m1: int = int(round(float(m0) * repeat_ratio))
+	var x1: int = int(round(float(x0) * repeat_ratio))
 
 	_det_rwd_first_lbl.text = "%sLần đầu: +%d Vàng · +%d Ngọc · +%d XP" % ["[Chưa nhận] " if not mode_cleared else "[Đã nhận] ", g0, m0, x0]
-	_det_rwd_repeat_lbl.text = "Tái đấu (30%%): +%d Vàng · +%d Ngọc · +%d XP" % [g1, m1, x1]
+	_det_rwd_repeat_lbl.text = "Tái đấu (%d%%): +%d Vàng · +%d Ngọc · +%d XP" % [int(round(repeat_ratio * 100.0)), g1, m1, x1]
 
 	_det_play_btn.disabled = effective_locked
 	if effective_locked:
@@ -894,14 +912,15 @@ func _on_play_pressed() -> void:
 func _open_daily_modal() -> void:
 	if _daily_overlay != null and is_instance_valid(_daily_overlay):
 		_daily_overlay.queue_free()
+	var daily_meta: Dictionary = _campaign_meta().get("daily", {}) as Dictionary
 	var daily: Dictionary = Session.get_daily_challenge() if Session != null else {
 		"dayKey": 0,
 		"stage": 0,
-		"modifiers": [
+		"modifiers": (daily_meta.get("modifiers", [
 			{ "id": "iron_towers", "label": "Tháp Sắt", "desc": "Máu trụ địch tăng 35%" },
 			{ "id": "mana_surge", "label": "Trào Dâng Mana", "desc": "Hai bên khởi đầu tối đa 10 Mana" },
-		],
-		"rewards": { "gold": 300, "gems": 40, "xp": 150 },
+		]) as Array).slice(0, 2),
+		"rewards": daily_meta.get("rewards", { "gold": 300, "gems": 40, "xp": 150 }),
 		"claimed": false,
 	}
 	var st_idx: int = int(daily.get("stage", 0))

@@ -6,6 +6,7 @@ import type { Hero } from './types';
 import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
 import { defaultPresentation, validatePresentation, type PresentationConfig } from './presentation';
+import { defaultMeta, validateMeta, type MetaConfig } from './meta';
 import {
   defaultAudio,
   SOUND_CUES,
@@ -40,6 +41,7 @@ export interface ContentConfig {
   gameplay?: GameplayConfig;
   communication?: CommunicationConfig;
   presentation?: PresentationConfig;
+  meta?: MetaConfig;
   models: Record<string, ModelBinding>;
   audio?: AudioProfile;
   map: {
@@ -92,6 +94,7 @@ export function defaultContent(): ContentConfig {
     gameplay: defaultGameplay(),
     communication: defaultCommunication(),
     presentation: defaultPresentation(),
+    meta: defaultMeta(),
     models: {},
     audio: defaultAudio(),
     map: { id: 'genesis', name: 'Thung lũng Khởi Nguyên', background: '#142c31', exposure: 1.25, props: [] },
@@ -125,6 +128,7 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
   }
   c.communication ??= defaultCommunication();
   c.presentation ??= defaultPresentation();
+  c.meta ??= defaultMeta();
   if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {
     const def = defaultContent();
     for (const hero of def.heroes) if (!c.heroes.some((h) => h.id === hero.id)) c.heroes.push(hero);
@@ -244,6 +248,7 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
   if (c.gameplay !== undefined) validateGameplay(c.gameplay, c.rules.maxMana);
   if (c.communication !== undefined) validateCommunication(c.communication);
   if (c.presentation !== undefined) validatePresentation(c.presentation);
+  if (c.meta !== undefined) validateMeta(c.meta, c.gameplay ?? defaultGameplay());
   if (!c.models || Object.keys(c.models).some((id) => !HEROES.some((h) => h.id === id)))
     fail('Model gán vào tướng không tồn tại.');
   for (const m of Object.values(c.models)) {

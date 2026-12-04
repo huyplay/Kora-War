@@ -2148,6 +2148,791 @@
       "chestDraws": 3
     }
   },
+  "meta": {
+    "matchRewards": {
+      "win": {
+        "gold": 150,
+        "gems": 15,
+        "xp": 120,
+        "rankPoints": 28
+      },
+      "loss": {
+        "gold": 45,
+        "gems": 0,
+        "xp": 40,
+        "rankPoints": 16
+      }
+    },
+    "chests": {
+      "initialUnlockSeconds": [
+        6852,
+        10800,
+        14400
+      ],
+      "resetUnlockSeconds": [
+        7200,
+        10800,
+        14400
+      ],
+      "readyOpenGems": 24,
+      "speedup": {
+        "secondsPerGem": 600,
+        "minGems": 1,
+        "maxGems": 24
+      },
+      "openReward": {
+        "gold": 120,
+        "gems": 15,
+        "xp": 80
+      }
+    },
+    "forge": {
+      "maxLevel": 20,
+      "levelStatGrowth": 0.05,
+      "costPerMana": 300,
+      "costPerLevel": 150,
+      "xpPerMana": 50,
+      "dailyDeals": [
+        {
+          "heroId": "lyra",
+          "goldCost": 200,
+          "xpGain": 60
+        },
+        {
+          "heroId": "solan",
+          "goldCost": 600,
+          "xpGain": 60
+        },
+        {
+          "heroId": "vesper",
+          "goldCost": 1200,
+          "xpGain": 60
+        }
+      ]
+    },
+    "deckPresets": [
+      {
+        "id": "dawn_vanguard",
+        "name": "Bình Minh Tiên Phong",
+        "tag": "Bình Minh 4 · Tiên Phong 2",
+        "color": "#F59E0B",
+        "cards": [
+          "solan",
+          "solan",
+          "solan",
+          "seren",
+          "seren",
+          "ezran",
+          "ezran",
+          "aurelia",
+          "aurelia",
+          "kira",
+          "wind",
+          "fire",
+          "heal",
+          "shield"
+        ]
+      },
+      {
+        "id": "storm_ranger",
+        "name": "Lôi Đình Du Hiệp",
+        "tag": "Lôi Đình 4 · Du Hiệp 2",
+        "color": "#38BDF8",
+        "cards": [
+          "raiko",
+          "raiko",
+          "raiko",
+          "orin",
+          "orin",
+          "zephyr",
+          "zephyr",
+          "lumi",
+          "lyra",
+          "lyra",
+          "lightning",
+          "haste",
+          "wind",
+          "shield"
+        ]
+      },
+      {
+        "id": "void_mage",
+        "name": "Hư Không Thuật Sư",
+        "tag": "Hư Không 4 · Thuật Sư 2",
+        "color": "#C084FC",
+        "cards": [
+          "vesper",
+          "vesper",
+          "nyx",
+          "nyx",
+          "nyx",
+          "zhar",
+          "zhar",
+          "vael",
+          "vael",
+          "isolde",
+          "weaken",
+          "ice",
+          "fire",
+          "wind"
+        ]
+      }
+    ],
+    "quests": [
+      {
+        "id": "dq_play_1",
+        "category": "daily",
+        "title": "Ra Quân Đầu Ngày",
+        "desc": "Hoàn thành 1 trận chiến tại Đấu Trường Elyndra",
+        "iconGroup": "stat",
+        "iconKey": "sword",
+        "stat": "matchesPlayed",
+        "target": 1,
+        "gold": 250,
+        "gems": 10,
+        "xp": 60
+      },
+      {
+        "id": "dq_chest_1",
+        "category": "daily",
+        "title": "Thợ Săn Kho Báu",
+        "desc": "Mở 1 Rương Báu Vật tại Sảnh Chính",
+        "iconGroup": "stat",
+        "iconKey": "star",
+        "stat": "chestsOpened",
+        "target": 1,
+        "gold": 200,
+        "gems": 15,
+        "xp": 50
+      },
+      {
+        "id": "dq_towers_3",
+        "category": "daily",
+        "title": "Công Thành Đại Pháo",
+        "desc": "Bắn sập 3 Trụ phòng thủ của đối phương",
+        "iconGroup": "role",
+        "iconKey": "ranger",
+        "stat": "towersDestroyed",
+        "target": 3,
+        "gold": 350,
+        "gems": 15,
+        "xp": 80
+      },
+      {
+        "id": "dq_forge_2",
+        "category": "daily",
+        "title": "Bậc Thầy Lò Rèn",
+        "desc": "Rèn thăng cấp hoặc chiêu mộ 2 thẻ tướng",
+        "iconGroup": "role",
+        "iconKey": "guardian",
+        "stat": "cardsForged",
+        "target": 2,
+        "gold": 400,
+        "gems": 20,
+        "xp": 100
+      },
+      {
+        "id": "dq_sandbox_1",
+        "category": "daily",
+        "title": "Thử Nghiệm Tuyệt Kỹ 3★",
+        "desc": "Triển khai tướng trong Chế độ Tập Luyện Sandbox 3D",
+        "iconGroup": "origin",
+        "iconKey": "storm",
+        "stat": "sandboxTested",
+        "target": 1,
+        "gold": 300,
+        "gems": 20,
+        "xp": 75
+      },
+      {
+        "id": "ac_wins_3",
+        "category": "achieve",
+        "title": "Chiến Tướng Bất Bại I",
+        "desc": "Giành 3 chiến thắng tại Đấu Trường",
+        "iconGroup": "origin",
+        "iconKey": "dawn",
+        "stat": "wins",
+        "target": 3,
+        "gold": 600,
+        "gems": 35,
+        "xp": 180
+      },
+      {
+        "id": "ac_merge2_3",
+        "category": "achieve",
+        "title": "Cộng Hưởng Tinh Anh",
+        "desc": "Đạt Hợp Nhất 2★ trong 3 trận đấu",
+        "iconGroup": "stat",
+        "iconKey": "star",
+        "stat": "merges2Star",
+        "target": 3,
+        "gold": 550,
+        "gems": 30,
+        "xp": 150
+      },
+      {
+        "id": "ac_merge3_1",
+        "category": "achieve",
+        "title": "Thánh Hoá Hoàng Kim 3★",
+        "desc": "Hợp nhất thành công tướng 3★ tối thượng",
+        "iconGroup": "role",
+        "iconKey": "vanguard",
+        "stat": "merges3Star",
+        "target": 1,
+        "gold": 1000,
+        "gems": 60,
+        "xp": 300
+      },
+      {
+        "id": "ac_towers_10",
+        "category": "achieve",
+        "title": "Kẻ Huỷ Diệt Thành Trì",
+        "desc": "Phá huỷ tổng cộng 10 Trụ bảo vệ địch",
+        "iconGroup": "origin",
+        "iconKey": "void",
+        "stat": "towersDestroyed",
+        "target": 10,
+        "gold": 850,
+        "gems": 50,
+        "xp": 240
+      },
+      {
+        "id": "ac_forge_5",
+        "category": "achieve",
+        "title": "Thần Thợ Rèn Elyndra",
+        "desc": "Rèn nâng cấp tổng cộng 5 cấp thẻ tướng",
+        "iconGroup": "role",
+        "iconKey": "support",
+        "stat": "cardsForged",
+        "target": 5,
+        "gold": 900,
+        "gems": 55,
+        "xp": 250
+      }
+    ],
+    "campaign": {
+      "stages": [
+        {
+          "id": "c1",
+          "index": 0,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
+          "name": "Cửa Ngõ Rừng Thì Thầm",
+          "bossHero": "lyra",
+          "bossName": "Nữ Xạ Thủ Tán Rừng",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 2.5,
+          "bossAtkMult": 1.2,
+          "towerHpMult": 1,
+          "difficulty": "story",
+          "enemyDeck": [
+            "lyra",
+            "lyra",
+            "lyra",
+            "brann",
+            "brann",
+            "kira",
+            "kira",
+            "solan",
+            "solan",
+            "aurelia",
+            "wind",
+            "heal",
+            "shield",
+            "haste"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "summon",
+              "label": "Gọi Bầy Thợ Săn"
+            }
+          ],
+          "rewards": {
+            "gold": 250,
+            "gems": 15,
+            "xp": 100
+          }
+        },
+        {
+          "id": "c2",
+          "index": 1,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
+          "name": "Hẻm Núi Tuyết Lở",
+          "bossHero": "bjorn",
+          "bossName": "Kỵ Sĩ Băng Tuyết",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 2.8,
+          "bossAtkMult": 1.28,
+          "towerHpMult": 1.06,
+          "difficulty": "story",
+          "enemyDeck": [
+            "bjorn",
+            "bjorn",
+            "bjorn",
+            "kael",
+            "kael",
+            "mira",
+            "mira",
+            "lyra",
+            "lyra",
+            "solan",
+            "ice",
+            "wind",
+            "shield",
+            "heal"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "shockwave",
+              "label": "Sóng Băng Chấn Động"
+            }
+          ],
+          "rewards": {
+            "gold": 300,
+            "gems": 18,
+            "xp": 120
+          }
+        },
+        {
+          "id": "c3",
+          "index": 2,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
+          "name": "Vườn Hoa Mộng Ảo",
+          "bossHero": "faelynn",
+          "bossName": "Pháp Sư Hoa Rừng",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 3.1,
+          "bossAtkMult": 1.36,
+          "towerHpMult": 1.12,
+          "difficulty": "story",
+          "enemyDeck": [
+            "faelynn",
+            "faelynn",
+            "faelynn",
+            "brann",
+            "brann",
+            "lyra",
+            "lyra",
+            "kira",
+            "kira",
+            "mira",
+            "ice",
+            "heal",
+            "haste",
+            "wind"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "enrage",
+              "label": "Phấn Hoa Cuồng Nộ"
+            }
+          ],
+          "rewards": {
+            "gold": 350,
+            "gems": 20,
+            "xp": 140
+          }
+        },
+        {
+          "id": "c4",
+          "index": 3,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
+          "name": "Tiền Đồn Sương Giá",
+          "bossHero": "kael",
+          "bossName": "Vệ Binh Sương Giá",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 3.5,
+          "bossAtkMult": 1.44,
+          "towerHpMult": 1.18,
+          "difficulty": "normal",
+          "enemyDeck": [
+            "kael",
+            "kael",
+            "kael",
+            "isolde",
+            "isolde",
+            "bjorn",
+            "bjorn",
+            "mira",
+            "mira",
+            "raiko",
+            "ice",
+            "shield",
+            "weaken",
+            "wind"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "shockwave",
+              "label": "Bão Tuyết Ngưng Đọng"
+            }
+          ],
+          "rewards": {
+            "gold": 420,
+            "gems": 25,
+            "xp": 170
+          }
+        },
+        {
+          "id": "c5",
+          "index": 4,
+          "chapter": "Chương 1 · Rừng Thì Thầm",
+          "name": "Đền Cổ Thụ Ngàn Năm",
+          "bossHero": "brann",
+          "bossName": "Đại Cổ Thụ Thức Tỉnh",
+          "bossStar": 3,
+          "isMajorBoss": true,
+          "bossHpMult": 4.2,
+          "bossAtkMult": 1.58,
+          "towerHpMult": 1.28,
+          "difficulty": "normal",
+          "enemyDeck": [
+            "brann",
+            "brann",
+            "brann",
+            "faelynn",
+            "faelynn",
+            "lyra",
+            "lyra",
+            "kira",
+            "kira",
+            "aurelia",
+            "heal",
+            "shield",
+            "haste",
+            "fire"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.75,
+              "kind": "summon",
+              "label": "Triệu Hồi Tinh Linh Rừng"
+            },
+            {
+              "atHpRatio": 0.5,
+              "kind": "shockwave",
+              "label": "Rễ Cổ Thụ Chấn Động"
+            },
+            {
+              "atHpRatio": 0.25,
+              "kind": "enrage",
+              "label": "Cuồng Nộ Thiên Nhiên"
+            }
+          ],
+          "rewards": {
+            "gold": 750,
+            "gems": 50,
+            "xp": 280
+          }
+        },
+        {
+          "id": "c6",
+          "index": 5,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
+          "name": "Bóng Đêm Hư Ảnh",
+          "bossHero": "nyx",
+          "bossName": "Sát Thủ Hư Ảnh",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 4.4,
+          "bossAtkMult": 1.64,
+          "towerHpMult": 1.34,
+          "difficulty": "normal",
+          "enemyDeck": [
+            "nyx",
+            "nyx",
+            "nyx",
+            "vael",
+            "vael",
+            "vesper",
+            "vesper",
+            "kira",
+            "kira",
+            "bjorn",
+            "weaken",
+            "ice",
+            "wind",
+            "fire"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "summon",
+              "label": "Phân Thân Hư Ảnh"
+            }
+          ],
+          "rewards": {
+            "gold": 550,
+            "gems": 30,
+            "xp": 220
+          }
+        },
+        {
+          "id": "c7",
+          "index": 6,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
+          "name": "Tháp Sấm Cuồng Phong",
+          "bossHero": "orin",
+          "bossName": "Thần Sấm Cuồng Nộ",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 4.7,
+          "bossAtkMult": 1.72,
+          "towerHpMult": 1.4,
+          "difficulty": "normal",
+          "enemyDeck": [
+            "orin",
+            "orin",
+            "orin",
+            "raiko",
+            "raiko",
+            "zephyr",
+            "zephyr",
+            "lumi",
+            "lumi",
+            "kael",
+            "lightning",
+            "haste",
+            "wind",
+            "shield"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "shockwave",
+              "label": "Thiên Lôi Giáng Thế"
+            }
+          ],
+          "rewards": {
+            "gold": 620,
+            "gems": 35,
+            "xp": 250
+          }
+        },
+        {
+          "id": "c8",
+          "index": 7,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
+          "name": "Cổng Vàng Thánh Điện",
+          "bossHero": "seren",
+          "bossName": "Thánh Nữ Khiên Thái Dương",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 5.1,
+          "bossAtkMult": 1.8,
+          "towerHpMult": 1.46,
+          "difficulty": "hard",
+          "enemyDeck": [
+            "seren",
+            "seren",
+            "seren",
+            "solan",
+            "solan",
+            "ezran",
+            "ezran",
+            "aurelia",
+            "aurelia",
+            "brann",
+            "heal",
+            "shield",
+            "fire",
+            "lightning"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "enrage",
+              "label": "Ánh Sáng Phán Quyết"
+            }
+          ],
+          "rewards": {
+            "gold": 720,
+            "gems": 40,
+            "xp": 290
+          }
+        },
+        {
+          "id": "c9",
+          "index": 8,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
+          "name": "Hầm Ngục Nuốt Chửng",
+          "bossHero": "zhar",
+          "bossName": "Ác Quỷ Nuốt Chửng",
+          "bossStar": 2,
+          "isMajorBoss": false,
+          "bossHpMult": 5.5,
+          "bossAtkMult": 1.9,
+          "towerHpMult": 1.52,
+          "difficulty": "hard",
+          "enemyDeck": [
+            "zhar",
+            "zhar",
+            "zhar",
+            "nyx",
+            "nyx",
+            "vael",
+            "vael",
+            "vesper",
+            "vesper",
+            "kael",
+            "weaken",
+            "fire",
+            "ice",
+            "wind"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.5,
+              "kind": "enrage",
+              "label": "Cơn Đói Hư Không"
+            }
+          ],
+          "rewards": {
+            "gold": 840,
+            "gems": 45,
+            "xp": 330
+          }
+        },
+        {
+          "id": "c10",
+          "index": 9,
+          "chapter": "Chương 2 · Pháo Đài Hư Không",
+          "name": "Ngai Vàng Tinh Vân",
+          "bossHero": "vesper",
+          "bossName": "Chúa Tể Tinh Vân Hư Không",
+          "bossStar": 3,
+          "isMajorBoss": true,
+          "bossHpMult": 6,
+          "bossAtkMult": 2,
+          "towerHpMult": 1.6,
+          "difficulty": "hard",
+          "enemyDeck": [
+            "vesper",
+            "vesper",
+            "vesper",
+            "zhar",
+            "zhar",
+            "nyx",
+            "nyx",
+            "vael",
+            "vael",
+            "orin",
+            "weaken",
+            "fire",
+            "lightning",
+            "ice"
+          ],
+          "phases": [
+            {
+              "atHpRatio": 0.75,
+              "kind": "shockwave",
+              "label": "Hư Không Bùng Nổ"
+            },
+            {
+              "atHpRatio": 0.5,
+              "kind": "summon",
+              "label": "Khe Nứt Hư Ảnh"
+            },
+            {
+              "atHpRatio": 0.25,
+              "kind": "enrage",
+              "label": "Tinh Vân Tận Diệt"
+            }
+          ],
+          "rewards": {
+            "gold": 1500,
+            "gems": 100,
+            "xp": 550
+          }
+        }
+      ],
+      "starThresholds": [
+        0.5,
+        0.9
+      ],
+      "repeatRewardRatio": 0.3,
+      "nightmare": {
+        "bossHpMult": 1.6,
+        "bossAtkMult": 1.35,
+        "towerHpMult": 1.25,
+        "difficulty": "hard",
+        "bossStar": 3,
+        "extraPhase": {
+          "atHpRatio": 0.15,
+          "kind": "shockwave",
+          "label": "Ác Mộng Bùng Phát"
+        },
+        "rewardMult": {
+          "gold": 1,
+          "gems": 1.5,
+          "xp": 1.2
+        }
+      },
+      "daily": {
+        "rewards": {
+          "gold": 300,
+          "gems": 40,
+          "xp": 150
+        },
+        "modifiers": [
+          {
+            "id": "iron_towers",
+            "label": "Tháp Sắt",
+            "desc": "Máu trụ địch tăng 35%",
+            "value": 1.35
+          },
+          {
+            "id": "berserk_boss",
+            "label": "Trùm Cuồng Nộ",
+            "desc": "Công Boss tăng 30% từ đầu trận",
+            "value": 1.3
+          },
+          {
+            "id": "swift_foes",
+            "label": "Tốc Hành Địch",
+            "desc": "Tốc chạy quân địch tăng 15%",
+            "value": 1.15
+          },
+          {
+            "id": "mana_surge",
+            "label": "Trào Dâng Mana",
+            "desc": "Hai bên khởi đầu tối đa 10 Mana",
+            "value": 1
+          },
+          {
+            "id": "fragile_core",
+            "label": "Lõi Mong Manh",
+            "desc": "Lõi chính phe ta khởi đầu với 85% máu",
+            "value": 0.85
+          },
+          {
+            "id": "twin_boss",
+            "label": "Song Trùng Boss",
+            "desc": "Xuất hiện thêm bản sao Boss ở làn trên",
+            "value": 1
+          }
+        ]
+      },
+      "boss": {
+        "spawnX": 9.2,
+        "enrageAttackMult": 1.5,
+        "enrageSpeedMult": 1.2,
+        "summonCount": 2,
+        "shockwaveRadius": 4,
+        "shockwaveHpRatio": 0.18,
+        "defeatCoreDamageRatio": 0.15,
+        "twinHpRatio": 0.5,
+        "visualScale": 1.45
+      }
+    }
+  },
   "vfx": {
     "ally": "#7ddcff",
     "enemy": "#ffa075",

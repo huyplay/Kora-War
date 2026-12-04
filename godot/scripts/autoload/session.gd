@@ -43,6 +43,8 @@ func default_save() -> Dictionary:
 	var presets: Array[Dictionary] = get_meta_presets()
 	var slot_1: Array = (presets[1]["cards"] as Array).duplicate() if presets.size() > 1 else fallback_deck.duplicate()
 	var slot_2: Array = (presets[2]["cards"] as Array).duplicate() if presets.size() > 2 else fallback_deck.duplicate()
+	var chest_cfg: Dictionary = get_chests_config()
+	var init_chests: Array = (chest_cfg.get("initialUnlockSeconds", [6852, 10800, 14400]) as Array).duplicate()
 	return {
 		"version": SAVE_VERSION,
 		"playerName": "Chiến Tướng",
@@ -50,7 +52,7 @@ func default_save() -> Dictionary:
 		"deckSlots": [fallback_deck.duplicate(), slot_1, slot_2],
 		"activeDeckSlot": 0,
 		"rankPoints": 1212,
-		"chestUnlockRemainingSec": [6852, 10800, 14400],
+		"chestUnlockRemainingSec": init_chests,
 		"wins": 0,
 		"losses": 0,
 		"highestStar": 1,
@@ -154,10 +156,11 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	out["xp"] = maxi(0, int(raw.get("xp", out["xp"])))
 	out["pvpToken"] = str(raw.get("pvpToken", ""))
 	if raw.get("cardLevels", null) is Dictionary:
+		var max_lv_mig: int = int(get_forge_config().get("maxLevel", 20))
 		var clean_lv: Dictionary = {}
 		var raw_lv: Dictionary = raw["cardLevels"] as Dictionary
 		for ck: Variant in raw_lv.keys():
-			clean_lv[str(ck)] = clampi(int(raw_lv[ck]), 0, 20)
+			clean_lv[str(ck)] = clampi(int(raw_lv[ck]), 0, max_lv_mig)
 		out["cardLevels"] = clean_lv
 	if raw.get("matchHistory", null) is Array:
 		var clean_hist: Array = []
@@ -301,7 +304,71 @@ func switch_deck_slot(slot_idx: int) -> void:
 	deck_changed.emit()
 
 
+func _meta_dict() -> Dictionary:
+	return GameData.meta() if GameData != null else {}
+
+
+func get_chests_config() -> Dictionary:
+	var raw_ch: Variant = _meta_dict().get("chests", null)
+	var ch: Dictionary = (raw_ch as Dictionary) if raw_ch is Dictionary else {}
+	var init_arr: Array = [6852, 10800, 14400]
+	if ch.get("initialUnlockSeconds", null) is Array and (ch["initialUnlockSeconds"] as Array).size() >= 3:
+		init_arr = (ch["initialUnlockSeconds"] as Array).duplicate()
+	var reset_arr: Array = [7200, 10800, 14400]
+	if ch.get("resetUnlockSeconds", null) is Array and (ch["resetUnlockSeconds"] as Array).size() >= 3:
+		reset_arr = (ch["resetUnlockSeconds"] as Array).duplicate()
+	var sp_raw: Variant = ch.get("speedup", null)
+	var sp: Dictionary = (sp_raw as Dictionary) if sp_raw is Dictionary else {}
+	var rew_raw: Variant = ch.get("openReward", null)
+	var rew: Dictionary = (rew_raw as Dictionary) if rew_raw is Dictionary else {}
+	return {
+		"initialUnlockSeconds": init_arr,
+		"resetUnlockSeconds": reset_arr,
+		"readyOpenGems": maxi(0, int(ch.get("readyOpenGems", 24))),
+		"speedup": {
+			"secondsPerGem": maxi(1, int(sp.get("secondsPerGem", 600))),
+			"minGems": maxi(1, int(sp.get("minGems", 1))),
+			"maxGems": maxi(1, int(sp.get("maxGems", 24))),
+		},
+		"openReward": {
+			"gold": maxi(0, int(rew.get("gold", 120))),
+			"gems": maxi(0, int(rew.get("gems", 15))),
+			"xp": maxi(0, int(rew.get("xp", 80))),
+		},
+	}
+
+
+func get_forge_config() -> Dictionary:
+	var raw_f: Variant = _meta_dict().get("forge", null)
+	var fg: Dictionary = (raw_f as Dictionary) if raw_f is Dictionary else {}
+	var deals: Array = []
+	if fg.get("dailyDeals", null) is Array and not (fg["dailyDeals"] as Array).is_empty():
+		deals = (fg["dailyDeals"] as Array).duplicate(true)
+	else:
+		deals = [
+			{ "heroId": "lyra", "goldCost": 200, "xpGain": 60 },
+			{ "heroId": "solan", "goldCost": 600, "xpGain": 60 },
+			{ "heroId": "vesper", "goldCost": 1200, "xpGain": 60 },
+		]
+	return {
+		"maxLevel": maxi(1, int(fg.get("maxLevel", 20))),
+		"levelStatGrowth": maxf(0.0, float(fg.get("levelStatGrowth", 0.05))),
+		"costPerMana": maxi(0, int(fg.get("costPerMana", 300))),
+		"costPerLevel": maxi(0, int(fg.get("costPerLevel", 150))),
+		"xpPerMana": maxi(0, int(fg.get("xpPerMana", 50))),
+		"dailyDeals": deals,
+	}
+
+
 func get_meta_presets() -> Array[Dictionary]:
+	var meta_presets: Variant = _meta_dict().get("deckPresets", null)
+	if meta_presets is Array and not (meta_presets as Array).is_empty():
+		var out: Array[Dictionary] = []
+		for item: Variant in (meta_presets as Array):
+			if item is Dictionary:
+				out.append((item as Dictionary).duplicate(true))
+		if not out.is_empty():
+			return out
 	return [
 		{
 			"id": "dawn_vanguard",
@@ -349,20 +416,22 @@ func get_meta_presets() -> Array[Dictionary]:
 
 
 func get_chest_remaining(slot_idx: int) -> int:
+	var init_arr: Array = get_chests_config().get("initialUnlockSeconds", [6852, 10800, 14400]) as Array
 	if not (save_data.get("chestUnlockRemainingSec", null) is Array):
-		save_data["chestUnlockRemainingSec"] = [6852, 10800, 14400]
+		save_data["chestUnlockRemainingSec"] = init_arr.duplicate()
 	var arr: Array = save_data["chestUnlockRemainingSec"] as Array
 	while arr.size() < 3:
-		arr.append(10800)
+		arr.append(int(init_arr[mini(arr.size(), init_arr.size() - 1)]))
 	return maxi(0, int(arr[clampi(slot_idx, 0, 2)]))
 
 
 func set_chest_remaining(slot_idx: int, seconds: int, persist: bool = false) -> void:
+	var init_arr: Array = get_chests_config().get("initialUnlockSeconds", [6852, 10800, 14400]) as Array
 	if not (save_data.get("chestUnlockRemainingSec", null) is Array):
-		save_data["chestUnlockRemainingSec"] = [6852, 10800, 14400]
+		save_data["chestUnlockRemainingSec"] = init_arr.duplicate()
 	var arr: Array = save_data["chestUnlockRemainingSec"] as Array
 	while arr.size() < 3:
-		arr.append(10800)
+		arr.append(int(init_arr[mini(arr.size(), init_arr.size() - 1)]))
 	arr[clampi(slot_idx, 0, 2)] = maxi(0, seconds)
 	if persist:
 		save_to_disk()
@@ -390,17 +459,24 @@ func record_match_result(
 	unlocked_tiers: Array,
 	hero_breakdown: Array = [],
 ) -> void:
+	var mr_raw: Variant = _meta_dict().get("matchRewards", null)
+	var mr: Dictionary = (mr_raw as Dictionary) if mr_raw is Dictionary else {}
 	if winner_side == 0:
+		var win_r_raw: Variant = mr.get("win", null)
+		var win_r: Dictionary = (win_r_raw as Dictionary) if win_r_raw is Dictionary else {}
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
-		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) + 28)
-		save_data["gold"] = int(save_data.get("gold", 7320)) + 150
-		save_data["gems"] = int(save_data.get("gems", 455)) + 15
-		save_data["xp"] = int(save_data.get("xp", 2040)) + 120
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) + int(win_r.get("rankPoints", 28)))
+		save_data["gold"] = int(save_data.get("gold", 7320)) + int(win_r.get("gold", 150))
+		save_data["gems"] = int(save_data.get("gems", 455)) + int(win_r.get("gems", 15))
+		save_data["xp"] = int(save_data.get("xp", 2040)) + int(win_r.get("xp", 120))
 	else:
+		var loss_r_raw: Variant = mr.get("loss", null)
+		var loss_r: Dictionary = (loss_r_raw as Dictionary) if loss_r_raw is Dictionary else {}
 		save_data["losses"] = int(save_data.get("losses", 0)) + 1
-		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) - 16)
-		save_data["gold"] = int(save_data.get("gold", 7320)) + 45
-		save_data["xp"] = int(save_data.get("xp", 2040)) + 40
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) - int(loss_r.get("rankPoints", 16)))
+		save_data["gold"] = int(save_data.get("gold", 7320)) + int(loss_r.get("gold", 45))
+		save_data["gems"] = int(save_data.get("gems", 455)) + int(loss_r.get("gems", 0))
+		save_data["xp"] = int(save_data.get("xp", 2040)) + int(loss_r.get("xp", 40))
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)
 	var q_st: Dictionary = _ensure_quest_stats()
 	q_st["matchesPlayed"] = int(q_st.get("matchesPlayed", 0)) + 1
@@ -484,10 +560,11 @@ func forge_card(card_id: String, gold_cost: int, xp_gain: int) -> bool:
 	var cur_gold: int = int(save_data.get("gold", 7320))
 	if cur_gold < gold_cost:
 		return false
+	var max_lv: int = int(get_forge_config().get("maxLevel", 20))
 	save_data["gold"] = cur_gold - gold_cost
 	save_data["xp"] = int(save_data.get("xp", 2040)) + xp_gain
 	var lv_map: Dictionary = save_data.get("cardLevels", {}) as Dictionary
-	lv_map[card_id] = mini(20, int(lv_map.get(card_id, 1)) + 1)
+	lv_map[card_id] = mini(max_lv, int(lv_map.get(card_id, 1)) + 1)
 	save_data["cardLevels"] = lv_map
 	var q_st_f: Dictionary = _ensure_quest_stats()
 	q_st_f["cardsForged"] = int(q_st_f.get("cardsForged", 0)) + 1
@@ -523,7 +600,14 @@ func bump_quest_stat(stat_key: String, delta: int = 1) -> void:
 func get_quests_catalog() -> Array[Dictionary]:
 	var q_st: Dictionary = _ensure_quest_stats()
 	var claimed: Dictionary = save_data.get("claimedQuests", {}) as Dictionary
-	var defs: Array[Dictionary] = [
+	var defs: Array[Dictionary] = []
+	var meta_quests: Variant = _meta_dict().get("quests", null)
+	if meta_quests is Array and not (meta_quests as Array).is_empty():
+		for mq_var: Variant in (meta_quests as Array):
+			if mq_var is Dictionary:
+				defs.append((mq_var as Dictionary).duplicate(true))
+	if defs.is_empty():
+		defs = [
 		# 5 Daily Quests ("daily")
 		{
 			"id": "dq_play_1",
@@ -656,10 +740,13 @@ func get_quests_catalog() -> Array[Dictionary]:
 			"gems": 55,
 			"xp": 250,
 		},
-	]
+		]
 	var out: Array[Dictionary] = []
 	for d: Dictionary in defs:
 		var q: Dictionary = d.duplicate()
+		var q_cat_raw: String = str(q.get("category", "daily"))
+		if q_cat_raw == "achievement":
+			q["category"] = "achieve"
 		var qid: String = str(q["id"])
 		var cur_v: int = int(q_st.get(str(q["stat"]), 0))
 		var tgt_v: int = maxi(1, int(q["target"]))
@@ -696,7 +783,20 @@ func claimable_quest_count() -> int:
 	return cnt
 
 
+func _campaign_meta() -> Dictionary:
+	var c_raw: Variant = _meta_dict().get("campaign", null)
+	return (c_raw as Dictionary) if c_raw is Dictionary else {}
+
+
 func get_campaign_stages() -> Array[Dictionary]:
+	var meta_stages: Variant = _campaign_meta().get("stages", null)
+	if meta_stages is Array and not (meta_stages as Array).is_empty():
+		var out_m: Array[Dictionary] = []
+		for st_var: Variant in (meta_stages as Array):
+			if st_var is Dictionary:
+				out_m.append((st_var as Dictionary).duplicate(true))
+		if not out_m.is_empty():
+			return out_m
 	return [
 		{
 			"id": "c1",
@@ -978,20 +1078,39 @@ func current_day_key() -> int:
 func get_daily_challenge(day_key: int = -1) -> Dictionary:
 	var eff_day: int = day_key if day_key >= 0 else current_day_key()
 	var prog: Dictionary = campaign_progress()
-	var unlocked_cnt: int = clampi(int(prog.get("unlocked", 1)), 1, 10)
-	var st_idx: int = eff_day % mini(10, unlocked_cnt)
-	var mod_cnt: int = DAILY_MODIFIERS.size()
+	var c_meta: Dictionary = _campaign_meta()
+	var daily_raw: Variant = c_meta.get("daily", null)
+	var daily_cfg: Dictionary = (daily_raw as Dictionary) if daily_raw is Dictionary else {}
+	var mods_pool: Array[Dictionary] = []
+	var raw_mods: Variant = daily_cfg.get("modifiers", null)
+	if raw_mods is Array and (raw_mods as Array).size() >= 2:
+		for mv: Variant in (raw_mods as Array):
+			if mv is Dictionary:
+				mods_pool.append((mv as Dictionary).duplicate(true))
+	if mods_pool.size() < 2:
+		mods_pool = DAILY_MODIFIERS.duplicate(true)
+	var rwd_raw: Variant = daily_cfg.get("rewards", null)
+	var d_rwd_cfg: Dictionary = (rwd_raw as Dictionary) if rwd_raw is Dictionary else {}
+	var d_rwd: Dictionary = {
+		"gold": int(d_rwd_cfg.get("gold", 300)),
+		"gems": int(d_rwd_cfg.get("gems", 40)),
+		"xp": int(d_rwd_cfg.get("xp", 150)),
+	}
+	var stages_cnt: int = maxi(1, get_campaign_stages().size())
+	var unlocked_cnt: int = clampi(int(prog.get("unlocked", 1)), 1, stages_cnt)
+	var st_idx: int = eff_day % mini(stages_cnt, unlocked_cnt)
+	var mod_cnt: int = mods_pool.size()
 	var idx1: int = (eff_day * 7) % mod_cnt
 	var idx2: int = (eff_day * 7 + 1 + (eff_day % 5)) % mod_cnt
 	if idx2 == idx1:
 		idx2 = (idx2 + 1) % mod_cnt
-	var mods: Array[Dictionary] = [DAILY_MODIFIERS[idx1].duplicate(), DAILY_MODIFIERS[idx2].duplicate()]
+	var mods: Array[Dictionary] = [mods_pool[idx1].duplicate(), mods_pool[idx2].duplicate()]
 	var claimed: bool = (int(prog.get("dailyClaimedDay", -1)) == eff_day)
 	return {
 		"dayKey": eff_day,
 		"stage": st_idx,
 		"modifiers": mods,
-		"rewards": { "gold": 300, "gems": 40, "xp": 150 },
+		"rewards": d_rwd,
 		"claimed": claimed,
 	}
 
@@ -1008,19 +1127,25 @@ func _transform_campaign_stage(base: Dictionary, mode: String) -> Dictionary:
 	out["modifiers"] = []
 	out["isNightmare"] = false
 	if mode == "nightmare":
-		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * 1.6
-		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * 1.35
-		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * 1.25
-		out["difficulty"] = "hard"
-		out["bossStar"] = 3
+		var nm_raw: Variant = _campaign_meta().get("nightmare", null)
+		var nm: Dictionary = (nm_raw as Dictionary) if nm_raw is Dictionary else {}
+		out["bossHpMult"] = float(out.get("bossHpMult", 2.5)) * float(nm.get("bossHpMult", 1.6))
+		out["bossAtkMult"] = float(out.get("bossAtkMult", 1.2)) * float(nm.get("bossAtkMult", 1.35))
+		out["towerHpMult"] = float(out.get("towerHpMult", 1.0)) * float(nm.get("towerHpMult", 1.25))
+		out["difficulty"] = str(nm.get("difficulty", "hard"))
+		out["bossStar"] = int(nm.get("bossStar", 3))
 		out["isNightmare"] = true
 		var ph: Array = (out.get("phases", []) as Array).duplicate(true)
-		ph.append({ "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" })
+		var ep_raw: Variant = nm.get("extraPhase", null)
+		var ep: Dictionary = (ep_raw as Dictionary).duplicate(true) if ep_raw is Dictionary else { "atHpRatio": 0.15, "kind": "shockwave", "label": "Ác Mộng Bùng Phát" }
+		ph.append(ep)
 		out["phases"] = ph
+		var rm_raw: Variant = nm.get("rewardMult", null)
+		var rm: Dictionary = (rm_raw as Dictionary) if rm_raw is Dictionary else {}
 		var rwd_n: Dictionary = (out.get("rewards", {}) as Dictionary).duplicate()
-		rwd_n["gold"] = int(round(float(rwd_n.get("gold", 0)) * 1.0))
-		rwd_n["gems"] = int(round(float(rwd_n.get("gems", 0)) * 1.5))
-		rwd_n["xp"] = int(round(float(rwd_n.get("xp", 0)) * 1.2))
+		rwd_n["gold"] = int(round(float(rwd_n.get("gold", 0)) * float(rm.get("gold", 1.0))))
+		rwd_n["gems"] = int(round(float(rwd_n.get("gems", 0)) * float(rm.get("gems", 1.5))))
+		rwd_n["xp"] = int(round(float(rwd_n.get("xp", 0)) * float(rm.get("xp", 1.2))))
 		out["rewards"] = rwd_n
 	elif mode == "daily":
 		var dc: Dictionary = get_daily_challenge()
@@ -1086,13 +1211,17 @@ func effective_difficulty() -> String:
 func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionary:
 	var active_stage: Dictionary = _transform_campaign_stage(get_campaign_stage(idx), campaign_mode)
 	var prog: Dictionary = campaign_progress()
+	var c_meta: Dictionary = _campaign_meta()
+	var th_raw: Variant = c_meta.get("starThresholds", null)
+	var star_thresholds: Array = (th_raw as Array) if (th_raw is Array and not (th_raw as Array).is_empty()) else [0.5, 0.9]
+	var repeat_ratio: float = clampf(float(c_meta.get("repeatRewardRatio", 0.3)), 0.0, 1.0)
 	var stars: int = 0
 	if won:
 		stars = 1
-		if core_ratio >= 0.5:
-			stars += 1
-		if core_ratio >= 0.9:
-			stars += 1
+		for th_v: Variant in star_thresholds:
+			if core_ratio >= float(th_v):
+				stars += 1
+		stars = clampi(stars, 1, 3)
 	var cur_unlocked: int = clampi(int(prog.get("unlocked", 1)), 1, 10)
 	var next_unlocked: int = cur_unlocked
 	var best: int = 0
@@ -1112,7 +1241,7 @@ func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionar
 			if won:
 				n_cleared[idx] = true
 		if won:
-			var mult_n: float = 1.0 if first_clear else 0.3
+			var mult_n: float = 1.0 if first_clear else repeat_ratio
 			rwd = {
 				"gold": int(round(float(base_rwd.get("gold", 0)) * mult_n)),
 				"gems": int(round(float(base_rwd.get("gems", 0)) * mult_n)),
@@ -1146,7 +1275,7 @@ func record_campaign_result(idx: int, won: bool, core_ratio: float) -> Dictionar
 		next_unlocked = maxi(cur_unlocked, mini(10, idx + 2)) if won else cur_unlocked
 		prog["unlocked"] = next_unlocked
 		if won:
-			var mult: float = 1.0 if first_clear else 0.3
+			var mult: float = 1.0 if first_clear else repeat_ratio
 			rwd = {
 				"gold": int(round(float(base_rwd.get("gold", 0)) * mult)),
 				"gems": int(round(float(base_rwd.get("gems", 0)) * mult)),

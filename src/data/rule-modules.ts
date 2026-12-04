@@ -2,6 +2,7 @@ import type { ContentConfig } from './content';
 import { defaultArena, gameplayOf } from './gameplay/defaults';
 import { communicationOf } from './communication';
 import { presentationOf } from './presentation';
+import { metaOf } from './meta';
 
 /** Schema upgrades are pure data transforms; module code never comes from the database. */
 export interface RuleModuleDefinition {
@@ -30,6 +31,7 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   define('items', 'Vật phẩm cửa hàng'),
   define('communication', 'Emoji và chat nhanh'),
   define('presentation', 'Đội hình hiển thị'),
+  define('meta', 'Phần thưởng, rương, rèn thẻ, nhiệm vụ & chiến dịch'),
   Object.freeze({
     id: 'arena',
     name: 'Arena v2: sao, liên kết trên sân, draft, nhịp độ & phép',
@@ -67,6 +69,7 @@ export type RuleModuleId =
   | 'items'
   | 'communication'
   | 'presentation'
+  | 'meta'
   | 'arena';
 const CONTENT_MODULES = [
   'rules',
@@ -76,6 +79,7 @@ const CONTENT_MODULES = [
   'items',
   'communication',
   'presentation',
+  'meta',
 ] as const;
 type ContentModuleId = (typeof CONTENT_MODULES)[number];
 export interface RuleModuleRecord {
@@ -117,7 +121,9 @@ export function extractRuleModules(content: ContentConfig): RuleModuleRecord[] {
           ? communicationOf(content)
           : d.id === 'presentation'
             ? presentationOf(content)
-            : content[d.id as ContentModuleId]
+            : d.id === 'meta'
+              ? metaOf(content)
+              : content[d.id as ContentModuleId]
         : d.id === 'mana'
           ? { startingMana: g.startingMana }
           : d.id === 'arena'

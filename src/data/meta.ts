@@ -1,0 +1,1028 @@
+import { HERO_MAP } from './heroes';
+import { arenaDeckError, defaultGameplay, type GameplayConfig } from './gameplay';
+
+export type CampaignDifficulty = 'story' | 'normal' | 'hard';
+
+export interface RewardBundle {
+  gold: number;
+  gems: number;
+  xp: number;
+}
+export interface MatchRewardBundle extends RewardBundle {
+  rankPoints: number;
+}
+export interface MetaDeckPreset {
+  id: string;
+  name: string;
+  tag: string;
+  color: string;
+  cards: string[];
+}
+export type QuestCategory = 'daily' | 'achieve' | 'achievement';
+export type QuestStatKey =
+  | 'matchesPlayed'
+  | 'wins'
+  | 'towersDestroyed'
+  | 'merges2Star'
+  | 'merges3Star'
+  | 'cardsForged'
+  | 'chestsOpened'
+  | 'sandboxTested';
+export interface MetaQuestDef {
+  id: string;
+  category: QuestCategory;
+  title: string;
+  desc: string;
+  iconGroup: string;
+  iconKey: string;
+  stat: QuestStatKey;
+  target: number;
+  gold: number;
+  gems: number;
+  xp: number;
+}
+export type BossPhaseKind = 'enrage' | 'summon' | 'shockwave';
+export interface BossPhaseDef {
+  atHpRatio: number;
+  kind: BossPhaseKind;
+  label: string;
+}
+export interface CampaignStageDef {
+  id: string;
+  index: number;
+  chapter: string;
+  name: string;
+  bossHero: string;
+  bossName: string;
+  bossStar: number;
+  isMajorBoss: boolean;
+  bossHpMult: number;
+  bossAtkMult: number;
+  towerHpMult: number;
+  difficulty: CampaignDifficulty;
+  enemyDeck: string[];
+  phases: BossPhaseDef[];
+  rewards: RewardBundle;
+}
+export type DailyModifierId =
+  | 'iron_towers'
+  | 'berserk_boss'
+  | 'swift_foes'
+  | 'mana_surge'
+  | 'fragile_core'
+  | 'twin_boss';
+export interface DailyModifierDef {
+  id: DailyModifierId;
+  label: string;
+  desc: string;
+  value: number;
+}
+export interface ForgeDealDef {
+  heroId: string;
+  goldCost: number;
+  xpGain: number;
+}
+export interface MetaConfig {
+  matchRewards: {
+    win: MatchRewardBundle;
+    loss: MatchRewardBundle;
+  };
+  chests: {
+    initialUnlockSeconds: [number, number, number];
+    resetUnlockSeconds: [number, number, number];
+    readyOpenGems: number;
+    speedup: {
+      secondsPerGem: number;
+      minGems: number;
+      maxGems: number;
+    };
+    openReward: RewardBundle;
+  };
+  forge: {
+    maxLevel: number;
+    levelStatGrowth: number;
+    costPerMana: number;
+    costPerLevel: number;
+    xpPerMana: number;
+    dailyDeals: ForgeDealDef[];
+  };
+  deckPresets: MetaDeckPreset[];
+  quests: MetaQuestDef[];
+  campaign: {
+    stages: CampaignStageDef[];
+    starThresholds: [number, number];
+    repeatRewardRatio: number;
+    nightmare: {
+      bossHpMult: number;
+      bossAtkMult: number;
+      towerHpMult: number;
+      difficulty: CampaignDifficulty;
+      bossStar: number;
+      extraPhase: BossPhaseDef;
+      rewardMult: {
+        gold: number;
+        gems: number;
+        xp: number;
+      };
+    };
+    daily: {
+      rewards: RewardBundle;
+      modifiers: DailyModifierDef[];
+    };
+    boss: {
+      spawnX: number;
+      enrageAttackMult: number;
+      enrageSpeedMult: number;
+      summonCount: number;
+      shockwaveRadius: number;
+      shockwaveHpRatio: number;
+      defeatCoreDamageRatio: number;
+      twinHpRatio: number;
+      visualScale: number;
+    };
+  };
+}
+
+export const DAILY_MODIFIER_IDS: readonly DailyModifierId[] = Object.freeze([
+  'iron_towers',
+  'berserk_boss',
+  'swift_foes',
+  'mana_surge',
+  'fragile_core',
+  'twin_boss',
+]);
+
+const QUEST_STAT_KEYS: readonly QuestStatKey[] = [
+  'matchesPlayed',
+  'wins',
+  'towersDestroyed',
+  'merges2Star',
+  'merges3Star',
+  'cardsForged',
+  'chestsOpened',
+  'sandboxTested',
+];
+
+export function defaultMeta(): MetaConfig {
+  return {
+    matchRewards: {
+      win: { gold: 150, gems: 15, xp: 120, rankPoints: 28 },
+      loss: { gold: 45, gems: 0, xp: 40, rankPoints: 16 },
+    },
+    chests: {
+      initialUnlockSeconds: [6852, 10800, 14400],
+      resetUnlockSeconds: [7200, 10800, 14400],
+      readyOpenGems: 24,
+      speedup: {
+        secondsPerGem: 600,
+        minGems: 1,
+        maxGems: 24,
+      },
+      openReward: { gold: 120, gems: 15, xp: 80 },
+    },
+    forge: {
+      maxLevel: 20,
+      levelStatGrowth: 0.05,
+      costPerMana: 300,
+      costPerLevel: 150,
+      xpPerMana: 50,
+      dailyDeals: [
+        { heroId: 'lyra', goldCost: 200, xpGain: 60 },
+        { heroId: 'solan', goldCost: 600, xpGain: 60 },
+        { heroId: 'vesper', goldCost: 1200, xpGain: 60 },
+      ],
+    },
+    deckPresets: [
+      {
+        id: 'dawn_vanguard',
+        name: 'Bình Minh Tiên Phong',
+        tag: 'Bình Minh 4 · Tiên Phong 2',
+        color: '#F59E0B',
+        cards: [
+          'solan',
+          'solan',
+          'solan',
+          'seren',
+          'seren',
+          'ezran',
+          'ezran',
+          'aurelia',
+          'aurelia',
+          'kira',
+          'wind',
+          'fire',
+          'heal',
+          'shield',
+        ],
+      },
+      {
+        id: 'storm_ranger',
+        name: 'Lôi Đình Du Hiệp',
+        tag: 'Lôi Đình 4 · Du Hiệp 2',
+        color: '#38BDF8',
+        cards: [
+          'raiko',
+          'raiko',
+          'raiko',
+          'orin',
+          'orin',
+          'zephyr',
+          'zephyr',
+          'lumi',
+          'lyra',
+          'lyra',
+          'lightning',
+          'haste',
+          'wind',
+          'shield',
+        ],
+      },
+      {
+        id: 'void_mage',
+        name: 'Hư Không Thuật Sư',
+        tag: 'Hư Không 4 · Thuật Sư 2',
+        color: '#C084FC',
+        cards: [
+          'vesper',
+          'vesper',
+          'nyx',
+          'nyx',
+          'nyx',
+          'zhar',
+          'zhar',
+          'vael',
+          'vael',
+          'isolde',
+          'weaken',
+          'ice',
+          'fire',
+          'wind',
+        ],
+      },
+    ],
+    quests: [
+      {
+        id: 'dq_play_1',
+        category: 'daily',
+        title: 'Ra Quân Đầu Ngày',
+        desc: 'Hoàn thành 1 trận chiến tại Đấu Trường Elyndra',
+        iconGroup: 'stat',
+        iconKey: 'sword',
+        stat: 'matchesPlayed',
+        target: 1,
+        gold: 250,
+        gems: 10,
+        xp: 60,
+      },
+      {
+        id: 'dq_chest_1',
+        category: 'daily',
+        title: 'Thợ Săn Kho Báu',
+        desc: 'Mở 1 Rương Báu Vật tại Sảnh Chính',
+        iconGroup: 'stat',
+        iconKey: 'star',
+        stat: 'chestsOpened',
+        target: 1,
+        gold: 200,
+        gems: 15,
+        xp: 50,
+      },
+      {
+        id: 'dq_towers_3',
+        category: 'daily',
+        title: 'Công Thành Đại Pháo',
+        desc: 'Bắn sập 3 Trụ phòng thủ của đối phương',
+        iconGroup: 'role',
+        iconKey: 'ranger',
+        stat: 'towersDestroyed',
+        target: 3,
+        gold: 350,
+        gems: 15,
+        xp: 80,
+      },
+      {
+        id: 'dq_forge_2',
+        category: 'daily',
+        title: 'Bậc Thầy Lò Rèn',
+        desc: 'Rèn thăng cấp hoặc chiêu mộ 2 thẻ tướng',
+        iconGroup: 'role',
+        iconKey: 'guardian',
+        stat: 'cardsForged',
+        target: 2,
+        gold: 400,
+        gems: 20,
+        xp: 100,
+      },
+      {
+        id: 'dq_sandbox_1',
+        category: 'daily',
+        title: 'Thử Nghiệm Tuyệt Kỹ 3★',
+        desc: 'Triển khai tướng trong Chế độ Tập Luyện Sandbox 3D',
+        iconGroup: 'origin',
+        iconKey: 'storm',
+        stat: 'sandboxTested',
+        target: 1,
+        gold: 300,
+        gems: 20,
+        xp: 75,
+      },
+      {
+        id: 'ac_wins_3',
+        category: 'achieve',
+        title: 'Chiến Tướng Bất Bại I',
+        desc: 'Giành 3 chiến thắng tại Đấu Trường',
+        iconGroup: 'origin',
+        iconKey: 'dawn',
+        stat: 'wins',
+        target: 3,
+        gold: 600,
+        gems: 35,
+        xp: 180,
+      },
+      {
+        id: 'ac_merge2_3',
+        category: 'achieve',
+        title: 'Cộng Hưởng Tinh Anh',
+        desc: 'Đạt Hợp Nhất 2★ trong 3 trận đấu',
+        iconGroup: 'stat',
+        iconKey: 'star',
+        stat: 'merges2Star',
+        target: 3,
+        gold: 550,
+        gems: 30,
+        xp: 150,
+      },
+      {
+        id: 'ac_merge3_1',
+        category: 'achieve',
+        title: 'Thánh Hoá Hoàng Kim 3★',
+        desc: 'Hợp nhất thành công tướng 3★ tối thượng',
+        iconGroup: 'role',
+        iconKey: 'vanguard',
+        stat: 'merges3Star',
+        target: 1,
+        gold: 1000,
+        gems: 60,
+        xp: 300,
+      },
+      {
+        id: 'ac_towers_10',
+        category: 'achieve',
+        title: 'Kẻ Huỷ Diệt Thành Trì',
+        desc: 'Phá huỷ tổng cộng 10 Trụ bảo vệ địch',
+        iconGroup: 'origin',
+        iconKey: 'void',
+        stat: 'towersDestroyed',
+        target: 10,
+        gold: 850,
+        gems: 50,
+        xp: 240,
+      },
+      {
+        id: 'ac_forge_5',
+        category: 'achieve',
+        title: 'Thần Thợ Rèn Elyndra',
+        desc: 'Rèn nâng cấp tổng cộng 5 cấp thẻ tướng',
+        iconGroup: 'role',
+        iconKey: 'support',
+        stat: 'cardsForged',
+        target: 5,
+        gold: 900,
+        gems: 55,
+        xp: 250,
+      },
+    ],
+    campaign: {
+      stages: [
+        {
+          id: 'c1',
+          index: 0,
+          chapter: 'Chương 1 · Rừng Thì Thầm',
+          name: 'Cửa Ngõ Rừng Thì Thầm',
+          bossHero: 'lyra',
+          bossName: 'Nữ Xạ Thủ Tán Rừng',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 2.5,
+          bossAtkMult: 1.2,
+          towerHpMult: 1.0,
+          difficulty: 'story',
+          enemyDeck: [
+            'lyra',
+            'lyra',
+            'lyra',
+            'brann',
+            'brann',
+            'kira',
+            'kira',
+            'solan',
+            'solan',
+            'aurelia',
+            'wind',
+            'heal',
+            'shield',
+            'haste',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'summon', label: 'Gọi Bầy Thợ Săn' }],
+          rewards: { gold: 250, gems: 15, xp: 100 },
+        },
+        {
+          id: 'c2',
+          index: 1,
+          chapter: 'Chương 1 · Rừng Thì Thầm',
+          name: 'Hẻm Núi Tuyết Lở',
+          bossHero: 'bjorn',
+          bossName: 'Kỵ Sĩ Băng Tuyết',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 2.8,
+          bossAtkMult: 1.28,
+          towerHpMult: 1.06,
+          difficulty: 'story',
+          enemyDeck: [
+            'bjorn',
+            'bjorn',
+            'bjorn',
+            'kael',
+            'kael',
+            'mira',
+            'mira',
+            'lyra',
+            'lyra',
+            'solan',
+            'ice',
+            'wind',
+            'shield',
+            'heal',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'shockwave', label: 'Sóng Băng Chấn Động' }],
+          rewards: { gold: 300, gems: 18, xp: 120 },
+        },
+        {
+          id: 'c3',
+          index: 2,
+          chapter: 'Chương 1 · Rừng Thì Thầm',
+          name: 'Vườn Hoa Mộng Ảo',
+          bossHero: 'faelynn',
+          bossName: 'Pháp Sư Hoa Rừng',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 3.1,
+          bossAtkMult: 1.36,
+          towerHpMult: 1.12,
+          difficulty: 'story',
+          enemyDeck: [
+            'faelynn',
+            'faelynn',
+            'faelynn',
+            'brann',
+            'brann',
+            'lyra',
+            'lyra',
+            'kira',
+            'kira',
+            'mira',
+            'ice',
+            'heal',
+            'haste',
+            'wind',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'enrage', label: 'Phấn Hoa Cuồng Nộ' }],
+          rewards: { gold: 350, gems: 20, xp: 140 },
+        },
+        {
+          id: 'c4',
+          index: 3,
+          chapter: 'Chương 1 · Rừng Thì Thầm',
+          name: 'Tiền Đồn Sương Giá',
+          bossHero: 'kael',
+          bossName: 'Vệ Binh Sương Giá',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 3.5,
+          bossAtkMult: 1.44,
+          towerHpMult: 1.18,
+          difficulty: 'normal',
+          enemyDeck: [
+            'kael',
+            'kael',
+            'kael',
+            'isolde',
+            'isolde',
+            'bjorn',
+            'bjorn',
+            'mira',
+            'mira',
+            'raiko',
+            'ice',
+            'shield',
+            'weaken',
+            'wind',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'shockwave', label: 'Bão Tuyết Ngưng Đọng' }],
+          rewards: { gold: 420, gems: 25, xp: 170 },
+        },
+        {
+          id: 'c5',
+          index: 4,
+          chapter: 'Chương 1 · Rừng Thì Thầm',
+          name: 'Đền Cổ Thụ Ngàn Năm',
+          bossHero: 'brann',
+          bossName: 'Đại Cổ Thụ Thức Tỉnh',
+          bossStar: 3,
+          isMajorBoss: true,
+          bossHpMult: 4.2,
+          bossAtkMult: 1.58,
+          towerHpMult: 1.28,
+          difficulty: 'normal',
+          enemyDeck: [
+            'brann',
+            'brann',
+            'brann',
+            'faelynn',
+            'faelynn',
+            'lyra',
+            'lyra',
+            'kira',
+            'kira',
+            'aurelia',
+            'heal',
+            'shield',
+            'haste',
+            'fire',
+          ],
+          phases: [
+            { atHpRatio: 0.75, kind: 'summon', label: 'Triệu Hồi Tinh Linh Rừng' },
+            { atHpRatio: 0.5, kind: 'shockwave', label: 'Rễ Cổ Thụ Chấn Động' },
+            { atHpRatio: 0.25, kind: 'enrage', label: 'Cuồng Nộ Thiên Nhiên' },
+          ],
+          rewards: { gold: 750, gems: 50, xp: 280 },
+        },
+        {
+          id: 'c6',
+          index: 5,
+          chapter: 'Chương 2 · Pháo Đài Hư Không',
+          name: 'Bóng Đêm Hư Ảnh',
+          bossHero: 'nyx',
+          bossName: 'Sát Thủ Hư Ảnh',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 4.4,
+          bossAtkMult: 1.64,
+          towerHpMult: 1.34,
+          difficulty: 'normal',
+          enemyDeck: [
+            'nyx',
+            'nyx',
+            'nyx',
+            'vael',
+            'vael',
+            'vesper',
+            'vesper',
+            'kira',
+            'kira',
+            'bjorn',
+            'weaken',
+            'ice',
+            'wind',
+            'fire',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'summon', label: 'Phân Thân Hư Ảnh' }],
+          rewards: { gold: 550, gems: 30, xp: 220 },
+        },
+        {
+          id: 'c7',
+          index: 6,
+          chapter: 'Chương 2 · Pháo Đài Hư Không',
+          name: 'Tháp Sấm Cuồng Phong',
+          bossHero: 'orin',
+          bossName: 'Thần Sấm Cuồng Nộ',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 4.7,
+          bossAtkMult: 1.72,
+          towerHpMult: 1.4,
+          difficulty: 'normal',
+          enemyDeck: [
+            'orin',
+            'orin',
+            'orin',
+            'raiko',
+            'raiko',
+            'zephyr',
+            'zephyr',
+            'lumi',
+            'lumi',
+            'kael',
+            'lightning',
+            'haste',
+            'wind',
+            'shield',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'shockwave', label: 'Thiên Lôi Giáng Thế' }],
+          rewards: { gold: 620, gems: 35, xp: 250 },
+        },
+        {
+          id: 'c8',
+          index: 7,
+          chapter: 'Chương 2 · Pháo Đài Hư Không',
+          name: 'Cổng Vàng Thánh Điện',
+          bossHero: 'seren',
+          bossName: 'Thánh Nữ Khiên Thái Dương',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 5.1,
+          bossAtkMult: 1.8,
+          towerHpMult: 1.46,
+          difficulty: 'hard',
+          enemyDeck: [
+            'seren',
+            'seren',
+            'seren',
+            'solan',
+            'solan',
+            'ezran',
+            'ezran',
+            'aurelia',
+            'aurelia',
+            'brann',
+            'heal',
+            'shield',
+            'fire',
+            'lightning',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'enrage', label: 'Ánh Sáng Phán Quyết' }],
+          rewards: { gold: 720, gems: 40, xp: 290 },
+        },
+        {
+          id: 'c9',
+          index: 8,
+          chapter: 'Chương 2 · Pháo Đài Hư Không',
+          name: 'Hầm Ngục Nuốt Chửng',
+          bossHero: 'zhar',
+          bossName: 'Ác Quỷ Nuốt Chửng',
+          bossStar: 2,
+          isMajorBoss: false,
+          bossHpMult: 5.5,
+          bossAtkMult: 1.9,
+          towerHpMult: 1.52,
+          difficulty: 'hard',
+          enemyDeck: [
+            'zhar',
+            'zhar',
+            'zhar',
+            'nyx',
+            'nyx',
+            'vael',
+            'vael',
+            'vesper',
+            'vesper',
+            'kael',
+            'weaken',
+            'fire',
+            'ice',
+            'wind',
+          ],
+          phases: [{ atHpRatio: 0.5, kind: 'enrage', label: 'Cơn Đói Hư Không' }],
+          rewards: { gold: 840, gems: 45, xp: 330 },
+        },
+        {
+          id: 'c10',
+          index: 9,
+          chapter: 'Chương 2 · Pháo Đài Hư Không',
+          name: 'Ngai Vàng Tinh Vân',
+          bossHero: 'vesper',
+          bossName: 'Chúa Tể Tinh Vân Hư Không',
+          bossStar: 3,
+          isMajorBoss: true,
+          bossHpMult: 6.0,
+          bossAtkMult: 2.0,
+          towerHpMult: 1.6,
+          difficulty: 'hard',
+          enemyDeck: [
+            'vesper',
+            'vesper',
+            'vesper',
+            'zhar',
+            'zhar',
+            'nyx',
+            'nyx',
+            'vael',
+            'vael',
+            'orin',
+            'weaken',
+            'fire',
+            'lightning',
+            'ice',
+          ],
+          phases: [
+            { atHpRatio: 0.75, kind: 'shockwave', label: 'Hư Không Bùng Nổ' },
+            { atHpRatio: 0.5, kind: 'summon', label: 'Khe Nứt Hư Ảnh' },
+            { atHpRatio: 0.25, kind: 'enrage', label: 'Tinh Vân Tận Diệt' },
+          ],
+          rewards: { gold: 1500, gems: 100, xp: 550 },
+        },
+      ],
+      starThresholds: [0.5, 0.9],
+      repeatRewardRatio: 0.3,
+      nightmare: {
+        bossHpMult: 1.6,
+        bossAtkMult: 1.35,
+        towerHpMult: 1.25,
+        difficulty: 'hard',
+        bossStar: 3,
+        extraPhase: { atHpRatio: 0.15, kind: 'shockwave', label: 'Ác Mộng Bùng Phát' },
+        rewardMult: { gold: 1.0, gems: 1.5, xp: 1.2 },
+      },
+      daily: {
+        rewards: { gold: 300, gems: 40, xp: 150 },
+        modifiers: [
+          { id: 'iron_towers', label: 'Tháp Sắt', desc: 'Máu trụ địch tăng 35%', value: 1.35 },
+          { id: 'berserk_boss', label: 'Trùm Cuồng Nộ', desc: 'Công Boss tăng 30% từ đầu trận', value: 1.3 },
+          { id: 'swift_foes', label: 'Tốc Hành Địch', desc: 'Tốc chạy quân địch tăng 15%', value: 1.15 },
+          { id: 'mana_surge', label: 'Trào Dâng Mana', desc: 'Hai bên khởi đầu tối đa 10 Mana', value: 1 },
+          { id: 'fragile_core', label: 'Lõi Mong Manh', desc: 'Lõi chính phe ta khởi đầu với 85% máu', value: 0.85 },
+          { id: 'twin_boss', label: 'Song Trùng Boss', desc: 'Xuất hiện thêm bản sao Boss ở làn trên', value: 1 },
+        ],
+      },
+      boss: {
+        spawnX: 9.2,
+        enrageAttackMult: 1.5,
+        enrageSpeedMult: 1.2,
+        summonCount: 2,
+        shockwaveRadius: 4.0,
+        shockwaveHpRatio: 0.18,
+        defeatCoreDamageRatio: 0.15,
+        twinHpRatio: 0.5,
+        visualScale: 1.45,
+      },
+    },
+  };
+}
+
+export function metaOf(content: { meta?: MetaConfig }): MetaConfig {
+  return content.meta ?? defaultMeta();
+}
+
+export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
+  const fail = (path: string): never => {
+    throw new Error(`Meta ${path} không hợp lệ.`);
+  };
+  const num = (v: unknown, path: string, min = 0, max = 1000000, integer = false) => {
+    if (
+      typeof v !== 'number' ||
+      !Number.isFinite(v) ||
+      v < min ||
+      v > max ||
+      (integer && !Number.isInteger(v))
+    )
+      fail(path);
+  };
+  const str = (v: unknown, path: string, max = 300) => {
+    if (typeof v !== 'string' || !v.trim().length || v.length > max) fail(path);
+  };
+  const obj = (v: unknown, path: string, keys: string[]) => {
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      Array.isArray(v) ||
+      Object.keys(v).some((k) => !keys.includes(k)) ||
+      keys.some((k) => !Object.hasOwn(v, k))
+    )
+      fail(path);
+  };
+  const checkRewards = (r: RewardBundle, path: string) => {
+    obj(r, path, ['gold', 'gems', 'xp']);
+    num(r.gold, `${path}.gold`, 0, 1000000, true);
+    num(r.gems, `${path}.gems`, 0, 1000000, true);
+    num(r.xp, `${path}.xp`, 0, 1000000, true);
+  };
+  const checkPhase = (p: BossPhaseDef, path: string) => {
+    obj(p, path, ['atHpRatio', 'kind', 'label']);
+    if (typeof p.atHpRatio !== 'number' || !Number.isFinite(p.atHpRatio) || p.atHpRatio <= 0 || p.atHpRatio >= 1)
+      fail(`${path}.atHpRatio`);
+    if (!['enrage', 'summon', 'shockwave'].includes(p.kind)) fail(`${path}.kind`);
+    str(p.label, `${path}.label`, 120);
+  };
+
+  const arenaGameplay: GameplayConfig = { ...gameplay, deck: defaultGameplay().deck };
+
+  obj(m, '', ['matchRewards', 'chests', 'forge', 'deckPresets', 'quests', 'campaign']);
+
+  // matchRewards
+  obj(m.matchRewards, 'matchRewards', ['win', 'loss']);
+  for (const k of ['win', 'loss'] as const) {
+    const b = m.matchRewards[k];
+    obj(b, `matchRewards.${k}`, ['gold', 'gems', 'xp', 'rankPoints']);
+    num(b.gold, `matchRewards.${k}.gold`, 0, 1000000, true);
+    num(b.gems, `matchRewards.${k}.gems`, 0, 1000000, true);
+    num(b.xp, `matchRewards.${k}.xp`, 0, 1000000, true);
+    num(b.rankPoints, `matchRewards.${k}.rankPoints`, 0, 10000, true);
+  }
+
+  // chests
+  obj(m.chests, 'chests', ['initialUnlockSeconds', 'resetUnlockSeconds', 'readyOpenGems', 'speedup', 'openReward']);
+  for (const key of ['initialUnlockSeconds', 'resetUnlockSeconds'] as const) {
+    const arr = m.chests[key];
+    if (!Array.isArray(arr) || arr.length !== 3) fail(`chests.${key}`);
+    for (let i = 0; i < 3; i++) num(arr[i], `chests.${key}[${i}]`, 0, 86400 * 7, true);
+  }
+  num(m.chests.readyOpenGems, 'chests.readyOpenGems', 0, 10000, true);
+  obj(m.chests.speedup, 'chests.speedup', ['secondsPerGem', 'minGems', 'maxGems']);
+  num(m.chests.speedup.secondsPerGem, 'chests.speedup.secondsPerGem', 1, 86400);
+  num(m.chests.speedup.minGems, 'chests.speedup.minGems', 0, 10000, true);
+  num(m.chests.speedup.maxGems, 'chests.speedup.maxGems', m.chests.speedup.minGems, 10000, true);
+  checkRewards(m.chests.openReward, 'chests.openReward');
+
+  // forge
+  obj(m.forge, 'forge', ['maxLevel', 'levelStatGrowth', 'costPerMana', 'costPerLevel', 'xpPerMana', 'dailyDeals']);
+  num(m.forge.maxLevel, 'forge.maxLevel', 1, 50, true);
+  num(m.forge.levelStatGrowth, 'forge.levelStatGrowth', 0, 1);
+  num(m.forge.costPerMana, 'forge.costPerMana', 0, 100000, true);
+  num(m.forge.costPerLevel, 'forge.costPerLevel', 0, 100000, true);
+  num(m.forge.xpPerMana, 'forge.xpPerMana', 0, 100000, true);
+  if (!Array.isArray(m.forge.dailyDeals) || !m.forge.dailyDeals.length || m.forge.dailyDeals.length > 10)
+    fail('forge.dailyDeals');
+  for (let i = 0; i < m.forge.dailyDeals.length; i++) {
+    const deal = m.forge.dailyDeals[i];
+    obj(deal, `forge.dailyDeals[${i}]`, ['heroId', 'goldCost', 'xpGain']);
+    if (typeof deal.heroId !== 'string' || !Object.hasOwn(HERO_MAP, deal.heroId))
+      fail(`forge.dailyDeals[${i}].heroId`);
+    num(deal.goldCost, `forge.dailyDeals[${i}].goldCost`, 0, 1000000, true);
+    num(deal.xpGain, `forge.dailyDeals[${i}].xpGain`, 0, 1000000, true);
+  }
+
+  // deckPresets
+  if (!Array.isArray(m.deckPresets) || !m.deckPresets.length || m.deckPresets.length > 10)
+    fail('deckPresets');
+  const presetIds = new Set<string>();
+  for (let i = 0; i < m.deckPresets.length; i++) {
+    const p = m.deckPresets[i];
+    obj(p, `deckPresets[${i}]`, ['id', 'name', 'tag', 'color', 'cards']);
+    str(p.id, `deckPresets[${i}].id`, 64);
+    if (presetIds.has(p.id)) fail(`deckPresets[${i}].id`);
+    presetIds.add(p.id);
+    str(p.name, `deckPresets[${i}].name`, 100);
+    str(p.tag, `deckPresets[${i}].tag`, 120);
+    if (typeof p.color !== 'string' || !/^#[a-f\d]{6}$/i.test(p.color)) fail(`deckPresets[${i}].color`);
+    if (arenaDeckError(p.cards, arenaGameplay) !== null) fail(`deckPresets[${i}].cards`);
+  }
+
+  // quests
+  if (!Array.isArray(m.quests) || !m.quests.length || m.quests.length > 50) fail('quests');
+  const questIds = new Set<string>();
+  for (let i = 0; i < m.quests.length; i++) {
+    const q = m.quests[i];
+    obj(q, `quests[${i}]`, [
+      'id',
+      'category',
+      'title',
+      'desc',
+      'iconGroup',
+      'iconKey',
+      'stat',
+      'target',
+      'gold',
+      'gems',
+      'xp',
+    ]);
+    str(q.id, `quests[${i}].id`, 64);
+    if (questIds.has(q.id)) fail(`quests[${i}].id`);
+    questIds.add(q.id);
+    if (!['daily', 'achieve', 'achievement'].includes(q.category)) fail(`quests[${i}].category`);
+    str(q.title, `quests[${i}].title`, 120);
+    str(q.desc, `quests[${i}].desc`, 300);
+    str(q.iconGroup, `quests[${i}].iconGroup`, 32);
+    str(q.iconKey, `quests[${i}].iconKey`, 32);
+    if (!QUEST_STAT_KEYS.includes(q.stat)) fail(`quests[${i}].stat`);
+    num(q.target, `quests[${i}].target`, 1, 100000, true);
+    num(q.gold, `quests[${i}].gold`, 0, 1000000, true);
+    num(q.gems, `quests[${i}].gems`, 0, 1000000, true);
+    num(q.xp, `quests[${i}].xp`, 0, 1000000, true);
+  }
+
+  // campaign
+  const c = m.campaign;
+  obj(c, 'campaign', ['stages', 'starThresholds', 'repeatRewardRatio', 'nightmare', 'daily', 'boss']);
+  if (!Array.isArray(c.stages) || c.stages.length !== 10) fail('campaign.stages');
+  const stageIds = new Set<string>();
+  for (let i = 0; i < 10; i++) {
+    const s = c.stages[i];
+    obj(s, `campaign.stages[${i}]`, [
+      'id',
+      'index',
+      'chapter',
+      'name',
+      'bossHero',
+      'bossName',
+      'bossStar',
+      'isMajorBoss',
+      'bossHpMult',
+      'bossAtkMult',
+      'towerHpMult',
+      'difficulty',
+      'enemyDeck',
+      'phases',
+      'rewards',
+    ]);
+    str(s.id, `campaign.stages[${i}].id`, 32);
+    if (stageIds.has(s.id)) fail(`campaign.stages[${i}].id`);
+    stageIds.add(s.id);
+    if (s.index !== i) fail(`campaign.stages[${i}].index`);
+    str(s.chapter, `campaign.stages[${i}].chapter`, 120);
+    str(s.name, `campaign.stages[${i}].name`, 120);
+    if (typeof s.bossHero !== 'string' || !Object.hasOwn(HERO_MAP, s.bossHero))
+      fail(`campaign.stages[${i}].bossHero`);
+    str(s.bossName, `campaign.stages[${i}].bossName`, 120);
+    num(s.bossStar, `campaign.stages[${i}].bossStar`, 1, 3, true);
+    if (typeof s.isMajorBoss !== 'boolean') fail(`campaign.stages[${i}].isMajorBoss`);
+    num(s.bossHpMult, `campaign.stages[${i}].bossHpMult`, 0.05, 100);
+    num(s.bossAtkMult, `campaign.stages[${i}].bossAtkMult`, 0.05, 100);
+    num(s.towerHpMult, `campaign.stages[${i}].towerHpMult`, 0.05, 100);
+    if (!['story', 'normal', 'hard'].includes(s.difficulty)) fail(`campaign.stages[${i}].difficulty`);
+    if (arenaDeckError(s.enemyDeck, arenaGameplay) !== null) fail(`campaign.stages[${i}].enemyDeck`);
+    if (!Array.isArray(s.phases) || s.phases.length > 10) fail(`campaign.stages[${i}].phases`);
+    for (let pi = 0; pi < s.phases.length; pi++)
+      checkPhase(s.phases[pi], `campaign.stages[${i}].phases[${pi}]`);
+    checkRewards(s.rewards, `campaign.stages[${i}].rewards`);
+  }
+
+  if (
+    !Array.isArray(c.starThresholds) ||
+    c.starThresholds.length !== 2 ||
+    typeof c.starThresholds[0] !== 'number' ||
+    typeof c.starThresholds[1] !== 'number' ||
+    !Number.isFinite(c.starThresholds[0]) ||
+    !Number.isFinite(c.starThresholds[1]) ||
+    c.starThresholds[0] <= 0 ||
+    c.starThresholds[0] >= c.starThresholds[1] ||
+    c.starThresholds[1] > 1
+  )
+    fail('campaign.starThresholds');
+  num(c.repeatRewardRatio, 'campaign.repeatRewardRatio', 0, 1);
+
+  // nightmare
+  const n = c.nightmare;
+  obj(n, 'campaign.nightmare', [
+    'bossHpMult',
+    'bossAtkMult',
+    'towerHpMult',
+    'difficulty',
+    'bossStar',
+    'extraPhase',
+    'rewardMult',
+  ]);
+  num(n.bossHpMult, 'campaign.nightmare.bossHpMult', 0.05, 100);
+  num(n.bossAtkMult, 'campaign.nightmare.bossAtkMult', 0.05, 100);
+  num(n.towerHpMult, 'campaign.nightmare.towerHpMult', 0.05, 100);
+  if (!['story', 'normal', 'hard'].includes(n.difficulty)) fail('campaign.nightmare.difficulty');
+  num(n.bossStar, 'campaign.nightmare.bossStar', 1, 3, true);
+  checkPhase(n.extraPhase, 'campaign.nightmare.extraPhase');
+  obj(n.rewardMult, 'campaign.nightmare.rewardMult', ['gold', 'gems', 'xp']);
+  num(n.rewardMult.gold, 'campaign.nightmare.rewardMult.gold', 0, 100);
+  num(n.rewardMult.gems, 'campaign.nightmare.rewardMult.gems', 0, 100);
+  num(n.rewardMult.xp, 'campaign.nightmare.rewardMult.xp', 0, 100);
+
+  // daily
+  const d = c.daily;
+  obj(d, 'campaign.daily', ['rewards', 'modifiers']);
+  checkRewards(d.rewards, 'campaign.daily.rewards');
+  if (!Array.isArray(d.modifiers) || d.modifiers.length !== DAILY_MODIFIER_IDS.length)
+    fail('campaign.daily.modifiers');
+  const seenMods = new Set<string>();
+  for (let i = 0; i < d.modifiers.length; i++) {
+    const mod = d.modifiers[i];
+    obj(mod, `campaign.daily.modifiers[${i}]`, ['id', 'label', 'desc', 'value']);
+    if (!DAILY_MODIFIER_IDS.includes(mod.id) || seenMods.has(mod.id))
+      fail(`campaign.daily.modifiers[${i}].id`);
+    seenMods.add(mod.id);
+    str(mod.label, `campaign.daily.modifiers[${i}].label`, 100);
+    str(mod.desc, `campaign.daily.modifiers[${i}].desc`, 300);
+    num(mod.value, `campaign.daily.modifiers[${i}].value`, 0, 100);
+  }
+
+  // boss
+  const b = c.boss;
+  obj(b, 'campaign.boss', [
+    'spawnX',
+    'enrageAttackMult',
+    'enrageSpeedMult',
+    'summonCount',
+    'shockwaveRadius',
+    'shockwaveHpRatio',
+    'defeatCoreDamageRatio',
+    'twinHpRatio',
+    'visualScale',
+  ]);
+  num(b.spawnX, 'campaign.boss.spawnX', 0, 14);
+  num(b.enrageAttackMult, 'campaign.boss.enrageAttackMult', 0.05, 100);
+  num(b.enrageSpeedMult, 'campaign.boss.enrageSpeedMult', 0.05, 100);
+  num(b.summonCount, 'campaign.boss.summonCount', 1, 10, true);
+  num(b.shockwaveRadius, 'campaign.boss.shockwaveRadius', 0.1, 28);
+  if (typeof b.shockwaveHpRatio !== 'number' || !Number.isFinite(b.shockwaveHpRatio) || b.shockwaveHpRatio <= 0 || b.shockwaveHpRatio > 1)
+    fail('campaign.boss.shockwaveHpRatio');
+  num(b.defeatCoreDamageRatio, 'campaign.boss.defeatCoreDamageRatio', 0, 1);
+  if (typeof b.twinHpRatio !== 'number' || !Number.isFinite(b.twinHpRatio) || b.twinHpRatio <= 0 || b.twinHpRatio > 1)
+    fail('campaign.boss.twinHpRatio');
+  num(b.visualScale, 'campaign.boss.visualScale', 0.5, 5);
+}

@@ -37,6 +37,7 @@ const payload = {
   },
   gameplay: content.gameplay ?? COMPAT_GAMEPLAY,
   legacyGameplay: LEGACY_GAMEPLAY,
+  meta: content.meta,
   vfx: content.vfx,
   map: content.map,
   economy: content.economy,

@@ -407,15 +407,16 @@ func _apply_boss_visuals() -> void:
 	if hp_bar != null:
 		hp_bar.position.y = model.resolved_height + 0.45
 		hp_bar.scale = Vector3.ONE * 1.18
+	var boss_scale: float = HeroModel.boss_visual_scale()
 	if _shield_dome != null:
 		_shield_dome.position = Vector3(0.0, model.resolved_height * 0.5, 0.0)
-		_shield_dome.scale = Vector3.ONE * 1.45
+		_shield_dome.scale = Vector3.ONE * boss_scale
 	if _cc_prism != null:
 		_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
-		_cc_prism.scale = Vector3.ONE * 1.45
+		_cc_prism.scale = Vector3.ONE * boss_scale
 	if _ice_block != null:
 		_ice_block.position = Vector3(0.0, model.resolved_height * 0.56, 0.0)
-		_ice_block.scale = Vector3.ONE * 1.45
+		_ice_block.scale = Vector3.ONE * boss_scale
 
 	if _boss_aura_ring == null:
 		_boss_aura_ring = MeshInstance3D.new()

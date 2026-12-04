@@ -407,7 +407,7 @@ func tower_cannon_shot(muzzle_pos: Vector3, to_pos: Vector3, side: int) -> void:
 	)
 
 
-func skill_callout(pos: Vector3, skill_name: String, side: int) -> void:
+func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float = 3.25) -> void:
 	if skill_name == "" or _num_pool.is_empty():
 		return
 	var lbl: Label3D = _num_pool.pop_back()
@@ -419,7 +419,7 @@ func skill_callout(pos: Vector3, skill_name: String, side: int) -> void:
 	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.font_size = 46
 	lbl.pixel_size = 0.0052
-	lbl.position = pos + Vector3(0.0, 3.25, 0.0)
+	lbl.position = pos + Vector3(0.0, y_offset, 0.0)
 	lbl.scale = Vector3.ONE * 0.55
 
 	var sync_alpha: Callable = func(a: float) -> void:
@@ -638,7 +638,7 @@ func spawn_beam(from_pos: Vector3, to_pos: Vector3, color: Color, thickness: flo
 		_beam_pool.append(bmi)
 
 
-func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int, skill_label: String = "") -> void:
+func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int, skill_label: String = "", callout_y: float = 3.25) -> void:
 	var dir_s: float = 1.0 if side == 0 else -1.0
 	var imp: Vector3 = target_pos if target_pos.distance_to(caster_pos) > 0.05 else (caster_pos + Vector3(dir_s * 1.8, 0.0, 0.0))
 	charge_ring(caster_pos, origin_color_for_hero(hero_id), 1.95, 0.28)
@@ -646,7 +646,7 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 	if resolved_lbl == "" and GameData != null:
 		resolved_lbl = str(GameData.get_hero(hero_id).get("ability", ""))
 	if resolved_lbl != "":
-		skill_callout(caster_pos, resolved_lbl, side)
+		skill_callout(caster_pos, resolved_lbl, side, callout_y)
 
 	match hero_id:
 		"solan": # Phán Quyết Bình Minh — Giant descending Golden Sky-Sword + Solar Pillar!

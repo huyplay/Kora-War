@@ -23,6 +23,7 @@ var _header: CcHeaderBar
 var _rank_lbl: Label
 var _vic_chest_btn: CcBevelButton
 var _quests_btn: CcBevelButton
+var _campaign_btn: CcBevelButton
 var _dock_event_btn: CcBevelButton
 var _open_chest_visual: Control = null
 var _modal_layer: Control
@@ -47,6 +48,8 @@ var _timed_chest_speedup_btn: CcBevelButton = null
 
 
 func _ready() -> void:
+	if QA != null and QA.active and Session != null:
+		Session.qa_seed_campaign_progress()
 	_setup_env()
 	_build_3d_stage()
 	_build_ui()
@@ -548,14 +551,15 @@ func _build_ui() -> void:
 	center_vb.add_child(stage_window)
 
 	# Stone League Rank Banner + PvP 1v1 + Quests (with live badge!) + 3D Sandbox Training
-	var mid_row: HBoxContainer = HBoxContainer.new()
-	mid_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid_row.add_theme_constant_override("separation", 6)
+	var mid_row: HFlowContainer = HFlowContainer.new()
+	mid_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	mid_row.add_theme_constant_override("h_separation", 6)
+	mid_row.add_theme_constant_override("v_separation", 4)
 	center_vb.add_child(mid_row)
 
 	var rank_plaque: PanelContainer = PanelContainer.new()
 	rank_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rank_plaque.custom_minimum_size = Vector2(164.0, 36.0)
+	rank_plaque.custom_minimum_size = Vector2(156.0, 36.0)
 	rank_plaque.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#94A3B8"), Color("#292536E8")))
 	mid_row.add_child(rank_plaque)
 
@@ -565,38 +569,54 @@ func _build_ui() -> void:
 	_rank_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_rank_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rank_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_rank_lbl.add_theme_font_size_override("font_size", 14)
+	_rank_lbl.add_theme_font_size_override("font_size", 13)
 	_rank_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	rank_plaque.add_child(_rank_lbl)
 
 	var pvp_btn: CcBevelButton = CcBevelButton.new("🌐 PvP 1v1", "blue", 9.0)
-	pvp_btn.custom_minimum_size = Vector2(102.0, 36.0)
+	pvp_btn.custom_minimum_size = Vector2(96.0, 36.0)
 	pvp_btn.add_theme_font_size_override("font_size", 13)
 	pvp_btn.pressed.connect(_open_pvp_modal)
 	mid_row.add_child(pvp_btn)
 
-	_quests_btn = CcBevelButton.new("📜 NHIỆM VỤ", "amber", 9.0)
-	_quests_btn.custom_minimum_size = Vector2(132.0, 36.0)
+	_quests_btn = CcBevelButton.new("NHIỆM VỤ", "amber", 9.0)
+	_quests_btn.draw_emblem_kind = "dock_scroll"
+	_quests_btn.emblem_align = "left"
+	_quests_btn.custom_minimum_size = Vector2(148.0, 36.0)
 	_quests_btn.add_theme_font_size_override("font_size", 13)
 	_quests_btn.pressed.connect(_open_quests_modal)
 	mid_row.add_child(_quests_btn)
 
 	var sandbox_btn: CcBevelButton = CcBevelButton.new("🎯 TẬP LUYỆN", "green", 9.0)
-	sandbox_btn.custom_minimum_size = Vector2(116.0, 36.0)
+	sandbox_btn.custom_minimum_size = Vector2(114.0, 36.0)
 	sandbox_btn.add_theme_font_size_override("font_size", 13)
 	sandbox_btn.pressed.connect(_on_sandbox_pressed)
 	mid_row.add_child(sandbox_btn)
 
-	# Giant Chamfered Octagonal Royal Purple "CHIẾN ĐẤU" Button!
+	# Primary Action Row: Royal Purple "CHIẾN ĐẤU" + Crimson-Gold "CHIẾN DỊCH"
+	var battle_row: HBoxContainer = HBoxContainer.new()
+	battle_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	battle_row.add_theme_constant_override("separation", 12)
+	center_vb.add_child(battle_row)
+
 	var battle_btn: CcBevelButton = CcBevelButton.new("CHIẾN ĐẤU", "purple", 22.0)
 	battle_btn.rim_width = 4.2
 	battle_btn.set_sparkle(true)
-	battle_btn.custom_minimum_size = Vector2(286.0, 96.0)
+	battle_btn.custom_minimum_size = Vector2(246.0, 88.0)
 	battle_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	battle_btn.add_theme_font_size_override("font_size", 32)
+	battle_btn.add_theme_font_size_override("font_size", 28)
 	battle_btn.pressed.connect(_on_quick_pressed)
-	center_vb.add_child(battle_btn)
+	battle_row.add_child(battle_btn)
 	btn_quick = battle_btn
+
+	_campaign_btn = CcBevelButton.new("⚔ CHIẾN DỊCH\nẢi 1", "crimson", 16.0)
+	_campaign_btn.rim_width = 3.6
+	_campaign_btn.set_sheen(true)
+	_campaign_btn.custom_minimum_size = Vector2(182.0, 82.0)
+	_campaign_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_campaign_btn.add_theme_font_size_override("font_size", 17)
+	_campaign_btn.pressed.connect(_on_campaign_pressed)
+	battle_row.add_child(_campaign_btn)
 
 	# RIGHT COLUMN: 4 Stacked Illustrated Beveled Plaques matching UI-baseline Lobby 100%!
 	var right_vb: VBoxContainer = VBoxContainer.new()
@@ -757,6 +777,11 @@ func _refresh_data() -> void:
 		_quests_btn.set_sparkle(q_claimable > 0)
 	if _dock_event_btn != null:
 		_dock_event_btn.set_badge(badge_str, Color("#DC2626"))
+	if _campaign_btn != null:
+		var c_prog: Dictionary = Session.campaign_progress()
+		var unlocked_st: int = clampi(int(c_prog.get("unlocked", 1)), 1, 10)
+		_campaign_btn.text = "⚔ CHIẾN DỊCH\nẢi %d" % unlocked_st
+		_campaign_btn.queue_redraw()
 	_refresh_chest_slots()
 
 
@@ -2296,6 +2321,7 @@ func _on_sandbox_pressed() -> void:
 	if PvpClient != null and PvpClient.is_room_active():
 		PvpClient.leave_room()
 	if Session != null:
+		Session.end_campaign_run()
 		Session.sandbox_mode = true
 		Session.active_replay = {}
 		Session.active_battle = null
@@ -2306,6 +2332,7 @@ func _on_draft_pressed() -> void:
 	if PvpClient != null and PvpClient.is_room_active():
 		PvpClient.leave_room()
 	if Session != null:
+		Session.end_campaign_run()
 		Session.sandbox_mode = false
 		Session.match_seed = _next_seed()
 		Session.active_battle = null
@@ -2316,12 +2343,21 @@ func _on_quick_pressed() -> void:
 	if PvpClient != null and PvpClient.is_room_active():
 		PvpClient.leave_room()
 	if Session != null:
+		Session.end_campaign_run()
 		Session.sandbox_mode = false
 		Session.pending_player_deck = Session.get_deck()
 		Session.pending_enemy_deck = GameData.enemy_arena_deck.duplicate()
 		Session.match_seed = _next_seed()
 		Session.active_battle = null
 	Router.go("mulligan")
+
+
+func _on_campaign_pressed() -> void:
+	if PvpClient != null and PvpClient.is_room_active():
+		PvpClient.leave_room()
+	if Session != null:
+		Session.end_campaign_run()
+	Router.go("campaign")
 
 
 func _on_deck_pressed() -> void:

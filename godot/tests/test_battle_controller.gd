@@ -132,6 +132,43 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		Session.sandbox_mode = false
 		Session.active_battle = null
 
+	# Campaign Boss vs Non-Campaign verification
+	if Session != null:
+		Session.active_replay = {}
+		Session.active_battle = null
+		Session.sandbox_mode = false
+		Session.start_campaign_stage(0)
+	var boss_events: Array[Dictionary] = []
+	ctrl.boss_spawned.connect(func(info: Dictionary) -> void:
+		boss_events.append(info)
+	)
+	ctrl.start_match()
+	t.assert_true(ctrl.is_campaign, "campaign: is_campaign is true for stage 0")
+	t.assert_eq(boss_events.size(), 1, "campaign: boss_spawned emitted once")
+	var boss_unit: Dictionary = {}
+	for u_c: Dictionary in ctrl.sim.units:
+		if bool(u_c.get("boss", false)):
+			boss_unit = u_c
+			break
+	t.assert_true(not boss_unit.is_empty(), "campaign: spawns boss unit with boss == true")
+	var st0: Dictionary = Session.get_campaign_stage(0) if Session != null else {}
+	var base_boss_hp: float = float(GameData.get_hero(str(st0.get("bossHero", "lyra"))).get("hp", 100.0))
+	t.assert_true(float(boss_unit.get("maxHp", 0.0)) > base_boss_hp, "campaign: boss maxHp exceeds base hero hp")
+
+	if Session != null:
+		Session.end_campaign_run()
+		Session.active_battle = null
+	ctrl.start_match(GameData.default_arena_deck.duplicate(), GameData.enemy_arena_deck.duplicate(), 2026, "normal")
+	t.assert_true(not ctrl.is_campaign, "non-campaign: is_campaign is false")
+	var found_boss_non_camp: bool = false
+	for u_nc: Dictionary in ctrl.sim.units:
+		if bool(u_nc.get("boss", false)):
+			found_boss_non_camp = true
+			break
+	t.assert_true(not found_boss_non_camp, "non-campaign: zero boss units present")
+
+	if Session != null:
+		Session.active_battle = null
 	vp.queue_free()
 	await tree.process_frame
 	return true

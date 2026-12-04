@@ -43,6 +43,8 @@ func _ready() -> void:
 		_trigger_qa_vfx_showcase()
 	elif QA != null and QA.active and QA.scenario == "battle-ult":
 		_trigger_qa_ult_showcase()
+	elif QA != null and QA.active and QA.scenario == "battle-boss":
+		controller._process_campaign_tick()
 	elif QA != null and QA.active and QA.scenario == "battle-perf":
 		_perf_last_usec = Time.get_ticks_usec()
 
@@ -140,6 +142,36 @@ func _setup_qa_scenario(scen: String) -> void:
 			controller.sim.step()
 			controller.track_tick_telemetry()
 			controller._consume_events()
+		controller.sync_views(1.0)
+		return
+	if scen == "battle-boss":
+		if Session != null:
+			Session.qa_seed_campaign_progress()
+			Session.start_campaign_stage(4)
+		controller.start_match()
+		var sim_b: BattleSim = controller.sim
+		for _bt: int in range(120):
+			if sim_b.phase != "playing":
+				break
+			sim_b.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._process_campaign_tick()
+		var boss_x: float = 5.5
+		var boss_max_hp: float = float(controller.campaign_info.get("maxHp", 1000.0))
+		for u_b: Dictionary in sim_b.units:
+			if bool(u_b.get("boss", false)):
+				boss_x = float(u_b.get("x", 5.5))
+				boss_max_hp = maxf(1.0, float(u_b.get("maxHp", boss_max_hp)))
+				break
+		controller.sandbox_spawn_hero(0, "solan", 2, 1, clampf(boss_x - 2.1, -12.0, 12.0))
+		controller.sandbox_spawn_hero(0, "seren", 2, 1, clampf(boss_x - 3.3, -12.0, 12.0))
+		controller.sandbox_spawn_hero(0, "ezran", 2, 1, clampf(boss_x - 5.0, -12.0, 12.0))
+		for u_b2: Dictionary in sim_b.units:
+			if bool(u_b2.get("boss", false)):
+				u_b2["hp"] = boss_max_hp * 0.45
+				break
+		controller._process_campaign_tick()
 		controller.sync_views(1.0)
 		return
 	var p_deck: Array = GameData.default_arena_deck.duplicate()

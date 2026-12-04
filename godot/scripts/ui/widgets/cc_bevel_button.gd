@@ -380,9 +380,11 @@ func _draw_foreground_label() -> void:
 
 
 func _draw_sparkle_fx() -> void:
+	if size.x < 12.0 or size.y < 12.0:
+		return
 	# Sweeping diagonal crystal sheen + 3 twinkling 4-point golden star glints
 	var cyc: float = fmod(_sparkle_t * 0.44, 1.0)
-	if cyc < 0.62:
+	if cyc < 0.62 and size.y > 22.0:
 		var u: float = cyc / 0.62
 		var sx: float = lerpf(16.0, size.x - 26.0, u)
 		var sheen: PackedVector2Array = PackedVector2Array([
@@ -402,11 +404,15 @@ func _draw_sparkle_fx() -> void:
 	]
 	for i: int in range(anchors.size()):
 		var ph: float = sin(_sparkle_t * 3.8 + float(i) * 2.15)
-		if ph > 0.15:
+		if ph > 0.27:
 			var amp: float = (ph - 0.15) / 0.85
+			if amp <= 0.14:
+				continue
 			var sc: Vector2 = anchors[i]
 			var r_long: float = 6.8 * amp
 			var r_short: float = 1.9 * amp
+			if r_long < 0.9 or r_short < 0.25:
+				continue
 			var star_pts: PackedVector2Array = PackedVector2Array([
 				sc + Vector2(0.0, -r_long),
 				sc + Vector2(r_short, -r_short),

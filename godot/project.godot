@@ -29,6 +29,7 @@ Portraits="*res://scripts/presentation/portrait_cache.gd"
 [audio]
 
 buses/default_bus_layout="res://default_bus_layout.tres"
+general/text_to_speech=true
 
 [debug]
 

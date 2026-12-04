@@ -192,15 +192,30 @@ func _build_ui() -> void:
 		)
 		d_row.add_child(db_btn)
 
-	# Reduce Flash toggle + Footer Action Row (Replay Tutorial & OK)
+	# Reduce Flash & Voice Announcer toggles + Footer Action Row
+	var toggles_hb: HBoxContainer = HBoxContainer.new()
+	toggles_hb.add_theme_constant_override("separation", 18)
+	vb.add_child(toggles_hb)
+
 	var fl_btn: CheckButton = CheckButton.new()
-	fl_btn.text = "Giảm nháy sáng hiệu ứng (bảo vệ mắt)"
+	fl_btn.text = "Giảm nháy sáng hiệu ứng"
+	fl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl_btn.button_pressed = bool(settings.get("reduceFlash", false))
 	fl_btn.toggled.connect(func(on: bool) -> void:
 		if Session != null:
 			Session.update_settings({ "reduceFlash": on })
 	)
-	vb.add_child(fl_btn)
+	toggles_hb.add_child(fl_btn)
+
+	var va_btn: CheckButton = CheckButton.new()
+	va_btn.text = "Giọng thuyết minh"
+	va_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	va_btn.button_pressed = bool(settings.get("voiceAnnouncer", true))
+	va_btn.toggled.connect(func(on: bool) -> void:
+		if Session != null:
+			Session.update_settings({ "voiceAnnouncer": on })
+	)
+	toggles_hb.add_child(va_btn)
 
 	var foot_hb: HBoxContainer = HBoxContainer.new()
 	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER

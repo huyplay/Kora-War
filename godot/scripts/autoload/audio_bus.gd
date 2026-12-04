@@ -14,6 +14,22 @@ var _bgm_duck_tw: Tween = null
 var _bgm_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
+var _last_announce_ms: int = -10000
+
+const ANNOUNCE_MAP := {
+	"first_blood": ["Chiến công đầu!", "kill_stinger"],
+	"double_kill": ["Hạ gục liên tiếp!", "multikill_rise"],
+	"triple_kill": ["Tam sát!", "multikill_rise"],
+	"quadra_kill": ["Tứ sát!", "multikill_rise"],
+	"penta_kill": ["Huyền thoại!", "star_up_3"],
+	"tower_down": ["Đã phá hủy trụ địch!", "banner_horn"],
+	"ally_tower_down": ["Trụ đồng minh đã sụp đổ!", "core_hit"],
+	"victory": ["Chiến thắng!", "hero_ascend"],
+	"defeat": ["Thất bại!", "gate_close"],
+	"boss_appear": ["Thủ lĩnh đã xuất hiện!", "vs_slam"],
+	"boss_enrage": ["Cảnh báo! Thủ lĩnh cuồng nộ!", "banner_horn"],
+	"boss_down": ["Thủ lĩnh đã bị hạ gục!", "rank_up"],
+}
 
 
 func _ready() -> void:
@@ -87,6 +103,45 @@ func play_archetype_sfx(kind: String, pitch_jitter: float = 0.07, volume_db: flo
 			return
 		_synth_cache[kind] = stream
 	_play_pooled_stream(stream, pitch_jitter, volume_db)
+
+
+## Plays the corresponding synthesized stinger and optionally speaks Vietnamese TTS.
+func announce(key: String) -> void:
+	if not ANNOUNCE_MAP.has(key):
+		return
+	var entry: Array = ANNOUNCE_MAP[key] as Array
+	var text_vi: String = str(entry[0])
+	var sfx_key: String = str(entry[1])
+	play_archetype_sfx(sfx_key, 0.02, -3.5)
+
+	if Session == null or not bool(Session.get_settings().get("voiceAnnouncer", true)):
+		return
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if QA != null and QA.active:
+		return
+	if not bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)):
+		return
+
+	var now_ms: int = Time.get_ticks_msec()
+	var urgent: bool = (key == "victory" or key == "defeat")
+	if not urgent and now_ms - _last_announce_ms < 800:
+		return
+	_last_announce_ms = now_ms
+
+	var voices: PackedStringArray = DisplayServer.tts_get_voices_for_language("vi")
+	if voices.is_empty():
+		return
+	var v_idx: int = AudioServer.get_bus_index(BUS_VOICE)
+	var vol: int = 85
+	if v_idx >= 0:
+		if AudioServer.is_bus_mute(v_idx):
+			vol = 0
+		else:
+			var lin: float = db_to_linear(AudioServer.get_bus_volume_db(v_idx))
+			vol = clampi(int(round(lin * 100.0)), 0, 100)
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text_vi, voices[0], vol, 1.0, 1.05)
 
 
 func _play_pooled_stream(stream: AudioStream, pitch_jitter: float, volume_db: float) -> void:

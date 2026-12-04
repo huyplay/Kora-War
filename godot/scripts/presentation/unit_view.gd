@@ -19,6 +19,9 @@ var _shield_dome: MeshInstance3D = null
 var _bastion_ring: MeshInstance3D = null
 var _cc_prism: MeshInstance3D = null
 var _haste_ring: MeshInstance3D = null
+var _boss_aura_ring: MeshInstance3D = null
+var _boss_marker: Node3D = null
+var is_boss: bool = false
 var _motion_tw: Tween = null
 var _drop_tw: Tween = null
 var _drop_animating: bool = false
@@ -117,6 +120,9 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 		_shield_dome.visible = float(unit.get("shield", 0.0)) > 1.0
 		add_child(_shield_dome)
 
+	if bool(unit.get("boss", false)):
+		_apply_boss_visuals()
+
 	var ux: float = float(unit.get("x", 0.0))
 	var ulane: int = clampi(int(unit.get("lane", 1)), 0, LaneSpace.LANES.size() - 1)
 	var base_z: float = LaneSpace.LANES[ulane] + z_jitter(unit_id)
@@ -148,6 +154,13 @@ func _process(delta: float) -> void:
 	if _bastion_ring != null:
 		var bs: float = 1.0 + sin(_anim_clock * 3.6) * 0.05
 		_bastion_ring.scale = Vector3(bs, 0.14, bs)
+	if _boss_aura_ring != null and _boss_aura_ring.visible:
+		var bas: float = 1.0 + sin(_anim_clock * 4.2) * 0.06
+		_boss_aura_ring.scale = Vector3(bas, 0.18, bas)
+		_boss_aura_ring.rotation.y = _anim_clock * 1.1
+	if _boss_marker != null and _boss_marker.visible:
+		_boss_marker.rotation.y = _anim_clock * 1.8
+		_boss_marker.position.y = model.resolved_height + 0.90 + sin(_anim_clock * 3.2) * 0.05
 
 
 static func z_jitter(id_val: int) -> float:
@@ -178,9 +191,14 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float]) -> void:
 	if new_star != star:
 		star = new_star
 		model.setup(hero_id, side, star)
-		hp_bar.position.y = model.resolved_height + 0.38
+		if is_boss:
+			model.set_boss_mode(true)
+		hp_bar.position.y = model.resolved_height + (0.45 if is_boss else 0.38)
 		hp_bar.set_stars(star)
 		play_star_up_bounce(new_star)
+
+	if bool(unit.get("boss", false)) and not is_boss:
+		_apply_boss_visuals()
 
 	var cur_hp: float = float(unit.get("hp", 0.0))
 	var cur_sh: float = float(unit.get("shield", 0.0))
@@ -334,6 +352,10 @@ func die() -> void:
 		_cc_prism.visible = false
 	if _haste_ring != null:
 		_haste_ring.visible = false
+	if _boss_aura_ring != null:
+		_boss_aura_ring.visible = false
+	if _boss_marker != null:
+		_boss_marker.visible = false
 	if vfx != null:
 		vfx.spawn_ring(position, Color("#94A3B8"), 1.15, 0.35)
 	if model != null:
@@ -344,3 +366,92 @@ func die() -> void:
 	tw.tween_property(self, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(self, "scale", Vector3(0.4, 0.4, 0.4), 0.35)
 	tw.tween_callback(queue_free)
+
+
+func _apply_boss_visuals() -> void:
+	if is_boss or model == null:
+		return
+	is_boss = true
+	model.set_boss_mode(true)
+	if hp_bar != null:
+		hp_bar.position.y = model.resolved_height + 0.45
+		hp_bar.scale = Vector3.ONE * 1.18
+	if _shield_dome != null:
+		_shield_dome.position = Vector3(0.0, model.resolved_height * 0.5, 0.0)
+		_shield_dome.scale = Vector3.ONE * 1.45
+	if _cc_prism != null:
+		_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
+		_cc_prism.scale = Vector3.ONE * 1.45
+
+	if _boss_aura_ring == null:
+		_boss_aura_ring = MeshInstance3D.new()
+		_boss_aura_ring.name = "BossAuraRing"
+		var btm: TorusMesh = TorusMesh.new()
+		btm.inner_radius = 1.05
+		btm.outer_radius = 1.24
+		btm.rings = 24
+		btm.ring_segments = 8
+		_boss_aura_ring.mesh = btm
+		_boss_aura_ring.scale = Vector3(1.0, 0.18, 1.0)
+		_boss_aura_ring.position = Vector3(0.0, 0.04, 0.0)
+		var bmat: StandardMaterial3D = StandardMaterial3D.new()
+		bmat.albedo_color = Color("#EF4444")
+		bmat.emission_enabled = true
+		bmat.emission = Color("#F59E0B")
+		bmat.emission_energy_multiplier = 2.2
+		bmat.roughness = 0.25
+		_boss_aura_ring.material_override = bmat
+		add_child(_boss_aura_ring)
+
+	if _boss_marker == null:
+		_boss_marker = Node3D.new()
+		_boss_marker.name = "BossMarker"
+		_boss_marker.position = Vector3(0.0, model.resolved_height + 0.90, 0.0)
+		add_child(_boss_marker)
+
+		var crown_gold: StandardMaterial3D = StandardMaterial3D.new()
+		crown_gold.albedo_color = Color("#FACC15")
+		crown_gold.emission_enabled = true
+		crown_gold.emission = Color("#F59E0B")
+		crown_gold.emission_energy_multiplier = 2.0
+		crown_gold.metallic = 0.55
+		crown_gold.roughness = 0.25
+
+		var gem_red: StandardMaterial3D = StandardMaterial3D.new()
+		gem_red.albedo_color = Color("#EF4444")
+		gem_red.emission_enabled = true
+		gem_red.emission = Color("#DC2626")
+		gem_red.emission_energy_multiplier = 2.6
+
+		var band: MeshInstance3D = MeshInstance3D.new()
+		var b_tor: TorusMesh = TorusMesh.new()
+		b_tor.inner_radius = 0.18
+		b_tor.outer_radius = 0.24
+		b_tor.rings = 16
+		b_tor.ring_segments = 6
+		band.mesh = b_tor
+		band.scale = Vector3(1.0, 0.45, 1.0)
+		band.material_override = crown_gold
+		_boss_marker.add_child(band)
+
+		var spike_m: PrismMesh = PrismMesh.new()
+		spike_m.size = Vector3(0.11, 0.24, 0.08)
+		for i: int in range(4):
+			var ang: float = float(i) * (TAU / 4.0)
+			var sp: MeshInstance3D = MeshInstance3D.new()
+			sp.mesh = spike_m
+			sp.position = Vector3(cos(ang) * 0.20, 0.12, sin(ang) * 0.20)
+			sp.rotation.y = -ang
+			sp.material_override = crown_gold
+			_boss_marker.add_child(sp)
+
+		var core_gem: MeshInstance3D = MeshInstance3D.new()
+		var gm: SphereMesh = SphereMesh.new()
+		gm.radial_segments = 4
+		gm.rings = 2
+		gm.radius = 0.11
+		gm.height = 0.26
+		core_gem.mesh = gm
+		core_gem.position = Vector3(0.0, 0.14, 0.0)
+		core_gem.material_override = gem_red
+		_boss_marker.add_child(core_gem)

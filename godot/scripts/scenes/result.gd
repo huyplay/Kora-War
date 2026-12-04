@@ -49,6 +49,40 @@ func _setup_env() -> void:
 
 
 func _resolve_result() -> Dictionary:
+	if QA != null and QA.active and QA.scenario == "result-campaign":
+		if Session != null:
+			Session.qa_seed_campaign_progress()
+		var qa_camp: Dictionary = {
+			"winner": 0,
+			"highestStar": 3,
+			"mvpHero": "solan",
+			"mvpDamage": 3420.0,
+			"stats": [
+				{ "damage": 6240.0, "deployed": 18, "kills": 14, "towers": 2, "healed": 840.0, "spent": 54, "skills": 11 },
+				{ "damage": 3910.0, "deployed": 15, "kills": 8, "towers": 0, "healed": 420.0, "spent": 48, "skills": 7 },
+			],
+			"tiers": [
+				{ "id": "dawn", "count": 4, "tier": 2, "required": 4 },
+				{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
+			],
+			"heroBreakdown": [
+				{ "heroId": "solan", "damage": 3420, "star": 3, "skills": 5 },
+				{ "heroId": "ezran", "damage": 1780, "star": 2, "skills": 3 },
+				{ "heroId": "seren", "damage": 1040, "star": 2, "skills": 3 },
+			],
+			"campaign": {
+				"stage": 4,
+				"won": true,
+				"stars": 3,
+				"bestStars": 3,
+				"firstClear": true,
+				"rewards": { "gold": 450, "gems": 50, "xp": 320 },
+				"nextUnlocked": 6,
+			},
+		}
+		if Session != null:
+			Session.last_result = qa_camp
+		return qa_camp
 	if Session != null and not Session.last_result.is_empty():
 		return Session.last_result
 	return {
@@ -282,20 +316,24 @@ func _build_ui() -> void:
 	right_vb.add_theme_constant_override("separation", 4)
 	hb.add_child(right_vb)
 
-	var is_win: bool = int(_data.get("winner", 1)) == 0
+	var is_campaign: bool = _data.has("campaign") and (_data["campaign"] is Dictionary)
+	var camp_dict: Dictionary = _data.get("campaign", {}) as Dictionary
+	var is_win: bool = bool(camp_dict.get("won", int(_data.get("winner", 1)) == 0)) if is_campaign else (int(_data.get("winner", 1)) == 0)
 	var lp_info: Dictionary = _compute_lp_info(is_win)
 	var old_lp: int = int(lp_info["oldLp"])
 	var new_lp: int = int(lp_info["newLp"])
 	var lp_delta: int = int(lp_info["delta"])
 	var xp_gain: int = int(_data.get("xpGain", 120 if is_win else 40))
 	var delta_txt: String = ("+%d" % lp_delta) if lp_delta >= 0 else str(lp_delta)
+	var camp_stars: int = clampi(int(camp_dict.get("stars", 0)), 0, 3)
+	var shield_badge_txt: String = ("%d ★" % camp_stars) if is_campaign else delta_txt
 
 	var shield_wrap: MarginContainer = MarginContainer.new()
 	shield_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shield_wrap.add_theme_constant_override("margin_bottom", 14)
 	right_vb.add_child(shield_wrap)
 
-	var shield: CcHeraldicShield = CcHeraldicShield.new(is_win, delta_txt)
+	var shield: CcHeraldicShield = CcHeraldicShield.new(is_win, shield_badge_txt)
 	shield.custom_minimum_size = Vector2(400.0, 226.0)
 	shield.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shield_wrap.add_child(shield)
@@ -304,67 +342,175 @@ func _build_ui() -> void:
 		shield.scale = Vector2(1.28, 1.28)
 		shield.create_tween().tween_property(shield, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	# Rank & Trophy/LP Tier Progress Panel
+	# Middle Progression Card: Campaign Result Panel OR Ranked LP Tier Panel
 	var old_tier_idx: int = _tier_index_for_lp(old_lp)
 	var new_tier_idx: int = _tier_index_for_lp(new_lp)
 	var final_tier: Dictionary = RANK_TIERS[new_tier_idx]
 	var tier_col: Color = Color(str(final_tier["color"]))
 
-	var rank_panel: PanelContainer = PanelContainer.new()
-	rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tier_col, Color("#0E0A18"), 2, 10, 12, 6))
-	right_vb.add_child(rank_panel)
+	var rank_panel: PanelContainer = null
+	var lp_lbl: Label = null
+	var xp_lbl: Label = null
+	var lp_bar: ProgressBar = null
+	var tier_pill: PanelContainer = null
+	var tier_lbl: Label = null
+	var camp_star_ctrls: Array[Control] = []
+	var camp_rwd_gold_lbl: Label = null
+	var camp_rwd_gem_lbl: Label = null
+	var camp_rwd_xp_lbl: Label = null
 
-	var rank_vb: VBoxContainer = VBoxContainer.new()
-	rank_vb.add_theme_constant_override("separation", 4)
-	rank_panel.add_child(rank_vb)
+	if is_campaign:
+		var camp_stage_idx: int = int(camp_dict.get("stage", 0))
+		var first_clear: bool = bool(camp_dict.get("firstClear", false))
+		var rwd: Dictionary = camp_dict.get("rewards", {}) as Dictionary
+		var camp_col: Color = Color("#FACC15") if is_win else Color("#EF4444")
 
-	var rank_top: HBoxContainer = HBoxContainer.new()
-	rank_top.add_theme_constant_override("separation", 8)
-	rank_vb.add_child(rank_top)
-	rank_top.add_child(CcDraw.make_trophy_control(Vector2(22.0, 22.0)))
+		var camp_panel: PanelContainer = PanelContainer.new()
+		camp_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), camp_col, Color("#0E0A18"), 2, 10, 12, 6))
+		right_vb.add_child(camp_panel)
 
-	var tier_pill: PanelContainer = PanelContainer.new()
-	var init_tier: Dictionary = RANK_TIERS[new_tier_idx if is_qa else old_tier_idx]
-	tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), Color(str(init_tier["color"]))))
-	rank_top.add_child(tier_pill)
-	var tier_lbl: Label = Label.new()
-	tier_lbl.text = str(init_tier["name"])
-	tier_lbl.add_theme_font_size_override("font_size", 13)
-	tier_lbl.add_theme_color_override("font_color", Color(str(init_tier["color"])).lightened(0.25))
-	tier_pill.add_child(tier_lbl)
+		var cvb: VBoxContainer = VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 5)
+		camp_panel.add_child(cvb)
 
-	var lp_lbl: Label = Label.new()
-	lp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lp_lbl.add_theme_font_size_override("font_size", 15)
-	lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
-	lp_lbl.text = "%d LP (%s)" % [new_lp if is_qa else old_lp, delta_txt]
-	rank_top.add_child(lp_lbl)
+		var c_top: HBoxContainer = HBoxContainer.new()
+		c_top.add_theme_constant_override("separation", 8)
+		cvb.add_child(c_top)
 
-	var xp_lbl: Label = Label.new()
-	xp_lbl.add_theme_font_size_override("font_size", 13)
-	xp_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
-	xp_lbl.text = "+%d XP" % (xp_gain if is_qa else 0)
-	rank_top.add_child(xp_lbl)
+		var c_title: Label = Label.new()
+		c_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c_title.text = ("ẢI %d · CHINH PHỤC!" if is_win else "ẢI %d · THẤT BẠI") % (camp_stage_idx + 1)
+		c_title.add_theme_font_size_override("font_size", 16)
+		c_title.add_theme_color_override("font_color", Color("#FEF08A") if is_win else Color("#FCA5A5"))
+		c_top.add_child(c_title)
 
-	var rank_bot: HBoxContainer = HBoxContainer.new()
-	rank_bot.add_theme_constant_override("separation", 8)
-	rank_vb.add_child(rank_bot)
+		if first_clear and is_win:
+			var fc_pill: PanelContainer = PanelContainer.new()
+			fc_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#78350F"), Color("#FACC15")))
+			c_top.add_child(fc_pill)
+			var fc_lbl: Label = Label.new()
+			fc_lbl.text = "LẦN ĐẦU!"
+			fc_lbl.add_theme_font_size_override("font_size", 11)
+			fc_lbl.add_theme_color_override("font_color", Color("#FEF9C3"))
+			fc_pill.add_child(fc_lbl)
 
-	var lp_bar: ProgressBar = ProgressBar.new()
-	lp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lp_bar.custom_minimum_size = Vector2(0.0, 12.0)
-	lp_bar.show_percentage = false
-	lp_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#0E0A1A"), Color("#334155")))
-	lp_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(tier_col, tier_col.lightened(0.32)))
-	_apply_tier_bar(lp_bar, new_lp if is_qa else old_lp)
-	rank_bot.add_child(lp_bar)
+		var stars_hb: HBoxContainer = HBoxContainer.new()
+		stars_hb.add_theme_constant_override("separation", 4)
+		c_top.add_child(stars_hb)
+		for si: int in range(3):
+			var lit_star: bool = si < camp_stars
+			var st_ctrl: Control = Control.new()
+			st_ctrl.custom_minimum_size = Vector2(28.0, 28.0)
+			st_ctrl.pivot_offset = Vector2(14.0, 14.0)
+			st_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var lit_cap: bool = lit_star
+			st_ctrl.draw.connect(func() -> void:
+				_draw_campaign_star(st_ctrl, st_ctrl.size * 0.5, 12.5, lit_cap)
+			)
+			if lit_star and not is_qa:
+				st_ctrl.scale = Vector2(0.1, 0.1)
+				st_ctrl.modulate.a = 0.0
+			stars_hb.add_child(st_ctrl)
+			camp_star_ctrls.append(st_ctrl)
 
-	var next_lbl: Label = Label.new()
-	next_lbl.add_theme_font_size_override("font_size", 11)
-	next_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
-	next_lbl.text = _next_tier_text(new_tier_idx)
-	rank_bot.add_child(next_lbl)
+		var c_bot: HBoxContainer = HBoxContainer.new()
+		c_bot.add_theme_constant_override("separation", 12)
+		cvb.add_child(c_bot)
+
+		if is_win:
+			var g_val: int = int(rwd.get("gold", 0))
+			var m_val: int = int(rwd.get("gems", 0))
+			var x_val: int = int(rwd.get("xp", 0))
+
+			var coin_ic: Control = Control.new()
+			coin_ic.custom_minimum_size = Vector2(20.0, 20.0)
+			coin_ic.draw.connect(func() -> void: CcDraw.draw_coin_3d(coin_ic, coin_ic.size * 0.5, 8.5))
+			c_bot.add_child(coin_ic)
+			camp_rwd_gold_lbl = Label.new()
+			camp_rwd_gold_lbl.text = "+%d Vàng" % (g_val if is_qa else 0)
+			camp_rwd_gold_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_gold_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+			c_bot.add_child(camp_rwd_gold_lbl)
+
+			var gem_ic: Control = Control.new()
+			gem_ic.custom_minimum_size = Vector2(20.0, 20.0)
+			gem_ic.draw.connect(func() -> void: CcDraw.draw_gem_3d(gem_ic, gem_ic.size * 0.5, 8.5, Color("#22C55E")))
+			c_bot.add_child(gem_ic)
+			camp_rwd_gem_lbl = Label.new()
+			camp_rwd_gem_lbl.text = "+%d Ngọc" % (m_val if is_qa else 0)
+			camp_rwd_gem_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_gem_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+			c_bot.add_child(camp_rwd_gem_lbl)
+
+			camp_rwd_xp_lbl = Label.new()
+			camp_rwd_xp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			camp_rwd_xp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			camp_rwd_xp_lbl.text = "+%d XP" % (x_val if is_qa else 0)
+			camp_rwd_xp_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_xp_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+			c_bot.add_child(camp_rwd_xp_lbl)
+		else:
+			var loss_hint: Label = Label.new()
+			loss_hint.text = "Chưa nhận thưởng — Điều chỉnh đội hình và thử lại!"
+			loss_hint.add_theme_font_size_override("font_size", 12)
+			loss_hint.add_theme_color_override("font_color", Color("#CBD5E1"))
+			c_bot.add_child(loss_hint)
+	else:
+		rank_panel = PanelContainer.new()
+		rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tier_col, Color("#0E0A18"), 2, 10, 12, 6))
+		right_vb.add_child(rank_panel)
+
+		var rank_vb: VBoxContainer = VBoxContainer.new()
+		rank_vb.add_theme_constant_override("separation", 4)
+		rank_panel.add_child(rank_vb)
+
+		var rank_top: HBoxContainer = HBoxContainer.new()
+		rank_top.add_theme_constant_override("separation", 8)
+		rank_vb.add_child(rank_top)
+		rank_top.add_child(CcDraw.make_trophy_control(Vector2(22.0, 22.0)))
+
+		tier_pill = PanelContainer.new()
+		var init_tier: Dictionary = RANK_TIERS[new_tier_idx if is_qa else old_tier_idx]
+		tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), Color(str(init_tier["color"]))))
+		rank_top.add_child(tier_pill)
+		tier_lbl = Label.new()
+		tier_lbl.text = str(init_tier["name"])
+		tier_lbl.add_theme_font_size_override("font_size", 13)
+		tier_lbl.add_theme_color_override("font_color", Color(str(init_tier["color"])).lightened(0.25))
+		tier_pill.add_child(tier_lbl)
+
+		lp_lbl = Label.new()
+		lp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lp_lbl.add_theme_font_size_override("font_size", 15)
+		lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
+		lp_lbl.text = "%d LP (%s)" % [new_lp if is_qa else old_lp, delta_txt]
+		rank_top.add_child(lp_lbl)
+
+		xp_lbl = Label.new()
+		xp_lbl.add_theme_font_size_override("font_size", 13)
+		xp_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+		xp_lbl.text = "+%d XP" % (xp_gain if is_qa else 0)
+		rank_top.add_child(xp_lbl)
+
+		var rank_bot: HBoxContainer = HBoxContainer.new()
+		rank_bot.add_theme_constant_override("separation", 8)
+		rank_vb.add_child(rank_bot)
+
+		lp_bar = ProgressBar.new()
+		lp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lp_bar.custom_minimum_size = Vector2(0.0, 12.0)
+		lp_bar.show_percentage = false
+		lp_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#0E0A1A"), Color("#334155")))
+		lp_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(tier_col, tier_col.lightened(0.32)))
+		_apply_tier_bar(lp_bar, new_lp if is_qa else old_lp)
+		rank_bot.add_child(lp_bar)
+
+		var next_lbl: Label = Label.new()
+		next_lbl.add_theme_font_size_override("font_size", 11)
+		next_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		next_lbl.text = _next_tier_text(new_tier_idx)
+		rank_bot.add_child(next_lbl)
 
 	# Compact Royal Violet Battle Summary Box
 	var stats_box: PanelContainer = PanelContainer.new()
@@ -486,35 +632,148 @@ func _build_ui() -> void:
 	# Bottom CTA Row
 	var btn_row: HBoxContainer = HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 16)
+	btn_row.add_theme_constant_override("separation", 12 if is_campaign else 16)
 	right_vb.add_child(btn_row)
 
-	var lobby_btn: CcBevelButton = CcBevelButton.new("OK · VỀ SẢNH", "green", 16.0)
-	lobby_btn.set_sparkle(true)
-	lobby_btn.custom_minimum_size = Vector2(220.0, 60.0)
-	lobby_btn.add_theme_font_size_override("font_size", 23)
-	lobby_btn.pressed.connect(func() -> void: Router.go("lobby"))
-	btn_row.add_child(lobby_btn)
+	if is_campaign:
+		var st_idx_btn: int = int(camp_dict.get("stage", 0))
+		if is_win and st_idx_btn + 1 < 10:
+			var next_btn: CcBevelButton = CcBevelButton.new("ẢI TIẾP ▶", "green", 14.0)
+			next_btn.set_sparkle(true)
+			next_btn.custom_minimum_size = Vector2(168.0, 56.0)
+			next_btn.add_theme_font_size_override("font_size", 19)
+			next_btn.pressed.connect(func() -> void:
+				if Session != null and Session.start_campaign_stage(st_idx_btn + 1):
+					Router.go("mulligan")
+			)
+			btn_row.add_child(next_btn)
+		elif not is_win:
+			var retry_btn: CcBevelButton = CcBevelButton.new("THỬ LẠI", "green", 14.0)
+			retry_btn.set_sparkle(true)
+			retry_btn.custom_minimum_size = Vector2(168.0, 56.0)
+			retry_btn.add_theme_font_size_override("font_size", 19)
+			retry_btn.pressed.connect(func() -> void:
+				if Session != null and Session.start_campaign_stage(st_idx_btn):
+					Router.go("mulligan")
+			)
+			btn_row.add_child(retry_btn)
 
-	var rematch_btn: CcBevelButton = CcBevelButton.new("ĐẤU LẠI", "purple", 16.0)
-	rematch_btn.custom_minimum_size = Vector2(200.0, 60.0)
-	rematch_btn.add_theme_font_size_override("font_size", 21)
-	rematch_btn.pressed.connect(func() -> void:
-		if Session != null:
-			Session.match_seed = (Session.match_seed + 1) & 0x7FFFFFFF
-			Session.active_battle = null
-		Router.go("mulligan")
-	)
-	btn_row.add_child(rematch_btn)
+		var map_btn: CcBevelButton = CcBevelButton.new("BẢN ĐỒ", "amber", 14.0)
+		map_btn.custom_minimum_size = Vector2(150.0, 56.0)
+		map_btn.add_theme_font_size_override("font_size", 19)
+		map_btn.pressed.connect(func() -> void:
+			if Session != null:
+				Session.end_campaign_run()
+			Router.go("campaign")
+		)
+		btn_row.add_child(map_btn)
+
+		var home_btn: CcBevelButton = CcBevelButton.new("VỀ SẢNH", "purple", 14.0)
+		home_btn.custom_minimum_size = Vector2(150.0, 56.0)
+		home_btn.add_theme_font_size_override("font_size", 19)
+		home_btn.pressed.connect(func() -> void:
+			if Session != null:
+				Session.end_campaign_run()
+			Router.go("lobby")
+		)
+		btn_row.add_child(home_btn)
+	else:
+		var lobby_btn: CcBevelButton = CcBevelButton.new("OK · VỀ SẢNH", "green", 16.0)
+		lobby_btn.set_sparkle(true)
+		lobby_btn.custom_minimum_size = Vector2(220.0, 60.0)
+		lobby_btn.add_theme_font_size_override("font_size", 23)
+		lobby_btn.pressed.connect(func() -> void: Router.go("lobby"))
+		btn_row.add_child(lobby_btn)
+
+		var rematch_btn: CcBevelButton = CcBevelButton.new("ĐẤU LẠI", "purple", 16.0)
+		rematch_btn.custom_minimum_size = Vector2(200.0, 60.0)
+		rematch_btn.add_theme_font_size_override("font_size", 21)
+		rematch_btn.pressed.connect(func() -> void:
+			if Session != null:
+				Session.match_seed = (Session.match_seed + 1) & 0x7FFFFFFF
+				Session.active_battle = null
+			Router.go("mulligan")
+		)
+		btn_row.add_child(rematch_btn)
 
 	if not is_qa:
-		_animate_result(
-			old_lp, new_lp, delta_txt, xp_gain,
-			mvp_name, stars_txt, mvp_dmg, mvp_lbl,
-			ally_dmg, ally_dmg_lbl, enemy_dmg, enemy_dmg_lbl,
-			lp_lbl, xp_lbl, lp_bar, tier_pill, tier_lbl,
-			old_tier_idx, new_tier_idx, rank_panel, tier_col, bar_anims,
+		if is_campaign:
+			var rwd_c: Dictionary = camp_dict.get("rewards", {}) as Dictionary
+			_animate_campaign_result(
+				camp_stars, camp_star_ctrls,
+				int(rwd_c.get("gold", 0)), int(rwd_c.get("gems", 0)), int(rwd_c.get("xp", 0)),
+				camp_rwd_gold_lbl, camp_rwd_gem_lbl, camp_rwd_xp_lbl,
+				mvp_name, stars_txt, mvp_dmg, mvp_lbl,
+				ally_dmg, ally_dmg_lbl, enemy_dmg, enemy_dmg_lbl,
+				bar_anims,
+			)
+		else:
+			_animate_result(
+				old_lp, new_lp, delta_txt, xp_gain,
+				mvp_name, stars_txt, mvp_dmg, mvp_lbl,
+				ally_dmg, ally_dmg_lbl, enemy_dmg, enemy_dmg_lbl,
+				lp_lbl, xp_lbl, lp_bar, tier_pill, tier_lbl,
+				old_tier_idx, new_tier_idx, rank_panel, tier_col, bar_anims,
+			)
+
+
+func _animate_campaign_result(
+	stars_earned: int, star_ctrls: Array[Control],
+	rwd_gold: int, rwd_gems: int, rwd_xp: int,
+	gold_lbl: Label, gem_lbl: Label, xp_lbl: Label,
+	mvp_name: String, stars_txt: String, mvp_dmg: int, mvp_lbl: Label,
+	ally_dmg: int, ally_dmg_lbl: Label, enemy_dmg: int, enemy_dmg_lbl: Label,
+	bar_anims: Array[Dictionary],
+) -> void:
+	var last_tick_step: Array[int] = [-1]
+	var tw: Tween = create_tween()
+	tw.tween_method(func(u: float) -> void:
+		var step_idx: int = int(floor(u * 8.0))
+		if step_idx > last_tick_step[0] and u < 0.99:
+			last_tick_step[0] = step_idx
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("count_tick", 0.04, -10.0)
+		mvp_lbl.text = "MVP: %s %s\n%d Sát thương" % [mvp_name, stars_txt, int(round(lerpf(0.0, float(mvp_dmg), u)))]
+		ally_dmg_lbl.text = str(int(round(lerpf(0.0, float(ally_dmg), u))))
+		enemy_dmg_lbl.text = str(int(round(lerpf(0.0, float(enemy_dmg), u))))
+		if gold_lbl != null:
+			gold_lbl.text = "+%d Vàng" % int(round(lerpf(0.0, float(rwd_gold), u)))
+		if gem_lbl != null:
+			gem_lbl.text = "+%d Ngọc" % int(round(lerpf(0.0, float(rwd_gems), u)))
+		if xp_lbl != null:
+			xp_lbl.text = "+%d XP" % int(round(lerpf(0.0, float(rwd_xp), u)))
+	, 0.0, 1.0, 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	for si: int in range(mini(stars_earned, star_ctrls.size())):
+		var sc: Control = star_ctrls[si]
+		var stw: Tween = sc.create_tween()
+		stw.tween_interval(0.14 + float(si) * 0.22)
+		stw.tween_property(sc, "modulate:a", 1.0, 0.08)
+		stw.parallel().tween_property(sc, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		stw.tween_callback(func() -> void:
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("star_up_3" if si == 2 else "rank_up", 0.03, -3.0)
+			if is_instance_valid(sc) and is_instance_valid(root_ui):
+				UiFx.spawn_shockwave_sparks(root_ui, sc.get_global_rect().get_center(), Color("#FACC15"), 12)
 		)
+
+	_animate_hero_bars(bar_anims)
+
+
+static func _draw_campaign_star(ci: CanvasItem, center: Vector2, r_out: float, lit: bool) -> void:
+	var r_in: float = r_out * 0.44
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(10):
+		var ang: float = -PI * 0.5 + float(i) * (PI / 5.0)
+		var rad: float = r_out if i % 2 == 0 else r_in
+		pts.append(center + Vector2(cos(ang), sin(ang)) * rad)
+	ci.draw_colored_polygon(CcDraw.shift_poly(pts, Vector2(0.0, 2.0)), Color(0.0, 0.0, 0.0, 0.60))
+	if lit:
+		CcDraw.draw_grad_poly(ci, pts, Color("#FEF08A"), Color("#D97706"))
+		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#451A03"), 1.4, true)
+	else:
+		ci.draw_colored_polygon(pts, Color("#334155"))
+		ci.draw_polyline(CcDraw.close_polyline(pts), Color("#0F172A"), 1.2, true)
 
 
 func _animate_result(
@@ -566,6 +825,10 @@ func _animate_result(
 				UiFx.spawn_shockwave_sparks(root_ui, rank_panel.get_global_rect().get_center(), tier_col, 22)
 		)
 
+	_animate_hero_bars(bar_anims)
+
+
+func _animate_hero_bars(bar_anims: Array[Dictionary]) -> void:
 	for item: Dictionary in bar_anims:
 		var row_hb: HBoxContainer = item["row"] as HBoxContainer
 		var d_bar: ProgressBar = item["bar"] as ProgressBar

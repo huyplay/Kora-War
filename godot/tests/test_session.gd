@@ -111,6 +111,64 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	sess.call("switch_deck_slot", 0)
 	t.assert_eq(JSON.stringify(sess.call("get_deck")), JSON.stringify(legacy_deck), "session: switching back to slot 0 preserves slot 0 deck independently")
 
+	# Campaign "Chiến Dịch Elyndra" Data Contract & Progress Tests
+	t.assert_eq(int(sess.get("campaign_stage")), -1, "campaign: campaign_stage defaults to -1")
+	var c_stages: Array = sess.call("get_campaign_stages") as Array
+	t.assert_eq(c_stages.size(), 10, "campaign: 10 stages exist")
+	for cs_i: int in range(c_stages.size()):
+		var cs: Dictionary = c_stages[cs_i] as Dictionary
+		t.assert_eq(str(cs.get("id", "")), "c%d" % (cs_i + 1), "campaign: stage id c%d matches" % (cs_i + 1))
+		var is_major: bool = (cs_i == 4 or cs_i == 9)
+		t.assert_eq(bool(cs.get("isMajorBoss", false)), is_major, "campaign: stage %d isMajorBoss" % (cs_i + 1))
+		t.assert_eq(int(cs.get("bossStar", 0)), 3 if is_major else 2, "campaign: stage %d bossStar" % (cs_i + 1))
+		t.assert_eq((cs.get("phases", []) as Array).size(), 3 if is_major else 1, "campaign: stage %d phases count" % (cs_i + 1))
+		var edeck: Array = cs.get("enemyDeck", []) as Array
+		t.assert_eq(edeck.size(), 14, "campaign: stage %d enemyDeck has 14 cards" % (cs_i + 1))
+		t.assert_eq(DrawDeck.deck_error(edeck, gp, heroes_map, true), "", "campaign: stage %d enemyDeck passes DrawDeck arena validation" % (cs_i + 1))
+
+	# Migration of legacy save without "campaign" key
+	var c_mig_f: FileAccess = FileAccess.open(test_path, FileAccess.WRITE)
+	c_mig_f.store_string(JSON.stringify({ "wins": 1 }))
+	c_mig_f.close()
+	sess.call("load_save", test_path)
+	var c_prog: Dictionary = sess.call("campaign_progress") as Dictionary
+	t.assert_eq(int(c_prog.get("unlocked", 0)), 1, "campaign: migrated unlocked == 1")
+	t.assert_eq((c_prog.get("stars", []) as Array).size(), 10, "campaign: migrated stars length == 10")
+	t.assert_eq((c_prog.get("cleared", []) as Array).size(), 10, "campaign: migrated cleared length == 10")
+	t.assert_eq(bool((sess.call("get_settings") as Dictionary).get("voiceAnnouncer", false)), true, "settings: voiceAnnouncer defaults to true")
+
+	# Locked stage refusal + start / effective_difficulty / end_campaign_run
+	t.assert_true(not bool(sess.call("start_campaign_stage", 5)), "campaign: locked stage 5 refuses to start when unlocked == 1")
+	t.assert_true(bool(sess.call("start_campaign_stage", 0)), "campaign: unlocked stage 0 starts cleanly")
+	t.assert_eq(int(sess.get("campaign_stage")), 0, "campaign: campaign_stage == 0 after start")
+	t.assert_eq(str(sess.call("effective_difficulty")), "story", "campaign: stage 0 effective_difficulty == story")
+	sess.call("end_campaign_run")
+	t.assert_eq(int(sess.get("campaign_stage")), -1, "campaign: end_campaign_run resets campaign_stage to -1")
+
+	# Stars calculation, best stars preserved, unlocking & first-clear vs repeat rewards
+	var c_loss: Dictionary = sess.call("record_campaign_result", 0, false, 0.0) as Dictionary
+	t.assert_eq(int(c_loss.get("stars", -1)), 0, "campaign: loss yields 0 stars")
+	t.assert_eq(int((c_loss.get("rewards", {}) as Dictionary).get("gold", -1)), 0, "campaign: loss yields 0 gold")
+	t.assert_eq(int((sess.call("campaign_progress") as Dictionary).get("unlocked", 0)), 1, "campaign: loss keeps unlocked == 1")
+
+	var gold_before_c1: int = int((sess.get("save_data") as Dictionary).get("gold", 0))
+	var c_win1: Dictionary = sess.call("record_campaign_result", 0, true, 0.3) as Dictionary
+	t.assert_eq(int(c_win1.get("stars", 0)), 1, "campaign: core_ratio 0.3 yields 1 star")
+	t.assert_true(bool(c_win1.get("firstClear", false)), "campaign: first win sets firstClear")
+	t.assert_eq(int((c_win1.get("rewards", {}) as Dictionary).get("gold", 0)), 250, "campaign: first clear awards full 250 gold")
+	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), gold_before_c1 + 250, "campaign: first clear adds gold to save_data")
+	t.assert_eq(int(c_win1.get("nextUnlocked", 0)), 2, "campaign: win on stage 0 unlocks stage 1 (unlocked == 2)")
+
+	var c_win2: Dictionary = sess.call("record_campaign_result", 0, true, 0.65) as Dictionary
+	t.assert_eq(int(c_win2.get("stars", 0)), 2, "campaign: core_ratio 0.65 yields 2 stars")
+	t.assert_true(not bool(c_win2.get("firstClear", true)), "campaign: repeat win sets firstClear == false")
+	t.assert_eq(int((c_win2.get("rewards", {}) as Dictionary).get("gold", 0)), 75, "campaign: repeat clear awards 30% gold (75)")
+
+	var c_win3: Dictionary = sess.call("record_campaign_result", 0, true, 0.95) as Dictionary
+	t.assert_eq(int(c_win3.get("stars", 0)), 3, "campaign: core_ratio 0.95 yields 3 stars")
+	var c_win_low: Dictionary = sess.call("record_campaign_result", 0, true, 0.2) as Dictionary
+	t.assert_eq(int(c_win_low.get("bestStars", 0)), 3, "campaign: bestStars preserves 3 after lower-star clear")
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

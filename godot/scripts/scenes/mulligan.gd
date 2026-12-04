@@ -91,7 +91,7 @@ func _ensure_battle() -> void:
 	var p_deck: Array = Session.pending_player_deck if (Session != null and not Session.pending_player_deck.is_empty()) else (Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate())
 	var e_deck: Array = Session.pending_enemy_deck if (Session != null and not Session.pending_enemy_deck.is_empty()) else GameData.enemy_arena_deck.duplicate()
 	var seed_val: int = 2026 if (QA != null and QA.active) else (Session.match_seed if Session != null else 20261013)
-	var diff: String = Session.match_difficulty if Session != null else "normal"
+	var diff: String = Session.effective_difficulty() if Session != null else "normal"
 	_sim = BattleFactory.arena_battle(p_deck, GameData.content, seed_val, e_deck, diff)
 	if PvpClient != null and PvpClient.is_room_active() and not PvpClient.latest_state.is_empty():
 		_sim.ai_enabled = false

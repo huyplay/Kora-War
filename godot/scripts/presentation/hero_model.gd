@@ -9,8 +9,12 @@ var hero_id: String = ""
 var side: int = 0
 var star: int = 1
 var loaded_real_glb: bool = false
+var is_boss_unit: bool = false
 var resolved_height: float = 1.65
+var _base_resolved_height: float = 1.65
 var unresolved_clips: Array[String] = []
+
+static var _enemy_core_shader: Shader = null
 
 var _facing_pivot: Node3D
 var _pivot: Node3D
@@ -19,6 +23,9 @@ var _ring_mesh: MeshInstance3D
 var _crown_piv: Node3D = null
 var _gold_feet_ring: MeshInstance3D = null
 var _crown_t: float = 0.0
+var _crown_base_y: float = 1.65
+var _head_skel: Skeleton3D = null
+var _head_bone_idx: int = -1
 var _flash_tw: Tween = null
 var _clips_map: Dictionary = {}
 var _loop_state: String = "idle"
@@ -61,6 +68,8 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 
 	var star_mult: float = STAR_SCALES[star - 1]
 	resolved_height = bind_height * HERO_SCALE * star_mult
+	_base_resolved_height = resolved_height
+	is_boss_unit = false
 	_normalize_pivot_bounds(resolved_height)
 	_apply_facing(side, yaw_deg)
 
@@ -72,16 +81,37 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 
 	set_team_ring(side)
 	if star >= 3:
+		_find_head_bone()
 		_build_star_crown()
 
 
 func _process(delta: float) -> void:
 	_crown_t += delta
 	if _crown_piv != null and is_instance_valid(_crown_piv):
+		_update_crown_base_y()
 		_crown_piv.rotation.y = _crown_t * 2.2
-		_crown_piv.position.y = resolved_height + 0.12 + sin(_crown_t * 3.0) * 0.03
+		_crown_piv.position.y = _crown_base_y + sin(_crown_t * 3.0) * 0.04
 	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
 		_gold_feet_ring.rotation.y = -_crown_t * 1.4
+
+
+func set_boss_mode(enabled: bool) -> void:
+	if is_boss_unit == enabled:
+		return
+	is_boss_unit = enabled
+	var mult: float = 1.45 if enabled else 1.0
+	resolved_height = _base_resolved_height * mult
+	if _facing_pivot != null and is_instance_valid(_facing_pivot):
+		_facing_pivot.scale = Vector3.ONE * mult
+	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)] * mult
+	if _ring_mesh != null and is_instance_valid(_ring_mesh):
+		_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
+	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
+		_gold_feet_ring.scale = Vector3(ring_s, 0.18, ring_s)
+	if _crown_piv != null and is_instance_valid(_crown_piv):
+		_crown_base_y = _compute_target_crown_y()
+		_crown_piv.position.y = _crown_base_y
+		_crown_piv.scale = Vector3.ONE * (1.28 if enabled else 1.0)
 
 
 func setup_structure(struct_key: String, p_side: int, default_height: float = 4.2) -> void:
@@ -128,34 +158,45 @@ func setup_structure(struct_key: String, p_side: int, default_height: float = 4.
 func _tint_enemy_core_crimson() -> void:
 	if _pivot == null:
 		return
-	var red_mat: StandardMaterial3D = StandardMaterial3D.new()
-	red_mat.albedo_color = Color("#EF4444")
-	red_mat.emission_enabled = true
-	red_mat.emission = Color("#EF4444")
-	red_mat.emission_energy_multiplier = 1.25
-	red_mat.roughness = 0.28
-	red_mat.metallic = 0.25
-
-	var dark_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	dark_stone_mat.albedo_color = Color("#3F2A32")
-	dark_stone_mat.roughness = 0.85
-
+	if _enemy_core_shader == null:
+		_enemy_core_shader = Shader.new()
+		_enemy_core_shader.code = """shader_type spatial;
+render_mode unshaded;
+uniform sampler2D albedo_tex : source_color;
+void fragment() {
+	vec4 tex = texture(albedo_tex, UV);
+	float blue_excess = max(tex.b - tex.r, (tex.g + tex.b) * 0.5 - tex.r);
+	float mask = smoothstep(0.05, 0.22, blue_excess);
+	float lum = clamp(max(tex.b, tex.g), 0.25, 1.0);
+	vec3 crimson = vec3(0.94 * lum, 0.22 * lum, 0.24 * lum) * 1.32;
+	ALBEDO = mix(tex.rgb, crimson, mask);
+}
+"""
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(_pivot, meshes)
 	for mi: MeshInstance3D in meshes:
 		if mi.mesh == null:
 			continue
 		var surf_cnt: int = mi.mesh.get_surface_count()
-		if surf_cnt <= 0:
-			mi.material_override = red_mat
-			continue
 		for s_idx: int in range(surf_cnt):
 			var orig: Material = mi.get_active_material(s_idx)
 			var mat_name: String = orig.resource_name.to_lower() if orig != null else ""
 			if mat_name.contains("destroyed"):
-				mi.set_surface_override_material(s_idx, dark_stone_mat)
-			else:
-				mi.set_surface_override_material(s_idx, red_mat)
+				continue
+			if orig is BaseMaterial3D:
+				var bm: BaseMaterial3D = orig as BaseMaterial3D
+				if bm.albedo_texture != null:
+					var sm: ShaderMaterial = ShaderMaterial.new()
+					sm.shader = _enemy_core_shader
+					sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
+					mi.set_surface_override_material(s_idx, sm)
+				else:
+					var red_mat: BaseMaterial3D = bm.duplicate() as BaseMaterial3D
+					red_mat.albedo_color = Color("#EF4444")
+					red_mat.emission_enabled = true
+					red_mat.emission = Color("#EF4444")
+					red_mat.emission_energy_multiplier = 1.2
+					mi.set_surface_override_material(s_idx, red_mat)
 
 
 func set_team_ring(p_side: int) -> void:
@@ -187,10 +228,59 @@ func set_team_ring(p_side: int) -> void:
 	_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
 
 
+func _find_head_bone() -> void:
+	_head_skel = null
+	_head_bone_idx = -1
+	if _pivot == null:
+		return
+	var skels: Array[Node] = _pivot.find_children("*", "Skeleton3D", true, false)
+	var neck_skel: Skeleton3D = null
+	var neck_idx: int = -1
+	for s_node: Node in skels:
+		var skel: Skeleton3D = s_node as Skeleton3D
+		if skel == null:
+			continue
+		for b: int in range(skel.get_bone_count()):
+			var bname: String = skel.get_bone_name(b).to_lower()
+			if bname.contains("buffbone") or bname.contains("overhead") or bname.contains("end"):
+				continue
+			if bname == "head" or bname == "c_head" or bname.ends_with("_head"):
+				_head_skel = skel
+				_head_bone_idx = b
+				return
+			if bname.contains("head") and _head_bone_idx < 0:
+				_head_skel = skel
+				_head_bone_idx = b
+			elif bname.contains("neck") and neck_idx < 0:
+				neck_skel = skel
+				neck_idx = b
+	if _head_bone_idx < 0 and neck_idx >= 0:
+		_head_skel = neck_skel
+		_head_bone_idx = neck_idx
+
+
+func _compute_target_crown_y() -> float:
+	var scale_mult: float = 1.45 if is_boss_unit else 1.0
+	var hover_off: float = 0.30 * scale_mult
+	if _head_skel != null and is_instance_valid(_head_skel) and _head_bone_idx >= 0 and is_inside_tree():
+		var head_world: Vector3 = _head_skel.global_transform * _head_skel.get_bone_global_pose(_head_bone_idx).origin
+		var head_local: Vector3 = global_transform.affine_inverse() * head_world
+		if head_local.y > 0.1:
+			return head_local.y + hover_off
+	return resolved_height * 0.78 + 0.14
+
+
+func _update_crown_base_y() -> void:
+	if _current_state == "death":
+		return
+	_crown_base_y = _compute_target_crown_y()
+
+
 func _build_star_crown() -> void:
+	_crown_base_y = _compute_target_crown_y()
 	_crown_piv = Node3D.new()
 	_crown_piv.name = "StarCrownPivot"
-	_crown_piv.position = Vector3(0.0, resolved_height + 0.12, 0.0)
+	_crown_piv.position = Vector3(0.0, _crown_base_y, 0.0)
 	add_child(_crown_piv)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -490,6 +580,9 @@ func _clear_children() -> void:
 	_ring_mesh = null
 	_crown_piv = null
 	_gold_feet_ring = null
+	_head_skel = null
+	_head_bone_idx = -1
 	_anim_player = null
 	loaded_real_glb = false
+	is_boss_unit = false
 

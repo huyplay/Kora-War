@@ -7,6 +7,10 @@ signal hand_changed
 signal match_ended(winner: int)
 signal toast(msg: String)
 signal event_dispatched(ev: Dictionary)
+signal boss_spawned(info: Dictionary)
+signal boss_hp_changed(hp: float, max_hp: float)
+signal boss_phase(kind: String, label: String)
+signal boss_defeated()
 
 const SFX_DEPLOY := "res://assets/audio/sfx/deploy.wav"
 const SFX_HIT := "res://assets/audio/sfx/hit.wav"
@@ -42,6 +46,11 @@ var _seen_merges: Dictionary = {}
 var is_online_pvp: bool = false
 var is_replay: bool = false
 var is_sandbox: bool = false
+var is_campaign: bool = false
+var campaign_info: Dictionary = {}
+var _boss_uid: int = -1
+var _boss_phases_fired: Dictionary = {}
+var _boss_dead_handled: bool = false
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
@@ -83,6 +92,11 @@ func start_match(
 	is_replay = (Session != null and not Session.active_replay.is_empty() and (QA == null or not QA.active or QA.scenario == "battle-replay"))
 	is_sandbox = (not is_replay and ((Session != null and Session.sandbox_mode) or (QA != null and QA.active and QA.scenario == "sandbox")))
 	is_online_pvp = (not is_replay and not is_sandbox and PvpClient != null and PvpClient.is_room_active() and (QA == null or not QA.active))
+	is_campaign = (not is_replay and not is_sandbox and not is_online_pvp and Session != null and Session.campaign_stage >= 0)
+	campaign_info = {}
+	_boss_uid = -1
+	_boss_phases_fired.clear()
+	_boss_dead_handled = false
 
 	if is_replay:
 		var rep: Dictionary = Session.active_replay
@@ -96,6 +110,7 @@ func start_match(
 		sim.mulligan(0, r_mull)
 		sim.mulligan(1, [])
 		sim.start()
+		sim.set_meta("campaignStage", Session.campaign_stage if (is_campaign and Session != null) else -1)
 	elif is_online_pvp:
 		var p_deck_on: Array = Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate()
 		var e_deck_on: Array = GameData.enemy_arena_deck.duplicate()
@@ -106,7 +121,7 @@ func start_match(
 			PvpClient.state_received.connect(_on_pvp_state_received)
 		if not PvpClient.latest_state.is_empty():
 			apply_online_state(PvpClient.latest_state)
-	elif Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
+	elif player_cards.is_empty() and enemy_cards.is_empty() and p_seed < 0 and Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing") and is_campaign == (int(Session.active_battle.get_meta("campaignStage", -1)) >= 0):
 		sim = Session.active_battle
 		_match_meta = Session.last_match_meta.duplicate(true) if not Session.last_match_meta.is_empty() else {
 			"seed": sim.seed_val,
@@ -121,15 +136,23 @@ func start_match(
 			if not sim.mulligan_done[1]:
 				sim.mulligan(1, [])
 			sim.start()
+		sim.set_meta("campaignStage", Session.campaign_stage if (is_campaign and Session != null) else -1)
 	else:
 		var p_deck: Array = player_cards if not player_cards.is_empty() else (Session.get_deck() if Session != null else GameData.default_arena_deck.duplicate())
-		var e_deck: Array = enemy_cards if not enemy_cards.is_empty() else GameData.enemy_arena_deck.duplicate()
+		var e_deck: Array = enemy_cards
+		if e_deck.is_empty():
+			if is_campaign and Session != null:
+				var c_stage: Dictionary = Session.get_campaign_stage(Session.campaign_stage)
+				e_deck = (c_stage.get("enemyDeck", GameData.enemy_arena_deck) as Array).duplicate()
+			else:
+				e_deck = GameData.enemy_arena_deck.duplicate()
 		var use_seed: int = p_seed if p_seed >= 0 else (Session.match_seed if Session != null else 20261013)
-		var use_diff: String = difficulty if difficulty != "" else (Session.match_difficulty if Session != null else "normal")
+		var use_diff: String = difficulty if difficulty != "" else (Session.effective_difficulty() if Session != null else "normal")
 		sim = BattleFactory.arena_battle(p_deck, GameData.content, use_seed, e_deck, use_diff)
 		sim.mulligan(0, [])
 		sim.mulligan(1, [])
 		sim.start()
+		sim.set_meta("campaignStage", Session.campaign_stage if (is_campaign and Session != null) else -1)
 		_match_meta = {
 			"seed": use_seed,
 			"playerDeck": p_deck.duplicate(),
@@ -143,6 +166,9 @@ func start_match(
 	if arena != null:
 		var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
 		arena.build(board, vfx)
+
+	if is_campaign and sim != null:
+		_setup_campaign()
 
 	if is_sandbox and sim != null:
 		sim.ai_enabled = false
@@ -178,6 +204,8 @@ func advance(delta: float) -> void:
 		acc = maxf(0.0, acc - sim.step_dt)
 		track_tick_telemetry()
 		_consume_events()
+		if is_campaign:
+			_process_campaign_tick()
 		if is_sandbox and sim.phase == "ended":
 			sandbox_reset_structures(false)
 			toast.emit("🎯 Đã sập Thành mục tiêu! Đã tự hồi đầy Trụ & Thành để tập tiếp.")
@@ -609,7 +637,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 			if vfx != null and hero_id != "":
 				var s_to: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
 				var sk_lbl: String = str(ev.get("label", ""))
-				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl)
+				var is_boss_cast: bool = is_campaign and ev_side == 1 and hero_id == str(campaign_info.get("bossHero", ""))
+				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side, sk_lbl, 3.75 if is_boss_cast else 3.25)
 			if camera_rig != null and hero_id != "":
 				camera_rig.add_trauma(0.14)
 				camera_rig.punch_in(pos, 0.955, 0.24)
@@ -816,7 +845,7 @@ func _finish_match() -> void:
 		if is_replay:
 			Session.active_replay = {}
 		else:
-			if not is_online_pvp and not _match_meta.is_empty():
+			if not is_online_pvp and not is_campaign and not _match_meta.is_empty():
 				var rep_entry: Dictionary = _match_meta.duplicate(true)
 				rep_entry["commands"] = recorded_commands.duplicate(true)
 				rep_entry["winner"] = win_side
@@ -828,6 +857,8 @@ func _finish_match() -> void:
 				rep_entry["durationSec"] = int(round(sim.time))
 				Session.add_replay_history(rep_entry)
 			Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, mvp_dmg, tiers, breakdown)
+			if is_campaign:
+				Session.record_campaign_result(Session.campaign_stage, win_side == 0, sim.cores[0] / maxf(1.0, sim.max_core))
 	match_ended.emit(win_side)
 
 
@@ -1033,4 +1064,159 @@ func sandbox_toggle_ai() -> bool:
 	sim.ai_enabled = not sim.ai_enabled
 	toast.emit("🤖 AI Đối Thủ: %s" % ("ĐANG BẬT" if sim.ai_enabled else "ĐÃ TẮT"))
 	return sim.ai_enabled
+
+
+func _setup_campaign() -> void:
+	if sim == null or Session == null:
+		is_campaign = false
+		return
+	var stage: Dictionary = Session.get_campaign_stage(Session.campaign_stage)
+	if stage.is_empty():
+		is_campaign = false
+		return
+
+	var tower_mult: float = float(stage.get("towerHpMult", 1.0))
+	if absf(tower_mult - 1.0) > 0.001:
+		for t: Dictionary in sim.towers:
+			if int(t.get("side", 0)) == 1:
+				var new_thp: float = float(t.get("maxHp", 400.0)) * tower_mult
+				t["hp"] = new_thp
+				t["maxHp"] = new_thp
+
+	var boss_hero: String = str(stage.get("bossHero", "solan"))
+	var boss_star: int = clampi(int(stage.get("bossStar", 2)), 1, 3)
+	var boss_hp_mult: float = float(stage.get("bossHpMult", 2.5))
+	var boss_atk_mult: float = float(stage.get("bossAtkMult", 1.2))
+	var uid: int = sandbox_spawn_hero(1, boss_hero, boss_star, 1, 9.2)
+	var boss_max_hp: float = 100.0
+	for u: Dictionary in sim.units:
+		if int(u.get("id", -1)) == uid:
+			boss_max_hp = float(u.get("maxHp", 100.0)) * boss_hp_mult
+			u["hp"] = boss_max_hp
+			u["maxHp"] = boss_max_hp
+			u["baseMaxHp"] = float(u.get("baseMaxHp", boss_max_hp)) * boss_hp_mult
+			var scaled_atk: float = float(u.get("attack", 15.0)) * boss_atk_mult
+			u["attack"] = scaled_atk
+			u["baseAttack"] = float(u.get("baseAttack", scaled_atk)) * boss_atk_mult
+			u["boss"] = true
+			break
+
+	_boss_uid = uid
+	_boss_phases_fired = {}
+	_boss_dead_handled = false
+	campaign_info = stage.duplicate(true)
+	campaign_info["uid"] = uid
+	campaign_info["maxHp"] = boss_max_hp
+	boss_spawned.emit(campaign_info)
+	sync_views(1.0)
+
+
+func _process_campaign_tick() -> void:
+	if not is_campaign or sim == null or _boss_uid < 0:
+		return
+	var boss_u: Dictionary = {}
+	for u: Dictionary in sim.units:
+		if int(u.get("id", -1)) == _boss_uid:
+			boss_u = u
+			break
+
+	if not boss_u.is_empty() and float(boss_u.get("hp", 0.0)) > 0.0:
+		var hp: float = float(boss_u.get("hp", 0.0))
+		var max_hp: float = maxf(1.0, float(boss_u.get("maxHp", 1.0)))
+		boss_hp_changed.emit(hp, max_hp)
+
+		var boss_lane: int = clampi(int(boss_u.get("lane", 1)), 0, sim.lanes.size() - 1)
+		var boss_x: float = float(boss_u.get("x", 0.0))
+		var boss_pos: Vector3 = Vector3(boss_x, 0.0, sim.lanes[boss_lane])
+		var phases: Array = campaign_info.get("phases", []) as Array
+		for pi: int in range(phases.size()):
+			if _boss_phases_fired.has(pi):
+				continue
+			var p: Dictionary = phases[pi] as Dictionary
+			if hp / max_hp <= float(p.get("atHpRatio", 0.5)):
+				_boss_phases_fired[pi] = true
+				var p_kind: String = str(p.get("kind", ""))
+				var p_label: String = str(p.get("label", ""))
+				_trigger_boss_phase_effect(boss_u, boss_lane, boss_x, boss_pos, p_kind, p_label)
+				boss_phase.emit(p_kind, p_label)
+	elif not _boss_dead_handled:
+		_boss_dead_handled = true
+		var b_max: float = maxf(1.0, float(campaign_info.get("maxHp", 1.0)))
+		boss_hp_changed.emit(0.0, b_max)
+		boss_defeated.emit()
+		sim.cores[1] = maxf(0.0, sim.cores[1] - sim.max_core * 0.15)
+		var e_core_pos: Vector3 = Vector3(14.0, 0.0, 0.0)
+		if vfx != null:
+			vfx.star_up_vfx(e_core_pos, 3)
+			vfx.big_burst(e_core_pos)
+		if camera_rig != null:
+			camera_rig.add_trauma(0.45)
+
+
+func _trigger_boss_phase_effect(
+	boss_u: Dictionary,
+	boss_lane: int,
+	boss_x: float,
+	boss_pos: Vector3,
+	p_kind: String,
+	p_label: String,
+) -> void:
+	match p_kind:
+		"enrage":
+			boss_u["attack"] = float(boss_u.get("attack", 15.0)) * 1.5
+			boss_u["baseAttack"] = float(boss_u.get("baseAttack", 15.0)) * 1.5
+			boss_u["speed"] = float(boss_u.get("speed", 2.0)) * 1.2
+			if vfx != null:
+				vfx.spawn_pillar(boss_pos, Color("#EF4444"), 1.35, 1.45, 0.65)
+				vfx.spawn_ring(boss_pos, Color("#FACC15"), 2.4, 0.55)
+				vfx.big_burst(boss_pos)
+				if p_label != "":
+					vfx.skill_callout(boss_pos, p_label, 1, 3.75)
+			if camera_rig != null:
+				camera_rig.add_trauma(0.32)
+		"summon":
+			var summon_pool: Array[String] = []
+			for cid_var: Variant in (campaign_info.get("enemyDeck", []) as Array):
+				var cid: String = str(cid_var)
+				if cid != "" and not DrawDeck.is_spell_id(cid):
+					summon_pool.append(cid)
+			if summon_pool.is_empty():
+				summon_pool = ["solan", "lyra"]
+			var lanes_to_spawn: Array[int] = [(boss_lane + 2) % 3, (boss_lane + 1) % 3]
+			var spawn_x: float = clampf(boss_x, -12.0, 12.0)
+			for si: int in range(2):
+				var s_cid: String = summon_pool[si % summon_pool.size()]
+				var s_lane: int = lanes_to_spawn[si]
+				sandbox_spawn_hero(1, s_cid, 1, s_lane, spawn_x)
+				if vfx != null:
+					var s_pos: Vector3 = Vector3(spawn_x, 0.0, sim.lanes[s_lane])
+					vfx.spawn_ring(s_pos, Color("#A855F7"), 1.6, 0.45)
+					vfx.spawn_pillar(s_pos, Color("#FB7185"), 0.85, 1.0, 0.48)
+			if vfx != null and p_label != "":
+				vfx.skill_callout(boss_pos, p_label, 1)
+		"shockwave":
+			for u_p: Dictionary in sim.units:
+				if int(u_p.get("side", -1)) != 0 or int(u_p.get("lane", -1)) != boss_lane:
+					continue
+				var ux_p: float = float(u_p.get("x", 0.0))
+				if absf(ux_p - boss_x) <= 4.0:
+					var max_hp_u: float = maxf(1.0, float(u_p.get("maxHp", 100.0)))
+					var dmg: float = max_hp_u * 0.18
+					u_p["hp"] = maxf(1.0, float(u_p.get("hp", 1.0)) - dmg)
+					if vfx != null:
+						var up_pos: Vector3 = Vector3(ux_p, 0.0, sim.lanes[boss_lane])
+						vfx.damage_number(up_pos, int(round(dmg)), "crit" if dmg >= 85.0 else "damage")
+						vfx.hit_spark(up_pos, Color("#FCA5A5"))
+					var p_uid: int = int(u_p.get("id", -1))
+					if unit_views.has(p_uid):
+						var uv_p: UnitView = unit_views[p_uid] as UnitView
+						if uv_p != null and is_instance_valid(uv_p) and uv_p.model != null:
+							uv_p.model.flash_rim(Color("#FFFFFF"), 0.14)
+			if vfx != null:
+				vfx.spawn_ring(boss_pos, Color("#F97316"), 3.6, 0.55)
+				vfx.spawn_dome(boss_pos, Color("#EF4444"), 2.4, 0.45)
+				if p_label != "":
+					vfx.skill_callout(boss_pos, p_label, 1, 3.75)
+			if camera_rig != null:
+				camera_rig.add_trauma(0.42)
 

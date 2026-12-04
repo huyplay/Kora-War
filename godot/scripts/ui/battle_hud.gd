@@ -53,6 +53,7 @@ var _p_core_bar: ProgressBar
 var _p_core_lbl: Label
 var _e_core_bar: ProgressBar
 var _e_core_lbl: Label
+var _e_name_lbl: Label = null
 var _p_pips: Array[Panel] = []
 var _e_pips: Array[Panel] = []
 var _enemy_fan_ctrl: Control
@@ -121,6 +122,15 @@ var _herald_wrap: CenterContainer = null
 var _herald_rib: CcRibbonHeader = null
 var _herald_tw: Tween = null
 var _overtime_announced: bool = false
+var _first_blood_announced: bool = false
+
+var _boss_bar_wrap: CenterContainer = null
+var _boss_bar_ctrl: Control = null
+var _boss_name_text: String = ""
+var _boss_hp: float = 0.0
+var _boss_trail_hp: float = 0.0
+var _boss_max_hp: float = 1.0
+var _boss_phase_ratios: Array[float] = []
 
 var _tut_layer: Control = null
 var _tut_panel: PanelContainer = null
@@ -181,6 +191,10 @@ func _process(delta: float) -> void:
 		_tut_anim_t += delta
 		_tut_hand.queue_redraw()
 	_vignette_t += delta
+	if _boss_bar_wrap != null and _boss_bar_wrap.visible and _boss_trail_hp > _boss_hp:
+		_boss_trail_hp = move_toward(_boss_trail_hp, _boss_hp, maxf(1.0, _boss_max_hp) * 0.45 * delta)
+		if _boss_bar_ctrl != null:
+			_boss_bar_ctrl.queue_redraw()
 	if _core_hit_flash > 0.0:
 		_core_hit_flash = maxf(0.0, _core_hit_flash - delta * 2.8)
 	if _edge_vignette != null:
@@ -219,9 +233,26 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		controller.toast.connect(show_toast)
 	if not controller.event_dispatched.is_connected(_on_combat_event):
 		controller.event_dispatched.connect(_on_combat_event)
+	if controller.has_signal("boss_spawned") and not controller.is_connected("boss_spawned", _on_boss_spawned):
+		controller.connect("boss_spawned", _on_boss_spawned)
+	if controller.has_signal("boss_hp_changed") and not controller.is_connected("boss_hp_changed", _on_boss_hp_changed):
+		controller.connect("boss_hp_changed", _on_boss_hp_changed)
+	if controller.has_signal("boss_phase") and not controller.is_connected("boss_phase", _on_boss_phase):
+		controller.connect("boss_phase", _on_boss_phase)
+	if controller.has_signal("boss_defeated") and not controller.is_connected("boss_defeated", _on_boss_defeated):
+		controller.connect("boss_defeated", _on_boss_defeated)
 
 	_kill_timestamps.clear()
+	_first_blood_announced = false
 	_last_known_kills = int(controller.sim.stats[0].get("kills", 0)) if controller.sim != null else 0
+
+	var is_camp: bool = bool(controller.get("is_campaign"))
+	var c_info_var: Variant = controller.get("campaign_info")
+	var c_info: Dictionary = c_info_var as Dictionary if c_info_var is Dictionary else {}
+	if is_camp and not c_info.is_empty():
+		_apply_campaign_boss_info(c_info, true)
+	else:
+		_reset_campaign_boss_ui()
 
 	_refresh_hand()
 	_on_state_changed()
@@ -256,6 +287,7 @@ func _build_ui() -> void:
 	_build_top_bar(root_ctrl)
 	_build_bottom_bar(root_ctrl)
 	_build_dps_drawer(root_ctrl)
+	_build_boss_bar(root_ctrl)
 	_build_herald_banner(root_ctrl)
 	_build_kill_banner(root_ctrl)
 	_build_ult_splash(root_ctrl)
@@ -492,10 +524,10 @@ func _build_top_bar(parent: Control) -> void:
 		e_row2.add_child(epip)
 		_e_pips.append(epip)
 
-	var e_name: Label = Label.new()
-	e_name.text = "Azael · AI Cao Thủ"
-	e_name.add_theme_font_size_override("font_size", 15)
-	e_row2.add_child(e_name)
+	_e_name_lbl = Label.new()
+	_e_name_lbl.text = "Azael · AI Cao Thủ"
+	_e_name_lbl.add_theme_font_size_override("font_size", 15)
+	e_row2.add_child(_e_name_lbl)
 
 
 func _build_bottom_bar(parent: Control) -> void:
@@ -1320,8 +1352,12 @@ func _on_combat_event(ev: Dictionary) -> void:
 	elif kind == "tower":
 		if ev_side == 1:
 			show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
+			if _is_live_combat_for_announce():
+				AudioBus.announce("tower_down")
 		else:
 			show_herald_banner("⚠ MẤT TRỤ PHÒNG THỦ!", "red")
+			if _is_live_combat_for_announce():
+				AudioBus.announce("ally_tower_down")
 	elif kind == "merge" and ev_side == 0:
 		var m_star: int = int(ev.get("value", 2))
 		var m_hid: String = str(ev.get("heroId", ""))
@@ -1454,6 +1490,7 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 		_herald_tw.kill()
 	var sandbox_open: bool = (_sandbox_drawer != null and _sandbox_drawer.visible)
 	var dps_open: bool = (_dps_drawer != null and _dps_drawer.visible)
+	var boss_open: bool = (_boss_bar_wrap != null and _boss_bar_wrap.visible)
 	if sandbox_open:
 		_herald_rib.custom_minimum_size = Vector2(340.0, 40.0)
 		_herald_rib.pivot_offset = Vector2(170.0, 20.0)
@@ -1466,8 +1503,8 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 		_herald_rib.pivot_offset = Vector2(215.0, 20.0)
 		_herald_wrap.offset_left = 0.0
 		_herald_wrap.offset_right = 0.0
-		_herald_wrap.offset_top = 64.0
-		_herald_wrap.offset_bottom = 112.0
+		_herald_wrap.offset_top = 118.0 if boss_open else 64.0
+		_herald_wrap.offset_bottom = 166.0 if boss_open else 112.0
 	_herald_rib.title_text = msg
 	_herald_rib.style_kind = "crimson" if tone == "red" else "gold"
 	_herald_rib.queue_redraw()
@@ -1482,6 +1519,171 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 	_herald_tw.tween_interval(1.45)
 	_herald_tw.tween_property(_herald_wrap, "modulate:a", 0.0, 0.35)
 	_herald_tw.tween_callback(func() -> void: _herald_wrap.visible = false)
+
+
+func _is_live_combat_for_announce() -> bool:
+	return AudioBus != null and (QA == null or not QA.active) and (controller == null or not controller.is_replay)
+
+
+func _build_boss_bar(parent: Control) -> void:
+	_boss_bar_wrap = CenterContainer.new()
+	_boss_bar_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_boss_bar_wrap.offset_top = 78.0
+	_boss_bar_wrap.offset_bottom = 114.0
+	_boss_bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar_wrap.z_index = 24
+	_boss_bar_wrap.visible = false
+	parent.add_child(_boss_bar_wrap)
+
+	_boss_bar_ctrl = Control.new()
+	_boss_bar_ctrl.custom_minimum_size = Vector2(420.0, 34.0)
+	_boss_bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar_ctrl.draw.connect(_draw_boss_bar)
+	_boss_bar_wrap.add_child(_boss_bar_ctrl)
+
+
+func _draw_boss_bar() -> void:
+	if _boss_bar_ctrl == null:
+		return
+	var s: Vector2 = _boss_bar_ctrl.size
+	if s.x <= 8.0 or s.y <= 8.0:
+		return
+	var outer_r: Rect2 = Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0))
+	var outer_poly: PackedVector2Array = CcDraw.chamfer_poly(outer_r, 6.0)
+	_boss_bar_ctrl.draw_colored_polygon(CcDraw.shift_poly(outer_poly, Vector2(0.0, 3.0)), Color(0.0, 0.0, 0.0, 0.65))
+	CcDraw.draw_grad_poly(_boss_bar_ctrl, outer_poly, Color("#FDE047"), Color("#92400E"))
+
+	var track_r: Rect2 = outer_r.grow(-3.0)
+	var track_poly: PackedVector2Array = CcDraw.chamfer_poly(track_r, 4.0)
+	_boss_bar_ctrl.draw_colored_polygon(track_poly, Color("#140B14"))
+
+	var max_v: float = maxf(1.0, _boss_max_hp)
+	var hp_ratio: float = clampf(_boss_hp / max_v, 0.0, 1.0)
+	var trail_ratio: float = clampf(_boss_trail_hp / max_v, hp_ratio, 1.0)
+
+	# Trailing buffered-damage white/gold strip
+	if trail_ratio > hp_ratio + 0.003:
+		var tw: float = maxf(2.0, track_r.size.x * trail_ratio)
+		var tr_rect: Rect2 = Rect2(track_r.position, Vector2(tw, track_r.size.y))
+		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(tr_rect, 3.0), Color("#FEF9C3"), Color("#FDE047"))
+
+	# Crimson Boss HP fill
+	if hp_ratio > 0.002:
+		var hw: float = maxf(4.0, track_r.size.x * hp_ratio)
+		var hp_rect: Rect2 = Rect2(track_r.position, Vector2(hw, track_r.size.y))
+		CcDraw.draw_grad_poly(_boss_bar_ctrl, CcDraw.chamfer_poly(hp_rect, 3.0), Color("#EF4444"), Color("#7F1D1D"))
+		_boss_bar_ctrl.draw_rect(Rect2(track_r.position + Vector2(2.0, 1.5), Vector2(maxf(2.0, hw - 4.0), track_r.size.y * 0.34)), Color(1.0, 1.0, 1.0, 0.24))
+
+	_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(track_poly), Color("#09070F"), 1.6, true)
+	_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(outer_poly), Color("#09070F"), 1.8, true)
+
+	# Compact bottom phase threshold tick marks + gold notch triangles (clear of center text)
+	for ratio: float in _boss_phase_ratios:
+		var clamped_r: float = clampf(ratio, 0.03, 0.97)
+		var nx: float = track_r.position.x + track_r.size.x * clamped_r
+		_boss_bar_ctrl.draw_line(Vector2(nx, track_r.end.y - 6.0), Vector2(nx, track_r.end.y), Color("#09070F"), 3.6)
+		_boss_bar_ctrl.draw_line(Vector2(nx, track_r.end.y - 5.5), Vector2(nx, track_r.end.y - 0.5), Color("#FEF08A"), 1.8)
+		var tri: PackedVector2Array = PackedVector2Array([
+			Vector2(nx, track_r.end.y - 4.0),
+			Vector2(nx + 4.0, track_r.end.y + 2.5),
+			Vector2(nx - 4.0, track_r.end.y + 2.5),
+		])
+		_boss_bar_ctrl.draw_colored_polygon(tri, Color("#FDE047"))
+		_boss_bar_ctrl.draw_polyline(CcDraw.close_polyline(tri), Color("#09070F"), 1.2, true)
+
+	var f: Font = ThemeFactory.font_bold()
+	if f != null:
+		var ty: float = s.y * 0.5 + 3.5
+		var title_s: String = "BOSS · %s" % _boss_name_text
+		var hp_s: String = "%d / %d" % [int(ceil(_boss_hp)), int(ceil(max_v))]
+		_boss_bar_ctrl.draw_string_outline(f, Vector2(track_r.position.x + 10.0, ty), title_s, HORIZONTAL_ALIGNMENT_LEFT, track_r.size.x * 0.68, 13, 4, Color("#09070F"))
+		_boss_bar_ctrl.draw_string(f, Vector2(track_r.position.x + 10.0, ty), title_s, HORIZONTAL_ALIGNMENT_LEFT, track_r.size.x * 0.68, 13, Color("#FEF9C3"))
+		_boss_bar_ctrl.draw_string_outline(f, Vector2(track_r.position.x, ty), hp_s, HORIZONTAL_ALIGNMENT_RIGHT, track_r.size.x - 10.0, 12, 4, Color("#09070F"))
+		_boss_bar_ctrl.draw_string(f, Vector2(track_r.position.x, ty), hp_s, HORIZONTAL_ALIGNMENT_RIGHT, track_r.size.x - 10.0, 12, Color("#FFFFFF"))
+
+
+func _apply_campaign_boss_info(info: Dictionary, sync_from_sim: bool = false) -> void:
+	var stage_idx: int = int(info.get("index", 0))
+	var b_name: String = str(info.get("bossName", "Boss"))
+	_boss_name_text = b_name.to_upper()
+	if _e_name_lbl != null:
+		_e_name_lbl.text = "Ải %d · %s" % [stage_idx + 1, b_name]
+
+	_boss_phase_ratios.clear()
+	var phases_var: Variant = info.get("phases", [])
+	if phases_var is Array:
+		for ph_v: Variant in (phases_var as Array):
+			if ph_v is Dictionary:
+				_boss_phase_ratios.append(float((ph_v as Dictionary).get("atHpRatio", 0.5)))
+
+	var max_hp_val: float = float(info.get("maxHp", 1000.0))
+	var cur_hp_val: float = max_hp_val
+	var boss_alive: bool = false
+	var boss_uid: int = int(info.get("uid", -1))
+
+	if sync_from_sim and controller != null and controller.sim != null:
+		for u: Dictionary in controller.sim.units:
+			var u_id: int = int(u.get("id", -1))
+			var is_b: bool = bool(u.get("isBoss", false)) or (boss_uid >= 0 and u_id == boss_uid)
+			if is_b and int(u.get("side", -1)) == 1:
+				max_hp_val = maxf(1.0, float(u.get("maxHp", max_hp_val)))
+				cur_hp_val = clampf(float(u.get("hp", max_hp_val)), 0.0, max_hp_val)
+				boss_alive = cur_hp_val > 0.0
+				break
+	else:
+		boss_alive = true
+
+	_boss_max_hp = maxf(1.0, max_hp_val)
+	_boss_hp = cur_hp_val
+	_boss_trail_hp = cur_hp_val
+	if _boss_bar_wrap != null:
+		_boss_bar_wrap.visible = boss_alive or (QA != null and QA.active and QA.scenario == "battle-boss" and cur_hp_val > 0.0)
+	if _boss_bar_ctrl != null:
+		_boss_bar_ctrl.queue_redraw()
+
+
+func _reset_campaign_boss_ui() -> void:
+	if _e_name_lbl != null:
+		_e_name_lbl.text = "Azael · AI Cao Thủ"
+	if _boss_bar_wrap != null:
+		_boss_bar_wrap.visible = false
+	_boss_phase_ratios.clear()
+
+
+func _on_boss_spawned(info: Dictionary) -> void:
+	_apply_campaign_boss_info(info, false)
+	if _is_live_combat_for_announce():
+		AudioBus.announce("boss_appear")
+
+
+func _on_boss_hp_changed(hp: float, max_hp: float) -> void:
+	_boss_max_hp = maxf(1.0, max_hp)
+	_boss_hp = clampf(hp, 0.0, _boss_max_hp)
+	if _boss_trail_hp < _boss_hp:
+		_boss_trail_hp = _boss_hp
+	if _boss_bar_wrap != null and _boss_hp > 0.0:
+		_boss_bar_wrap.visible = true
+	if _boss_bar_ctrl != null:
+		_boss_bar_ctrl.queue_redraw()
+
+
+func _on_boss_phase(kind: String, label: String) -> void:
+	var msg: String = "⚠ %s" % (label if label != "" else "THỦ LĨNH CUỒNG NỘ!")
+	show_herald_banner(msg, "red" if kind == "enrage" else "gold")
+	if _is_live_combat_for_announce():
+		if kind == "enrage":
+			AudioBus.announce("boss_enrage")
+		else:
+			AudioBus.play_archetype_sfx("banner_horn", 0.02, -3.5)
+
+
+func _on_boss_defeated() -> void:
+	_boss_hp = 0.0
+	if _boss_bar_wrap != null:
+		_boss_bar_wrap.visible = false
+	show_herald_banner("BOSS ĐÃ BỊ HẠ!", "gold")
+	if _is_live_combat_for_announce():
+		AudioBus.announce("boss_down")
 
 
 func _open_qa_dps_and_banner() -> void:
@@ -1541,7 +1743,21 @@ func _register_player_kill(victim_hero_id: String = "") -> void:
 	var streak: int = _kill_timestamps.size()
 	var is_qa: bool = QA != null and QA.active
 	show_multikill_banner(streak, victim_hero_id, is_qa)
-	if AudioBus != null:
+	if _is_live_combat_for_announce():
+		if streak >= 5:
+			AudioBus.announce("penta_kill")
+		elif streak == 4:
+			AudioBus.announce("quadra_kill")
+		elif streak == 3:
+			AudioBus.announce("triple_kill")
+		elif streak == 2:
+			AudioBus.announce("double_kill")
+		elif not _first_blood_announced:
+			_first_blood_announced = true
+			AudioBus.announce("first_blood")
+		else:
+			AudioBus.play_archetype_sfx("kill_stinger", 0.04, -4.5)
+	elif AudioBus != null:
 		if streak >= 2:
 			AudioBus.play_archetype_sfx("multikill_rise", 0.02, -3.5)
 		else:
@@ -1581,6 +1797,9 @@ func show_multikill_banner(streak: int, victim_hero_id: String = "", qa_static: 
 			_herald_tw.kill()
 		_herald_wrap.visible = false
 
+	var boss_open: bool = (_boss_bar_wrap != null and _boss_bar_wrap.visible)
+	_kill_banner_wrap.offset_top = 118.0 if boss_open else 100.0
+	_kill_banner_wrap.offset_bottom = 180.0 if boss_open else 162.0
 	_kill_banner_wrap.visible = true
 	_kill_banner_wrap.modulate.a = 1.0
 	_kill_banner_panel.pivot_offset = Vector2(240.0, 29.0)
@@ -2268,16 +2487,23 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_sandbox_drawer)
 
+	var sb_pad: MarginContainer = MarginContainer.new()
+	sb_pad.add_theme_constant_override("margin_left", 2)
+	sb_pad.add_theme_constant_override("margin_right", 10)
+	sb_pad.add_theme_constant_override("margin_top", 2)
+	sb_pad.add_theme_constant_override("margin_bottom", 2)
+	_sandbox_drawer.add_child(sb_pad)
+
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
-	_sandbox_drawer.add_child(vb)
+	sb_pad.add_child(vb)
 
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
 	hdr_hb.add_theme_constant_override("separation", 6)
 	vb.add_child(hdr_hb)
 	var rib: CcRibbonHeader = CcRibbonHeader.new("🎯 TẬP LUYỆN SANDBOX 3D", "gold")
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rib.custom_minimum_size = Vector2(220.0, 28.0)
+	rib.custom_minimum_size = Vector2(210.0, 28.0)
 	hdr_hb.add_child(rib)
 	hdr_hb.add_child(ThemeFactory.make_close_button(func() -> void: _sandbox_drawer.visible = false, Vector2(28.0, 28.0)))
 
@@ -2352,7 +2578,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	var grid_sb: GridContainer = GridContainer.new()
 	grid_sb.columns = 5
 	grid_sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_sb.add_theme_constant_override("h_separation", 5)
+	grid_sb.add_theme_constant_override("h_separation", 4)
 	grid_sb.add_theme_constant_override("v_separation", 4)
 	scroll_sb.add_child(grid_sb)
 
@@ -2416,8 +2642,9 @@ func _build_sandbox_console(parent: Control) -> void:
 		if not bool(sp_d.get("enabled", true)):
 			continue
 		var sb_sp: CcBevelButton = CcBevelButton.new("✦ " + str(sp_d.get("name", sp_id)), "blue", 6.0)
-		sb_sp.custom_minimum_size = Vector2(58.0, 32.0)
+		sb_sp.custom_minimum_size = Vector2(56.0, 32.0)
 		sb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb_sp.clip_text = true
 		sb_sp.add_theme_font_size_override("font_size", 9)
 		var cap_sp: String = sp_id
 		sb_sp.pressed.connect(func() -> void:
@@ -2514,6 +2741,8 @@ func _on_pulse_pressed() -> void:
 
 
 func _on_match_ended(win_side: int) -> void:
+	if _is_live_combat_for_announce():
+		AudioBus.announce("victory" if win_side == 0 else "defeat")
 	_end_overlay.visible = true
 	_end_shield.set_outcome(win_side == 0, "+28" if win_side == 0 else "-24")
 	_end_shield.pivot_offset = Vector2(240.0, 160.0)

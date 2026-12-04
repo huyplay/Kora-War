@@ -48,8 +48,13 @@ func setup(
 	p_player_rank: String = "",
 	p_enemy_rank: String = "",
 ) -> void:
+	var camp_stage: Dictionary = {}
+	if Session != null and Session.campaign_stage >= 0:
+		camp_stage = Session.get_campaign_stage(Session.campaign_stage)
+	var boss_first: String = str(camp_stage.get("bossHero", ""))
+
 	_player_heroes = _pick_top_heroes(p_player_heroes, GameData.default_arena_deck if GameData != null else [])
-	_enemy_heroes = _pick_top_heroes(p_enemy_heroes, GameData.enemy_arena_deck if GameData != null else [])
+	_enemy_heroes = _pick_top_heroes(p_enemy_heroes, GameData.enemy_arena_deck if GameData != null else [], boss_first)
 
 	if p_player_name != "":
 		_player_name = p_player_name
@@ -66,6 +71,9 @@ func setup(
 
 	if p_enemy_name != "":
 		_enemy_name = p_enemy_name
+	elif not camp_stage.is_empty():
+		_enemy_name = "ẢI %d · %s" % [Session.campaign_stage + 1, str(camp_stage.get("bossName", ""))]
+		_enemy_rank = p_enemy_rank if p_enemy_rank != "" else str(camp_stage.get("chapter", "Chiến Dịch"))
 	elif PvpClient != null and PvpClient.is_room_active():
 		var opp: String = str(PvpClient.packet.get("opponentName", "Đấu Sĩ PvP")).strip_edges()
 		_enemy_name = opp if opp != "" else "Đấu Sĩ PvP"
@@ -490,7 +498,7 @@ func _on_portrait_ready(hid: String, tex: Texture2D) -> void:
 				tr.texture = tex
 
 
-static func _pick_top_heroes(cards: Array, fallback: Array) -> Array[String]:
+static func _pick_top_heroes(cards: Array, fallback: Array, priority_first: String = "") -> Array[String]:
 	var unique_ids: Array[String] = []
 	for src: Array in [cards, fallback]:
 		for item: Variant in src:
@@ -502,11 +510,15 @@ static func _pick_top_heroes(cards: Array, fallback: Array) -> Array[String]:
 			unique_ids.append(cid)
 		if unique_ids.size() >= 3:
 			break
+	if priority_first != "" and not DrawDeck.is_spell_id(priority_first) and (GameData == null or not GameData.get_hero(priority_first).is_empty()):
+		unique_ids.erase(priority_first)
 	unique_ids.sort_custom(func(a: String, b: String) -> bool:
 		var ca: int = int(GameData.get_hero(a).get("cost", 0)) if GameData != null else 0
 		var cb: int = int(GameData.get_hero(b).get("cost", 0)) if GameData != null else 0
 		return ca > cb
 	)
+	if priority_first != "" and not DrawDeck.is_spell_id(priority_first) and (GameData == null or not GameData.get_hero(priority_first).is_empty()):
+		unique_ids.push_front(priority_first)
 	var out: Array[String] = []
 	for i: int in range(mini(3, unique_ids.size())):
 		out.append(unique_ids[i])

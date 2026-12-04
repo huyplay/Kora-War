@@ -223,3 +223,21 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - `Session.save_data` lưu `deckSlots` (3 bộ bài hợp lệ 14 lá) kèm 3 đội hình mẫu `get_meta_presets()` (`Bình Minh`, `Lôi Đình`, `Hư Không`) áp dụng nhanh một chạm trong `DeckBuilder`; Sảnh bổ sung xoay 3D tương tác, tự trình diễn tư thế sau `6s` và đồng hồ mở khóa rương theo thời gian thực.
    - `AudioBus` bổ sung 9 âm thanh tổng hợp 16-bit mới: `ult_cast`, `kill_stinger`, `multikill_rise`, `star_up_3`, `vs_slam`, `gate_close`, `count_tick`, `rank_up`, `deploy_drop`.
    - **Hiệu Chỉnh Visual QA v11 (Round 1 & Round 2):** Tách khoảng hở tab kéo sảnh & badge nút nhỏ, căn giữa dọc chữ hạng sảnh, đồng bộ độ mờ viền FCT `Label3D`, loại trừ xương overhead/vũ khí khi đóng khung chân dung 20 tướng + render theo lô `PortraitCache` cho bảng 5 cột Sandbox 3D không cắt đầu, tăng khoảng trống giữa khiên thắng và bảng rank ở `Result`, mở khóa cấp rèn `Cấp 2` đồng bộ hộp thoại `CardTooltip` và thay lõi rương mở bằng hào quang vàng đa tầng.
+
+---
+
+## 12. Chiến Dịch PvE *Elyndra*, Boss Đa Giai Đoạn & Giọng Thuyết Minh Tiếng Việt (`v12`)
+
+1. **Bản Đồ Chiến Dịch 10 Ải & Hợp Đồng `Session` (`Campaign` + `Session` + `Lobby` + `Result` + `CcVsIntro`):**
+   - `Session` quản lý `get_campaign_stages()` gồm 10 ải thuộc 2 chương (*Chương 1 · Rừng Thì Thầm* Ải 1–5; *Chương 2 · Pháo Đài Hư Không* Ải 6–10), độ khó tăng tiến (`story` → `normal` → `hard`), đội hình địch 14 lá hợp lệ, tiểu Boss (`2★`, 1 giai đoạn) ở các ải thường và đại Boss (`3★`, 3 giai đoạn ở `75% / 50% / 25%` máu) tại **Ải 5** và **Ải 10**.
+   - Bản đồ `campaign.tscn` trình bày lối đi uốn lượn nối 10 huy chương (trạng thái Khóa kèm ổ khóa, Đang mở sáng viền, Đã qua kèm 1–3 sao vàng đặt trong pill tối tương phản cao tách khỏi đường nối); huy chương Ải 5 & 10 phóng đại hiển thị chân dung Boss từ `Portraits`, kèm bảng chi tiết ải (`XUẤT TRẬN`, giai đoạn Boss, phần thưởng lần đầu / tái đấu `30%`).
+   - Nút `⚔ CHIẾN DỊCH (Ải N)` tại Sảnh Chính (`Lobby`) tự điều hướng bản đồ và đồng bộ trạng thái `end_campaign_run()` khi chuyển sang PvP / Đấu Nhanh / Cấm Chọn / Sandbox; `CcVsIntro` hiển thị `"ẢI N · {bossName}"` và đưa Boss lên đầu đội hình; `Result` thay thế thanh LP bằng bảng `ẢI N · CHINH PHỤC!` / `THẤT BẠI`, 3 sao phóng bật tuần tự, thẻ `LẦN ĐẦU!` và các nút `ẢI TIẾP ▶`, `BẢN ĐỒ`, `THỬ LẠI`.
+
+2. **Cơ Chế Boss 3D & HUD Thanh Máu Boss (`BattleController` + `UnitView` + `HeroModel` + `BattleHUD`):**
+   - `BattleController` nhân máu trụ địch theo `towerHpMult`, triệu hồi Boss với tỷ lệ phóng đại `1.45×`, vòng hào quang đỏ-vàng mặt đất và vương miện 3D xoay theo vị trí xương `head` thực tế (không bị nâng cao bởi `overhead`/`buffbone`), sau đó kiểm tra các ngưỡng máu Boss trên ranh giới tick để kích hoạt `enrage`, `summon` và `shockwave` (dùng `maxf(1.0, hp - dmg)`, bảo toàn 100% pipeline `core/`). Khi Boss gục ngã, phát `boss_defeated` và trừ `15%` máu tối đa Lõi Chính địch.
+   - `BattleHUD` hiển thị thanh máu Boss `420px` căn giữa dưới đồng hồ với dải sát thương trễ, các khấc tam giác vàng dưới viền đánh dấu từng giai đoạn Boss, biểu ngữ `⚠ {label}` / `BOSS ĐÃ BỊ HẠ!` và tên đối thủ `"Ải N · bossName"`.
+
+3. **Giọng Thuyết Minh Tiếng Việt & Tinh Chỉnh QA (`AudioBus` + `SettingsPopup` + `HeroModel` + `BattleHUD` + `CcBevelButton`):**
+   - Bật `audio/general/text_to_speech=true` trong `project.godot`; `AudioBus.announce(key)` luôn phát stinger tổng hợp và gọi `DisplayServer.tts_speak(...)` với giọng `"vi"` (khi bật tùy chọn `voiceAnnouncer`, chạy giao diện thật, ngoài QA, không bị chặn cooldown `0.8s` trừ `victory`/`defeat`).
+   - Tinh chỉnh các mục P2 từ v11: thay emoji thiếu ký tự trên nút `NHIỆM VỤ` bằng icon cuộn thư `dock_scroll`, giữ bệ đá `Core_1` trung tính chỉ tô đỏ phần tinh thể qua shader, và nới lề phải bên trong bảng Sandbox 3D để nút `[X]` & phép thứ 5 không chạm viền vàng.
+

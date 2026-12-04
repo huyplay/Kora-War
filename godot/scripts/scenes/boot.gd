@@ -20,9 +20,12 @@ const QA_ROUTES: Dictionary = {
 	"sandbox": "res://scenes/battle.tscn",
 	"draft-ban": "res://scenes/draft.tscn",
 	"draft-pick": "res://scenes/draft.tscn",
+	"campaign": "res://scenes/campaign.tscn",
+	"campaign-stage": "res://scenes/campaign.tscn",
 	"mulligan": "res://scenes/mulligan.tscn",
 	"vs-intro": "res://scenes/mulligan.tscn",
 	"result": "res://scenes/result.tscn",
+	"result-campaign": "res://scenes/result.tscn",
 	"settings": "res://scenes/lobby.tscn",
 }
 

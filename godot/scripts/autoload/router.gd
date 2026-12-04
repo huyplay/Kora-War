@@ -8,6 +8,7 @@ const SCENES: Dictionary = {
 	"boot": "res://scenes/boot.tscn",
 	"lobby": "res://scenes/lobby.tscn",
 	"deck": "res://scenes/deck_builder.tscn",
+	"campaign": "res://scenes/campaign.tscn",
 	"draft": "res://scenes/draft.tscn",
 	"mulligan": "res://scenes/mulligan.tscn",
 	"battle": "res://scenes/battle.tscn",

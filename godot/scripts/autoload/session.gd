@@ -118,7 +118,15 @@ func update_settings(patch: Dictionary) -> void:
 	settings_changed.emit()
 
 
-func record_match_result(winner_side: int, stats_arr: Array, highest_star: int, mvp_hero: String, mvp_dmg: float, unlocked_tiers: Array) -> void:
+func record_match_result(
+	winner_side: int,
+	stats_arr: Array,
+	highest_star: int,
+	mvp_hero: String,
+	mvp_dmg: float,
+	unlocked_tiers: Array,
+	hero_breakdown: Array = [],
+) -> void:
 	if winner_side == 0:
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
 	else:
@@ -131,6 +139,7 @@ func record_match_result(winner_side: int, stats_arr: Array, highest_star: int, 
 		"mvpHero": mvp_hero,
 		"mvpDamage": mvp_dmg,
 		"tiers": unlocked_tiers.duplicate(true),
+		"heroBreakdown": hero_breakdown.duplicate(true),
 	}
 	save_to_disk()
 	stats_changed.emit()

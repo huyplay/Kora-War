@@ -77,6 +77,13 @@ var _last_syn_ms: int = -1000
 var _hand_signature: String = ""
 var _last_slot_uids: Array[int] = [-99, -99, -99, -99, -99, -99]
 var _danger_flash: ColorRect = null
+var _dps_btn: CcBevelButton = null
+var _dps_drawer: PanelContainer = null
+var _dps_rows_vb: VBoxContainer = null
+var _herald_wrap: CenterContainer = null
+var _herald_rib: CcRibbonHeader = null
+var _herald_tw: Tween = null
+var _overtime_announced: bool = false
 
 
 func _ready() -> void:
@@ -91,6 +98,8 @@ func _ready() -> void:
 
 	if QA != null and QA.active and QA.scenario == "battle-emote":
 		call_deferred("_toggle_emote_drawer")
+	elif QA != null and QA.active and QA.scenario == "battle-dps":
+		call_deferred("_open_qa_dps_and_banner")
 
 
 func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena: ArenaBuilder) -> void:
@@ -133,6 +142,8 @@ func _build_ui() -> void:
 
 	_build_top_bar(root_ctrl)
 	_build_bottom_bar(root_ctrl)
+	_build_dps_drawer(root_ctrl)
+	_build_herald_banner(root_ctrl)
 	_build_emote_drawer(root_ctrl)
 	_build_emote_bubble(root_ctrl)
 	_build_toast(root_ctrl)
@@ -227,10 +238,21 @@ func _build_top_bar(parent: Control) -> void:
 		p_row2.add_child(pip)
 		_p_pips.append(pip)
 
+	var syn_row: HBoxContainer = HBoxContainer.new()
+	syn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	syn_row.add_theme_constant_override("separation", 5)
+	p_vb.add_child(syn_row)
+
+	_dps_btn = CcBevelButton.new("⚔ DPS", "amber", 5.0)
+	_dps_btn.custom_minimum_size = Vector2(58.0, 22.0)
+	_dps_btn.add_theme_font_size_override("font_size", 11)
+	_dps_btn.pressed.connect(_toggle_dps_drawer)
+	syn_row.add_child(_dps_btn)
+
 	_synergy_box = HBoxContainer.new()
 	_synergy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_synergy_box.add_theme_constant_override("separation", 4)
-	p_vb.add_child(_synergy_box)
+	syn_row.add_child(_synergy_box)
 
 	var sp_l: Control = Control.new()
 	sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -835,6 +857,11 @@ func _on_state_changed() -> void:
 		var ot: int = int(sim.time - overtime_at)
 		_timer_lbl.text = "2× MANA +%ds" % ot
 		_timer_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+		if not _overtime_announced:
+			_overtime_announced = true
+			show_herald_banner("⚡ TĂNG TỐC NĂNG LƯỢNG X2!", "gold")
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("banner_horn", 0.02, -4.0)
 
 	# Mana Hexagon + 10 Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
@@ -898,6 +925,8 @@ func _on_state_changed() -> void:
 	if now_ms - _last_syn_ms >= 250:
 		_last_syn_ms = now_ms
 		_refresh_synergies()
+		if _dps_drawer != null and _dps_drawer.visible:
+			_refresh_dps_drawer()
 
 
 func _check_hand_sync() -> void:
@@ -956,7 +985,161 @@ func _on_combat_event(ev: Dictionary) -> void:
 			_danger_flash.color.a = 0.22
 			create_tween().tween_property(_danger_flash, "color:a", 0.0, 0.35)
 	elif kind == "tower":
-		show_toast("💥 TRỤ ĐÃ SỤP ĐỔ!")
+		if ev_side == 1:
+			show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
+		else:
+			show_herald_banner("⚠ MẤT TRỤ PHÒNG THỦ!", "red")
+	elif kind == "merge" and ev_side == 0:
+		var m_star: int = int(ev.get("value", 2))
+		var m_hid: String = str(ev.get("heroId", ""))
+		var m_name: String = str(GameData.get_hero(m_hid).get("name", m_hid)).to_upper()
+		if m_star >= 3:
+			show_herald_banner("★★★ THÁNH HOÁ 3 SAO: %s!" % m_name, "gold")
+		elif m_star == 2:
+			show_herald_banner("★★ HỢP NHẤT 2 SAO: %s!" % m_name, "blue")
+
+
+func _build_dps_drawer(parent: Control) -> void:
+	_dps_drawer = PanelContainer.new()
+	_dps_drawer.visible = false
+	_dps_drawer.offset_left = 4.0
+	_dps_drawer.offset_top = 86.0
+	_dps_drawer.offset_right = 276.0
+	_dps_drawer.offset_bottom = 336.0
+	_dps_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	parent.add_child(_dps_drawer)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_dps_drawer.add_child(vb)
+
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	vb.add_child(top_hb)
+	var rib: CcRibbonHeader = CcRibbonHeader.new("SÁT THƯƠNG ĐỘI HÌNH", "gold")
+	rib.custom_minimum_size = Vector2(210.0, 26.0)
+	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_hb.add_child(rib)
+	var xb: Button = Button.new()
+	xb.text = "✕"
+	xb.custom_minimum_size = Vector2(26.0, 26.0)
+	xb.pressed.connect(func() -> void: _dps_drawer.visible = false)
+	top_hb.add_child(xb)
+
+	_dps_rows_vb = VBoxContainer.new()
+	_dps_rows_vb.add_theme_constant_override("separation", 5)
+	vb.add_child(_dps_rows_vb)
+
+
+func _toggle_dps_drawer() -> void:
+	if _dps_drawer == null:
+		return
+	_dps_drawer.visible = not _dps_drawer.visible
+	if _dps_drawer.visible:
+		_refresh_dps_drawer()
+		_dps_drawer.pivot_offset = Vector2(0.0, 40.0)
+		_dps_drawer.scale = Vector2(0.88, 0.88)
+		create_tween().tween_property(_dps_drawer, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _refresh_dps_drawer() -> void:
+	if _dps_rows_vb == null or controller == null:
+		return
+	for ch: Node in _dps_rows_vb.get_children():
+		ch.queue_free()
+	var rows: Array[Dictionary] = controller.get_hero_breakdown()
+	if rows.is_empty():
+		var empty_l: Label = Label.new()
+		empty_l.text = "Chưa có sát thương ghi nhận."
+		empty_l.add_theme_font_size_override("font_size", 12)
+		empty_l.add_theme_color_override("font_color", Color("#CBD5E1"))
+		_dps_rows_vb.add_child(empty_l)
+		return
+	var top_dmg: float = maxf(1.0, float((rows[0] as Dictionary).get("damage", 1)))
+	var limit: int = mini(5, rows.size())
+	for i: int in range(limit):
+		var r: Dictionary = rows[i] as Dictionary
+		var hid: String = str(r.get("heroId", "solan"))
+		var dmg: int = int(r.get("damage", 0))
+		var st: int = clampi(int(r.get("star", 1)), 1, 3)
+		var h_cfg: Dictionary = GameData.get_hero(hid) if GameData != null else {}
+		var h_name: String = str(h_cfg.get("name", hid))
+		var role_id: String = str(h_cfg.get("role", "vanguard"))
+		var r_col: Color = CcIcons.role_color(role_id)
+		var st_str: String = "★".repeat(st)
+
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 6)
+		_dps_rows_vb.add_child(rhb)
+
+		rhb.add_child(CcIcons.make_control("role", role_id, Vector2(18.0, 18.0), true))
+
+		var rvb: VBoxContainer = VBoxContainer.new()
+		rvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rvb.add_theme_constant_override("separation", 2)
+		rhb.add_child(rvb)
+
+		var l_hb: HBoxContainer = HBoxContainer.new()
+		rvb.add_child(l_hb)
+		var nl: Label = Label.new()
+		nl.text = "%s %s" % [h_name, st_str]
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_size_override("font_size", 12)
+		nl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		l_hb.add_child(nl)
+		var dl: Label = Label.new()
+		dl.text = str(dmg)
+		dl.add_theme_font_size_override("font_size", 12)
+		dl.add_theme_color_override("font_color", Color("#FEF08A"))
+		l_hb.add_child(dl)
+
+		var bar: ProgressBar = ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0.0, 8.0)
+		bar.max_value = top_dmg
+		bar.value = float(dmg)
+		bar.show_percentage = false
+		bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#140F24"), Color("#334155")))
+		bar.add_theme_stylebox_override("fill", ThemeFactory.pill(r_col, r_col.lightened(0.32)))
+		rvb.add_child(bar)
+
+
+func _build_herald_banner(parent: Control) -> void:
+	_herald_wrap = CenterContainer.new()
+	_herald_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_herald_wrap.offset_top = 64.0
+	_herald_wrap.offset_bottom = 112.0
+	_herald_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_herald_wrap.visible = false
+	parent.add_child(_herald_wrap)
+
+	_herald_rib = CcRibbonHeader.new("⚔ PHÁ HỦY TRỤ ĐỊCH!", "gold")
+	_herald_rib.custom_minimum_size = Vector2(430.0, 40.0)
+	_herald_wrap.add_child(_herald_rib)
+
+
+func show_herald_banner(msg: String, tone: String = "gold") -> void:
+	if _herald_wrap == null or _herald_rib == null:
+		return
+	if _herald_tw != null and _herald_tw.is_valid():
+		_herald_tw.kill()
+	_herald_rib.title_text = msg
+	_herald_rib.style_kind = "crimson" if tone == "red" else "gold"
+	_herald_rib.queue_redraw()
+	_herald_wrap.visible = true
+	_herald_wrap.modulate.a = 1.0
+	_herald_rib.pivot_offset = Vector2(215.0, 20.0)
+	_herald_rib.scale = Vector2(1.18, 1.18)
+	_herald_tw = create_tween()
+	_herald_tw.tween_property(_herald_rib, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_herald_tw.tween_interval(1.45)
+	_herald_tw.tween_property(_herald_wrap, "modulate:a", 0.0, 0.35)
+	_herald_tw.tween_callback(func() -> void: _herald_wrap.visible = false)
+
+
+func _open_qa_dps_and_banner() -> void:
+	if _dps_drawer != null:
+		_dps_drawer.visible = true
+		_refresh_dps_drawer()
+	show_herald_banner("⚔ PHÁ HỦY TRỤ ĐỊCH — +NĂNG LƯỢNG!", "gold")
 
 
 func _refresh_synergies() -> void:

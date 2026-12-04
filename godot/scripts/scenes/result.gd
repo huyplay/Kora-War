@@ -52,6 +52,11 @@ func _resolve_result() -> Dictionary:
 			{ "id": "dawn", "count": 4, "tier": 2, "required": 4 },
 			{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
 		],
+		"heroBreakdown": [
+			{ "heroId": "solan", "damage": 2480, "star": 2, "skills": 4 },
+			{ "heroId": "ezran", "damage": 1460, "star": 2, "skills": 3 },
+			{ "heroId": "seren", "damage": 880, "star": 1, "skills": 2 },
+		],
 	}
 
 
@@ -239,10 +244,10 @@ func _build_ui() -> void:
 
 	var is_win: bool = int(_data.get("winner", 1)) == 0
 	var shield: CcHeraldicShield = CcHeraldicShield.new(is_win, "+28" if is_win else "-16")
-	shield.custom_minimum_size = Vector2(440.0, 275.0)
+	shield.custom_minimum_size = Vector2(420.0, 244.0)
 	shield.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	right_vb.add_child(shield)
-	shield.pivot_offset = Vector2(220.0, 137.0)
+	shield.pivot_offset = Vector2(210.0, 122.0)
 	shield.scale = Vector2(1.28, 1.28)
 	shield.create_tween().tween_property(shield, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -278,6 +283,61 @@ func _build_ui() -> void:
 		_add_cell(grid, str(r[0]), Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_LEFT)
 		_add_cell(grid, str(r[1]), Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER)
 		_add_cell(grid, str(r[2]), Color("#E2E8F0"), HORIZONTAL_ALIGNMENT_CENTER)
+
+	# TFT-Style Per-Hero Top Damage Contribution Bars!
+	var hb_arr: Array = _data.get("heroBreakdown", []) as Array
+	if not hb_arr.is_empty():
+		var sep: ColorRect = ColorRect.new()
+		sep.custom_minimum_size = Vector2(0.0, 1.5)
+		sep.color = Color(0.92, 0.76, 0.40, 0.35)
+		svb.add_child(sep)
+
+		var top_d: float = maxf(1.0, float((hb_arr[0] as Dictionary).get("damage", 1)))
+		var hero_bars_vb: VBoxContainer = VBoxContainer.new()
+		hero_bars_vb.add_theme_constant_override("separation", 4)
+		svb.add_child(hero_bars_vb)
+
+		for hi: int in range(mini(3, hb_arr.size())):
+			var hr: Dictionary = hb_arr[hi] as Dictionary
+			var h_id: String = str(hr.get("heroId", "solan"))
+			var h_dmg: int = int(hr.get("damage", 0))
+			var h_st: int = clampi(int(hr.get("star", 1)), 1, 3)
+			var h_cfg: Dictionary = GameData.get_hero(h_id) if GameData != null else {}
+			var h_nm: String = str(h_cfg.get("name", h_id))
+			var r_id: String = str(h_cfg.get("role", "vanguard"))
+			var r_col: Color = CcIcons.role_color(r_id)
+
+			var row_hb: HBoxContainer = HBoxContainer.new()
+			row_hb.add_theme_constant_override("separation", 6)
+			hero_bars_vb.add_child(row_hb)
+
+			row_hb.add_child(CcIcons.make_control("role", r_id, Vector2(18.0, 18.0), true))
+
+			var nm_l: Label = Label.new()
+			nm_l.text = "%s %s" % [h_nm, "★".repeat(h_st)]
+			nm_l.custom_minimum_size = Vector2(106.0, 0.0)
+			nm_l.add_theme_font_size_override("font_size", 12)
+			nm_l.add_theme_color_override("font_color", Color("#FEF08A") if hi == 0 else Color("#F8FAFC"))
+			row_hb.add_child(nm_l)
+
+			var d_bar: ProgressBar = ProgressBar.new()
+			d_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			d_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			d_bar.custom_minimum_size = Vector2(0.0, 10.0)
+			d_bar.max_value = top_d
+			d_bar.value = float(h_dmg)
+			d_bar.show_percentage = false
+			d_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#140F24"), Color("#334155")))
+			d_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(r_col, r_col.lightened(0.32)))
+			row_hb.add_child(d_bar)
+
+			var dmg_l: Label = Label.new()
+			dmg_l.text = str(h_dmg)
+			dmg_l.custom_minimum_size = Vector2(46.0, 0.0)
+			dmg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			dmg_l.add_theme_font_size_override("font_size", 12)
+			dmg_l.add_theme_color_override("font_color", Color("#FDE047") if hi == 0 else Color("#E2E8F0"))
+			row_hb.add_child(dmg_l)
 
 	var syn_hb: HBoxContainer = HBoxContainer.new()
 	syn_hb.alignment = BoxContainer.ALIGNMENT_CENTER

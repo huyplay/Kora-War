@@ -25,6 +25,7 @@ var _last_skill_at: float = -10.0
 var _last_hp: float = -1.0
 var _dying: bool = false
 var _anim_clock: float = 0.0
+static var _last_arch_sfx_ms: int = 0
 
 
 func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
@@ -226,6 +227,10 @@ func _play_archetype_attack_motion(dir_s: float) -> void:
 		_motion_tw.kill()
 	var o_col: Color = VfxPool.origin_color_for_hero(hero_id)
 	var s_mult: float = 1.0 + float(star - 1) * 0.20
+	var now_ms: int = Time.get_ticks_msec()
+	if AudioBus != null and now_ms - _last_arch_sfx_ms >= 95:
+		_last_arch_sfx_ms = now_ms
+		AudioBus.play_archetype_sfx(role_id, 0.08, -9.0)
 
 	match role_id:
 		"guardian":

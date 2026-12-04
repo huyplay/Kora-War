@@ -21,6 +21,20 @@ var _spell_ring: MeshInstance3D
 var _spell_disc: MeshInstance3D
 var _spell_ring_mat: StandardMaterial3D
 var _spell_disc_mat: StandardMaterial3D
+var _spell_target_rings: Array[MeshInstance3D] = []
+var _spell_target_mats: Array[StandardMaterial3D] = []
+
+var _holo_root: Node3D = null
+var _holo_model: HeroModel = null
+var _holo_hero_id: String = ""
+var _holo_mat: StandardMaterial3D = null
+var _holo_range_ring: MeshInstance3D = null
+var _holo_range_disc: MeshInstance3D = null
+var _holo_range_mat: StandardMaterial3D = null
+var _holo_disc_mat: StandardMaterial3D = null
+var _holo_label: Label3D = null
+var _merge_beam: MeshInstance3D = null
+var _merge_ring: MeshInstance3D = null
 
 
 func build(board: Dictionary, vfx: VfxPool) -> void:
@@ -31,6 +45,11 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_deploy_overlays.clear()
 	_deploy_mats.clear()
 	_lane_highlights.clear()
+	_spell_target_rings.clear()
+	_spell_target_mats.clear()
+	_holo_root = null
+	_holo_model = null
+	_holo_hero_id = ""
 
 	_build_chasm_and_bridge_deck(board)
 	_build_lanes_and_ember_rails(board)
@@ -336,6 +355,102 @@ func _build_overlays(board: Dictionary) -> void:
 	_spell_disc.material_override = _spell_disc_mat
 	add_child(_spell_disc)
 
+	for ti: int in range(8):
+		var tr_mi: MeshInstance3D = MeshInstance3D.new()
+		tr_mi.name = "SpellTargetRing_%d" % ti
+		var ttm: TorusMesh = TorusMesh.new()
+		ttm.inner_radius = 0.78
+		ttm.outer_radius = 0.96
+		tr_mi.mesh = ttm
+		tr_mi.scale = Vector3(1.0, 0.25, 1.0)
+		tr_mi.visible = false
+		var tmat: StandardMaterial3D = StandardMaterial3D.new()
+		tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		tmat.albedo_color = Color(1.0, 0.85, 0.25, 0.9)
+		tr_mi.material_override = tmat
+		add_child(tr_mi)
+		_spell_target_rings.append(tr_mi)
+		_spell_target_mats.append(tmat)
+
+	_build_holo_preview_nodes()
+
+
+func _build_holo_preview_nodes() -> void:
+	_holo_root = Node3D.new()
+	_holo_root.name = "HeroHoloPreview"
+	_holo_root.visible = false
+	add_child(_holo_root)
+
+	_holo_mat = StandardMaterial3D.new()
+	_holo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_holo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_holo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_holo_mat.albedo_color = Color(0.22, 0.78, 1.0, 0.62)
+
+	_holo_range_ring = MeshInstance3D.new()
+	var rtm: TorusMesh = TorusMesh.new()
+	rtm.inner_radius = 0.93
+	rtm.outer_radius = 1.0
+	_holo_range_ring.mesh = rtm
+	_holo_range_ring.position = Vector3(0.0, 0.06, 0.0)
+	_holo_range_mat = StandardMaterial3D.new()
+	_holo_range_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_holo_range_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_holo_range_mat.albedo_color = Color(0.25, 0.85, 1.0, 0.88)
+	_holo_range_ring.material_override = _holo_range_mat
+	_holo_root.add_child(_holo_range_ring)
+
+	_holo_range_disc = MeshInstance3D.new()
+	var rcm: CylinderMesh = CylinderMesh.new()
+	rcm.top_radius = 1.0
+	rcm.bottom_radius = 1.0
+	rcm.height = 0.025
+	_holo_range_disc.mesh = rcm
+	_holo_range_disc.position = Vector3(0.0, 0.045, 0.0)
+	_holo_disc_mat = StandardMaterial3D.new()
+	_holo_disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_holo_disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_holo_disc_mat.albedo_color = Color(0.22, 0.78, 1.0, 0.16)
+	_holo_range_disc.material_override = _holo_disc_mat
+	_holo_root.add_child(_holo_range_disc)
+
+	_holo_label = Label3D.new()
+	_holo_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_holo_label.no_depth_test = true
+	_holo_label.fixed_size = true
+	_holo_label.pixel_size = 0.00112
+	_holo_label.font_size = 21
+	_holo_label.outline_size = 7
+	_holo_label.outline_modulate = Color("#090612")
+	_holo_label.position = Vector3(1.15, 2.35, 0.0)
+	_holo_root.add_child(_holo_label)
+
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gold_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gold_mat.albedo_color = Color(1.0, 0.86, 0.22, 0.92)
+
+	_merge_beam = MeshInstance3D.new()
+	var bbm: BoxMesh = BoxMesh.new()
+	bbm.size = Vector3(1.0, 0.09, 0.16)
+	_merge_beam.mesh = bbm
+	_merge_beam.visible = false
+	_merge_beam.material_override = gold_mat
+	add_child(_merge_beam)
+
+	_merge_ring = MeshInstance3D.new()
+	var mtm: TorusMesh = TorusMesh.new()
+	mtm.inner_radius = 0.88
+	mtm.outer_radius = 1.08
+	_merge_ring.mesh = mtm
+	_merge_ring.scale = Vector3(1.0, 0.28, 1.0)
+	_merge_ring.visible = false
+	_merge_ring.material_override = gold_mat
+	add_child(_merge_ring)
+
 
 func _build_structures(board: Dictionary, vfx: VfxPool) -> void:
 	var tower_x: float = float(board.get("towerX", 9.0))
@@ -372,7 +487,8 @@ func highlight_lane(lane: int) -> void:
 		_lane_highlights[i].visible = (i == lane)
 
 
-func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bool) -> void:
+func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bool, targets: Array = []) -> void:
+	hide_hero_preview()
 	var tint: Color = col if valid else Color("#EF4444")
 	_spell_ring.visible = true
 	_spell_ring.position = Vector3(world_pos.x, 0.06, world_pos.z)
@@ -384,12 +500,108 @@ func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bo
 	_spell_disc.scale = Vector3(radius, 1.0, radius)
 	_spell_disc_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.26)
 
+	for i: int in range(_spell_target_rings.size()):
+		if i < targets.size():
+			var td: Dictionary = targets[i] as Dictionary
+			var tpos: Vector3 = td.get("pos", Vector3.ZERO) as Vector3
+			var friendly: bool = bool(td.get("friendly", false))
+			_spell_target_rings[i].visible = true
+			_spell_target_rings[i].position = Vector3(tpos.x, 0.12, tpos.z)
+			_spell_target_mats[i].albedo_color = Color(0.28, 0.95, 0.55, 0.92) if friendly else Color(1.0, 0.42, 0.22, 0.94)
+		else:
+			_spell_target_rings[i].visible = false
+
 
 func hide_spell_preview() -> void:
 	if _spell_ring != null:
 		_spell_ring.visible = false
 	if _spell_disc != null:
 		_spell_disc.visible = false
+	for r: MeshInstance3D in _spell_target_rings:
+		if r != null:
+			r.visible = false
+
+
+func show_hero_preview(
+	hero_id: String,
+	world_pos: Vector3,
+	atk_range: float,
+	valid: bool,
+	has_merge: bool = false,
+	merge_pos: Vector3 = Vector3.ZERO,
+	merge_star: int = 2,
+) -> void:
+	if _holo_root == null:
+		return
+	_holo_root.visible = true
+	_holo_root.position = Vector3(world_pos.x, 0.02, world_pos.z)
+
+	if _holo_hero_id != hero_id or _holo_model == null:
+		if _holo_model != null and is_instance_valid(_holo_model):
+			_holo_model.queue_free()
+		_holo_hero_id = hero_id
+		_holo_model = HeroModel.new()
+		_holo_root.add_child(_holo_model)
+		_holo_model.setup(hero_id, 0, maxi(1, merge_star if has_merge else 1))
+		_holo_model.play_state("idle")
+		_apply_holo_material_recursive(_holo_model)
+
+	var main_col: Color = Color(1.0, 0.85, 0.25, 0.68) if (valid and has_merge) else (Color(0.22, 0.82, 1.0, 0.62) if valid else Color(0.95, 0.25, 0.28, 0.52))
+	_holo_mat.albedo_color = main_col
+
+	var r_use: float = maxf(1.25, atk_range)
+	_holo_range_ring.scale = Vector3(r_use, 0.18, r_use)
+	_holo_range_disc.scale = Vector3(r_use, 1.0, r_use)
+	_holo_range_mat.albedo_color = Color(main_col.r, main_col.g, main_col.b, 0.86)
+	_holo_disc_mat.albedo_color = Color(main_col.r, main_col.g, main_col.b, 0.13)
+
+	var h_cfg: Dictionary = GameData.get_hero(hero_id) if GameData != null else {}
+	var h_name: String = str(h_cfg.get("name", hero_id))
+	var role_vi: String = CcIcons.role_combat_title_vi(str(h_cfg.get("role", "vanguard")))
+	if valid and has_merge:
+		_holo_label.text = "★ HỢP NHẤT %d★ %s!" % [merge_star, h_name.to_upper()]
+		_holo_label.modulate = Color("#FEF08A")
+	elif valid:
+		_holo_label.text = "%s · %s (Tầm %.1fm)" % [h_name, role_vi, atk_range]
+		_holo_label.modulate = Color("#BAE6FD")
+	else:
+		_holo_label.text = "Thả trong vùng sáng phe ta"
+		_holo_label.modulate = Color("#FCA5A5")
+
+	if valid and has_merge and _merge_beam != null and _merge_ring != null:
+		var p0: Vector3 = Vector3(world_pos.x, 0.32, world_pos.z)
+		var p1: Vector3 = Vector3(merge_pos.x, 0.32, merge_pos.z)
+		var dist: float = p0.distance_to(p1)
+		_merge_ring.visible = true
+		_merge_ring.position = Vector3(merge_pos.x, 0.14, merge_pos.z)
+		if dist > 0.15:
+			_merge_beam.visible = true
+			_merge_beam.position = (p0 + p1) * 0.5
+			_merge_beam.scale = Vector3(dist, 1.0, 1.0)
+			_merge_beam.rotation.y = -atan2(p1.z - p0.z, p1.x - p0.x)
+		else:
+			_merge_beam.visible = false
+	else:
+		if _merge_beam != null:
+			_merge_beam.visible = false
+		if _merge_ring != null:
+			_merge_ring.visible = false
+
+
+func hide_hero_preview() -> void:
+	if _holo_root != null:
+		_holo_root.visible = false
+	if _merge_beam != null:
+		_merge_beam.visible = false
+	if _merge_ring != null:
+		_merge_ring.visible = false
+
+
+func _apply_holo_material_recursive(n: Node) -> void:
+	if n is MeshInstance3D and n.name != "TeamRing":
+		(n as MeshInstance3D).material_override = _holo_mat
+	for ch: Node in n.get_children():
+		_apply_holo_material_recursive(ch)
 
 
 static func _stone_mat(tint: Color, uv_scale: Vector3) -> StandardMaterial3D:

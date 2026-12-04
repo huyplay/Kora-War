@@ -105,13 +105,14 @@ func _update_drag(pos: Vector2) -> void:
 		return
 
 	if _ghost != null:
-		_ghost.position = pos - _ghost.custom_minimum_size * 0.5
 		if over_field:
-			_ghost.scale = Vector2(0.45, 0.45)
-			_ghost.modulate.a = 0.5
+			_ghost.scale = Vector2(0.36, 0.36)
+			_ghost.modulate.a = 0.42
+			_ghost.position = pos - _ghost.custom_minimum_size * 0.18 + Vector2(0.0, 26.0)
 		else:
 			_ghost.scale = Vector2(1.08, 1.08)
 			_ghost.modulate.a = 1.0
+			_ghost.position = pos - _ghost.custom_minimum_size * 0.5
 
 	if arena == null or camera_rig == null:
 		return
@@ -135,10 +136,21 @@ func _apply_preview(uid: int, world: Vector3) -> void:
 			float(res.get("radius", 2.5)),
 			res.get("color", Color("#38BDF8")) as Color,
 			valid,
+			res.get("targets", []) as Array,
 		)
 	else:
 		arena.hide_spell_preview()
 		arena.show_deploy_zones(true, valid)
+		var snapped_z: float = LaneSpace.LANES[clampi(lane, 0, 2)]
+		arena.show_hero_preview(
+			str(res.get("hero_id", "")),
+			Vector3(float(res.get("x", world.x)), 0.0, snapped_z),
+			float(res.get("range", 1.5)),
+			valid,
+			bool(res.get("has_merge", false)),
+			res.get("merge_pos", Vector3.ZERO) as Vector3,
+			int(res.get("merge_star", 2)),
+		)
 
 
 func _finish_drag(pos: Vector2) -> void:
@@ -211,6 +223,7 @@ func _hide_previews() -> void:
 		arena.show_deploy_zones(false)
 		arena.highlight_lane(-1)
 		arena.hide_spell_preview()
+		arena.hide_hero_preview()
 
 
 func _clear_ghost() -> void:

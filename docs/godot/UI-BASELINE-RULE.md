@@ -105,4 +105,21 @@ Qua phân tích chi tiết cả 11 màn hình trong `UI-baseline/`, ngôn ngữ 
    - **Phản Hồi Bị Công Phá:** Mỗi đòn tướng đánh vào Trụ làm thân trụ rung lắc đàn hồi, bắn tia lửa đá vỡ và nảy **số sát thương công thành cỡ lớn màu vàng cam** ngay trên thân trụ.
    - **Hư Hại Cấp Tiến:** Trụ dưới `68%` máu bốc khói đen âm ỉ; dưới `36%` máu bùng lửa cháy rực kèm vòng cảnh báo cam nhấp nháy dưới chân trụ trước khi sụp đổ. Khi Lõi Thành bị đánh trúng, vòm khiên năng lượng loé sáng và thanh máu Lõi trên HUD rung giật kèm viền cảnh báo đỏ.
 
+---
+
+## 5. Quy chuẩn Chiều Sâu Chiến Thuật, Âm Thanh 5 Hệ & Góc Máy (`v5`)
+
+1. **Bóng Tướng Hologram 3D, Vòng Tầm Đánh & Báo Hiệu Hợp Nhất Sao (`ArenaBuilder` + `CardDrag`):**
+   - Kéo thẻ tướng ra làn đường hiển thị trực tiếp mô hình `HeroModel` bán trong suốt tại điểm thả kèm vòng tròn tầm đánh thực tế (`atk_range`) và tia năng lượng vàng **`★ HỢP NHẤT 2★/3★!`** nối tới tướng đồng minh cùng loại trên làn.
+   - Kéo thẻ phép hiển thị vòng tròn bán kính nổ và các vòng khoá mục tiêu màu lục bảo (đồng minh) hoặc cam đỏ (kẻ địch/trụ) nằm trong vùng ảnh hưởng.
+
+2. **Bảng Đếm Sát Thương Trực Tiếp Kiểu TFT & Biểu Ngữ Chiến Sự (`BattleHUD` + `BattleController` + `Result`):**
+   - Nút `⚔ DPS` mở ngăn kéo xếp hạng sát thương trực tiếp của 5 tướng chủ lực trên sân kèm huy hiệu hệ 3D và thanh tiến độ theo màu vai trò; màn hình Kết quả hiển thị biểu đồ thanh ngang Top 3 tướng đóng góp sát thương cao nhất.
+   - Biểu ngữ hoàng gia giữa trận (`CcRibbonHeader`) tự động công bố khi **Phá Huỷ Trụ Địch**, **Mất Trụ Phòng Thủ**, **Hợp Nhất 2★ / Thánh Hoá 3★** và **Tăng Tốc Năng Lượng X2**.
+
+3. **Cẩm Nang 5 Tộc × 5 Hệ, Đường Danh Vọng & Âm Thanh 5 Hệ Vũ Khí (`Lobby` + `AudioBus` + `CameraRig`):**
+   - Thanh dock vàng ở Sảnh mở trực tiếp **Cẩm Nang 5 Tộc Nguyên Tố & 5 Hệ Chiến Đấu** và **Đường Danh Vọng / Bảng Xếp Hạng Cao Thủ**; chạm vào 3 tướng 3D trên bệ dung nham kích hoạt động tác chiến đấu + âm thanh vũ khí + cửa sổ `CardTooltip`.
+   - `AudioBus` tổng hợp âm thanh 16-bit riêng cho từng hệ vũ khí (`guardian`, `vanguard`, `ranger`, `mage`, `support`), pháo trụ, cảnh báo lõi thành, kèn đồng chiến sự và tự động hạ nhạc nền (`duck_bgm`) khi nổ trụ hoặc tung tuyệt kỹ; `CameraRig` lia mượt theo trọng tâm giao tranh và thu phóng điện ảnh vào Lõi Thành khi kết trận.
+
+
 

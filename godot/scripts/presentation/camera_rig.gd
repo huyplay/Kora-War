@@ -11,9 +11,14 @@ var drag_blocked: bool = false
 
 var _target_pan_x: float = 0.0
 var _pan_x: float = 0.0
+var _combat_focus_x: float = 0.0
+var _auto_focus_x: float = 0.0
 var _target_zoom: float = 1.0
 var _zoom: float = 1.0
 var _base_fit_dist: float = 26.0
+var _cine_active: bool = false
+var _cine_target: Vector3 = Vector3(0.0, 0.0, 1.2)
+var _cine_cur_target: Vector3 = Vector3(0.0, 0.0, 1.2)
 
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
@@ -95,8 +100,25 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func reset_view() -> void:
+	_cine_active = false
 	_target_pan_x = 0.0
 	_target_zoom = 1.0
+
+
+func set_combat_focus_x(fx: float, active: bool) -> void:
+	if _cine_active or (QA != null and QA.active):
+		_combat_focus_x = 0.0
+		return
+	_combat_focus_x = clampf(fx * 0.22, -1.35, 1.35) if active else 0.0
+
+
+func play_victory_focus(world_target: Vector3) -> void:
+	if QA != null and QA.active:
+		return
+	_cine_active = true
+	_cine_cur_target = Vector3(_pan_x + _auto_focus_x, 0.0, 1.2)
+	_cine_target = Vector3(clampf(world_target.x * 0.52, -7.8, 7.8), 0.55, 0.6)
+	_target_zoom = 0.80
 
 
 func add_trauma(amount: float) -> void:
@@ -106,8 +128,13 @@ func add_trauma(amount: float) -> void:
 func _process(delta: float) -> void:
 	var real_dt: float = delta / maxf(Engine.time_scale, 0.0001)
 	var t: float = 1.0 - exp(-10.0 * real_dt)
+	var tf: float = 1.0 - exp(-3.2 * real_dt)
 	_pan_x = lerpf(_pan_x, _target_pan_x, t)
-	_zoom = lerpf(_zoom, _target_zoom, t)
+	var want_auto: float = _combat_focus_x if absf(_target_pan_x) < 0.08 else 0.0
+	_auto_focus_x = lerpf(_auto_focus_x, want_auto, tf)
+	_zoom = lerpf(_zoom, _target_zoom, t if not _cine_active else (1.0 - exp(-4.2 * real_dt)))
+	if _cine_active:
+		_cine_cur_target = _cine_cur_target.lerp(_cine_target, 1.0 - exp(-4.0 * real_dt))
 	_apply_transform()
 	_update_shake(real_dt)
 
@@ -115,7 +142,7 @@ func _process(delta: float) -> void:
 func _apply_transform() -> void:
 	if cam == null:
 		return
-	var target: Vector3 = Vector3(_pan_x, 0.0, 1.2)
+	var target: Vector3 = _cine_cur_target if _cine_active else Vector3(_pan_x + _auto_focus_x, 0.0, 1.2)
 	var dist: float = _base_fit_dist * _zoom
 	var pitch_rad: float = deg_to_rad(pitch_deg)
 	var offset: Vector3 = Vector3(0.0, sin(pitch_rad), cos(pitch_rad)) * dist

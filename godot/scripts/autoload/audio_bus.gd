@@ -6,8 +6,11 @@ const BUS_BGM := &"BGM"
 const BUS_VOICE := &"Voice"
 
 var _sfx_cache: Dictionary = {}
+var _synth_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
 var _current_bgm: String = ""
+var _bgm_base_db: float = -10.0
+var _bgm_duck_tw: Tween = null
 var _bgm_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
@@ -54,8 +57,10 @@ func _apply_volumes() -> void:
 func _set_bus_linear(bus_name: StringName, linear: float) -> void:
 	var idx: int = AudioServer.get_bus_index(bus_name)
 	if idx >= 0:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(clampf(linear, 0.0001, 1.0)))
-		AudioServer.set_bus_mute(idx, linear <= 0.001)
+		var g: float = clampf(linear, 0.0, 1.0)
+		AudioServer.set_bus_mute(idx, g <= 0.001)
+		if g > 0.001:
+			AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(0.0001, g * g)))
 
 
 func play_sfx(res_path: String, pitch_jitter: float = 0.06, volume_db: float = -4.0) -> void:
@@ -69,12 +74,44 @@ func play_sfx(res_path: String, pitch_jitter: float = 0.06, volume_db: float = -
 		if stream == null:
 			return
 		_sfx_cache[res_path] = stream
+	_play_pooled_stream(stream, pitch_jitter, volume_db)
+
+
+func play_archetype_sfx(kind: String, pitch_jitter: float = 0.07, volume_db: float = -4.5) -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	var stream: AudioStream = _synth_cache.get(kind, null) as AudioStream
+	if stream == null:
+		stream = _build_archetype_wav(kind)
+		if stream == null:
+			return
+		_synth_cache[kind] = stream
+	_play_pooled_stream(stream, pitch_jitter, volume_db)
+
+
+func _play_pooled_stream(stream: AudioStream, pitch_jitter: float, volume_db: float) -> void:
+	if _sfx_pool.is_empty():
+		return
 	var player: AudioStreamPlayer = _sfx_pool[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _sfx_pool.size()
 	player.stream = stream
 	player.volume_db = volume_db
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
+
+
+func duck_bgm(dip_db: float = -6.5, hold_sec: float = 0.32) -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if _bgm_player == null or not _bgm_player.playing:
+		return
+	if _bgm_duck_tw != null and _bgm_duck_tw.is_valid():
+		_bgm_duck_tw.kill()
+	var target_low: float = _bgm_base_db + dip_db
+	_bgm_duck_tw = create_tween()
+	_bgm_duck_tw.tween_property(_bgm_player, "volume_db", target_low, 0.04)
+	_bgm_duck_tw.tween_interval(hold_sec)
+	_bgm_duck_tw.tween_property(_bgm_player, "volume_db", _bgm_base_db, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func play_bgm(track: String, volume_db: float = -10.0) -> void:
@@ -84,6 +121,7 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 		return
 	if _bgm_player == null or track == "":
 		return
+	_bgm_base_db = volume_db
 	if _current_bgm == track and _bgm_player.playing:
 		return
 	var stream: AudioStream = _bgm_cache.get(track, null) as AudioStream
@@ -100,6 +138,85 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 	_bgm_player.stream = stream
 	_bgm_player.volume_db = volume_db
 	_bgm_player.play()
+
+
+static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
+	var mix_rate: int = 22050
+	var dur: float = 0.28
+	match kind:
+		"guardian":
+			dur = 0.30
+		"vanguard":
+			dur = 0.20
+		"ranger":
+			dur = 0.22
+		"mage":
+			dur = 0.34
+		"support":
+			dur = 0.36
+		"tower_shot":
+			dur = 0.38
+		"core_hit":
+			dur = 0.42
+		"banner_horn":
+			dur = 0.52
+	var n: int = int(round(float(mix_rate) * dur))
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(n * 2)
+	var noise_seed: int = kind.hash()
+	for i: int in range(n):
+		var t: float = float(i) / float(mix_rate)
+		var env: float = exp(-t * 9.5)
+		noise_seed = int((noise_seed * 1103515245 + 12345) & 0x7fffffff)
+		var wn: float = (float(noise_seed % 65536) / 32768.0) - 1.0
+		var s: float = 0.0
+		match kind:
+			"guardian":
+				# Deep metallic tower-shield ring + sub-bass ground thud
+				s = sin(TAU * (78.0 - 26.0 * t) * t) * exp(-t * 11.0) * 0.62
+				s += (sin(TAU * 196.0 * t) + 0.5 * sin(TAU * 392.0 * t) + 0.28 * sin(TAU * 588.0 * t)) * exp(-t * 14.0) * 0.42
+				s += wn * exp(-t * 36.0) * 0.22
+			"vanguard":
+				# Twin steel blade whoosh + crisp edge bite
+				var sweep_f: float = lerpf(1180.0, 340.0, clampf(t / 0.18, 0.0, 1.0))
+				s = sin(TAU * sweep_f * t) * exp(-t * 16.0) * 0.45
+				s += wn * sin(TAU * 620.0 * t) * exp(-t * 18.0) * 0.55
+			"ranger":
+				# Taut bowstring pluck + fletched arrow whistle
+				s = (sin(TAU * 285.0 * t) + 0.45 * sin(TAU * 570.0 * t)) * exp(-t * 22.0) * 0.52
+				var wh_f: float = lerpf(1680.0, 1020.0, clampf(t / 0.20, 0.0, 1.0))
+				s += (sin(TAU * wh_f * t) * 0.34 + wn * 0.20) * exp(-t * 13.0)
+			"mage":
+				# Crystalline FM harmonic bell + arcane shimmer
+				var mod: float = sin(TAU * 784.0 * t) * 1.4 * exp(-t * 8.0)
+				s = (sin(TAU * 523.25 * t + mod) * 0.42 + sin(TAU * 659.25 * t) * 0.30 + sin(TAU * 1046.5 * t) * 0.24) * exp(-t * 7.2)
+			"support":
+				# Warm celestial harp triad arpeggio
+				var f_arp: float = 440.0 if t < 0.08 else (554.37 if t < 0.16 else (659.25 if t < 0.24 else 880.0))
+				s = (sin(TAU * f_arp * t) * 0.52 + sin(TAU * f_arp * 2.0 * t) * 0.24) * exp(-t * 5.8)
+			"tower_shot":
+				# Heavy stone-arcane cannon mortar boom
+				var boom_f: float = lerpf(118.0, 42.0, clampf(t / 0.34, 0.0, 1.0))
+				s = sin(TAU * boom_f * t) * exp(-t * 7.5) * 0.72 + wn * exp(-t * 20.0) * 0.34
+			"core_hit":
+				# Resonant crystal forcefield alarm + deep sub impact
+				s = sin(TAU * 64.0 * t) * exp(-t * 6.5) * 0.55
+				s += (sin(TAU * 880.0 * t) + sin(TAU * 932.33 * t)) * exp(-t * 8.5) * 0.28
+			"banner_horn":
+				# Medieval royal brass fifth swell (A3 -> E4)
+				var f_h: float = 220.0 if t < 0.18 else 329.63
+				var swell: float = clampf(t / 0.05, 0.0, 1.0) * exp(-maxf(0.0, t - 0.18) * 5.2)
+				s = (sin(TAU * f_h * t) * 0.50 + sin(TAU * f_h * 2.0 * t) * 0.28 + sin(TAU * f_h * 3.0 * t) * 0.16) * swell
+			_:
+				s = sin(TAU * 440.0 * t) * env * 0.4
+		var val: int = clampi(int(round(s * 18500.0)), -32767, 32767)
+		bytes.encode_s16(i * 2, val)
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = mix_rate
+	wav.stereo = false
+	wav.data = bytes
+	return wav
 
 
 static func _build_procedural_bgm(combat: bool) -> AudioStreamWAV:

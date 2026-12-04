@@ -198,15 +198,18 @@ static func draw_origin_icon(ci: CanvasItem, c: Vector2, r: float, origin_id: St
 				ci.draw_line(c - d, c + d, Color("#BAE6FD"), 2.2)
 			ci.draw_circle(c, r * 0.28, Color("#FFFFFF"))
 		"storm":
-			var bolt: PackedVector2Array = PackedVector2Array([
-				c + Vector2(r * 0.25, -r * 0.95),
-				c + Vector2(-r * 0.45, -r * 0.05),
-				c + Vector2(r * 0.05, -r * 0.05),
-				c + Vector2(-r * 0.30, r * 0.95),
-				c + Vector2(r * 0.48, r * 0.05),
-				c + Vector2(-0.02, r * 0.05),
+			var bolt_top: PackedVector2Array = PackedVector2Array([
+				c + Vector2(r * 0.30, -r * 0.94),
+				c + Vector2(-r * 0.46, 0.04 * r),
+				c + Vector2(r * 0.14, 0.04 * r),
 			])
-			CcDraw.draw_grad_poly(ci, bolt, Color("#FFFFFF"), Color("#FACC15"))
+			var bolt_bot: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-r * 0.14, -0.04 * r),
+				c + Vector2(r * 0.46, -0.04 * r),
+				c + Vector2(-r * 0.30, r * 0.94),
+			])
+			CcDraw.draw_grad_poly(ci, bolt_top, Color("#FFFFFF"), Color("#FEF08A"))
+			CcDraw.draw_grad_poly(ci, bolt_bot, Color("#FEF08A"), Color("#F59E0B"))
 
 
 static func draw_stat_icon(ci: CanvasItem, c: Vector2, r: float, kind: String) -> void:

@@ -30,6 +30,10 @@ var unit_views: Dictionary = {}
 var highest_star: int = 1
 var deploy_counts: Dictionary = {}
 var max_star_by_hero: Dictionary = {}
+var hero_damage: Dictionary = {}
+var hero_skills: Dictionary = {}
+var _telemetry_event_id: int = 0
+var _prev_enemy_tower_hp: Dictionary = {}
 
 var _hit_stop_id: int = 0
 var _last_hit_sfx_msec: int = 0
@@ -54,9 +58,13 @@ func start_match(
 		vfx.clear_all_spell_zones()
 	acc = 0.0
 	last_event_id = 0
+	_telemetry_event_id = 0
 	highest_star = 1
 	deploy_counts.clear()
 	max_star_by_hero.clear()
+	hero_damage.clear()
+	hero_skills.clear()
+	_prev_enemy_tower_hp.clear()
 	_ended_reported = false
 
 	if Session != null and Session.active_battle != null and (Session.active_battle.phase == "ready" or Session.active_battle.phase == "playing"):
@@ -95,6 +103,7 @@ func advance(delta: float) -> void:
 	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
 		sim.step()
 		acc = maxf(0.0, acc - sim.step_dt)
+		track_tick_telemetry()
 		_consume_events()
 	var alpha: float = clampf(acc / sim.step_dt, 0.0, 1.0)
 	sync_views(alpha)
@@ -130,6 +139,17 @@ func sync_views(alpha: float) -> void:
 				unit_views.erase(existing_id)
 				if dying_uv != null and is_instance_valid(dying_uv):
 					dying_uv.die()
+
+	if camera_rig != null and not sim.units.is_empty():
+		var sum_x: float = 0.0
+		var w_sum: float = 0.0
+		for u_cam: Dictionary in sim.units:
+			var w_u: float = 2.2 if str(u_cam.get("state", "")) == "attack" else 0.7
+			sum_x += float(u_cam.get("x", 0.0)) * w_u
+			w_sum += w_u
+		camera_rig.set_combat_focus_x(sum_x / maxf(0.01, w_sum), w_sum > 0.5)
+	elif camera_rig != null:
+		camera_rig.set_combat_focus_x(0.0, false)
 
 	if arena != null:
 		for t: Dictionary in sim.towers:
@@ -188,6 +208,7 @@ func command_play_card(uid: int, world: Vector3) -> String:
 				max_star_by_hero[cid] = 1
 
 	if err == "":
+		track_tick_telemetry()
 		_consume_events()
 		sync_views(clampf(acc / sim.step_dt, 0.0, 1.0))
 		hand_changed.emit()
@@ -221,24 +242,67 @@ func preview_card(uid: int, world: Vector3) -> Dictionary:
 		var cx: float = clampf(world.x, min_x, max_x)
 		var err: String = sim.can_cast(0, cid, lane, cx, uid)
 		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(cid, {}) as Dictionary
+		var rad: float = float(sp_cfg.get("radius", 2.5))
+		var friendly_spell: bool = (cid == "heal" or cid == "shield")
+		var targets: Array[Dictionary] = []
+		var lz: float = LaneSpace.LANES[clampi(lane, 0, 2)]
+		for u_t: Dictionary in sim.units:
+			if int(u_t.get("lane", -1)) != lane:
+				continue
+			var ux: float = float(u_t.get("x", 0.0))
+			if absf(ux - cx) <= rad + 0.35:
+				var is_ally: bool = int(u_t.get("side", 1)) == 0
+				if (friendly_spell and is_ally) or (not friendly_spell and not is_ally):
+					targets.append({ "pos": Vector3(ux, 0.0, lz), "friendly": is_ally })
+		if not friendly_spell:
+			for tw_t: Dictionary in sim.towers:
+				if int(tw_t.get("side", 0)) == 1 and int(tw_t.get("lane", -1)) == lane and float(tw_t.get("hp", 0.0)) > 0.0:
+					var tx: float = float(tw_t.get("x", 9.0))
+					if absf(tx - cx) <= rad + 0.65:
+						targets.append({ "pos": Vector3(tx, 0.0, lz), "friendly": false })
 		return {
 			"valid": err == "",
 			"lane": lane,
 			"x": cx,
 			"error": err,
-			"radius": float(sp_cfg.get("radius", 2.5)),
+			"radius": rad,
 			"color": Color(str(sp_cfg.get("color", "#38BDF8"))),
 			"is_spell": true,
+			"spell_id": cid,
+			"targets": targets,
 		}
 	var pick_res: Dictionary = LaneSpace.pick_deployment(world.x, world.z, 0, board)
-	var h_err: String = "Triển khai trong vùng sáng bên mình." if not bool(pick_res["valid"]) else sim.can_play(0, cid, int(pick_res["lane"]), world.x, uid)
+	var p_lane: int = int(pick_res["lane"])
+	var h_err: String = "Triển khai trong vùng sáng bên mình." if not bool(pick_res["valid"]) else sim.can_play(0, cid, p_lane, world.x, uid)
+	var h_cfg: Dictionary = GameData.get_hero(cid) if GameData != null else {}
+	var atk_range: float = float(h_cfg.get("range", 1.5))
+	var has_merge: bool = false
+	var merge_pos: Vector3 = Vector3.ZERO
+	var merge_star: int = 2
+	var best_m_dist: float = 999.0
+	for u_m: Dictionary in sim.units:
+		if int(u_m.get("side", -1)) == 0 and int(u_m.get("lane", -1)) == p_lane and str(u_m.get("heroId", "")) == cid:
+			var u_star: int = int(u_m.get("star", 1))
+			if u_star < 3:
+				var ux_m: float = float(u_m.get("x", 0.0))
+				var dm: float = absf(ux_m - world.x)
+				if dm < best_m_dist:
+					best_m_dist = dm
+					has_merge = true
+					merge_star = u_star + 1
+					merge_pos = Vector3(ux_m, 0.0, LaneSpace.LANES[clampi(p_lane, 0, 2)])
 	return {
 		"valid": h_err == "",
-		"lane": int(pick_res["lane"]),
+		"lane": p_lane,
 		"x": world.x,
 		"error": h_err,
 		"radius": 0.0,
 		"is_spell": false,
+		"hero_id": cid,
+		"range": atk_range,
+		"has_merge": has_merge,
+		"merge_pos": merge_pos,
+		"merge_star": merge_star,
 	}
 
 
@@ -311,6 +375,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 							firing_tv.play_fire_pulse()
 							muzzle = firing_tv.turret_muzzle_world_pos()
 					vfx.tower_cannon_shot(muzzle, to_pos, ev_side)
+					if AudioBus != null:
+						AudioBus.play_archetype_sfx("tower_shot", 0.06, -6.5)
 				else:
 					var p_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8"))
 					vfx.ranged_projectile(pos, to_pos, hero_id, p_col)
@@ -323,6 +389,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 				camera_rig.add_trauma(0.14)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_SKILL_HERO if hero_id != "" else SFX_SKILL_SPELL, 0.06, -5.0)
+				if hero_id != "":
+					AudioBus.duck_bgm(-4.5, 0.22)
 		"merge":
 			var new_star: int = int(ev.get("value", 2))
 			if ev_side == 0:
@@ -335,6 +403,9 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.star_burst(to_pos)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
+				if new_star >= 3:
+					AudioBus.play_archetype_sfx("banner_horn", 0.02, -3.5)
+					AudioBus.duck_bgm(-6.0, 0.35)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.35)
 		"tower":
@@ -342,6 +413,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.big_burst(pos)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_TOWER_BOOM, 0.05, -2.0)
+				AudioBus.play_archetype_sfx("banner_horn", 0.03, -4.5)
+				AudioBus.duck_bgm(-7.0, 0.42)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.8)
 			_trigger_hit_stop(0.08)
@@ -353,6 +426,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.spawn_ring(pos, Color("#FACC15"), 2.2, 0.38)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.22)
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("core_hit", 0.04, -5.5)
 		"pulse":
 			if vfx != null:
 				vfx.pulse_wave(lane_z, ev_side)
@@ -378,15 +453,118 @@ func _trigger_hit_stop(dur: float) -> void:
 		Engine.time_scale = 1.0
 
 
+func track_tick_telemetry() -> void:
+	if sim == null:
+		return
+	for t_tw: Dictionary in sim.towers:
+		if int(t_tw.get("side", 0)) == 1:
+			var t_lane: int = int(t_tw.get("lane", 0))
+			var cur_thp: float = maxf(0.0, float(t_tw.get("hp", 0.0)))
+			if _prev_enemy_tower_hp.has(t_lane):
+				var drop: float = float(_prev_enemy_tower_hp[t_lane]) - cur_thp
+				if drop > 0.1:
+					_credit_lane_attacker(t_lane, float(t_tw.get("x", 9.0)), drop)
+			_prev_enemy_tower_hp[t_lane] = cur_thp
+
+	for ev: Dictionary in sim.events:
+		var eid: int = int(ev.get("id", 0))
+		if eid <= _telemetry_event_id:
+			continue
+		_telemetry_event_id = eid
+		var tp: String = str(ev.get("type", ""))
+		var eside: int = int(ev.get("side", -1))
+		var elane: int = int(ev.get("lane", 0))
+		var hid: String = str(ev.get("heroId", ""))
+		if tp == "spawn" and eside == 0 and hid != "":
+			deploy_counts[hid] = maxi(int(deploy_counts.get(hid, 0)), 1)
+			if not max_star_by_hero.has(hid):
+				max_star_by_hero[hid] = 1
+			if not hero_damage.has(hid):
+				hero_damage[hid] = 0.0
+		elif tp == "merge" and eside == 0:
+			var nstar: int = int(ev.get("value", 2))
+			highest_star = maxi(highest_star, nstar)
+			if hid != "":
+				max_star_by_hero[hid] = maxi(int(max_star_by_hero.get(hid, 1)), nstar)
+		elif tp == "skill" and eside == 0 and hid != "":
+			hero_skills[hid] = int(hero_skills.get(hid, 0)) + 1
+		elif tp == "hit" and eside == 0:
+			_credit_lane_attacker(elane, float(ev.get("x", 0.0)), float(ev.get("value", 0)))
+		elif tp == "core" and eside == 1:
+			_credit_lane_attacker(elane, float(ev.get("x", 14.0)), float(ev.get("value", 0)))
+
+
+func _credit_lane_attacker(lane: int, target_x: float, val: float) -> void:
+	if val <= 0.0 or sim == null:
+		return
+	var best_hid: String = ""
+	var best_score: float = -9999.0
+	for u: Dictionary in sim.units:
+		if int(u.get("side", -1)) != 0 or int(u.get("lane", -1)) != lane:
+			continue
+		var hid: String = str(u.get("heroId", ""))
+		if hid == "":
+			continue
+		var dt_atk: float = absf(sim.time - float(u.get("lastAttackAt", -99.0)))
+		var dt_sk: float = absf(sim.time - float(u.get("lastSkillAt", -99.0)))
+		var recent_bonus: float = 50.0 if (dt_atk <= 0.11 or dt_sk <= 0.11) else 0.0
+		var dist_pen: float = absf(target_x - float(u.get("x", 0.0)))
+		var sc: float = recent_bonus - dist_pen
+		if sc > best_score:
+			best_score = sc
+			best_hid = hid
+	if best_hid != "":
+		hero_damage[best_hid] = float(hero_damage.get(best_hid, 0.0)) + val
+
+
+func get_hero_breakdown() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for k: Variant in hero_damage.keys():
+		seen[str(k)] = true
+	for k2: Variant in deploy_counts.keys():
+		seen[str(k2)] = true
+	for hid_var: Variant in seen.keys():
+		var hid: String = str(hid_var)
+		if hid == "" or DrawDeck.is_spell_id(hid):
+			continue
+		var dmg_i: int = int(round(float(hero_damage.get(hid, 0.0))))
+		var st_i: int = int(max_star_by_hero.get(hid, 1))
+		var sk_i: int = int(hero_skills.get(hid, 0))
+		var dp_i: int = int(deploy_counts.get(hid, 1))
+		rows.append({
+			"heroId": hid,
+			"damage": dmg_i,
+			"star": st_i,
+			"skills": sk_i,
+			"deployed": dp_i,
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: int = int(a.get("damage", 0))
+		var db: int = int(b.get("damage", 0))
+		if da != db:
+			return da > db
+		return int(a.get("star", 1)) > int(b.get("star", 1))
+	)
+	return rows
+
+
 func _finish_match() -> void:
 	_ended_reported = true
 	Engine.time_scale = 1.0
 	var win_side: int = int(sim.winner) if sim.winner != null else 1
+	if camera_rig != null:
+		camera_rig.play_victory_focus(Vector3(14.0 if win_side == 0 else -14.0, 0.8, 0.0))
+	var breakdown: Array[Dictionary] = get_hero_breakdown()
 	var mvp_hero: String = _pick_mvp_hero()
+	var mvp_dmg: float = float((sim.stats[0] as Dictionary).get("damage", 0.0))
+	if not breakdown.is_empty():
+		mvp_hero = str(breakdown[0].get("heroId", mvp_hero))
+		if int(breakdown[0].get("damage", 0)) > 0:
+			mvp_dmg = float(breakdown[0].get("damage", 0))
 	var tiers: Array[Dictionary] = SynergySystem.active_arena_tiers(sim, 0)
-	var dmg0: float = float((sim.stats[0] as Dictionary).get("damage", 0.0))
 	if Session != null:
-		Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, dmg0, tiers)
+		Session.record_match_result(win_side, sim.stats, highest_star, mvp_hero, mvp_dmg, tiers, breakdown)
 	match_ended.emit(win_side)
 
 

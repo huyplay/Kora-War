@@ -37,6 +37,8 @@ func _ready() -> void:
 	hud.bind(controller, card_drag, camera_rig, arena)
 	if QA != null and QA.active and QA.scenario == "battle-spell":
 		_trigger_qa_spell_preview()
+	elif QA != null and QA.active and QA.scenario == "battle-drag":
+		_trigger_qa_hero_drag_preview()
 	elif QA != null and QA.active and QA.scenario == "battle-vfx":
 		_trigger_qa_vfx_showcase()
 	elif QA != null and QA.active and QA.scenario == "battle-perf":
@@ -134,6 +136,7 @@ func _setup_qa_scenario(scen: String) -> void:
 		if sim.phase != "playing":
 			break
 		sim.step()
+		controller.track_tick_telemetry()
 		if sim.tick % 35 == 0:
 			var lane: int = (sim.tick / 35) % 3
 			var played: bool = false
@@ -173,6 +176,32 @@ func _trigger_qa_spell_preview() -> void:
 	elif not hand.is_empty():
 		controller.sim.mana[0] = 10.0
 		card_drag.debug_preview(0, Vector3(-9.0, 0.0, 0.0))
+
+
+func _trigger_qa_hero_drag_preview() -> void:
+	if controller.sim == null:
+		return
+	controller.sim.mana[0] = 10.0
+	controller.sim.cooldowns[0].clear()
+	var hand: Array = controller.sim.hands[0]
+	var best_idx: int = -1
+	var target_lane: int = 1
+	var target_x: float = -8.6
+	# Prefer a hero card in hand that matches an active allied unit on the board to showcase TFT Star-Merge Tether!
+	for i: int in range(hand.size()):
+		var cid: String = str((hand[i] as Dictionary).get("id", ""))
+		if DrawDeck.is_spell_id(cid):
+			continue
+		if best_idx < 0:
+			best_idx = i
+		for u: Dictionary in controller.sim.units:
+			if int(u.get("side", -1)) == 0 and str(u.get("heroId", "")) == cid and int(u.get("star", 1)) < 3:
+				best_idx = i
+				target_lane = clampi(int(u.get("lane", 1)), 0, 2)
+				target_x = clampf(float(u.get("x", -8.0)) - 2.2, -12.8, -6.2)
+				break
+	if best_idx >= 0:
+		card_drag.debug_preview(best_idx, Vector3(target_x, 0.0, LaneSpace.LANES[target_lane]))
 
 
 func _trigger_qa_vfx_showcase() -> void:

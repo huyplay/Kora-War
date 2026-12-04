@@ -21,6 +21,9 @@ var _header: CcHeaderBar
 var _rank_lbl: Label
 var _vic_chest_btn: CcBevelButton
 var _modal_layer: Control
+var _card_tooltip: CardTooltip = null
+var _showcase_models: Array[HeroModel] = []
+var _showcase_ids: Array[String] = []
 var _torch_lights: Array[OmniLight3D] = []
 var _time_acc: float = 0.0
 
@@ -51,6 +54,10 @@ func _ready() -> void:
 			call_deferred("_open_clan_drawer")
 		elif QA.scenario == "event":
 			call_deferred("_open_event_drawer")
+		elif QA.scenario == "codex":
+			call_deferred("_open_codex_modal")
+		elif QA.scenario == "ranking":
+			call_deferred("_open_ranking_modal")
 
 
 func _process(delta: float) -> void:
@@ -88,6 +95,8 @@ func _build_3d_stage() -> void:
 	for ch: Node in stage.get_children():
 		ch.queue_free()
 	_torch_lights.clear()
+	_showcase_models.clear()
+	_showcase_ids.clear()
 
 	# Dark volcanic stone floor
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
@@ -271,6 +280,8 @@ func _build_3d_stage() -> void:
 			var yaw: float = 0.0 if i == 0 else (0.28 if i == 1 else -0.28)
 			(hm.get_node("FacingPivot") as Node3D).rotation.y = yaw
 		hm.play_state("idle")
+		_showcase_models.append(hm)
+		_showcase_ids.append(unique_heroes[i])
 
 
 func _unique_deck_heroes() -> Array[String]:
@@ -359,6 +370,22 @@ func _build_ui() -> void:
 	stage_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_vb.add_child(stage_window)
+
+	# Interactive 3D Pedestal Hero Tap Hotspots (Left Hero = index 1, Center = index 0, Right = index 2)
+	var tap_hb: HBoxContainer = HBoxContainer.new()
+	tap_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_window.add_child(tap_hb)
+	for slot_order: int in [1, 0, 2]:
+		var tap_btn: Button = Button.new()
+		tap_btn.flat = true
+		tap_btn.focus_mode = Control.FOCUS_NONE
+		tap_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tap_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tap_btn.modulate.a = 0.0
+		var cap_idx: int = slot_order
+		tap_btn.pressed.connect(func() -> void: _on_showcase_hero_tapped(cap_idx))
+		tap_hb.add_child(tap_btn)
 
 	# Stone League Rank Banner ("Cao Thủ I")
 	var rank_plaque: PanelContainer = PanelContainer.new()
@@ -487,9 +514,9 @@ func _build_ui() -> void:
 		["dock_mail", "THƯ", Callable(self, "_open_news_modal")],
 		["dock_target", "SỰ KIỆN", Callable(self, "_open_event_drawer")],
 		["dock_clan", "BANG", Callable(self, "_open_clan_drawer")],
-		["dock_scroll", "BÀI", Callable(self, "_on_deck_pressed")],
+		["dock_scroll", "TỘC HỆ", Callable(self, "_open_codex_modal")],
 		["dock_shop", "SHOP", Callable(self, "_open_store_modal")],
-		["dock_trophy", "CÀI ĐẶT", Callable(self, "_open_settings")],
+		["dock_trophy", "XẾP HẠNG", Callable(self, "_open_ranking_modal")],
 	]
 	for item: Array in dock_items:
 		var db: CcBevelButton = CcBevelButton.new(str(item[1]), "amber", 8.0)
@@ -504,6 +531,9 @@ func _build_ui() -> void:
 	_modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ui.add_child(_modal_layer)
+
+	_card_tooltip = CardTooltip.new()
+	root_ui.add_child(_card_tooltip)
 
 
 func _refresh_data() -> void:
@@ -1092,6 +1122,254 @@ func _open_news_modal() -> void:
 		b_l.text = str(item[1])
 		b_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ivb.add_child(b_l)
+
+
+func _on_showcase_hero_tapped(idx: int) -> void:
+	if idx < 0 or idx >= _showcase_models.size() or idx >= _showcase_ids.size():
+		return
+	var hm: HeroModel = _showcase_models[idx]
+	var hid: String = _showcase_ids[idx]
+	if hm != null and is_instance_valid(hm):
+		hm.play_state("attack")
+		var base_y: float = hm.position.y
+		var tw: Tween = hm.create_tween().set_parallel(true)
+		hm.position.y = base_y + 0.24
+		hm.scale = Vector3.ONE * 1.14
+		tw.tween_property(hm, "position:y", base_y, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hm, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var role_id: String = str(GameData.get_hero(hid).get("role", "vanguard")) if GameData != null else "vanguard"
+	if AudioBus != null:
+		AudioBus.play_archetype_sfx(role_id, 0.04, -5.0)
+	if _card_tooltip != null:
+		_card_tooltip.show_for(hid)
+
+
+func _open_codex_modal() -> void:
+	var vb: VBoxContainer = _make_modal_shell("CẨM NANG 5 TỘC NGUYÊN TỐ & 5 HỆ CHIẾN ĐẤU", Vector2(920.0, 560.0))
+
+	var tip_bar: PanelContainer = PanelContainer.new()
+	tip_bar.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#1E1633"), Color("#EAC165")))
+	vb.add_child(tip_bar)
+	var tip_l: Label = Label.new()
+	tip_l.text = "⚔ QUY TẮC KHẮC CHẾ: Đỡ Đòn chắn Đánh Xa · Cận Chiến/Sát Thủ áp sát Pháp Sư · Pháp Sư dọn cụm Đỡ Đòn · Hỗ Trợ duy trì tiền tuyến!"
+	tip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip_l.add_theme_font_size_override("font_size", 13)
+	tip_l.add_theme_color_override("font_color", Color("#FEF08A"))
+	tip_bar.add_child(tip_l)
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	vb.add_child(cols)
+
+	# Left Column: 5 Combat Roles (Archetypes)
+	var role_vb: VBoxContainer = VBoxContainer.new()
+	role_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	role_vb.add_theme_constant_override("separation", 6)
+	cols.add_child(role_vb)
+
+	var role_hdr: Label = Label.new()
+	role_hdr.text = "🛡 5 HỆ CHIẾN ĐẤU (VAI TRÒ TRÊN SÂN)"
+	role_hdr.add_theme_font_size_override("font_size", 14)
+	role_hdr.add_theme_color_override("font_color", Color("#93C5FD"))
+	role_vb.add_child(role_hdr)
+
+	var role_descs: Array[Array] = [
+		["guardian", "Đỡ Đòn · Hộ Vệ", "(2)/(4) Tăng Máu tối đa & Khiên mở giao tranh. Đứng tuyến đầu chắn đạn trụ & cung thủ."],
+		["vanguard", "Cận Chiến · Tiên Phong", "(2)/(4) Tăng Sát thương đòn đánh & Tốc chạy. Đột kích mạnh, chém chữ X dồn mục tiêu."],
+		["ranger", "Đánh Xa · Du Hiệp", "(2)/(4) Tăng Tốc đánh liên hoàn. Bắn tên quỹ đạo căng từ tuyến sau, bào máu trụ cực nhanh."],
+		["mage", "Pháp Sư · Thuật Sư", "(2)/(4) Khuếch đại Sát thương Kỹ năng & giảm hồi chiêu. Nổ diện rộng xoá sổ đội hình địch."],
+		["support", "Hỗ Trợ · Dẫn Linh", "(2)/(3) Hồi máu định kỳ & tạo Khiên năng lượng bảo kê chủ lực sống sót qua bão lửa."],
+	]
+	for rd: Array in role_descs:
+		var r_key: String = str(rd[0])
+		var r_col: Color = CcIcons.role_color(r_key)
+		var rp: PanelContainer = PanelContainer.new()
+		rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		rp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), r_col, 2, 8, 8, 6))
+		role_vb.add_child(rp)
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 8)
+		rp.add_child(rhb)
+		rhb.add_child(CcIcons.make_control("role", r_key, Vector2(30.0, 30.0), true))
+		var rtvb: VBoxContainer = VBoxContainer.new()
+		rtvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rtvb.add_theme_constant_override("separation", 2)
+		rhb.add_child(rtvb)
+		var rt_l: Label = Label.new()
+		rt_l.text = str(rd[1])
+		rt_l.add_theme_font_size_override("font_size", 13)
+		rt_l.add_theme_color_override("font_color", r_col.lightened(0.28))
+		rtvb.add_child(rt_l)
+		var rb_l: Label = Label.new()
+		rb_l.text = str(rd[2])
+		rb_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rb_l.add_theme_font_size_override("font_size", 11)
+		rb_l.add_theme_color_override("font_color", Color("#E2E8F0"))
+		rtvb.add_child(rb_l)
+
+	# Right Column: 5 Elemental Origins
+	var orig_vb: VBoxContainer = VBoxContainer.new()
+	orig_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	orig_vb.add_theme_constant_override("separation", 6)
+	cols.add_child(orig_vb)
+
+	var orig_hdr: Label = Label.new()
+	orig_hdr.text = "✦ 5 TỘC NGUYÊN TỐ (CỘNG HƯỞNG ĐỘI HÌNH)"
+	orig_hdr.add_theme_font_size_override("font_size", 14)
+	orig_hdr.add_theme_color_override("font_color", Color("#FDE047"))
+	orig_vb.add_child(orig_hdr)
+
+	var orig_descs: Array[Array] = [
+		["dawn", "Bình Minh (Dawn)", "(2)/(4) Hào quang thánh quang tăng Sát thương & Hồi phục bền bỉ cho toàn phe.", "#FACC15"],
+		["grove", "Lâm Linh (Grove)", "(2)/(4) Sinh lực cổ thụ gia tăng Máu tối đa & tái tạo giáp tự nhiên.", "#4ADE80"],
+		["void", "Hư Không (Void)", "(2)/(4) Xuyên phá phòng ngự, bùng nổ sát thương chuẩn & hút sinh lực.", "#C084FC"],
+		["frost", "Băng Thệ (Frost)", "(2)/(4) Đòn đánh phủ sương làm chậm tốc độ di chuyển & đóng băng kẻ địch.", "#38BDF8"],
+		["storm", "Lôi Đình (Storm)", "(2)/(4) Tích tụ điện quang tăng mạnh Tốc chạy, Tốc đánh & giật sét lan.", "#F97316"],
+	]
+	for od: Array in orig_descs:
+		var o_key: String = str(od[0])
+		var o_col: Color = Color(str(od[3]))
+		var op: PanelContainer = PanelContainer.new()
+		op.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		op.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), o_col, 2, 8, 8, 6))
+		orig_vb.add_child(op)
+		var ohb: HBoxContainer = HBoxContainer.new()
+		ohb.add_theme_constant_override("separation", 8)
+		op.add_child(ohb)
+		ohb.add_child(CcIcons.make_control("origin", o_key, Vector2(30.0, 30.0), true))
+		var otvb: VBoxContainer = VBoxContainer.new()
+		otvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		otvb.add_theme_constant_override("separation", 2)
+		ohb.add_child(otvb)
+		var ot_l: Label = Label.new()
+		ot_l.text = str(od[1])
+		ot_l.add_theme_font_size_override("font_size", 13)
+		ot_l.add_theme_color_override("font_color", o_col.lightened(0.22))
+		otvb.add_child(ot_l)
+		var ob_l: Label = Label.new()
+		ob_l.text = str(od[2])
+		ob_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ob_l.add_theme_font_size_override("font_size", 11)
+		ob_l.add_theme_color_override("font_color", Color("#E2E8F0"))
+		otvb.add_child(ob_l)
+
+
+func _open_ranking_modal() -> void:
+	var vb: VBoxContainer = _make_modal_shell("ĐƯỜNG DANH VỌNG & BẢNG XẾP HẠNG CAO THỦ", Vector2(860.0, 540.0))
+
+	var wins: int = int(Session.save_data.get("wins", 0)) if Session != null else 0
+	var my_trophies: int = 1212 + wins * 28
+	var my_name: String = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
+
+	# Top Trophy Road Tier Strip (Đồng -> Bạc -> Vàng -> Kim Cương -> Cao Thủ -> Thách Đấu)
+	var road_panel: PanelContainer = PanelContainer.new()
+	road_panel.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#241B38"), Color("#EAC165"), 2, 10, 12, 10))
+	vb.add_child(road_panel)
+
+	var road_vb: VBoxContainer = VBoxContainer.new()
+	road_vb.add_theme_constant_override("separation", 6)
+	road_panel.add_child(road_vb)
+
+	var road_title: Label = Label.new()
+	road_title.text = "🏆 LỘ TRÌNH DANH VỌNG MÙA 1 — CÚP HIỆN TẠI: %d 🏆" % my_trophies
+	road_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	road_title.add_theme_font_size_override("font_size", 15)
+	road_title.add_theme_color_override("font_color", Color("#FEF08A"))
+	road_vb.add_child(road_title)
+
+	var tiers_hb: HBoxContainer = HBoxContainer.new()
+	tiers_hb.add_theme_constant_override("separation", 8)
+	road_vb.add_child(tiers_hb)
+
+	var leagues: Array[Array] = [
+		["Đồng", 0, "#B45309"],
+		["Bạc", 400, "#94A3B8"],
+		["Vàng", 800, "#FACC15"],
+		["Kim Cương", 1050, "#38BDF8"],
+		["Cao Thủ I", 1200, "#A855F7"],
+		["Thách Đấu", 1600, "#F97316"],
+	]
+	for lg: Array in leagues:
+		var reached: bool = my_trophies >= int(lg[1])
+		var lcol: Color = Color(str(lg[2]))
+		var lp: PanelContainer = PanelContainer.new()
+		lp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#362A52") if reached else Color("#181326"), lcol if reached else Color("#475569"), 2, 8, 6, 6))
+		tiers_hb.add_child(lp)
+		var lvb: VBoxContainer = VBoxContainer.new()
+		lvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		lp.add_child(lvb)
+		var ln: Label = Label.new()
+		ln.text = ("✓ " if reached else "") + str(lg[0])
+		ln.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ln.add_theme_font_size_override("font_size", 12)
+		ln.add_theme_color_override("font_color", lcol.lightened(0.25) if reached else Color("#94A3B8"))
+		lvb.add_child(ln)
+		var lt: Label = Label.new()
+		lt.text = "%d 🏆" % int(lg[1])
+		lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lt.add_theme_font_size_override("font_size", 11)
+		lt.add_theme_color_override("font_color", Color("#FEF08A") if reached else Color("#64748B"))
+		lvb.add_child(lt)
+
+	# Server Top Warlords Leaderboard Table
+	var lb_vb: VBoxContainer = VBoxContainer.new()
+	lb_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lb_vb.add_theme_constant_override("separation", 5)
+	vb.add_child(lb_vb)
+
+	var warlords: Array[Array] = [
+		[1, "DragonKing VN", "Viet Nam No.1", 1840, "vanguard", false],
+		[2, "AetherQueen", "Thánh Điện Elyndra", 1715, "mage", false],
+		[3, "ToBi MG", "Viet Nam No.1", 1590, "guardian", false],
+		[4, "KaelFrost99", "Băng Tộc Hội", 1420, "ranger", false],
+		[5, my_name, "Viet Nam No.1", my_trophies, "vanguard", true],
+		[6, "LyraMain", "Viet Nam No.1", 1185, "support", false],
+	]
+	for w: Array in warlords:
+		var is_me: bool = bool(w[5])
+		var row_p: PanelContainer = PanelContainer.new()
+		row_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row_p.add_theme_stylebox_override(
+			"panel",
+			ThemeFactory._flat(Color("#4C1D95") if is_me else Color("#28213D"), Color("#FACC15") if is_me else Color("#64748B"), 2 if is_me else 1, 8, 12, 6),
+		)
+		lb_vb.add_child(row_p)
+
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 12)
+		row_p.add_child(rhb)
+
+		var rk_l: Label = Label.new()
+		rk_l.text = "#%d" % int(w[0])
+		rk_l.custom_minimum_size = Vector2(38.0, 0.0)
+		rk_l.add_theme_font_size_override("font_size", 16)
+		rk_l.add_theme_color_override("font_color", Color("#FEF08A") if int(w[0]) <= 3 or is_me else Color("#CBD5E1"))
+		rhb.add_child(rk_l)
+
+		rhb.add_child(CcIcons.make_control("role", str(w[4]), Vector2(22.0, 22.0), true))
+
+		var nm_l: Label = Label.new()
+		nm_l.text = "%s%s" % [str(w[1]), " (BẠN)" if is_me else ""]
+		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_l.add_theme_font_size_override("font_size", 15)
+		nm_l.add_theme_color_override("font_color", Color("#FEF08A") if is_me else Color("#FFFFFF"))
+		rhb.add_child(nm_l)
+
+		var cl_l: Label = Label.new()
+		cl_l.text = "[%s]" % str(w[2])
+		cl_l.add_theme_font_size_override("font_size", 13)
+		cl_l.add_theme_color_override("font_color", Color("#93C5FD"))
+		rhb.add_child(cl_l)
+
+		var tr_l: Label = Label.new()
+		tr_l.text = "🏆 %d" % int(w[3])
+		tr_l.custom_minimum_size = Vector2(90.0, 0.0)
+		tr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tr_l.add_theme_font_size_override("font_size", 15)
+		tr_l.add_theme_color_override("font_color", Color("#FDE047"))
+		rhb.add_child(tr_l)
 
 
 func _next_seed() -> int:

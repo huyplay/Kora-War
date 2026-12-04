@@ -2,9 +2,18 @@
 
 [Issues](https://github.com/huyplay/Kora-War/issues) · [QA thủ công và Codex/Gemini](docs/TEAM-WORKFLOW.md). Theo quyết định mới nhất, Codex tự QA và merge main; CI/CD tự động đã tắt. GitHub Pages đã cấu hình nhưng chưa có bản demo được phát hành.
 
-Game chiến thuật thẻ 3D với luyện tập AI và phòng PvP 1v1 trong trình duyệt, triển khai theo yêu cầu gameplay mới ngày 14/10/2026. Bố cục ba lane lấy cảm hứng từ Castle Crush; đây là **ruleset và thế giới riêng**, không phải bản tái tạo chính xác Castle Crush, Liên Quân hoặc TFT.
+Game chiến thuật thẻ 3D với luyện tập AI và phòng PvP 1v1, kết hợp nhịp thả thẻ 3 đường kiểu Castle Crush với nâng sao `1★→2★→3★` & cộng hưởng Tộc/Hệ kiểu TFT và kỹ năng tướng MOBA. Đây là **ruleset và thế giới riêng (Elyndra / Aetherfall)**.
 
-## Chạy thử
+## Bản dựng Mobile 3D Gốc — Godot 4.7.2 (`godot/`)
+
+Dự án hiện có **bản dựng game mobile 3D thực thụ trên Godot Engine 4.7.2** (`mobile` Forward Mobile renderer, mục tiêu macOS & iOS qua Xcode) nằm tại [`godot/`](godot/README.md):
+
+- **Luồng hoàn chỉnh:** `Boot` nạp đa luồng → `Sảnh 3D` (3 tướng trên bệ đá) → `Xây dựng bộ bài` (20 tướng + 8 phép) → `Đấu Draft Cấm/Chọn vs AI` → `Đổi bài đầu trận (Mulligan)` → `Chiến trường 3D thời gian thực` (kéo thả thẻ 3D, nâng sao 1★→2★→3★, cộng hưởng 2/4/6, hồ VFX, rung chấn trauma + hit-stop, bus âm thanh `Master/SFX/BGM/Voice`) → `Kết quả MVP` & `Cài đặt`.
+- **Tất định tuyệt đối (Bit-Exact Parity):** Lõi `godot/scripts/core/` chạy cố định 20 Hz thuần `RefCounted`, vượt qua **1.019 kiểm thử headless** và khớp chính xác từng tick, RNG, máu lõi và sự kiện với lõi TypeScript trên cả 6 seed trận chuẩn & Draft.
+- **Hiệu năng & Đóng gói:** Đạt trung bình **109,4 FPS** ở tải 35 đơn vị 3D hoạt ảnh đồng thời trên Apple M4 (`Metal 4.0 Forward Mobile`); biên dịch sẵn `godot/build/macos/KoraWar.app` và `godot/build/ios/KoraWar.xcodeproj`.
+- Xem hướng dẫn chạy & đóng gói tại [`godot/README.md`](godot/README.md) và bộ tài liệu kiến trúc tại [`docs/godot/VERTICAL-SLICE.md`](docs/godot/VERTICAL-SLICE.md), [`docs/godot/ARCHITECTURE.md`](docs/godot/ARCHITECTURE.md), [`docs/godot/ART-BIBLE.md`](docs/godot/ART-BIBLE.md), [`docs/godot/UX-SPEC.md`](docs/godot/UX-SPEC.md), [`docs/godot/PERF.md`](docs/godot/PERF.md).
+
+## Chạy thử Bản Web / Server Dự phòng (TypeScript + Three.js)
 
 Yêu cầu Node.js 24 LTS, trình duyệt hỗ trợ WebGL2.
 

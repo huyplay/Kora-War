@@ -22,7 +22,7 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 
 	hp_bar = HpBar3D.new()
 	hp_bar.name = "HpBar"
-	var bar_y: float = (target_height - 0.35) if struct_key == "core" else (target_height + 0.45)
+	var bar_y: float = (target_height - 0.35) if struct_key == "core" else (target_height - 0.25)
 	hp_bar.position = Vector3(0.0, bar_y, 0.0)
 	add_child(hp_bar)
 	hp_bar.setup(2.2, 0.22, p_side, 0)

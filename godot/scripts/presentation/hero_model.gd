@@ -42,7 +42,11 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 	_clips_map = (binding.get("clips", {}) as Dictionary).duplicate()
 
 	if glb_path != "" and ResourceLoader.exists(glb_path):
-		var packed: PackedScene = load(glb_path) as PackedScene
+		var packed: PackedScene = null
+		if GameData != null and GameData.preloaded.has(glb_path):
+			packed = GameData.preloaded[glb_path] as PackedScene
+		if packed == null:
+			packed = load(glb_path) as PackedScene
 		if packed != null:
 			var inst: Node = packed.instantiate()
 			if inst != null:
@@ -85,7 +89,11 @@ func setup_structure(struct_key: String, p_side: int, default_height: float = 4.
 	var target_h: float = float(binding.get("height", default_height))
 
 	if glb_path != "" and ResourceLoader.exists(glb_path):
-		var packed: PackedScene = load(glb_path) as PackedScene
+		var packed: PackedScene = null
+		if GameData != null and GameData.preloaded.has(glb_path):
+			packed = GameData.preloaded[glb_path] as PackedScene
+		if packed == null:
+			packed = load(glb_path) as PackedScene
 		if packed != null:
 			var inst: Node = packed.instantiate()
 			if inst != null:

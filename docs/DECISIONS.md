@@ -132,3 +132,9 @@ Số nổi lấy chênh lệch HP giữa các snapshot, không lấy giá trị 
 ## QA thủ công và phối hợp Codex/Gemini — quyết định mới nhất 14/10/2026
 
 Người dùng yêu cầu không cần CI/CD, giao Codex tự QA và merge main; Gemini đang chạy song song phần design. Tắt GitHub workflow CI và gỡ required status checks, giữ PR/bảo vệ main. Codex review đúng HEAD sau các kiểm tra local phù hợp rồi squash/rebase merge; không chờ Billing hoặc tự bật lại CI/CD. Task/nhánh/worktree/scope riêng theo GitHub issues để hai agent không cùng sửa file. Xem [quy trình nhóm](TEAM-WORKFLOW.md).
+
+## Quyết định tái thiết kế Mobile 3D gốc trên Godot 4.7.2 (nhánh `godot-remake`)
+
+- **Chuyển trọng tâm sang Godot Engine 4.7.2 (`mobile` renderer):** Triển khai bản game mobile 3D thực thụ tại `godot/` (hướng ngang `1280×720` giãn `canvas_items` + `expand`, tiếng Việt dùng phông `Be Vietnam Pro`, mục tiêu xuất bản macOS `.app` và iOS `Xcode 27.2`), đồng thời giữ nguyên bản Web/Node TypeScript (`npm run check` 184/184 test xanh) làm bản đối chiếu chuẩn.
+- **Lõi mô phỏng tất định 20 Hz độc lập Node (`godot/scripts/core/`):** Chuyển đổi 1:1 toàn bộ hệ thống `Prng` (xorshift32), `StableSort`, `DrawDeck`, `DraftState`, `BattleSim`, `AiHeuristic`, nâng sao `1★→2★→3★` và cộng hưởng Tộc/Hệ `2/4/6` sang lớp `RefCounted` thuần tuý để vừa bảo toàn khớp tuyệt đối (parity) với TypeScript vừa sẵn sàng tái sử dụng trực tiếp cho máy chủ Godot Headless PvP trong giai đoạn tiếp theo.
+- **Quản lý tài nguyên nhị phân & giấy phép:** Các tệp `.glb` tướng/trụ từ `.data/uploads/` được xuất tự động qua `tools/export-godot-assets.ts` sang `godot/assets/riot/` nhưng bị loại trừ khỏi Git qua `godot/.gitignore` (cùng `.godot/`, `*.import`, `build/`). Toàn bộ phông chữ, HDRI, SFX, vật liệu PBR và biểu tượng SVG cam kết vào kho đều ghi rõ giấy phép và mã băm SHA-256 tại `godot/assets/ATTRIBUTION.md`.

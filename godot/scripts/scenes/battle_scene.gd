@@ -22,6 +22,8 @@ var _perf_reported: bool = false
 
 func _ready() -> void:
 	_setup_environment()
+	if AudioBus != null:
+		AudioBus.play_bgm("battle")
 	card_drag = CardDrag.new()
 	card_drag.name = "CardDrag"
 	add_child(card_drag)

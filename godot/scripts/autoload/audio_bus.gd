@@ -6,6 +6,8 @@ const BUS_BGM := &"BGM"
 const BUS_VOICE := &"Voice"
 
 var _sfx_cache: Dictionary = {}
+var _bgm_cache: Dictionary = {}
+var _current_bgm: String = ""
 var _bgm_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
@@ -73,4 +75,59 @@ func play_sfx(res_path: String, pitch_jitter: float = 0.06, volume_db: float = -
 	player.volume_db = volume_db
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
+
+
+func play_bgm(track: String, volume_db: float = -10.0) -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if QA != null and QA.active:
+		return
+	if _bgm_player == null or track == "":
+		return
+	if _current_bgm == track and _bgm_player.playing:
+		return
+	var stream: AudioStream = _bgm_cache.get(track, null) as AudioStream
+	if stream == null:
+		if track.begins_with("res://") and ResourceLoader.exists(track):
+			stream = load(track) as AudioStream
+		else:
+			stream = _build_procedural_bgm(track == "battle")
+		if stream != null:
+			_bgm_cache[track] = stream
+	if stream == null:
+		return
+	_current_bgm = track
+	_bgm_player.stream = stream
+	_bgm_player.volume_db = volume_db
+	_bgm_player.play()
+
+
+static func _build_procedural_bgm(combat: bool) -> AudioStreamWAV:
+	var mix_rate: int = 11025
+	var duration_s: int = 4
+	var total_samples: int = mix_rate * duration_s
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(total_samples * 2)
+	var freqs: Array[float] = [146.83, 220.0, 293.66, 349.23] if combat else [130.81, 196.0, 246.94, 329.63]
+	for i: int in range(total_samples):
+		var t: float = float(i) / float(mix_rate)
+		# Exact integer cycles over 4.0s for click-free loop
+		var lfo: float = 0.72 + 0.28 * sin(TAU * (2.0 if combat else 0.5) * t / float(duration_s))
+		var pulse: float = (0.65 + 0.35 * maxf(0.0, sin(TAU * 8.0 * t / float(duration_s)))) if combat else 1.0
+		var s: float = 0.0
+		for fi: int in range(freqs.size()):
+			var cyc: float = round(freqs[fi] * float(duration_s))
+			var w: float = 0.36 / float(fi + 1)
+			s += sin(TAU * cyc * (float(i) / float(total_samples))) * w
+		var val: int = clampi(int(round(s * lfo * pulse * 9500.0)), -32767, 32767)
+		bytes.encode_s16(i * 2, val)
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = mix_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total_samples
+	wav.data = bytes
+	return wav
 

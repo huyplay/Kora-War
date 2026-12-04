@@ -14,6 +14,7 @@ config/name="Kora War"
 config/description="Chiến trường thẻ bài 3D kết hợp Tộc/Hệ và Nâng Sao"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
+config/icon="res://assets/ui/icons/crown.svg"
 
 [autoload]
 
@@ -23,6 +24,10 @@ AudioBus="*res://scripts/autoload/audio_bus.gd"
 Router="*res://scripts/autoload/router.gd"
 QA="*res://scripts/autoload/qa.gd"
 Portraits="*res://scripts/presentation/portrait_cache.gd"
+
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
 
 [debug]
 

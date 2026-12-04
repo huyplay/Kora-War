@@ -60,3 +60,4 @@ Vẽ vector thuần 24×24 cho HUD/Menu Kora War (CC0):
 - `ui/icons/spells/shield.svg` (`ad54dfb6646ebe60cd1d8c254070477229c2b82b913a2a992df840c478818fe3`)
 - `ui/icons/spells/weaken.svg` (`49eb26490286599553d3cae4fb9363e3101dac813f330c92e4ba055396264988`)
 - `ui/icons/spells/wind.svg` (`b54c8603c79022417d9f4c538662749274eca3caf6c4ffc41eda7e21e7ae4953`)
+- `ui/icons/app_icon_opaque.svg` (`4855c6daa2dbe89169bed536f096b58524d8d10e19755380266ed5dd1d9cae7f`) — Biểu tượng ứng dụng 1024×1024 không kênh alpha cho App Store iOS / macOS (CC0).

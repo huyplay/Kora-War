@@ -9,6 +9,12 @@ const HEIGHT: int = 320
 var _cache: Dictionary = {}
 var _queue: Array[String] = []
 var _baking: bool = false
+var _exiting: bool = false
+
+
+func _exit_tree() -> void:
+	_exiting = true
+	_queue.clear()
 
 
 func get_portrait(hero_id: String) -> Texture2D:
@@ -32,9 +38,11 @@ func _process_queue() -> void:
 	if _baking or _queue.is_empty():
 		return
 	_baking = true
-	while not _queue.is_empty():
+	while not _queue.is_empty() and not _exiting and is_inside_tree():
 		var hid: String = str(_queue.pop_front())
 		var baked: Texture2D = await _bake_one(hid)
+		if _exiting:
+			break
 		if baked != null:
 			_cache[hid] = baked
 			portrait_ready.emit(hid, baked)
@@ -81,11 +89,32 @@ func _bake_one(hero_id: String) -> Texture2D:
 	cam.fov = 40.0
 	cam.current = true
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, h * 0.66, 2.55), Vector3(0.0, h * 0.58, 0.0), Vector3.UP)
+	cam.look_at_from_position(Vector3(0.0, h * 0.66, 2.75), Vector3(0.0, h * 0.56, 0.0), Vector3.UP)
 
 	add_child(vp)
 	await get_tree().process_frame
+	if _exiting or not is_inside_tree():
+		if is_instance_valid(vp):
+			vp.free()
+		return null
+
+	var posed: Dictionary = _measure_posed_bounds(model, h)
+	var cx: float = float(posed.get("cx", 0.0))
+	var cy: float = float(posed.get("cy", h * 0.56))
+	var cz: float = float(posed.get("cz", 0.0))
+	var dist: float = float(posed.get("dist", 2.75))
+	cam.look_at_from_position(Vector3(cx, cy + h * 0.10, cz + dist), Vector3(cx, cy, cz), Vector3.UP)
+
 	await get_tree().process_frame
+	if _exiting or not is_inside_tree():
+		if is_instance_valid(vp):
+			vp.free()
+		return null
+	await get_tree().process_frame
+	if _exiting or not is_inside_tree():
+		if is_instance_valid(vp):
+			vp.free()
+		return null
 
 	var tex: Texture2D = null
 	var vtex: ViewportTexture = vp.get_texture()
@@ -94,8 +123,45 @@ func _bake_one(hero_id: String) -> Texture2D:
 		if img != null and not img.is_empty():
 			tex = ImageTexture.create_from_image(img)
 
-	vp.queue_free()
+	if is_instance_valid(vp):
+		vp.free()
 	return tex
+
+
+static func _measure_posed_bounds(model: HeroModel, fallback_h: float) -> Dictionary:
+	var skels: Array[Node] = model.find_children("*", "Skeleton3D", true, false)
+	var inv_root: Transform3D = model.global_transform.affine_inverse()
+	var min_x: float = INF
+	var max_x: float = -INF
+	var min_y: float = INF
+	var max_y: float = -INF
+	var min_z: float = INF
+	var max_z: float = -INF
+	var count: int = 0
+	for s_node: Node in skels:
+		var skel: Skeleton3D = s_node as Skeleton3D
+		if skel == null:
+			continue
+		var bc: int = skel.get_bone_count()
+		for b: int in range(bc):
+			var p: Vector3 = inv_root * (skel.global_transform * skel.get_bone_global_pose(b).origin)
+			if p.y < 0.02 or p.y > fallback_h * 1.6 or absf(p.x) > 2.2 or absf(p.z) > 2.2:
+				continue
+			min_x = minf(min_x, p.x)
+			max_x = maxf(max_x, p.x)
+			min_y = minf(min_y, p.y)
+			max_y = maxf(max_y, p.y)
+			min_z = minf(min_z, p.z)
+			max_z = maxf(max_z, p.z)
+			count += 1
+	if count < 3:
+		return { "cx": 0.0, "cy": fallback_h * 0.56, "cz": 0.0, "dist": maxf(2.65, fallback_h * 1.45) }
+	var cx: float = clampf((min_x + max_x) * 0.5, -0.95, 0.95)
+	var cy: float = clampf((min_y + max_y) * 0.52, fallback_h * 0.42, fallback_h * 0.66)
+	var cz: float = clampf((min_z + max_z) * 0.5, -0.85, 0.85)
+	var span: float = maxf(max_x - min_x, max_y - min_y)
+	var dist: float = clampf(maxf(2.65, span * 1.55), 2.55, 3.35)
+	return { "cx": cx, "cy": cy, "cz": cz, "dist": dist }
 
 
 func _make_gradient_placeholder(hero_id: String) -> ImageTexture:

@@ -34,6 +34,8 @@ func _ready() -> void:
 	_build_3d_stage()
 	_build_ui()
 	_refresh_data()
+	if AudioBus != null:
+		AudioBus.play_bgm("lobby")
 	if Session != null:
 		if not Session.deck_changed.is_connected(_refresh_data):
 			Session.deck_changed.connect(_refresh_data)

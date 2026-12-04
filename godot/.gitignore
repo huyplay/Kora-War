@@ -2,6 +2,7 @@
 .godot/
 *.import
 export/
+build/
 
 # Licensed Riot / Khada GLB binaries (local via tools/export-godot-assets.ts)
 assets/riot/

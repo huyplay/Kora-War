@@ -52,6 +52,13 @@ Xem [kiến trúc](docs/ARCHITECTURE.md) và [quyết định](docs/DECISIONS.md
 - Mobile-first, chỉ chơi ở màn hình ngang; thao tác chạm/kéo thả, ít chữ.
 - Commit từng task đã kiểm thử và push lên origin hiện có theo yêu cầu người dùng.
 
+## Bản dựng Mobile 3D trên Godot 4.7.2 (`godot/`)
+
+- Mã nguồn Godot nằm tại `godot/`, tài liệu kiến trúc/mỹ thuật/UX/hiệu năng nằm tại `docs/godot/`.
+- `godot/scripts/core/` bắt buộc chỉ kế thừa `RefCounted`, chạy cố định 20 Hz, dùng `Prng` và `StableSort` — cấm gọi `Node`, `Time`, hay `randi()`/`randf()` toàn cục để bảo toàn tính tất định với `tests/test_parity.gd` và máy chủ Godot Headless tương lai.
+- Sau khi sửa mã GDScript hoặc dữ liệu, bắt buộc chạy cả `godot --headless --path godot --script res://tests/run_all.gd` và `npm run check`.
+- Tuyệt đối không commit tệp nhị phân `.glb` trong `godot/assets/riot/`, thư mục `.godot/`, tệp `*.import` hoặc `godot/build/`.
+
 ## Codex lead và Gemini design
 
 - Codex quản lý backend/gameplay/kiến trúc/tích hợp/QA; Gemini nhận task hình ảnh có phạm vi riêng. Cùng tài khoản `huyplay`, phân biệt bằng issue label, nhánh và PR body.

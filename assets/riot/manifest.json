@@ -1,7 +1,7 @@
 {
   "source": "Khada Model Viewer",
   "author": "Riot Games",
-  "license": "Project owner confirmed permission to use Riot assets in Kora War on 2026-10-13; scope supplied by owner, not independently verified",
+  "license": "Project owner stated on 2026-12-04 they hold a commercial license from Riot Games for Kora War; not independently verified.",
   "models": [
     {"hero":"solan","champion":"garen","modelId":86000,"height":2.25},
     {"hero":"aurelia","champion":"lux","modelId":99000,"height":2.15},
@@ -12,6 +12,16 @@
     {"hero":"kael","champion":"braum","modelId":201000,"height":2.5},
     {"hero":"mira","champion":"nami","modelId":267000,"height":2.4},
     {"hero":"raiko","champion":"kennen","modelId":85000,"height":1.7},
-    {"hero":"orin","champion":"ornn","modelId":516000,"height":2.6}
+    {"hero":"orin","champion":"ornn","modelId":516000,"height":2.6},
+    {"hero":"seren","champion":"leona","modelId":89000,"height":2.25},
+    {"hero":"ezran","champion":"ezreal","modelId":81000,"height":2.15},
+    {"hero":"faelynn","champion":"lillia","modelId":876000,"height":2.35},
+    {"hero":"kira","champion":"nidalee","modelId":76000,"height":2.15},
+    {"hero":"zhar","champion":"chogath","modelId":31000,"height":2.8},
+    {"hero":"vael","champion":"kaisa","modelId":145000,"height":2.15},
+    {"hero":"isolde","champion":"lissandra","modelId":127000,"height":2.45},
+    {"hero":"bjorn","champion":"sejuani","modelId":113000,"height":2.55},
+    {"hero":"zephyr","champion":"janna","modelId":40000,"height":2.25},
+    {"hero":"lumi","champion":"sona","modelId":37000,"height":2.25}
   ]
 }

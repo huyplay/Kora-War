@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { GameDatabase } from '../server/database';
 import { createGameServer } from '../server/http';
 import { defaultContent, upgradeContent, validateContent, type ContentConfig } from '../src/data/content';
-import { RULE_MODULES } from '../src/data/rule-modules';
+import { migrateRuleModule, RULE_MODULES } from '../src/data/rule-modules';
 
 test('meta config validation enforces 10 stages, valid arena decks, quests, bossHero, phases, and daily modifier IDs', () => {
   const valid = defaultContent();
@@ -46,6 +46,33 @@ test('meta config validation enforces 10 stages, valid arena decks, quests, boss
     },
     (c) => {
       (c.meta!.campaign.daily.modifiers[0] as { id: string }).id = 'custom_mod';
+    },
+    (c) => {
+      c.meta!.starterProfile.gold = -1;
+    },
+    (c) => {
+      c.meta!.castleLevel.maxLevel = c.meta!.castleLevel.baseLevel - 1;
+    },
+    (c) => {
+      c.meta!.rankTiers = [c.meta!.rankTiers[0]];
+    },
+    (c) => {
+      c.meta!.rankTiers[0].minPoints = 10;
+    },
+    (c) => {
+      c.meta!.rankTiers[2].minPoints = c.meta!.rankTiers[1].minPoints;
+    },
+    (c) => {
+      c.meta!.rankTiers[0].color = 'bad';
+    },
+    (c) => {
+      c.meta!.chests.victoryCrowns = 0;
+    },
+    (c) => {
+      c.meta!.chests.cardBonusCopies = [2, 0, 1];
+    },
+    (c) => {
+      c.meta!.events.milestones = [];
     },
   ];
 
@@ -106,8 +133,66 @@ test('SQLite startup non-destructively migrates existing DB missing meta module 
   assert.deepEqual(packet.content.meta, defaultContent().meta);
 });
 
-test('exported godot/data/content.json contains exact meta parity with defaultContent()', () => {
+test('meta v1 -> v2 migration preserves custom v1 fields while backfilling v17 defaults', (t) => {
+  const v16Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
+  delete v16Meta.starterProfile;
+  delete v16Meta.castleLevel;
+  delete v16Meta.rankTiers;
+  delete v16Meta.events;
+  const v16Chests = v16Meta.chests as Record<string, unknown>;
+  delete v16Chests.victoryCrowns;
+  delete v16Chests.cardBonusCopies;
+  ((v16Meta.matchRewards as Record<string, Record<string, number>>).win).gold = 175;
+  ((v16Meta.campaign as { stages: { name: string }[] }).stages[0]).name = 'Custom Stage 1';
+
+  const migrated = migrateRuleModule({ id: 'meta', schemaVersion: 1, data: v16Meta });
+  assert.equal(migrated.schemaVersion, 2);
+  const m = migrated.data as NonNullable<ContentConfig['meta']>;
+  assert.equal(m.matchRewards.win.gold, 175);
+  assert.equal(m.campaign.stages[0].name, 'Custom Stage 1');
+  assert.deepEqual(m.starterProfile, defaultContent().meta!.starterProfile);
+  assert.deepEqual(m.castleLevel, { baseLevel: 5, xpPerLevel: 3000, maxLevel: 15 });
+  assert.equal(m.rankTiers.length, 8);
+  assert.equal(m.chests.victoryCrowns, 8);
+  assert.deepEqual(m.chests.cardBonusCopies, [2, 3, 1]);
+  assert.equal(m.events.milestones.length, 7);
+
+  // Also test DB startup migration from schemaVersion 1 meta row
+  const dir = mkdtempSync(join(tmpdir(), 'kora-meta-v2-'));
+  let db = new GameDatabase(dir, 'test-password');
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const v16Content = defaultContent();
+  (v16Content as unknown as { meta: unknown }).meta = v16Meta;
+  const v16Json = JSON.stringify(v16Content);
+  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(v16Json, v16Json);
+  db.db
+    .prepare("UPDATE rule_modules SET schema_version=1, payload=? WHERE module_id='meta'")
+    .run(JSON.stringify(v16Meta));
+  db.close();
+
+  db = new GameDatabase(dir, 'test-password');
+  const pubMeta = db.config().published.meta!;
+  assert.equal(pubMeta.matchRewards.win.gold, 175);
+  assert.equal(pubMeta.campaign.stages[0].name, 'Custom Stage 1');
+  assert.equal(pubMeta.chests.victoryCrowns, 8);
+  assert.equal(pubMeta.rankTiers.length, 8);
+  assert.equal(db.ruleModules.read('published').find((mod) => mod.id === 'meta')!.schemaVersion, 2);
+});
+
+test('exported godot/data/content.json contains exact meta, items, communication, and presentation parity', () => {
   const raw = readFileSync(resolve('godot/data/content.json'), 'utf8');
-  const parsed = JSON.parse(raw) as { meta?: unknown };
-  assert.deepEqual(parsed.meta, defaultContent().meta);
+  const parsed = JSON.parse(raw) as {
+    meta?: unknown;
+    items?: unknown;
+    communication?: unknown;
+    presentation?: unknown;
+  };
+  const def = defaultContent();
+  assert.deepEqual(parsed.meta, def.meta);
+  assert.deepEqual(parsed.items, def.items);
+  assert.deepEqual(parsed.communication, def.communication);
+  assert.deepEqual(parsed.presentation, def.presentation);
 });

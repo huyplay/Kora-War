@@ -34,6 +34,16 @@ const QUEST_STATS: Record<string, string> = {
   sandboxTested: 'Thử nghiệm Sandbox (sandboxTested)',
 };
 
+const EVENT_ICON_KEYS: Record<string, string> = {
+  silver: 'Rương Bạc (silver)',
+  gold: 'Rương Vàng (gold)',
+  magic: 'Rương Ma Thuật (magic)',
+  coin: 'Tiền Vàng (coin)',
+  card: 'Thẻ Thường (card)',
+  card_gold: 'Thẻ Vàng (card_gold)',
+  card_epic: 'Thẻ Sử Thi (card_epic)',
+};
+
 const check = (path: string, label: string, value: boolean) =>
   `<label class="checkbox"><input type="checkbox" data-bool="${esc(path)}" ${value ? 'checked' : ''}>${esc(label)}</label>`;
 
@@ -82,8 +92,34 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
     ...Object.fromEntries(Object.values(SPELLS).map((s) => [s.id, s.name])),
   };
 
-  return `<article class="panel gameplay-intro"><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2><p>Chỉnh toàn bộ phần thưởng trận đấu, rương báu, lò rèn, bộ bài mẫu, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
+  return `<article class="panel gameplay-intro"><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2><p>Chỉnh toàn bộ hồ sơ khởi đầu, cấp Thành chính, bậc xếp hạng, phần thưởng trận đấu, rương báu, sự kiện tuần, lò rèn, bộ bài mẫu, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-starter">Hồ sơ khởi đầu</a><a href="#meta-castle">Thành chính</a><a href="#meta-ranks">Xếp hạng</a><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-events">Sự kiện</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
   ${ruleModulesManifest(modules)}
+  <article class="panel" id="meta-starter"><h3>Hồ sơ khởi đầu người chơi mới</h3>
+    <p class="muted">Tài nguyên và điểm xếp hạng mặc định khi khởi tạo hồ sơ người chơi mới.</p>
+    <div class="form-grid rules-grid">
+      ${input('meta.starterProfile.gold', 'Vàng khởi đầu (gold)', m.starterProfile.gold)}
+      ${input('meta.starterProfile.gems', 'Đá quý khởi đầu (gems)', m.starterProfile.gems)}
+      ${input('meta.starterProfile.xp', 'Kinh nghiệm khởi đầu (xp)', m.starterProfile.xp)}
+      ${input('meta.starterProfile.rankPoints', 'Điểm xếp hạng khởi đầu (rankPoints)', m.starterProfile.rankPoints)}
+    </div>
+  </article>
+  <article class="panel" id="meta-castle"><h3>Cấp lâu đài / Thành chính</h3>
+    <p class="muted">Công thức tính cấp Thành chính từ XP tích lũy (cấp tối đa phải ≥ cấp nền).</p>
+    <div class="form-grid rules-grid">
+      ${input('meta.castleLevel.baseLevel', 'Cấp nền ban đầu (baseLevel)', m.castleLevel.baseLevel)}
+      ${input('meta.castleLevel.xpPerLevel', 'XP mỗi cấp (xpPerLevel)', m.castleLevel.xpPerLevel)}
+      ${input('meta.castleLevel.maxLevel', 'Cấp tối đa (maxLevel)', m.castleLevel.maxLevel)}
+    </div>
+  </article>
+  <article class="panel" id="meta-ranks">
+    <div class="section-title"><h3>Bậc xếp hạng (${m.rankTiers.length})</h3><button type="button" data-meta-rank-add ${m.rankTiers.length >= 16 ? 'disabled' : ''}>+ Thêm bậc xếp hạng</button></div>
+    <p class="muted">Hỗ trợ 2–16 bậc. Bậc đầu tiên bắt buộc có <code>minPoints = 0</code> và điểm tối thiểu các bậc sau phải tăng dần.</p>
+    ${m.rankTiers
+      .map(
+        (rt, i) => `<div class="effect-editor"><div class="section-title"><strong>Bậc ${i + 1} · ${esc(rt.name)}</strong><button type="button" data-meta-rank-remove="${i}" ${m.rankTiers.length <= 2 ? 'disabled' : ''}>Xoá bậc</button></div><div class="form-grid rules-grid">${input(`meta.rankTiers.${i}.id`, 'ID bậc', rt.id, 'text')}${input(`meta.rankTiers.${i}.name`, 'Tên bậc', rt.name, 'text')}${input(`meta.rankTiers.${i}.minPoints`, i === 0 ? 'Điểm tối thiểu (bậc 1 = 0)' : 'Điểm tối thiểu (tăng dần)', rt.minPoints, 'number', i === 0 ? 'min="0" max="0" readonly' : 'min="1"')}${input(`meta.rankTiers.${i}.color`, 'Màu bậc (#RRGGBB)', rt.color, 'color')}</div></div>`,
+      )
+      .join('')}
+  </article>
   <article class="panel" id="meta-rewards"><h3>Phần thưởng trận đấu</h3>
     <div class="columns">
       <div class="effect-editor"><h4>Thắng trận (win)</h4><div class="form-grid">${rewardsGrid('meta.matchRewards.win', m.matchRewards.win)}${input('meta.matchRewards.win.rankPoints', 'Điểm xếp hạng (+)', m.matchRewards.win.rankPoints)}</div></div>
@@ -95,12 +131,30 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
       ${[0, 1, 2].map((i) => input(`meta.chests.initialUnlockSeconds.${i}`, `Mở khoá ban đầu Ô ${i + 1} (s)`, m.chests.initialUnlockSeconds[i])).join('')}
       ${[0, 1, 2].map((i) => input(`meta.chests.resetUnlockSeconds.${i}`, `Mở khoá reset Ô ${i + 1} (s)`, m.chests.resetUnlockSeconds[i])).join('')}
       ${input('meta.chests.readyOpenGems', 'Gem mở rương sẵn sàng', m.chests.readyOpenGems)}
+      ${input('meta.chests.victoryCrowns', 'Số vương miện mở Rương Thắng', m.chests.victoryCrowns, 'number', 'min="1" max="50"')}
+      ${[0, 1, 2].map((i) => input(`meta.chests.cardBonusCopies.${i}`, `Bản sao thưởng Ô thẻ ${i + 1}`, m.chests.cardBonusCopies[i], 'number', 'min="1" max="100"')).join('')}
       ${input('meta.chests.speedup.secondsPerGem', 'Giây giảm mỗi Gem', m.chests.speedup.secondsPerGem)}
       ${input('meta.chests.speedup.minGems', 'Gem tăng tốc tối thiểu', m.chests.speedup.minGems)}
       ${input('meta.chests.speedup.maxGems', 'Gem tăng tốc tối đa', m.chests.speedup.maxGems)}
     </div>
     <h4>Phần thưởng mở rương</h4>
     <div class="form-grid rules-grid">${rewardsGrid('meta.chests.openReward', m.chests.openReward)}</div>
+  </article>
+  <article class="panel" id="meta-events"><h3>Sự kiện & mốc thưởng tuần</h3>
+    <div class="form-grid">
+      ${input('meta.events.title', 'Tiêu đề sự kiện', m.events.title, 'text')}
+      ${input('meta.events.resetLabel', 'Nhãn chu kỳ / làm mới', m.events.resetLabel, 'text')}
+    </div>
+    ${input('meta.events.subtitle', 'Mô tả phụ (subtitle)', m.events.subtitle, 'text')}
+    <div class="section-title"><h4>Các mốc thưởng (${m.events.milestones.length} / 12)</h4><button type="button" data-meta-milestone-add ${m.events.milestones.length >= 12 ? 'disabled' : ''}>+ Thêm mốc thưởng</button></div>
+    ${m.events.milestones
+      .map((ms, i) => {
+        const iconOptions = Object.hasOwn(EVENT_ICON_KEYS, ms.iconKey)
+          ? EVENT_ICON_KEYS
+          : { ...EVENT_ICON_KEYS, [ms.iconKey]: ms.iconKey };
+        return `<div class="effect-editor"><div class="section-title"><strong>Mốc ${i + 1} · ${esc(ms.label)}</strong><button type="button" data-meta-milestone-remove="${i}" ${m.events.milestones.length <= 1 ? 'disabled' : ''}>Xoá mốc</button></div><div class="form-grid rules-grid">${selectField(`meta.events.milestones.${i}.iconKey`, 'Biểu tượng (iconKey)', ms.iconKey, iconOptions)}${input(`meta.events.milestones.${i}.label`, 'Nhãn mốc', ms.label, 'text')}${check(`meta.events.milestones.${i}.highlight`, 'Nổi bật (highlight)', ms.highlight)}</div></div>`;
+      })
+      .join('')}
   </article>
   <article class="panel" id="meta-forge"><h3>Lò rèn (Forge)</h3>
     <div class="form-grid rules-grid">

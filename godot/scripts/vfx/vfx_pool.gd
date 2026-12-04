@@ -27,6 +27,7 @@ var _burst_pool: Array[CPUParticles3D] = []
 var _dust_pool: Array[CPUParticles3D] = []
 var _soul_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
+var _transient_spell_fx: Array[Node3D] = []
 var _active_callouts: Array[Dictionary] = []
 
 var _bold_font: Font = null
@@ -416,8 +417,8 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
 	lbl.text = "★ %s!" % skill_name.to_upper()
 	lbl.outline_size = 11
-	lbl.render_priority = 45
-	lbl.outline_render_priority = 44
+	lbl.render_priority = 55
+	lbl.outline_render_priority = 54
 	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
 	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
 	lbl.font_size = 46
@@ -425,21 +426,32 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 
 	var now_ms: int = Time.get_ticks_msec()
 	var kept_callouts: Array[Dictionary] = []
-	var overlap_count: int = 0
-	var p2: Vector2 = Vector2(pos.x, pos.z)
 	for c_rec: Dictionary in _active_callouts:
 		var age_ms: int = now_ms - int(c_rec.get("time_ms", 0))
-		if age_ms <= 650:
+		if age_ms <= 850:
 			kept_callouts.append(c_rec)
-			var cp: Vector3 = c_rec.get("pos", Vector3.ZERO) as Vector3
-			if age_ms <= 600 and p2.distance_to(Vector2(cp.x, cp.z)) <= 1.6:
-				overlap_count += 1
-	var level: int = clampi(overlap_count, 0, 3)
-	kept_callouts.append({ "pos": pos, "time_ms": now_ms, "level": level })
-	_active_callouts = kept_callouts
-	var eff_y: float = y_offset + 0.42 * float(level)
 
-	lbl.position = pos + Vector3(0.0, eff_y, 0.0)
+	var cand_x: float = pos.x
+	var cand_y: float = pos.y + y_offset
+	var stack_idx: int = 0
+	for _step: int in range(6):
+		var overlaps: bool = false
+		for c_rec2: Dictionary in kept_callouts:
+			var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
+			if absf(cp.x - cand_x) < 4.2 and absf(cp.z - pos.z) < 2.6 and absf(cp.y - cand_y) < 0.72:
+				overlaps = true
+				break
+		if not overlaps:
+			break
+		stack_idx += 1
+		cand_y += 0.74
+		if stack_idx >= 2:
+			cand_x = pos.x + (0.35 if stack_idx % 2 == 0 else -0.35)
+
+	kept_callouts.append({ "pos": Vector3(cand_x, cand_y, pos.z), "time_ms": now_ms })
+	_active_callouts = kept_callouts
+
+	lbl.position = Vector3(cand_x, cand_y, pos.z)
 	lbl.scale = Vector3.ONE * 0.55
 
 	var pill: MeshInstance3D = lbl.get_node_or_null("PillBg") as MeshInstance3D
@@ -453,11 +465,12 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		var pmat: StandardMaterial3D = StandardMaterial3D.new()
 		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		pmat.billboard_keep_scale = true
 		pmat.no_depth_test = true
-		pmat.render_priority = 43
-		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.90)
+		pmat.render_priority = 53
+		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.94)
 		pill.material_override = pmat
 		lbl.add_child(pill)
 	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
@@ -465,17 +478,19 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	pill.visible = true
 	var pill_mat: StandardMaterial3D = pill.material_override as StandardMaterial3D
 	if pill_mat != null:
-		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.90)
+		pill_mat.render_priority = 53
+		pill_mat.no_depth_test = true
+		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.94)
 
 	var sync_alpha: Callable = func(a: float) -> void:
 		lbl.modulate = Color(col.r, col.g, col.b, a)
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 		if pill_mat != null:
-			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.90 * a)
+			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.94 * a)
 
 	var tw_alpha: Tween = create_tween()
-	tw_alpha.tween_interval(0.45)
-	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.37).set_ease(Tween.EASE_IN)
+	tw_alpha.tween_interval(0.55)
+	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.35).set_ease(Tween.EASE_IN)
 
 	var tw: Tween = create_tween().set_parallel(true)
 	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -608,7 +623,7 @@ func spawn_ring(pos: Vector3, color: Color, radius: float = 1.35, duration: floa
 		_rune_pool.append(rmi)
 
 
-func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: float = 1.0, duration: float = 0.55) -> void:
+func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: float = 1.0, duration: float = 0.55, intensity_mult: float = 1.0) -> void:
 	if _pillar_pool.is_empty():
 		return
 	var pmi: MeshInstance3D = _pillar_pool.pop_back()
@@ -618,7 +633,7 @@ func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: fl
 	var pmat: ShaderMaterial = pmi.material_override as ShaderMaterial
 	if pmat != null:
 		pmat.set_shader_parameter("pillar_color", color)
-		pmat.set_shader_parameter("intensity", 2.7 * _flash_scale())
+		pmat.set_shader_parameter("intensity", 2.7 * _flash_scale() * intensity_mult)
 		pmat.set_shader_parameter("fade", 1.0)
 		var tw: Tween = create_tween()
 		tw.tween_method(func(v: float) -> void:
@@ -633,7 +648,7 @@ func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: fl
 		_pillar_pool.append(pmi)
 
 
-func spawn_dome(pos: Vector3, color: Color, radius: float = 1.35, duration: float = 0.62) -> void:
+func spawn_dome(pos: Vector3, color: Color, radius: float = 1.35, duration: float = 0.62, intensity_mult: float = 1.0) -> void:
 	if _dome_pool.is_empty():
 		return
 	var dmi: MeshInstance3D = _dome_pool.pop_back()
@@ -643,7 +658,7 @@ func spawn_dome(pos: Vector3, color: Color, radius: float = 1.35, duration: floa
 	var dmat: ShaderMaterial = dmi.material_override as ShaderMaterial
 	if dmat != null:
 		dmat.set_shader_parameter("dome_color", color)
-		dmat.set_shader_parameter("intensity", 2.0 * _flash_scale())
+		dmat.set_shader_parameter("intensity", 2.0 * _flash_scale() * intensity_mult)
 		dmat.set_shader_parameter("fade", 1.0)
 		var tw: Tween = create_tween().set_parallel(true)
 		tw.tween_property(dmi, "scale", Vector3.ONE * radius, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1078,6 +1093,121 @@ func _trigger_burst(pos: Vector3, col: Color, base_amount: int) -> void:
 	)
 
 
+static func _default_spell_color(spell_id: String) -> Color:
+	match spell_id:
+		"fire":
+			return Color("#F97316")
+		"lightning":
+			return Color("#FEF08A")
+		"ice":
+			return Color("#38BDF8")
+		"wind":
+			return Color("#34D399")
+		"heal":
+			return Color("#4ADE80")
+		"shield":
+			return Color("#FACC15")
+		"weaken":
+			return Color("#A855F7")
+		"haste":
+			return Color("#38BDF8")
+		_:
+			return Color("#38BDF8")
+
+
+func _register_transient_spell_fx(n: Node3D) -> void:
+	_transient_spell_fx.append(n)
+
+
+func _cleanup_transient_spell_fx(n: Node3D) -> void:
+	_transient_spell_fx.erase(n)
+	if is_instance_valid(n):
+		n.queue_free()
+
+
+func spell_launch_arc(
+	from_pos: Vector3,
+	to_pos: Vector3,
+	spell_id: String,
+	duration: float = 0.35,
+	color: Color = Color(-1.0, 0.0, 0.0, 0.0),
+) -> void:
+	var col: Color = color if color.r >= 0.0 else _default_spell_color(spell_id)
+	var use_dur: float = clampf(duration, 0.18, 0.55)
+	var flash_m: float = _flash_scale()
+
+	spawn_ring(from_pos, col, 0.95, 0.28)
+
+	var bolt: Node3D = Node3D.new()
+	bolt.name = "SpellLaunchArc"
+	bolt.position = from_pos
+	add_child(bolt)
+	_register_transient_spell_fx(bolt)
+
+	var orb: MeshInstance3D = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.24
+	sm.height = 0.48
+	orb.mesh = sm
+	var omat: StandardMaterial3D = StandardMaterial3D.new()
+	omat.albedo_color = col.lerp(Color.WHITE, 0.42)
+	omat.emission_enabled = true
+	omat.emission = col
+	omat.emission_energy_multiplier = 3.2 * flash_m
+	orb.material_override = omat
+	bolt.add_child(orb)
+
+	var halo: MeshInstance3D = MeshInstance3D.new()
+	var hsm: SphereMesh = SphereMesh.new()
+	hsm.radius = 0.40
+	hsm.height = 0.80
+	halo.mesh = hsm
+	var hmat: StandardMaterial3D = StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_color = Color(col.r, col.g, col.b, 0.45 * flash_m)
+	halo.material_override = hmat
+	bolt.add_child(halo)
+
+	var tail_mi: MeshInstance3D = MeshInstance3D.new()
+	var tcm: CylinderMesh = CylinderMesh.new()
+	tcm.top_radius = 0.03
+	tcm.bottom_radius = 0.19
+	tcm.height = 1.15
+	tail_mi.mesh = tcm
+	tail_mi.rotation_degrees.z = 90.0
+	tail_mi.position = Vector3(-0.45 if to_pos.x >= from_pos.x else 0.45, 0.0, 0.0)
+	tail_mi.material_override = _make_beam_mat(col, 2.8 * flash_m)
+	bolt.add_child(tail_mi)
+
+	var trail_p: CPUParticles3D = _make_burst_particles(14, 0.22, 1.8, 0.14)
+	trail_p.one_shot = false
+	trail_p.color = col
+	trail_p.gravity = Vector3(0.0, -0.8, 0.0)
+	bolt.add_child(trail_p)
+	trail_p.emitting = true
+
+	var tw: Tween = bolt.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(bolt):
+			return
+		var p: Vector3 = from_pos.lerp(to_pos, t)
+		p.y += sin(t * PI) * 2.65
+		var prev_p: Vector3 = bolt.position
+		bolt.position = p
+		var delta_v: Vector3 = p - prev_p
+		if delta_v.length_squared() > 1e-5:
+			var dx: float = delta_v.x
+			var dy: float = delta_v.y
+			bolt.rotation.z = atan2(dy, absf(dx) + 0.001) * (1.0 if dx >= 0.0 else -1.0)
+	, 0.0, 1.0, use_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(trail_p):
+			trail_p.emitting = false
+		_cleanup_transient_spell_fx(bolt)
+	)
+
+
 func spell_telegraph(
 	zone_id: int,
 	pos: Vector3,
@@ -1178,11 +1308,60 @@ func spell_telegraph(
 
 		meteor_node.create_tween().tween_property(meteor_node, "position", Vector3(0.0, 0.45, 0.0), use_warn).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
+	var storm_node: Node3D = null
+	if spell_id == "lightning":
+		storm_node = Node3D.new()
+		storm_node.name = "StormCloudTelegraph"
+		storm_node.position = Vector3(0.0, 4.35, 0.0)
+		storm_node.scale = Vector3(0.35, 0.35, 0.35)
+		holder.add_child(storm_node)
+
+		var sc_mat: StandardMaterial3D = StandardMaterial3D.new()
+		sc_mat.albedo_color = Color(0.075, 0.098, 0.155, 0.88)
+		sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sc_mat.emission_enabled = true
+		sc_mat.emission = Color("#1E293B")
+		sc_mat.emission_energy_multiplier = 0.5
+		sc_mat.roughness = 0.92
+		var cloud_offsets: Array[Vector3] = [
+			Vector3(0.0, 0.0, 0.0),
+			Vector3(-0.56, -0.05, 0.22),
+			Vector3(0.56, -0.05, -0.18),
+			Vector3(0.20, 0.20, 0.26),
+			Vector3(-0.26, 0.16, -0.26),
+		]
+		for coff: Vector3 in cloud_offsets:
+			var cpuff: MeshInstance3D = MeshInstance3D.new()
+			var csm: SphereMesh = SphereMesh.new()
+			csm.radius = 0.52
+			csm.height = 0.72
+			cpuff.mesh = csm
+			cpuff.position = coff
+			cpuff.material_override = sc_mat
+			storm_node.add_child(cpuff)
+
+		var spark_mat: StandardMaterial3D = _make_beam_mat(Color("#FEF08A"), 3.0 * _flash_scale())
+		var spark_bm: BoxMesh = BoxMesh.new()
+		spark_bm.size = Vector3(0.09, 0.85, 0.09)
+		for si: int in range(3):
+			var arc: MeshInstance3D = MeshInstance3D.new()
+			arc.mesh = spark_bm
+			arc.position = Vector3(float(si - 1) * 0.48, -0.45, (0.20 if si % 2 == 0 else -0.20))
+			arc.rotation_degrees = Vector3(12.0, 0.0, 26.0 * (-1.0 if si % 2 == 0 else 1.0))
+			arc.material_override = spark_mat
+			storm_node.add_child(arc)
+			var atw: Tween = storm_node.create_tween().set_loops(3)
+			atw.tween_property(arc, "scale", Vector3(1.2, 1.35, 1.2), 0.08)
+			atw.tween_property(arc, "scale", Vector3(0.4, 0.35, 0.4), 0.08)
+
+		storm_node.create_tween().tween_property(storm_node, "scale", Vector3.ONE, use_warn).set_ease(Tween.EASE_OUT)
+
 	_spell_zones[zone_id] = {
 		"node": holder,
 		"reticle": reticle,
 		"rune_mi": rune_mi,
 		"meteor": meteor_node,
+		"storm_cloud": storm_node,
 		"activated": false,
 		"color": color,
 		"radius": radius,
@@ -1213,6 +1392,9 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 	var met: Node3D = rec.get("meteor", null) as Node3D
 	if met != null and is_instance_valid(met):
 		met.visible = false
+	var st_cloud: Node3D = rec.get("storm_cloud", null) as Node3D
+	if st_cloud != null and is_instance_valid(st_cloud):
+		st_cloud.visible = false
 
 	_trigger_burst(pos + Vector3(0.0, 0.5, 0.0), col, 22)
 	match spell_id:
@@ -1266,12 +1448,12 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 		"wind":
 			_spawn_wind_tornado(pos, dir_x, rad, dm)
 		"heal":
-			spawn_pillar(pos, Color("#4ADE80"), rad * 0.52, 1.45, 0.75 * dm)
-			spawn_pillar(pos, Color("#FEF08A"), rad * 0.25, 1.55, 0.65 * dm)
+			spawn_pillar(pos, Color("#22C55E"), rad * 0.50, 1.22, 0.75 * dm, 0.58)
+			spawn_pillar(pos, Color("#FDE047"), rad * 0.24, 1.30, 0.65 * dm, 0.50)
 			spawn_ring(pos, Color("#86EFAC"), rad * 1.08, 0.62 * dm)
 			_spawn_heal_crosses(pos, rad, dm)
 		"shield":
-			spawn_dome(pos, Color("#FDE047"), rad * 0.92, 0.72 * dm)
+			spawn_dome(pos, Color("#FACC15"), rad * 0.90, 0.72 * dm, 0.55)
 			spawn_ring(pos, Color("#FACC15"), rad * 1.12, 0.55 * dm)
 			_spawn_shield_bubbles(pos, rad, dm)
 		"weaken":
@@ -1337,53 +1519,72 @@ func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float
 
 
 func _spawn_wind_tornado(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
-	var funnel: Node3D = Node3D.new()
-	funnel.position = pos - Vector3(dir_x * 1.2, 0.0, 0.0)
-	add_child(funnel)
+	# Full-lane sweeping curved crescent wind-wall (~2.5m wide across Z) + trailing gust ribbons
+	var wall: Node3D = Node3D.new()
+	wall.position = pos - Vector3(dir_x * 1.15, 0.0, 0.0)
+	add_child(wall)
+	_register_transient_spell_fx(wall)
 
-	var cone_mi: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 1.25
-	cm.bottom_radius = 0.28
-	cm.height = 3.2
-	cm.cap_top = false
-	cm.cap_bottom = false
-	cone_mi.mesh = cm
-	cone_mi.position = Vector3(0.0, 1.6, 0.0)
-	var fmat: StandardMaterial3D = StandardMaterial3D.new()
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	fmat.albedo_color = Color(0.42, 0.96, 0.75, 0.45)
-	cone_mi.material_override = fmat
-	funnel.add_child(cone_mi)
+	var flash_m: float = _flash_scale()
+	var wmat: StandardMaterial3D = StandardMaterial3D.new()
+	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wmat.albedo_color = Color(0.38, 0.96, 0.78, 0.56)
 
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.albedo_color = Color(0.68, 1.0, 0.85, 0.85)
-	for ri: int in range(3):
-		var rmi: MeshInstance3D = MeshInstance3D.new()
-		var tm: TorusMesh = TorusMesh.new()
-		var rr: float = 0.55 + float(ri) * 0.38
-		tm.inner_radius = rr * 0.82
-		tm.outer_radius = rr
-		rmi.mesh = tm
-		rmi.position = Vector3(0.0, 0.55 + float(ri) * 0.95, 0.0)
-		rmi.rotation_degrees = Vector3(8.0 * (1.0 if ri % 2 == 0 else -1.0), 0.0, 6.0)
-		rmi.material_override = rmat
-		funnel.add_child(rmi)
+	var edge_mat: StandardMaterial3D = StandardMaterial3D.new()
+	edge_mat.albedo_color = Color("#A7F3D0")
+	edge_mat.emission_enabled = true
+	edge_mat.emission = Color("#34D399")
+	edge_mat.emission_energy_multiplier = 2.2 * flash_m
+	edge_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var blade_bm: BoxMesh = BoxMesh.new()
+	blade_bm.size = Vector3(0.24, 2.25, 0.52)
+	var crest_bm: BoxMesh = BoxMesh.new()
+	crest_bm.size = Vector3(0.14, 2.40, 0.44)
+	for bi: int in range(7):
+		var frac: float = (float(bi) / 6.0) * 2.0 - 1.0 # -1.0 .. +1.0 across ~2.5m lane width
+		var z_off: float = frac * 1.25
+		var curve_x: float = dir_x * (1.0 - frac * frac) * 0.72
+		var blade: MeshInstance3D = MeshInstance3D.new()
+		blade.mesh = blade_bm
+		blade.position = Vector3(curve_x, 1.12, z_off)
+		blade.rotation.y = -dir_x * frac * 0.55
+		blade.rotation.z = -dir_x * 0.22
+		blade.material_override = wmat
+		wall.add_child(blade)
+
+		var crest: MeshInstance3D = MeshInstance3D.new()
+		crest.mesh = crest_bm
+		crest.position = Vector3(curve_x + dir_x * 0.14, 1.18, z_off)
+		crest.rotation.y = -dir_x * frac * 0.55
+		crest.rotation.z = -dir_x * 0.26
+		crest.material_override = edge_mat
+		wall.add_child(crest)
+
+	# Trailing translucent horizontal gust ribbons
+	var rib_bm: BoxMesh = BoxMesh.new()
+	rib_bm.size = Vector3(1.85, 0.10, 0.28)
+	for ri: int in range(4):
+		var rfrac: float = (float(ri) / 3.0) * 2.0 - 1.0
+		var rib: MeshInstance3D = MeshInstance3D.new()
+		rib.mesh = rib_bm
+		rib.position = Vector3(-dir_x * (0.65 + float(ri % 2) * 0.35), 0.45 + float(ri) * 0.42, rfrac * 1.05)
+		rib.material_override = edge_mat
+		wall.add_child(rib)
 
 	spawn_ring(pos, Color("#34D399"), rad, 0.55 * dm)
-	_trigger_burst(pos + Vector3(0.0, 1.1, 0.0), Color("#6EE7B7"), 22)
+	_trigger_burst(pos + Vector3(0.0, 1.0, 0.0), Color("#6EE7B7"), 24)
 
-	var sweep_dur: float = 0.62 * dm
-	var tw: Tween = funnel.create_tween().set_parallel(true)
-	tw.tween_property(funnel, "position:x", pos.x + dir_x * 2.8, sweep_dur).set_ease(Tween.EASE_OUT)
-	tw.tween_property(funnel, "rotation:y", dir_x * 16.0, sweep_dur)
-	tw.tween_property(funnel, "scale", Vector3(1.15, 1.1, 1.15), sweep_dur * 0.6)
-	tw.chain().tween_property(funnel, "scale", Vector3(0.1, 1.2, 0.1), 0.16 * dm)
-	tw.chain().tween_callback(funnel.queue_free)
+	var sweep_dur: float = 0.64 * dm
+	var tw: Tween = wall.create_tween().set_parallel(true)
+	tw.tween_property(wall, "position:x", pos.x + dir_x * 3.4, sweep_dur).set_ease(Tween.EASE_OUT)
+	tw.tween_property(wall, "scale", Vector3(1.22, 1.08, 1.12), sweep_dur * 0.65)
+	tw.chain().tween_property(wall, "scale", Vector3(0.25, 1.15, 0.15), 0.16 * dm)
+	tw.chain().tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(wall)
+	)
 
 
 func _spawn_heal_crosses(pos: Vector3, rad: float, dm: float) -> void:
@@ -1419,70 +1620,201 @@ func _spawn_heal_crosses(pos: Vector3, rad: float, dm: float) -> void:
 
 
 func _spawn_shield_bubbles(pos: Vector3, rad: float, dm: float) -> void:
-	var bmat: StandardMaterial3D = StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.99, 0.88, 0.30, 0.55)
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.emission_enabled = true
-	bmat.emission = Color("#FACC15")
-	bmat.emission_energy_multiplier = 1.6
-	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.48
+	# Orbiting beveled golden hexagonal Aegis plates around a radiant sanctuary ring
+	var flash_m: float = _flash_scale()
+	var aegis_root: Node3D = Node3D.new()
+	aegis_root.position = pos
+	add_child(aegis_root)
+	_register_transient_spell_fx(aegis_root)
+
+	var sanc_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sanc_mat.albedo_color = Color(0.99, 0.90, 0.35, 0.82)
+	sanc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sanc_mat.emission_enabled = true
+	sanc_mat.emission = Color("#FEF08A")
+	sanc_mat.emission_energy_multiplier = 2.0 * flash_m
+
+	var sanc_ring: MeshInstance3D = MeshInstance3D.new()
+	var stm: TorusMesh = TorusMesh.new()
+	stm.inner_radius = rad * 0.78
+	stm.outer_radius = rad * 0.92
+	stm.rings = 24
+	stm.ring_segments = 6
+	sanc_ring.mesh = stm
+	sanc_ring.position = Vector3(0.0, 0.12, 0.0)
+	sanc_ring.scale = Vector3(1.0, 0.22, 1.0)
+	sanc_ring.material_override = sanc_mat
+	aegis_root.add_child(sanc_ring)
+
+	var plate_mat: StandardMaterial3D = StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.99, 0.85, 0.25, 0.72)
+	plate_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	plate_mat.emission_enabled = true
+	plate_mat.emission = Color("#FACC15")
+	plate_mat.emission_energy_multiplier = 2.1 * flash_m
+	plate_mat.metallic = 0.65
+	plate_mat.roughness = 0.22
+
+	var hex_m: CylinderMesh = CylinderMesh.new()
+	hex_m.radial_segments = 6
+	hex_m.top_radius = 0.40
+	hex_m.bottom_radius = 0.32
+	hex_m.height = 0.08
+
+	var orbit_piv: Node3D = Node3D.new()
+	aegis_root.add_child(orbit_piv)
 	for i: int in range(6):
 		var ang: float = float(i) * TAU / 6.0
-		var b: MeshInstance3D = MeshInstance3D.new()
-		b.mesh = sm
-		b.material_override = bmat
-		b.position = pos + Vector3(cos(ang) * rad * 0.55, 0.5, sin(ang) * rad * 0.55)
-		add_child(b)
-		var tw: Tween = b.create_tween().set_parallel(true)
-		tw.tween_property(b, "position:y", b.position.y + 1.35, 0.65 * dm).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector3.ONE * 0.1, 0.25 * dm).set_delay(0.45 * dm)
-		tw.chain().tween_callback(b.queue_free)
+		var plate: MeshInstance3D = MeshInstance3D.new()
+		plate.mesh = hex_m
+		plate.material_override = plate_mat
+		var pr: float = rad * 0.68
+		plate.position = Vector3(cos(ang) * pr, 0.82, sin(ang) * pr)
+		# Stand plate upright facing outward along radial direction with slight outward bevel
+		plate.rotation = Vector3(0.0, -ang + PI * 0.5, 0.0)
+		plate.rotate_object_local(Vector3.RIGHT, PI * 0.5 - 0.24)
+		orbit_piv.add_child(plate)
+
+	var tw: Tween = aegis_root.create_tween().set_parallel(true)
+	tw.tween_property(orbit_piv, "rotation:y", TAU * 0.75, 0.78 * dm).set_ease(Tween.EASE_OUT)
+	tw.tween_property(orbit_piv, "position:y", 0.45, 0.78 * dm).set_ease(Tween.EASE_OUT)
+	tw.tween_property(aegis_root, "scale", Vector3(1.06, 0.12, 1.06), 0.22 * dm).set_delay(0.56 * dm)
+	tw.chain().tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(aegis_root)
+	)
 
 
 func _spawn_weaken_chains(pos: Vector3, rad: float, dm: float) -> void:
+	# Crossed 45-degree locking violet-magenta curse chains + dark hex dome + sinking debuff shards
+	var flash_m: float = _flash_scale()
+	var hex_root: Node3D = Node3D.new()
+	hex_root.position = pos
+	add_child(hex_root)
+	_register_transient_spell_fx(hex_root)
+
+	# Brief dark hex dome
+	var dark_dome: MeshInstance3D = MeshInstance3D.new()
+	var dsm: SphereMesh = SphereMesh.new()
+	dsm.radius = rad * 0.82
+	dsm.height = rad * 1.45
+	dark_dome.mesh = dsm
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.albedo_color = Color(0.24, 0.05, 0.42, 0.48)
+	dark_dome.material_override = dmat
+	hex_root.add_child(dark_dome)
+
 	var cmat: StandardMaterial3D = StandardMaterial3D.new()
-	cmat.albedo_color = Color("#C084FC")
+	cmat.albedo_color = Color("#E879F9")
 	cmat.emission_enabled = true
 	cmat.emission = Color("#9333EA")
-	cmat.emission_energy_multiplier = 2.0
+	cmat.emission_energy_multiplier = 2.4 * flash_m
 	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.14, 1.85, 0.14)
-	for i: int in range(6):
-		var ang: float = float(i) * TAU / 6.0
-		var bar: MeshInstance3D = MeshInstance3D.new()
-		bar.mesh = bm
-		bar.material_override = cmat
-		bar.position = pos + Vector3(cos(ang) * rad * 0.85, 0.9, sin(ang) * rad * 0.85)
-		bar.rotation.y = -ang
-		add_child(bar)
-		var tw: Tween = bar.create_tween().set_parallel(true)
-		tw.tween_property(bar, "position:x", pos.x + cos(ang) * rad * 0.35, 0.45 * dm).set_ease(Tween.EASE_IN)
-		tw.tween_property(bar, "position:z", pos.z + sin(ang) * rad * 0.35, 0.45 * dm).set_ease(Tween.EASE_IN)
-		tw.chain().tween_property(bar, "scale:y", 0.05, 0.22 * dm)
-		tw.chain().tween_callback(bar.queue_free)
+	bm.size = Vector3(0.13, 2.05, 0.13)
+	for i: int in range(4):
+		var ang: float = float(i) * (TAU / 4.0) + PI * 0.25
+		var pair: Node3D = Node3D.new()
+		pair.position = Vector3(cos(ang) * rad * 0.84, 0.92, sin(ang) * rad * 0.84)
+		pair.rotation.y = -ang
+		hex_root.add_child(pair)
+		for side_sign: float in [-1.0, 1.0]:
+			var bar: MeshInstance3D = MeshInstance3D.new()
+			bar.mesh = bm
+			bar.material_override = cmat
+			bar.rotation_degrees.z = 45.0 * side_sign
+			pair.add_child(bar)
+		var ptw: Tween = pair.create_tween().set_parallel(true)
+		ptw.tween_property(pair, "position:x", cos(ang) * rad * 0.36, 0.42 * dm).set_ease(Tween.EASE_IN)
+		ptw.tween_property(pair, "position:z", sin(ang) * rad * 0.36, 0.42 * dm).set_ease(Tween.EASE_IN)
+
+	# Sinking downward debuff shards
+	var shard_m: CylinderMesh = CylinderMesh.new()
+	shard_m.radial_segments = 4
+	shard_m.top_radius = 0.22
+	shard_m.bottom_radius = 0.0
+	shard_m.height = 0.48
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.albedo_color = Color("#F0ABFC")
+	smat.emission_enabled = true
+	smat.emission = Color("#C026D3")
+	smat.emission_energy_multiplier = 2.6 * flash_m
+	for si: int in range(6):
+		var sang: float = float(si) * (TAU / 6.0)
+		var sr: float = rad * 0.48
+		var sh: MeshInstance3D = MeshInstance3D.new()
+		sh.mesh = shard_m
+		sh.material_override = smat
+		sh.position = Vector3(cos(sang) * sr, 1.85 + float(si % 2) * 0.35, sin(sang) * sr)
+		hex_root.add_child(sh)
+		var stw: Tween = sh.create_tween()
+		stw.tween_property(sh, "position:y", 0.24, 0.62 * dm).set_ease(Tween.EASE_IN)
+
+	var rtw: Tween = hex_root.create_tween()
+	rtw.tween_interval(0.46 * dm)
+	rtw.tween_property(hex_root, "scale", Vector3(0.15, 0.05, 0.15), 0.24 * dm)
+	rtw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(hex_root)
+	)
 
 
 func _spawn_haste_streaks(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
-	var hmat: StandardMaterial3D = StandardMaterial3D.new()
-	hmat.albedo_color = Color("#A5F3FC")
-	hmat.emission_enabled = true
-	hmat.emission = Color("#38BDF8")
-	hmat.emission_energy_multiplier = 2.6
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(1.15, 0.07, 0.09)
-	for i: int in range(6):
-		var st: MeshInstance3D = MeshInstance3D.new()
-		st.mesh = bm
-		st.material_override = hmat
-		var z_off: float = (float(i % 3) - 1.0) * rad * 0.35
-		st.position = pos + Vector3(-dir_x * 0.8 + float(i) * 0.2, 0.45 + float(i % 2) * 0.45, z_off)
-		add_child(st)
-		var tw: Tween = st.create_tween().set_parallel(true)
-		tw.tween_property(st, "position:x", st.position.x + dir_x * 3.2, 0.48 * dm).set_ease(Tween.EASE_OUT)
-		tw.tween_property(st, "scale:x", 0.1, 0.22 * dm).set_delay(0.26 * dm)
-		tw.chain().tween_callback(st.queue_free)
+	# Bold 3D golden-cyan forward chevrons (>>>) + luminous ground tailwind runway strip
+	var flash_m: float = _flash_scale()
+	var haste_root: Node3D = Node3D.new()
+	haste_root.position = pos
+	add_child(haste_root)
+	_register_transient_spell_fx(haste_root)
+
+	var runway_mi: MeshInstance3D = MeshInstance3D.new()
+	var r_bm: BoxMesh = BoxMesh.new()
+	r_bm.size = Vector3(rad * 2.25, 0.03, 1.65)
+	runway_mi.mesh = r_bm
+	runway_mi.position = Vector3(dir_x * 0.45, 0.06, 0.0)
+	var r_mat: StandardMaterial3D = StandardMaterial3D.new()
+	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	r_mat.albedo_color = Color(0.22, 0.74, 0.97, 0.42)
+	runway_mi.material_override = r_mat
+	haste_root.add_child(runway_mi)
+
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#FDE68A")
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color("#FBBF24")
+	gold_mat.emission_energy_multiplier = 2.6 * flash_m
+
+	var cyan_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cyan_mat.albedo_color = Color("#BAE6FD")
+	cyan_mat.emission_enabled = true
+	cyan_mat.emission = Color("#38BDF8")
+	cyan_mat.emission_energy_multiplier = 2.6 * flash_m
+
+	var arm_bm: BoxMesh = BoxMesh.new()
+	arm_bm.size = Vector3(0.95, 0.13, 0.16)
+	for i: int in range(5):
+		var chev: Node3D = Node3D.new()
+		var z_off: float = (float(i % 3) - 1.0) * rad * 0.24
+		chev.position = Vector3(-dir_x * 1.1 + float(i) * dir_x * 0.42, 0.36 + float(i % 2) * 0.28, z_off)
+		haste_root.add_child(chev)
+		var cmat: StandardMaterial3D = gold_mat if (i % 2 == 0) else cyan_mat
+		for sgn: float in [-1.0, 1.0]:
+			var arm: MeshInstance3D = MeshInstance3D.new()
+			arm.mesh = arm_bm
+			arm.material_override = cmat
+			arm.position = Vector3(-dir_x * 0.32, 0.0, sgn * 0.34)
+			arm.rotation.y = dir_x * sgn * 0.66
+			chev.add_child(arm)
+		var ctw: Tween = chev.create_tween().set_parallel(true)
+		ctw.tween_property(chev, "position:x", chev.position.x + dir_x * 3.6, 0.52 * dm).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(chev, "scale", Vector3(0.25, 0.25, 0.25), 0.20 * dm).set_delay(0.32 * dm)
+
+	var htw: Tween = haste_root.create_tween()
+	htw.tween_interval(0.56 * dm)
+	htw.tween_property(haste_root, "scale", Vector3(1.05, 0.05, 0.15), 0.16 * dm)
+	htw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(haste_root)
+	)
 
 
 func spell_clear(zone_id: int) -> void:
@@ -1508,3 +1840,7 @@ func clear_all_spell_zones() -> void:
 		if holder != null and is_instance_valid(holder):
 			holder.queue_free()
 	_spell_zones.clear()
+	for fx: Node3D in _transient_spell_fx:
+		if fx != null and is_instance_valid(fx):
+			fx.queue_free()
+	_transient_spell_fx.clear()

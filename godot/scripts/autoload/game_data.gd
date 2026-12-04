@@ -12,6 +12,10 @@ const ALLOWED_REMOTE_KEYS: Array[String] = [
 	"economy",
 	"items",
 	"meta",
+	"communication",
+	"presentation",
+	"vfx",
+	"map",
 ]
 
 signal content_reloaded(revision: int)
@@ -122,11 +126,11 @@ func save_cache(revision: int, remote_content: Dictionary, path: String = CACHE_
 	return ok
 
 
-func sync_remote(base_url: String, timeout_sec: float = 2.5) -> bool:
-	if DisplayServer.get_name() == "headless" or OS.has_feature("headless"):
-		return false
+func sync_remote(base_url: String, timeout_sec: float = 2.5, allow_interactive: bool = false) -> bool:
 	var qa_node: Node = get_node_or_null("/root/QA")
 	if qa_node != null and bool(qa_node.get("active")):
+		return false
+	if not allow_interactive and (DisplayServer.get_name() == "headless" or OS.has_feature("headless")):
 		return false
 	var clean_url: String = base_url.strip_edges().trim_suffix("/")
 	if clean_url == "":
@@ -192,6 +196,14 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 		return {}
 	if remote.has("meta") and not (remote["meta"] is Dictionary):
 		return {}
+	if remote.has("communication") and not (remote["communication"] is Dictionary):
+		return {}
+	if remote.has("presentation") and not (remote["presentation"] is Dictionary):
+		return {}
+	if remote.has("vfx") and not (remote["vfx"] is Dictionary):
+		return {}
+	if remote.has("map") and not (remote["map"] is Dictionary):
+		return {}
 
 	var out: Dictionary = base.duplicate(true)
 	for key: String in ALLOWED_REMOTE_KEYS:
@@ -224,6 +236,36 @@ func meta() -> Dictionary:
 	var bnd_meta: Variant = _bundled_content.get("meta", null)
 	if bnd_meta is Dictionary:
 		return bnd_meta as Dictionary
+	return {}
+
+
+func communication() -> Dictionary:
+	var cur_comm: Variant = content.get("communication", null)
+	if cur_comm is Dictionary and not (cur_comm as Dictionary).is_empty():
+		return cur_comm as Dictionary
+	var bnd_comm: Variant = _bundled_content.get("communication", null)
+	if bnd_comm is Dictionary:
+		return bnd_comm as Dictionary
+	return {}
+
+
+func items() -> Array:
+	var cur_items: Variant = content.get("items", null)
+	if cur_items is Array and not (cur_items as Array).is_empty():
+		return cur_items as Array
+	var bnd_items: Variant = _bundled_content.get("items", null)
+	if bnd_items is Array:
+		return bnd_items as Array
+	return []
+
+
+func economy() -> Dictionary:
+	var cur_econ: Variant = content.get("economy", null)
+	if cur_econ is Dictionary and not (cur_econ as Dictionary).is_empty():
+		return cur_econ as Dictionary
+	var bnd_econ: Variant = _bundled_content.get("economy", null)
+	if bnd_econ is Dictionary:
+		return bnd_econ as Dictionary
 	return {}
 
 

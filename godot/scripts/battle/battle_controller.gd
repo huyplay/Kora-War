@@ -41,6 +41,7 @@ var _prev_enemy_tower_hp: Dictionary = {}
 
 var _hit_stop_id: int = 0
 var _last_hit_sfx_msec: int = 0
+var _last_spell_sfx_msec: int = 0
 var _ended_reported: bool = false
 var _seen_merges: Dictionary = {}
 var is_online_pvp: bool = false
@@ -299,7 +300,13 @@ func _sync_spell_zones() -> void:
 				"starts": float(z.get("starts", 0.0)),
 				"activated": false,
 			}
-			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, float(sp_cfg.get("warning", 0.4)), sp_id, z_side)
+			var warn_t: float = clampf(float(sp_cfg.get("warning", 0.4)), 0.18, 0.55)
+			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, warn_t, sp_id, z_side)
+			var sp_name: String = str(sp_cfg.get("name", sp_id.capitalize()))
+			vfx.skill_callout(pos, "✦ " + sp_name, z_side, 3.15)
+			if sp_id != "fire":
+				var castle_pos: Vector3 = Vector3(-13.5 if z_side == 0 else 13.5, 4.4, pos.z)
+				vfx.spell_launch_arc(castle_pos, pos + Vector3(0.0, 0.25, 0.0), sp_id, warn_t, col)
 
 	for zid_var: Variant in _tracked_spell_zones.keys():
 		var zid: int = int(zid_var)
@@ -310,6 +317,7 @@ func _sync_spell_zones() -> void:
 			rec["activated"] = true
 			if vfx.spell_activate(zid, sp_id, z_side):
 				_apply_spell_impact_juice(sp_id)
+				_play_spell_impact_sfx(sp_id)
 		if not live_zones.has(zid) and bool(rec.get("activated", false)):
 			vfx.spell_clear(zid)
 			_tracked_spell_zones.erase(zid_var)
@@ -344,6 +352,28 @@ func _apply_spell_impact_juice(spell_id: String) -> void:
 		camera_rig.add_trauma(trauma_amt)
 	if hit_stop_dur > 0.0 and shake_s > 0.05 and not red_flash:
 		_trigger_hit_stop(hit_stop_dur)
+
+
+func _play_spell_impact_sfx(spell_id: String) -> void:
+	if AudioBus == null or OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _last_spell_sfx_msec < 90:
+		return
+	_last_spell_sfx_msec = now_ms
+	match spell_id:
+		"fire", "lightning":
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -2.5)
+			AudioBus.play_archetype_sfx("core_hit", 0.05, -5.0)
+			AudioBus.duck_bgm(-5.0, 0.25)
+		"ice", "wind", "weaken":
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, -3.5)
+			AudioBus.play_archetype_sfx("mage", 0.06, -5.0)
+		"heal", "shield", "haste":
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -3.5)
+			AudioBus.play_archetype_sfx("support", 0.05, -5.0)
+		_:
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, -3.5)
 
 
 func command_play_card(uid: int, world: Vector3) -> String:

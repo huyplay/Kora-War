@@ -64,20 +64,25 @@ Database chính đã được sao lưu bằng SQLite backup API trước migrati
 
 ---
 
-## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16` — 04/12/2026)
+## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16`–`v17` — 04/12/2026)
 
-Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
+Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch/Sự kiện/Xếp hạng đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
 
 ### 1. Bổ sung trình chỉnh sửa `Gameplay` → `Arena & Phép thuật`
 - **Pacing (`gameplay.arena.pacing.phases`):** Thêm/xoá/chỉnh trực tiếp từng giai đoạn thời gian (`fromSec`, `manaPerSecond`, `cardCooldown`, `id`, `label`).
 - **Hệ số sát thương công trình (`gameplay.arena.spellStructureMultiplier`)** và **bảng ghi đè phép (`gameplay.arena.spells`)**: Chỉnh riêng từng phép cho `arena-v2` (kế thừa từ `gameplay.spells` khi để trống, hỗ trợ `enabled` kế thừa/bật/tắt, `#hex` màu, bán kính/cảnh báo/thời lượng, và `effects` với `percentMaxHp`, `capPercentMaxHp`).
+- **`gameplay.arena.draft.bans`:** Client Godot (`draft.gd`) đọc đồng bộ trực tiếp `bans` (tự sinh số ô cấm động theo cấu hình).
 - **`gameplay.combat.levelGrowth`:** Cho phép chỉnh trực tiếp trong mục số liệu chiến đấu.
 
-### 2. Module quy tắc `meta` (`RULE_MODULES`, `schemaVersion = 1`) & mục `"Meta & Chiến dịch"` (`/admin`)
-Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự động migrate không mất dữ liệu từ `draft`/`published` cũ khi khởi động server (`gameplay.migrate` trong audit log). Danh sách khóa dưới `content.meta`:
+### 2. Module quy tắc `meta` (`RULE_MODULES`, `schemaVersion = 2`) & mục `"Meta & Chiến dịch"` (`/admin`)
+Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự động migrate không mất dữ liệu từ `draft`/`published` cũ (`v1 -> v2`) khi khởi động server (`gameplay.migrate` trong audit log). Danh sách khóa dưới `content.meta`:
+- **`starterProfile`:** Tiền tệ & điểm xếp hạng khởi đầu cho hồ sơ mới (`gold`, `gems`, `xp`, `rankPoints`).
+- **`castleLevel`:** Công thức cấp Thành chính (`baseLevel`, `xpPerLevel`, `maxLevel`).
+- **`rankTiers`:** Bảng bậc xếp hạng hợp nhất (2..16 bậc `{ id, name, minPoints, color }`, mặc định 8 bậc từ `Đồng` tới `Thách Đấu`) dùng chung cho Sảnh, Bảng Xếp Hạng và màn Kết quả.
 - **`matchRewards`:** Phần thưởng `win` / `loss` (`gold`, `gems`, `xp`, `rankPoints`).
-- **`chests`:** `initialUnlockSeconds` (3 ô ban đầu), `resetUnlockSeconds` (3 ô đặt lại), `readyOpenGems`, `speedup` (`secondsPerGem`, `minGems`, `maxGems`), `openReward` (`gold`, `gems`, `xp`).
-- **`forge`:** `maxLevel`, `levelStatGrowth`, `costPerMana`, `costPerLevel`, `xpPerMana`, `dailyDeals` (`heroId`, `goldCost`, `xpGain`).
+- **`chests`:** `initialUnlockSeconds` (3 ô ban đầu), `resetUnlockSeconds` (3 ô đặt lại), `readyOpenGems`, `speedup` (`secondsPerGem`, `minGems`, `maxGems`), `openReward` (`gold`, `gems`, `xp`), `victoryCrowns` (số vương miện mở Rương Thắng, mặc định `8`), `cardBonusCopies` (số mảnh thưởng 3 ô thẻ khi mở rương, mặc định `[2, 3, 1]`).
+- **`forge`:** `maxLevel`, `levelStatGrowth`, `costPerMana`, `costPerLevel`, `xpPerMana`, `dailyDeals` (`heroId`, `goldCost`, `xpGain`; Cửa hàng tự fallback sang `content.items` khi `dailyDeals` để trống).
+- **`events`:** Cấu hình Sự kiện & mốc thưởng tuần (`title`, `subtitle`, `resetLabel`, `milestones` 1..12 mốc `{ iconKey, label, highlight }`).
 - **`deckPresets`:** Bộ bài gợi ý khởi tạo (`id`, `name`, `tag`, `color`, `cards` đúng 14 lá hợp lệ).
 - **`quests`:** Danh sách nhiệm vụ (`id`, `category`: `daily` | `achieve` | `achievement`, `title`, `desc`, `iconGroup`, `iconKey`, `stat`, `target`, `gold`, `gems`, `xp`).
 - **`campaign`:**
@@ -87,9 +92,10 @@ Module `meta` lưu cùng `rule_modules` (tổng cộng **19 module**) và tự �
   - `daily`: `rewards` (`gold`, `gems`, `xp`) và 6 `modifiers` có ID cố định (`iron_towers`, `berserk_boss`, `swift_foes`, `mana_surge`, `fragile_core`, `twin_boss` — chỉnh được `label`, `desc`, `value`).
   - `boss`: `spawnX`, `enrageAttackMult`, `enrageSpeedMult`, `summonCount`, `shockwaveRadius`, `shockwaveHpRatio`, `defeatCoreDamageRatio`, `twinHpRatio`, `visualScale`.
 
-### 3. Đồng bộ từ xa & Cache ngoại tuyến trên Godot (`GameData`)
+### 3. Đồng bộ trực tiếp, Nút `"🔄 ĐỒNG BỘ"` & Cache ngoại tuyến trên Godot (`GameData`)
+- `tools/export-godot-data.ts` và `GameData.ALLOWED_REMOTE_KEYS` đồng bộ trọn bộ `rules`, `heroes`, `abilities`, `gameplay`, `economy`, `items`, `meta`, `communication` (biểu cảm & thoại nhanh trong trận), `presentation`, `vfx`, và `map`.
 - Khi khởi động tại màn hình Boot (`boot.gd`), client hiển thị `"Đồng bộ cấu hình…"` và gọi `GameData.sync_remote(base_url, 2.5)` (`GET /api/content`, header `x-kora-request: 1`, tự động bỏ qua khi chạy headless hoặc chế độ `--qa`).
-- Dữ liệu từ xa được trộn có kiểm duyệt qua `GameData.merge_remote_content()` (từ chối dữ liệu lỗi/rỗng mà không làm hỏng cấu hình gốc). Khi hợp lệ, `GameData` áp dụng ngay qua `_apply_content()`, phát tín hiệu `content_reloaded(revision)`, và lưu xuống `user://content_cache.json`.
-- Khi ngoại tuyến hoặc server chưa phản hồi trong 2.5s, client fallback tuần tự sang `user://content_cache.json` hợp lệ hoặc bản đóng gói mặc định `res://data/content.json`.
+- Trong hộp thoại **Cài đặt (`settings_popup.gd`)**, người chơi / quản trị viên có thể xem nguồn cấu hình đang hoạt động (`Mặc định` / `Cache · vN` / `Máy chủ · vN`) và bấm **`"🔄 ĐỒNG BỘ"`** để kéo ngay bản vừa xuất bản từ `/admin` mà không cần khởi động lại ứng dụng.
+- Dữ liệu từ xa được trộn có kiểm duyệt qua `GameData.merge_remote_content()` (từ chối dữ liệu lỗi/rỗng mà không làm hỏng cấu hình gốc). Khi hợp lệ, `GameData` áp dụng ngay qua `_apply_content()`, phát tín hiệu `content_reloaded(revision)`, và lưu xuống `user://content_cache.json`. Khi ngoại tuyến, client fallback tuần tự sang `user://content_cache.json` hoặc bản đóng gói mặc định `res://data/content.json`.
 
 

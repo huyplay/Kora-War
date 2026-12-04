@@ -29,7 +29,7 @@ func _build_ui() -> void:
 	add_child(cc)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(740.0, 588.0)
+	panel.custom_minimum_size = Vector2(740.0, 624.0)
 	panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(panel)
 
@@ -97,6 +97,52 @@ func _build_ui() -> void:
 				PvpClient.base_url = clean_u
 	)
 	prof_hb.add_child(srv_in)
+
+	# Live Config Status & Sync Row
+	var sync_p: PanelContainer = PanelContainer.new()
+	sync_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+	vb.add_child(sync_p)
+
+	var sync_hb: HBoxContainer = HBoxContainer.new()
+	sync_hb.add_theme_constant_override("separation", 10)
+	sync_p.add_child(sync_hb)
+
+	var sync_status_lbl: Label = Label.new()
+	sync_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sync_status_lbl.add_theme_font_size_override("font_size", 14)
+	_apply_sync_status_label(sync_status_lbl)
+	sync_hb.add_child(sync_status_lbl)
+
+	var sync_btn: CcBevelButton = CcBevelButton.new("🔄 ĐỒNG BỘ", "amber", 8.0)
+	sync_btn.custom_minimum_size = Vector2(146.0, 34.0)
+	sync_btn.add_theme_font_size_override("font_size", 13)
+	sync_btn.pressed.connect(func() -> void:
+		var clean_url: String = srv_in.text.strip_edges().trim_suffix("/")
+		if clean_url == "" and PvpClient != null:
+			clean_url = str(PvpClient.base_url).strip_edges().trim_suffix("/")
+		if clean_url == "":
+			clean_url = "http://127.0.0.1:8787"
+		if Session != null:
+			Session.update_settings({ "serverUrl": clean_url })
+		if PvpClient != null:
+			PvpClient.base_url = clean_url
+		sync_btn.disabled = true
+		sync_status_lbl.text = "Đang tải…"
+		sync_status_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+		var ok: bool = false
+		if GameData != null:
+			ok = await GameData.sync_remote(clean_url, 4.0, true)
+		if not is_inside_tree():
+			return
+		sync_btn.disabled = false
+		if ok and GameData != null:
+			sync_status_lbl.text = "✓ Đã đồng bộ · v%d" % GameData.content_revision
+			sync_status_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		else:
+			sync_status_lbl.text = "⚠ Không kết nối được máy chủ"
+			sync_status_lbl.add_theme_color_override("font_color", Color("#FBBF24"))
+	)
+	sync_hb.add_child(sync_btn)
 
 	var sliders: Array[Array] = [
 		["masterVolume", "Âm lượng tổng", 0.9],
@@ -249,3 +295,21 @@ func _build_ui() -> void:
 	panel.pivot_offset = panel.custom_minimum_size * 0.5
 	panel.scale = Vector2(0.86, 0.86)
 	panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+static func _apply_sync_status_label(lbl: Label) -> void:
+	if GameData == null:
+		lbl.text = "Cấu hình: Mặc định"
+		lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		return
+	var src: String = str(GameData.content_source)
+	var rev: int = int(GameData.content_revision)
+	if src == "remote":
+		lbl.text = "Cấu hình: Máy chủ · v%d" % rev if rev >= 0 else "Cấu hình: Máy chủ"
+		lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+	elif src == "cache":
+		lbl.text = "Cấu hình: Cache · v%d" % rev if rev >= 0 else "Cấu hình: Cache"
+		lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	else:
+		lbl.text = "Cấu hình: Mặc định"
+		lbl.add_theme_color_override("font_color", Color("#CBD5E1"))

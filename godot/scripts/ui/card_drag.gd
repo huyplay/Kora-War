@@ -16,6 +16,8 @@ var ghost_layer: Control = null
 var _dragging_card: CardView = null
 var _dragging_pulse: bool = false
 var _ghost: CardView = null
+var _ghost_over_field: bool = false
+var _ghost_fade_tw: Tween = null
 var _spell_chip: PanelContainer = null
 var _spell_chip_lbl: Label = null
 var _finger_index: int = -1
@@ -84,11 +86,13 @@ func _spawn_ghost(src: CardView, pos: Vector2) -> void:
 	_clear_ghost()
 	if ghost_layer == null:
 		return
+	_ghost_over_field = false
 	_ghost = CardView.new()
 	ghost_layer.add_child(_ghost)
 	_ghost.setup(src.card_id, src.card_uid, false)
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ghost.scale = Vector2(1.08, 1.08)
+	_ghost.modulate.a = 0.92
 	_ghost.position = pos - _ghost.custom_minimum_size * 0.5
 
 
@@ -110,12 +114,17 @@ func _update_drag(pos: Vector2) -> void:
 	if _ghost != null:
 		if over_field:
 			_ghost.scale = Vector2(0.36, 0.36)
-			_ghost.modulate.a = 0.42
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.18 + Vector2(0.0, 26.0)
 		else:
 			_ghost.scale = Vector2(1.08, 1.08)
-			_ghost.modulate.a = 1.0
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.5
+		if over_field != _ghost_over_field:
+			_ghost_over_field = over_field
+			if _ghost_fade_tw != null and _ghost_fade_tw.is_valid():
+				_ghost_fade_tw.kill()
+			var target_a: float = 0.04 if over_field else 0.92
+			_ghost_fade_tw = _ghost.create_tween()
+			_ghost_fade_tw.tween_property(_ghost, "modulate:a", target_a, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	if arena == null or camera_rig == null:
 		_hide_spell_chip()
@@ -220,7 +229,8 @@ func debug_preview(hand_index: int, world: Vector3) -> void:
 	_spawn_ghost(cv, screen_pos)
 	if _ghost != null:
 		_ghost.scale = Vector2(0.45, 0.45)
-		_ghost.modulate.a = 0.5
+		var is_drag_qa: bool = (QA != null and QA.active and QA.scenario == "battle-drag")
+		_ghost.modulate.a = 0.42 if is_drag_qa else 0.08
 		_ghost.position = screen_pos - _ghost.custom_minimum_size * 0.22
 	if arena != null:
 		_apply_preview(cv.card_uid, world)
@@ -340,6 +350,10 @@ func _spawn_spell_throw_flight(from_pos: Vector2, to_pos: Vector2, accent_col: C
 
 func _clear_ghost() -> void:
 	_hide_spell_chip()
+	_ghost_over_field = false
+	if _ghost_fade_tw != null and _ghost_fade_tw.is_valid():
+		_ghost_fade_tw.kill()
+	_ghost_fade_tw = null
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_ghost = null

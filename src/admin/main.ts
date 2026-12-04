@@ -356,6 +356,49 @@ function wire() {
     };
   });
   const ensureMeta = () => (state.draft.meta ??= defaultMeta());
+  const rankAdd = document.querySelector<HTMLButtonElement>('[data-meta-rank-add]');
+  if (rankAdd)
+    rankAdd.onclick = () => {
+      const tiers = ensureMeta().rankTiers;
+      if (tiers.length >= 16) return;
+      const last = tiers.at(-1);
+      tiers.push({
+        id: `tier_${Date.now()}`,
+        name: `Bậc ${tiers.length + 1}`,
+        minPoints: (last?.minPoints ?? 0) + 200,
+        color: '#38BDF8',
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-rank-remove]').forEach((button) => {
+    button.onclick = () => {
+      const tiers = ensureMeta().rankTiers;
+      if (tiers.length <= 2) return;
+      tiers.splice(Number(button.dataset.metaRankRemove), 1);
+      if (tiers[0]) tiers[0].minPoints = 0;
+      dirty = true;
+      render();
+    };
+  });
+  const milestoneAdd = document.querySelector<HTMLButtonElement>('[data-meta-milestone-add]');
+  if (milestoneAdd)
+    milestoneAdd.onclick = () => {
+      const milestones = ensureMeta().events.milestones;
+      if (milestones.length >= 12) return;
+      milestones.push({ iconKey: 'coin', label: '100x', highlight: false });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-milestone-remove]').forEach((button) => {
+    button.onclick = () => {
+      const milestones = ensureMeta().events.milestones;
+      if (milestones.length <= 1) return;
+      milestones.splice(Number(button.dataset.metaMilestoneRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
   const dealAdd = document.querySelector<HTMLButtonElement>('[data-meta-deal-add]');
   if (dealAdd)
     dealAdd.onclick = () => {

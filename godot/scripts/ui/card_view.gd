@@ -31,8 +31,11 @@ var _merge_hint_star: int = 0
 var _border_col: Color = Color("#D4AF37")
 var _bg_col: Color = Color("#161321")
 var _affordable: bool = true
+var _affordable_initialized: bool = false
 var _selected_lift: bool = false
 var _rarity_tier: int = 1 # 1=Common, 2=Rare, 3=Epic, 4=Legendary
+var _unlock_pop_tw: Tween = null
+var _swap_lift_tw: Tween = null
 
 var _interactive: bool = false
 var _pressing: bool = false
@@ -72,6 +75,9 @@ func setup(
 	_spell_art = null
 	_merge_hint_layer = null
 	_merge_hint_star = 0
+	_affordable = true
+	_affordable_initialized = false
+	_selected_lift = false
 
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
@@ -137,6 +143,8 @@ func setup(
 	fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tier_cap: int = _rarity_tier
 	var bcol_cap: Color = _border_col
+	var spell_cap: bool = is_spell
+	var trait_cap: Color = trait_col
 	fo.draw.connect(func() -> void:
 		var s: Vector2 = fo.size
 		# Diagonal upper-left crystal glass sheen across portrait
@@ -149,6 +157,21 @@ func setup(
 		# Inner shadow groove + bright metallic inner bevel
 		fo.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
 		fo.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
+		if spell_cap and s.x >= 56.0:
+			# Castle Crush Arcane Scroll / Crest inner filigree
+			var arc_col: Color = trait_cap.lightened(0.35)
+			arc_col.a = 0.56
+			var gold_hair: Color = Color(0.99, 0.90, 0.54, 0.42)
+			fo.draw_rect(Rect2(Vector2(4.5, 4.5), s - Vector2(9.0, 9.0)), arc_col, false, 1.3)
+			fo.draw_rect(Rect2(Vector2(6.5, 6.5), s - Vector2(13.0, 13.0)), gold_hair, false, 1.0)
+			var cx: float = s.x * 0.5
+			fo.draw_arc(Vector2(cx, 10.0), minf(18.0, s.x * 0.22), 0.15, PI - 0.15, 16, gold_hair, 1.4, true)
+			fo.draw_arc(Vector2(cx, s.y - 10.0), minf(18.0, s.x * 0.22), PI + 0.15, TAU - 0.15, 16, gold_hair, 1.4, true)
+			for c_pt: Vector2 in [Vector2(8.5, s.y - 8.5), Vector2(s.x - 8.5, s.y - 8.5)]:
+				var dp: PackedVector2Array = PackedVector2Array([
+					c_pt + Vector2(0.0, -3.5), c_pt + Vector2(3.5, 0.0), c_pt + Vector2(0.0, 3.5), c_pt + Vector2(-3.5, 0.0)
+				])
+				fo.draw_colored_polygon(dp, gold_hair)
 		if tier_cap >= 4 and s.x >= 68.0:
 			# Storm-Elemental Faceted 3D Ruby Corner Gems (top-right & bottom-left)
 			var tri: float = minf(26.0, s.x * 0.22)
@@ -247,8 +270,46 @@ func setup(
 	_mana_crystal.z_index = 4
 	root_box.add_child(_mana_crystal)
 
-	# Top-Right 3D Combat Archetype Badge (Đỡ Đòn / Cận Chiến / Đánh Xa / Pháp Sư / Hỗ Trợ)
-	if not is_spell and not is_mini and role_id != "":
+	# Top-Right 3D Combat Archetype Badge or Arcane Spell Emblem Badge
+	if is_spell and not is_mini:
+		var sp_badge: Control = Control.new()
+		sp_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		sp_badge.offset_left = -26.0
+		sp_badge.offset_right = -2.0
+		sp_badge.offset_top = 2.0
+		sp_badge.offset_bottom = 26.0
+		sp_badge.z_index = 4
+		sp_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sp_col_cap: Color = trait_col
+		sp_badge.draw.connect(func() -> void:
+			var br: Rect2 = Rect2(Vector2.ZERO, sp_badge.size)
+			CcDraw.draw_beveled_octagon(
+				sp_badge,
+				br,
+				5.0,
+				Color("#1E1B4B"),
+				sp_col_cap.lightened(0.35),
+				Color("#09070F"),
+				Color("#FACC15"),
+				1.6,
+			)
+			var sc: Vector2 = br.get_center()
+			var star_pts: PackedVector2Array = PackedVector2Array([
+				sc + Vector2(0.0, -7.2),
+				sc + Vector2(2.1, -2.1),
+				sc + Vector2(7.2, 0.0),
+				sc + Vector2(2.1, 2.1),
+				sc + Vector2(0.0, 7.2),
+				sc + Vector2(-2.1, 2.1),
+				sc + Vector2(-7.2, 0.0),
+				sc + Vector2(-2.1, -2.1),
+			])
+			sp_badge.draw_colored_polygon(star_pts, Color("#FEF08A"))
+			sp_badge.draw_polyline(CcDraw.close_polyline(star_pts), Color("#09070F"), 1.2, true)
+			sp_badge.draw_circle(sc, 1.8, Color("#FFFFFF"))
+		)
+		root_box.add_child(sp_badge)
+	elif not is_spell and not is_mini and role_id != "":
 		var role_badge: Control = CcIcons.make_control("role", role_id, Vector2(24.0, 24.0), true)
 		role_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		role_badge.offset_left = -26.0
@@ -325,6 +386,8 @@ func set_marker(kind: String) -> void:
 	for ch: Node in _marker_layer.get_children():
 		ch.queue_free()
 	add_theme_stylebox_override("panel", _build_frame_style(_border_col, _bg_col))
+	if _swap_lift_tw != null and _swap_lift_tw.is_valid():
+		_swap_lift_tw.kill()
 	if not _selected_lift:
 		offset_transform_enabled = false
 		offset_transform_position = Vector2.ZERO
@@ -404,22 +467,30 @@ func set_marker(kind: String) -> void:
 		_marker_layer.add_child(sel_ctrl)
 	elif kind == "swap":
 		offset_transform_enabled = true
-		offset_transform_position = Vector2(0.0, -16.0)
+		if _swap_lift_tw != null and _swap_lift_tw.is_valid():
+			_swap_lift_tw.kill()
+		if QA != null and QA.active:
+			offset_transform_position = Vector2(0.0, -14.0)
+		else:
+			_swap_lift_tw = create_tween()
+			_swap_lift_tw.tween_property(self, "offset_transform_position", Vector2(0.0, -14.0), 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		var sb_sw: StyleBoxFlat = _build_frame_style(Color("#FACC15"), _bg_col)
 		sb_sw.set_border_width_all(4)
+		sb_sw.shadow_color = Color(0.98, 0.75, 0.14, 0.62)
+		sb_sw.shadow_size = 9
 		add_theme_stylebox_override("panel", sb_sw)
 		var sw_ctrl: Control = Control.new()
 		sw_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		sw_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sw_ctrl.draw.connect(func() -> void:
 			var s: Vector2 = sw_ctrl.size
-			sw_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color(0.86, 0.14, 0.18, 0.24))
-			var pl_r: Rect2 = Rect2(Vector2(8.0, s.y * 0.40 - 15.0), Vector2(maxf(52.0, s.x - 16.0), 30.0))
-			CcDraw.draw_beveled_octagon(sw_ctrl, pl_r, 7.0, Color("#DC2626"), Color("#FCA5A5"), Color("#7F1D1D"), Color("#FACC15"), 2.2)
+			sw_ctrl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0.98, 0.75, 0.14, 0.22), false, 2.0)
+			var pl_r: Rect2 = Rect2(Vector2(6.0, s.y - 48.0), Vector2(maxf(52.0, s.x - 12.0), 22.0))
+			CcDraw.draw_beveled_octagon(sw_ctrl, pl_r, 5.0, Color("#DC2626"), Color("#FCA5A5"), Color("#7F1D1D"), Color("#FACC15"), 2.0)
 			var f: Font = ThemeFactory.font_bold()
 			if f != null:
-				sw_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 20.0), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 13, 4, Color("#09070F"))
-				sw_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 20.0), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 13, Color("#FEF9C3"))
+				sw_ctrl.draw_string_outline(f, Vector2(pl_r.position.x, pl_r.position.y + 15.5), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, 4, Color("#09070F"))
+				sw_ctrl.draw_string(f, Vector2(pl_r.position.x, pl_r.position.y + 15.5), "↻ ĐỔI BÀI", HORIZONTAL_ALIGNMENT_CENTER, pl_r.size.x, 11, Color("#FEF9C3"))
 		)
 		_marker_layer.add_child(sw_ctrl)
 	elif kind.begins_with("count:"):
@@ -476,6 +547,9 @@ func set_marker(kind: String) -> void:
 
 
 func set_affordable(ok: bool) -> void:
+	var was_initialized: bool = _affordable_initialized
+	var was_affordable: bool = _affordable
+	_affordable_initialized = true
 	_affordable = ok
 	if _portrait_mat != null:
 		_portrait_mat.set_shader_parameter("desaturate", 0.0 if ok else 1.0)
@@ -486,6 +560,21 @@ func set_affordable(ok: bool) -> void:
 		_mana_crystal.set_state(cost, ok, false)
 	var b_col: Color = _border_col if ok else Color("#64748B")
 	add_theme_stylebox_override("panel", _build_frame_style(b_col, _bg_col if ok else Color("#1E222D")))
+	if was_initialized and not was_affordable and ok and (QA == null or not QA.active) and is_inside_tree():
+		if _unlock_pop_tw != null and _unlock_pop_tw.is_valid():
+			_unlock_pop_tw.kill()
+		offset_transform_enabled = true
+		offset_transform_scale = Vector2.ONE
+		_unlock_pop_tw = create_tween()
+		_unlock_pop_tw.tween_property(self, "offset_transform_scale", Vector2(1.10, 1.10), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_unlock_pop_tw.tween_property(self, "offset_transform_scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if _mana_crystal != null and is_instance_valid(_mana_crystal):
+			_mana_crystal.pivot_offset = _mana_crystal.size * 0.5
+			_mana_crystal.scale = Vector2(1.24, 1.24)
+			_mana_crystal.modulate = Color("#FEF08A")
+			var mc_tw: Tween = _mana_crystal.create_tween().set_parallel(true)
+			mc_tw.tween_property(_mana_crystal, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			mc_tw.tween_property(_mana_crystal, "modulate", Color.WHITE, 0.18)
 
 
 func set_cooldown(ratio: float) -> void:

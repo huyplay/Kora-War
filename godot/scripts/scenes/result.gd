@@ -350,9 +350,10 @@ func _build_ui() -> void:
 		shield.create_tween().tween_property(shield, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	# Middle Progression Card: Campaign Result Panel OR Ranked LP Tier Panel
+	var tiers_list: Array[Dictionary] = _get_rank_tiers()
 	var old_tier_idx: int = _tier_index_for_lp(old_lp)
 	var new_tier_idx: int = _tier_index_for_lp(new_lp)
-	var final_tier: Dictionary = RANK_TIERS[new_tier_idx]
+	var final_tier: Dictionary = tiers_list[new_tier_idx]
 	var tier_col: Color = Color(str(final_tier["color"]))
 
 	var rank_panel: PanelContainer = null
@@ -507,7 +508,7 @@ func _build_ui() -> void:
 		rank_top.add_child(CcDraw.make_trophy_control(Vector2(22.0, 22.0)))
 
 		tier_pill = PanelContainer.new()
-		var init_tier: Dictionary = RANK_TIERS[new_tier_idx if is_qa else old_tier_idx]
+		var init_tier: Dictionary = tiers_list[new_tier_idx if is_qa else old_tier_idx]
 		tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), Color(str(init_tier["color"]))))
 		rank_top.add_child(tier_pill)
 		tier_lbl = Label.new()
@@ -854,7 +855,7 @@ func _animate_result(
 		var t_idx: int = _tier_index_for_lp(cur_lp)
 		if t_idx != cur_tier_shown[0]:
 			cur_tier_shown[0] = t_idx
-			var td: Dictionary = RANK_TIERS[t_idx]
+			var td: Dictionary = _get_rank_tiers()[t_idx]
 			var tc: Color = Color(str(td["color"]))
 			tier_lbl.text = str(td["name"])
 			tier_lbl.add_theme_color_override("font_color", tc.lightened(0.25))
@@ -880,8 +881,8 @@ func _animate_hero_bars(bar_anims: Array[Dictionary]) -> void:
 		var target_dmg: int = int(item["dmg"])
 		var idx: int = int(item["idx"])
 		var rtw: Tween = row_hb.create_tween()
-		rtw.tween_interval(0.10 + float(idx) * 0.09)
-		rtw.tween_property(row_hb, "modulate:a", 1.0, 0.16)
+		rtw.tween_interval(0.07 + float(idx) * 0.07)
+		rtw.tween_property(row_hb, "modulate:a", 1.0, 0.14)
 		rtw.parallel().tween_method(func(v: float) -> void:
 			d_bar.value = float(target_dmg) * v
 			dmg_l.text = str(int(round(float(target_dmg) * v)))
@@ -932,16 +933,44 @@ func _compute_lp_info(is_win: bool) -> Dictionary:
 	return { "oldLp": old_lp, "newLp": new_lp, "delta": delta }
 
 
+static func _get_rank_tiers() -> Array[Dictionary]:
+	if GameData != null:
+		var raw_var: Variant = GameData.meta().get("rankTiers", null)
+		if raw_var is Array and not (raw_var as Array).is_empty():
+			var parsed: Array[Dictionary] = []
+			for t_var: Variant in (raw_var as Array):
+				if t_var is Dictionary:
+					var td: Dictionary = t_var as Dictionary
+					parsed.append({
+						"id": str(td.get("id", "")),
+						"name": str(td.get("name", "")),
+						"min": int(td.get("minPoints", td.get("min", 0))),
+						"max": int(td.get("max", 0)),
+						"color": str(td.get("color", "#FACC15")),
+					})
+			if not parsed.is_empty():
+				parsed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+					return int(a["min"]) < int(b["min"])
+				)
+				for i: int in range(parsed.size()):
+					if int(parsed[i]["max"]) <= int(parsed[i]["min"]):
+						parsed[i]["max"] = int(parsed[i + 1]["min"]) if (i + 1 < parsed.size()) else (int(parsed[i]["min"]) + 500)
+				return parsed
+	return RANK_TIERS
+
+
 static func _tier_index_for_lp(lp: int) -> int:
-	for i: int in range(RANK_TIERS.size() - 1, -1, -1):
-		if lp >= int(RANK_TIERS[i]["min"]):
+	var tiers: Array[Dictionary] = _get_rank_tiers()
+	for i: int in range(tiers.size() - 1, -1, -1):
+		if lp >= int(tiers[i]["min"]):
 			return i
 	return 0
 
 
 static func _apply_tier_bar(bar: ProgressBar, lp: int) -> void:
+	var tiers: Array[Dictionary] = _get_rank_tiers()
 	var idx: int = _tier_index_for_lp(lp)
-	var td: Dictionary = RANK_TIERS[idx]
+	var td: Dictionary = tiers[idx]
 	var lo: float = float(td["min"])
 	var hi: float = float(td["max"])
 	bar.min_value = 0.0
@@ -950,9 +979,10 @@ static func _apply_tier_bar(bar: ProgressBar, lp: int) -> void:
 
 
 static func _next_tier_text(tier_idx: int) -> String:
-	if tier_idx >= RANK_TIERS.size() - 1:
+	var tiers: Array[Dictionary] = _get_rank_tiers()
+	if tier_idx >= tiers.size() - 1:
 		return "ĐỈNH CAO"
-	var nxt: Dictionary = RANK_TIERS[tier_idx + 1]
+	var nxt: Dictionary = tiers[tier_idx + 1]
 	return "→ %s (%d)" % [str(nxt["name"]), int(nxt["min"])]
 
 

@@ -459,8 +459,8 @@ func _build_ui() -> void:
 	var body: MarginContainer = MarginContainer.new()
 	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_theme_constant_override("margin_left", 88)
-	body.add_theme_constant_override("margin_right", 88)
+	body.add_theme_constant_override("margin_left", 94)
+	body.add_theme_constant_override("margin_right", 94)
 	body.add_theme_constant_override("margin_top", 72)
 	body.add_theme_constant_override("margin_bottom", 12)
 	root_ui.add_child(body)
@@ -628,7 +628,8 @@ func _build_ui() -> void:
 	right_vb.add_theme_constant_override("separation", 10)
 	cols_hb.add_child(right_vb)
 
-	_vic_chest_btn = CcBevelButton.new("RƯƠNG THẮNG\nMở tại: V 1/8", "stone", 12.0)
+	var v_crowns_init: int = maxi(1, int(Session.get_chests_config().get("victoryCrowns", 8))) if Session != null else 8
+	_vic_chest_btn = CcBevelButton.new("RƯƠNG THẮNG\nMở tại: V 0/%d" % v_crowns_init, "stone", 12.0)
 	_vic_chest_btn.draw_chest_tier = "wood"
 	_vic_chest_btn.emblem_align = "right"
 	_vic_chest_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -672,8 +673,8 @@ func _build_ui() -> void:
 	var clan_tab: CcBevelButton = CcBevelButton.new(">", "blue", 6.0)
 	clan_tab.custom_minimum_size = Vector2(22.0, 84.0)
 	clan_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	clan_tab.offset_left = 58.0
-	clan_tab.offset_right = 80.0
+	clan_tab.offset_left = 52.0
+	clan_tab.offset_right = 74.0
 	clan_tab.offset_top = -42.0
 	clan_tab.offset_bottom = 42.0
 	clan_tab.pressed.connect(_open_clan_drawer)
@@ -683,8 +684,8 @@ func _build_ui() -> void:
 	event_tab.set_badge("!", Color("#DC2626"))
 	event_tab.custom_minimum_size = Vector2(22.0, 84.0)
 	event_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	event_tab.offset_left = -80.0
-	event_tab.offset_right = -58.0
+	event_tab.offset_left = -74.0
+	event_tab.offset_right = -52.0
 	event_tab.offset_top = -42.0
 	event_tab.offset_bottom = 42.0
 	event_tab.pressed.connect(_open_event_drawer)
@@ -770,10 +771,14 @@ func _refresh_data() -> void:
 	var wins: int = int(data.get("wins", 0))
 	var diff_val: String = str((data.get("settings", {}) as Dictionary).get("difficulty", "normal"))
 	var diff_vi: String = "Dễ" if diff_val == "story" else ("Khó" if diff_val == "hard" else "Thường")
+	var rank_tier: Dictionary = Session.get_rank_tier_for_points()
+	var rank_name: String = str(rank_tier.get("name", "Cao Thủ"))
 	if _rank_lbl != null:
-		_rank_lbl.text = "Cao Thủ I · AI %s" % diff_vi
+		_rank_lbl.text = "%s · AI %s" % [rank_name, diff_vi]
+	var chest_cfg_r: Dictionary = Session.get_chests_config()
+	var v_crowns: int = maxi(1, int(chest_cfg_r.get("victoryCrowns", 8)))
 	if _vic_chest_btn != null:
-		_vic_chest_btn.text = "RƯƠNG THẮNG\nMở tại: V %d/8" % (wins % 8)
+		_vic_chest_btn.text = "RƯƠNG THẮNG\nMở tại: V %d/%d" % [wins % v_crowns, v_crowns]
 	var q_claimable: int = Session.claimable_quest_count()
 	var badge_str: String = str(q_claimable) if q_claimable > 0 else ""
 	if _quests_btn != null:
@@ -888,7 +893,12 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	for fb_id: String in ["solan", "lyra", "seren"]:
 		if pool_ids.size() < 3 and not pool_ids.has(fb_id):
 			pool_ids.append(fb_id)
-	var copy_bonuses: Array[int] = [2, 3, 1]
+	var copy_bonuses: Array[int] = []
+	var raw_bonuses: Array = Session.get_chests_config().get("cardBonusCopies", [2, 3, 1]) as Array if Session != null else [2, 3, 1]
+	for b_v: Variant in raw_bonuses:
+		copy_bonuses.append(maxi(1, int(b_v)))
+	while copy_bonuses.size() < 3:
+		copy_bonuses.append(1)
 	var init_step: int = 3 if (QA != null and QA.active and QA.scenario == "chest-summary") else 0
 	var cur_step: Array[int] = [init_step] # 0, 1, 2 = single card reveal; 3 = grand 3-card summary
 
@@ -1195,16 +1205,37 @@ func _open_store_modal() -> void:
 	deals_vb.add_child(cards_hb)
 
 	var pillar_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#646A73"), Color("#D4AF37"), Color("#2E3238"), 3, 8, 10, 10)
-	var deals_list: Array = (Session.get_forge_config().get("dailyDeals", []) as Array) if Session != null else [
-		{ "heroId": "lyra", "goldCost": 200, "xpGain": 60 },
-		{ "heroId": "solan", "goldCost": 600, "xpGain": 60 },
-		{ "heroId": "vesper", "goldCost": 1200, "xpGain": 60 },
-	]
+	var forge_cfg: Dictionary = Session.get_forge_config() if Session != null else {}
+	var meta_forge_raw: Variant = GameData.meta().get("forge", null) if GameData != null else null
+	var raw_meta_deals: Variant = (meta_forge_raw as Dictionary).get("dailyDeals", null) if meta_forge_raw is Dictionary else null
+	var deals_list: Array = []
+	if raw_meta_deals is Array and not (raw_meta_deals as Array).is_empty():
+		deals_list = (raw_meta_deals as Array).duplicate(true)
+	elif GameData != null and not GameData.items().is_empty():
+		var items_arr: Array = GameData.items()
+		var xp_pm: int = int(forge_cfg.get("xpPerMana", 50))
+		for i_it: int in range(mini(3, items_arr.size())):
+			if items_arr[i_it] is Dictionary:
+				var it_d: Dictionary = items_arr[i_it] as Dictionary
+				deals_list.append({
+					"heroId": str(it_d.get("heroId", "lyra")),
+					"goldCost": int(it_d.get("price", 40)),
+					"copies": int(it_d.get("copies", 2)),
+					"xpGain": xp_pm,
+				})
+	if deals_list.is_empty():
+		deals_list = (forge_cfg.get("dailyDeals", []) as Array) if not forge_cfg.is_empty() else [
+			{ "heroId": "lyra", "goldCost": 200, "xpGain": 60 },
+			{ "heroId": "solan", "goldCost": 600, "xpGain": 60 },
+			{ "heroId": "vesper", "goldCost": 1200, "xpGain": 60 },
+		]
 	for deal_var: Variant in deals_list:
 		var deal_d: Dictionary = deal_var as Dictionary
 		var hid: String = str(deal_d.get("heroId", "lyra"))
-		var price_gold: int = int(deal_d.get("goldCost", 200))
-		var deal_xp: int = int(deal_d.get("xpGain", 60))
+		var price_gold: int = int(deal_d.get("goldCost", deal_d.get("price", 200)))
+		var deal_xp: int = int(deal_d.get("xpGain", int(forge_cfg.get("xpPerMana", 60))))
+		var has_copies: bool = deal_d.has("copies")
+		var deal_copies: int = maxi(1, int(deal_d.get("copies", 2)))
 		var hd: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 		var rtier: int = CardView.rarity_for_cost(int(hd.get("cost", 3)))
 
@@ -1225,9 +1256,10 @@ func _open_store_modal() -> void:
 		svb.add_child(nm_l)
 
 		var rar_l: Label = Label.new()
-		rar_l.text = CardView.rarity_name_vi(rtier)
+		var rarity_txt: String = CardView.rarity_name_vi(rtier)
+		rar_l.text = ("%s · ×%d (+%d XP)" % [rarity_txt, deal_copies, deal_xp]) if has_copies else ("%s · +%d XP" % [rarity_txt, deal_xp])
 		rar_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rar_l.add_theme_font_size_override("font_size", 14)
+		rar_l.add_theme_font_size_override("font_size", 13)
 		rar_l.add_theme_color_override("font_color", CardView.border_for_rarity(rtier).lightened(0.22))
 		svb.add_child(rar_l)
 
@@ -1236,7 +1268,7 @@ func _open_store_modal() -> void:
 		var cv: CardView = CardView.new()
 		cv_wrap.add_child(cv)
 		cv.setup(hid, -1, false, Vector2(118.0, 154.0), true)
-		cv.set_marker("count:2")
+		cv.set_marker("count:%d" % deal_copies)
 
 		var price_label: String = "%s VÀNG" % CcHeaderBar._format_num(price_gold)
 		var buy_b: CcBevelButton = CcBevelButton.new(price_label, "amber", 8.0)
@@ -1291,10 +1323,11 @@ func _open_event_drawer() -> void:
 	vb.add_theme_constant_override("separation", 12)
 	drawer.add_child(vb)
 
+	var ev_cfg: Dictionary = Session.get_events_config() if Session != null else {}
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
 	vb.add_child(hdr_hb)
 	var p_title: Label = Label.new()
-	p_title.text = "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA"
+	p_title.text = str(ev_cfg.get("title", "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA"))
 	p_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p_title.add_theme_font_size_override("font_size", 18)
 	hdr_hb.add_child(p_title)
@@ -1304,20 +1337,21 @@ func _open_event_drawer() -> void:
 	var track_hb: HBoxContainer = HBoxContainer.new()
 	track_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(track_hb)
-	var prizes: Array[Array] = [
-		["silver", "1x", true],
-		["gold", "1x", false],
-		["card", "86x", false],
-		["card_gold", "11x", false],
-		["coin", "550x", false],
-		["card_epic", "2x", false],
-		["magic", "Chọn", false],
-	]
-	for pr: Array in prizes:
+	var prizes: Array = ev_cfg.get("milestones", [
+		{ "iconKey": "silver", "label": "1x", "highlight": true },
+		{ "iconKey": "gold", "label": "1x", "highlight": false },
+		{ "iconKey": "card", "label": "86x", "highlight": false },
+		{ "iconKey": "card_gold", "label": "11x", "highlight": false },
+		{ "iconKey": "coin", "label": "550x", "highlight": false },
+		{ "iconKey": "card_epic", "label": "2x", "highlight": false },
+		{ "iconKey": "magic", "label": "Chọn", "highlight": false },
+	]) as Array
+	for pr_v: Variant in prizes:
+		var pr: Dictionary = pr_v as Dictionary
 		var sp: PanelContainer = PanelContainer.new()
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sp.custom_minimum_size = Vector2(74.0, 108.0)
-		var active_s: bool = bool(pr[2])
+		var active_s: bool = bool(pr.get("highlight", false))
 		sp.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#FACC15") if active_s else Color("#64748B"), Color("#64748BE8") if active_s else Color("#334155B8")))
 		track_hb.add_child(sp)
 		var svb: VBoxContainer = VBoxContainer.new()
@@ -1325,7 +1359,7 @@ func _open_event_drawer() -> void:
 		sp.add_child(svb)
 		var ic_c: Control = Control.new()
 		ic_c.custom_minimum_size = Vector2(52.0, 52.0)
-		var pkind: String = str(pr[0])
+		var pkind: String = str(pr.get("iconKey", "silver"))
 		ic_c.draw.connect(func() -> void:
 			if pkind == "silver" or pkind == "gold" or pkind == "magic":
 				CcDraw.draw_chest(ic_c, Rect2(4, 6, 44, 40), pkind)
@@ -1336,7 +1370,7 @@ func _open_event_drawer() -> void:
 		)
 		svb.add_child(ic_c)
 		var ql: Label = Label.new()
-		ql.text = str(pr[1])
+		ql.text = str(pr.get("label", "1x"))
 		ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ql.add_theme_font_size_override("font_size", 15)
 		ql.add_theme_color_override("font_color", Color("#FEF08A"))
@@ -1344,7 +1378,7 @@ func _open_event_drawer() -> void:
 
 	# Game of the Day Section: Giant Gold-Rimmed Mana Hexagon + Mode Title + 2 Big Beveled CTAs
 	var gotd_lbl: Label = Label.new()
-	gotd_lbl.text = "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p"
+	gotd_lbl.text = str(ev_cfg.get("resetLabel", "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p"))
 	gotd_lbl.add_theme_font_size_override("font_size", 16)
 	gotd_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	vb.add_child(gotd_lbl)
@@ -1370,13 +1404,15 @@ func _open_event_drawer() -> void:
 
 	var mode_vb: VBoxContainer = VBoxContainer.new()
 	mode_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid_hb.add_child(mode_vb)
 	var m_h: Label = Label.new()
 	m_h.text = "Đấu Trường Cấm & Chọn"
 	m_h.add_theme_font_size_override("font_size", 26)
 	mode_vb.add_child(m_h)
 	var m_d: Label = Label.new()
-	m_d.text = "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!"
+	m_d.text = str(ev_cfg.get("subtitle", "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!"))
+	m_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	m_d.add_theme_font_size_override("font_size", 16)
 	m_d.add_theme_color_override("font_color", Color("#CBD5E1"))
 	mode_vb.add_child(m_d)
@@ -1600,8 +1636,11 @@ func _open_news_modal() -> void:
 		info_vb.add_theme_constant_override("separation", 2)
 		rhb.add_child(info_vb)
 
+		var mr_hist: Dictionary = Session.get_match_rewards_config() if Session != null else { "win": { "rankPoints": 28 }, "loss": { "rankPoints": 16 } }
+		var win_rp_h: int = int((mr_hist["win"] as Dictionary).get("rankPoints", 28))
+		var loss_rp_h: int = int((mr_hist["loss"] as Dictionary).get("rankPoints", 16))
 		var t_l: Label = Label.new()
-		t_l.text = "%s · MVP %s %s" % ["CHIẾN THẮNG (+28 🏆)" if is_w else "THẤT BẠI (-16 🏆)", h_nm, "★".repeat(st_cnt)]
+		t_l.text = "%s · MVP %s %s" % [("CHIẾN THẮNG (+%d 🏆)" % win_rp_h) if is_w else ("THẤT BẠI (-%d 🏆)" % loss_rp_h), h_nm, "★".repeat(st_cnt)]
 		t_l.add_theme_font_size_override("font_size", 14)
 		t_l.add_theme_color_override("font_color", Color("#86EFAC") if is_w else Color("#FCA5A5"))
 		info_vb.add_child(t_l)
@@ -1716,11 +1755,11 @@ func _open_codex_modal() -> void:
 	role_vb.add_child(role_hdr)
 
 	var role_descs: Array[Array] = [
-		["guardian", "Đỡ Đòn · Hộ Vệ", "(2)/(4) Tăng Máu tối đa & Khiên mở giao tranh. Đứng tuyến đầu chắn đạn trụ & cung thủ."],
-		["vanguard", "Cận Chiến · Tiên Phong", "(2)/(4) Tăng Sát thương đòn đánh & Tốc chạy. Đột kích mạnh, chém chữ X dồn mục tiêu."],
-		["ranger", "Đánh Xa · Du Hiệp", "(2)/(4) Tăng Tốc đánh liên hoàn. Bắn tên quỹ đạo căng từ tuyến sau, bào máu trụ cực nhanh."],
-		["mage", "Pháp Sư · Thuật Sư", "(2)/(4) Khuếch đại Sát thương Kỹ năng & giảm hồi chiêu. Nổ diện rộng xoá sổ đội hình địch."],
-		["support", "Hỗ Trợ · Dẫn Linh", "(2)/(3) Hồi máu định kỳ & tạo Khiên năng lượng bảo kê chủ lực sống sót qua bão lửa."],
+		["guardian", "Đỡ Đòn · Hộ Vệ", "%s Tăng Máu tối đa & Khiên mở giao tranh. Đứng tuyến đầu chắn đạn trụ & cung thủ." % _codex_tier_prefix("guardian", "(2)/(4)/(6)")],
+		["vanguard", "Cận Chiến · Tiên Phong", "%s Tăng Sát thương đòn đánh & Tốc chạy. Đột kích mạnh, chém chữ X dồn mục tiêu." % _codex_tier_prefix("vanguard", "(2)/(4)/(6)")],
+		["ranger", "Đánh Xa · Du Hiệp", "%s Tăng Tốc đánh liên hoàn. Bắn tên quỹ đạo căng từ tuyến sau, bào máu trụ cực nhanh." % _codex_tier_prefix("ranger", "(2)/(4)/(6)")],
+		["mage", "Pháp Sư · Thuật Sư", "%s Khuếch đại Sát thương Kỹ năng & giảm hồi chiêu. Nổ diện rộng xoá sổ đội hình địch." % _codex_tier_prefix("mage", "(2)/(4)/(6)")],
+		["support", "Hỗ Trợ · Dẫn Linh", "%s Hồi máu định kỳ & tạo Khiên năng lượng bảo kê chủ lực sống sót qua bão lửa." % _codex_tier_prefix("support", "(2)/(4)/(6)")],
 	]
 	for rd: Array in role_descs:
 		var r_key: String = str(rd[0])
@@ -1762,11 +1801,11 @@ func _open_codex_modal() -> void:
 	orig_vb.add_child(orig_hdr)
 
 	var orig_descs: Array[Array] = [
-		["dawn", "Bình Minh (Dawn)", "(2)/(4) Hào quang thánh quang tăng Sát thương & Hồi phục bền bỉ cho toàn phe.", "#FACC15"],
-		["grove", "Lâm Linh (Grove)", "(2)/(4) Sinh lực cổ thụ gia tăng Máu tối đa & tái tạo giáp tự nhiên.", "#4ADE80"],
-		["void", "Hư Không (Void)", "(2)/(4) Xuyên phá phòng ngự, bùng nổ sát thương chuẩn & hút sinh lực.", "#C084FC"],
-		["frost", "Băng Thệ (Frost)", "(2)/(4) Đòn đánh phủ sương làm chậm tốc độ di chuyển & đóng băng kẻ địch.", "#38BDF8"],
-		["storm", "Lôi Đình (Storm)", "(2)/(4) Tích tụ điện quang tăng mạnh Tốc chạy, Tốc đánh & giật sét lan.", "#F97316"],
+		["dawn", "Bình Minh (Dawn)", "%s Hào quang thánh quang tăng Sát thương & Hồi phục bền bỉ cho toàn phe." % _codex_tier_prefix("dawn", "(2)/(4)/(6)"), "#FACC15"],
+		["grove", "Lâm Linh (Grove)", "%s Sinh lực cổ thụ gia tăng Máu tối đa & tái tạo giáp tự nhiên." % _codex_tier_prefix("grove", "(2)/(4)/(6)"), "#4ADE80"],
+		["void", "Hư Không (Void)", "%s Xuyên phá phòng ngự, bùng nổ sát thương chuẩn & hút sinh lực." % _codex_tier_prefix("void", "(2)/(4)/(6)"), "#C084FC"],
+		["frost", "Băng Thệ (Frost)", "%s Đòn đánh phủ sương làm chậm tốc độ di chuyển & đóng băng kẻ địch." % _codex_tier_prefix("frost", "(2)/(4)/(6)"), "#38BDF8"],
+		["storm", "Lôi Đình (Storm)", "%s Tích tụ điện quang tăng mạnh Tốc chạy, Tốc đánh & giật sét lan." % _codex_tier_prefix("storm", "(2)/(4)/(6)"), "#F97316"],
 	]
 	for od: Array in orig_descs:
 		var o_key: String = str(od[0])
@@ -1796,14 +1835,38 @@ func _open_codex_modal() -> void:
 		otvb.add_child(ob_l)
 
 
+func _codex_tier_prefix(tid: String, fallback: String) -> String:
+	if GameData == null:
+		return fallback
+	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var tiers_map: Dictionary = arena_cfg.get("tiers", {}) as Dictionary
+	var arr_v: Variant = tiers_map.get(tid, null)
+	if arr_v is Array and not (arr_v as Array).is_empty():
+		var parts: PackedStringArray = PackedStringArray()
+		for item_v: Variant in (arr_v as Array):
+			if item_v is Dictionary:
+				parts.append("(%d)" % int((item_v as Dictionary).get("required", 2)))
+		if not parts.is_empty():
+			return "/".join(parts)
+	return fallback
+
+
 func _open_ranking_modal() -> void:
 	var vb: VBoxContainer = _make_modal_shell("ĐƯỜNG DANH VỌNG & BẢNG XẾP HẠNG CAO THỦ", Vector2(860.0, 540.0))
 
-	var wins: int = int(Session.save_data.get("wins", 0)) if Session != null else 0
-	var my_trophies: int = int(Session.save_data.get("rankPoints", 1212 + wins * 28)) if Session != null else 1212
+	var my_trophies: int = 1212
+	if Session != null:
+		var sp_r: Dictionary = Session.get_starter_profile()
+		var mr_r: Dictionary = Session.get_match_rewards_config()
+		var wins: int = int(Session.save_data.get("wins", 0))
+		var losses: int = int(Session.save_data.get("losses", 0))
+		var win_rp_r: int = int((mr_r["win"] as Dictionary).get("rankPoints", 28))
+		var loss_rp_r: int = int((mr_r["loss"] as Dictionary).get("rankPoints", 16))
+		my_trophies = maxi(0, int(Session.save_data.get("rankPoints", int(sp_r.get("rankPoints", 1212)) + wins * win_rp_r - losses * loss_rp_r)))
 	var my_name: String = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
 
-	# Top Trophy Road Tier Strip (Đồng -> Bạc -> Vàng -> Kim Cương -> Cao Thủ -> Thách Đấu)
+	# Top Trophy Road Tier Strip (unified 8 tiers from Session.get_rank_tiers())
 	var road_panel: PanelContainer = PanelContainer.new()
 	road_panel.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#241B38"), Color("#EAC165"), 2, 10, 12, 10))
 	vb.add_child(road_panel)
@@ -1820,35 +1883,31 @@ func _open_ranking_modal() -> void:
 	road_vb.add_child(road_title)
 
 	var tiers_hb: HBoxContainer = HBoxContainer.new()
-	tiers_hb.add_theme_constant_override("separation", 8)
+	tiers_hb.add_theme_constant_override("separation", 5)
 	road_vb.add_child(tiers_hb)
 
-	var leagues: Array[Array] = [
-		["Đồng", 0, "#B45309"],
-		["Bạc", 400, "#94A3B8"],
-		["Vàng", 800, "#FACC15"],
-		["Kim Cương", 1050, "#38BDF8"],
-		["Cao Thủ I", 1200, "#A855F7"],
-		["Thách Đấu", 1600, "#F97316"],
-	]
-	for lg: Array in leagues:
-		var reached: bool = my_trophies >= int(lg[1])
-		var lcol: Color = Color(str(lg[2]))
+	var leagues: Array = Session.get_rank_tiers() if Session != null else []
+	for lg_v: Variant in leagues:
+		var lg: Dictionary = lg_v as Dictionary
+		var min_pts: int = int(lg.get("minPoints", 0))
+		var reached: bool = my_trophies >= min_pts
+		var lcol: Color = Color(str(lg.get("color", "#A855F7")))
 		var lp: PanelContainer = PanelContainer.new()
 		lp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#362A52") if reached else Color("#181326"), lcol if reached else Color("#475569"), 2, 8, 6, 6))
+		lp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#362A52") if reached else Color("#181326"), lcol if reached else Color("#475569"), 2, 8, 4, 6))
 		tiers_hb.add_child(lp)
 		var lvb: VBoxContainer = VBoxContainer.new()
 		lvb.alignment = BoxContainer.ALIGNMENT_CENTER
 		lp.add_child(lvb)
 		var ln: Label = Label.new()
-		ln.text = ("✓ " if reached else "") + str(lg[0])
+		ln.text = ("✓ " if reached else "") + str(lg.get("name", ""))
+		ln.clip_text = true
 		ln.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ln.add_theme_font_size_override("font_size", 12)
+		ln.add_theme_font_size_override("font_size", 11)
 		ln.add_theme_color_override("font_color", lcol.lightened(0.25) if reached else Color("#94A3B8"))
 		lvb.add_child(ln)
 		var lt: Label = Label.new()
-		lt.text = "%d 🏆" % int(lg[1])
+		lt.text = "%d 🏆" % min_pts
 		lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lt.add_theme_font_size_override("font_size", 11)
 		lt.add_theme_color_override("font_color", Color("#FEF08A") if reached else Color("#64748B"))

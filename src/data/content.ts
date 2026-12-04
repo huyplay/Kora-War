@@ -6,7 +6,7 @@ import type { Hero } from './types';
 import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
 import { defaultPresentation, validatePresentation, type PresentationConfig } from './presentation';
-import { defaultMeta, validateMeta, type MetaConfig } from './meta';
+import { defaultMeta, upgradeMeta, validateMeta, type MetaConfig } from './meta';
 import {
   defaultAudio,
   SOUND_CUES,
@@ -128,7 +128,7 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
   }
   c.communication ??= defaultCommunication();
   c.presentation ??= defaultPresentation();
-  c.meta ??= defaultMeta();
+  c.meta = upgradeMeta(c.meta);
   if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {
     const def = defaultContent();
     for (const hero of def.heroes) if (!c.heroes.some((h) => h.id === hero.id)) c.heroes.push(hero);

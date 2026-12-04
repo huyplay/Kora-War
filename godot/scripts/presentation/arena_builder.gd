@@ -534,6 +534,8 @@ func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bo
 	_spell_disc.scale = Vector3(radius, 1.0, radius)
 	_spell_disc_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.26)
 
+	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+	var placed_labels: Array[Dictionary] = []
 	for i: int in range(_spell_target_rings.size()):
 		if i < targets.size():
 			var td: Dictionary = targets[i] as Dictionary
@@ -591,10 +593,41 @@ func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bo
 					y_h = 2.75
 
 				if txt != "":
+					var has_nl: bool = txt.contains("\n")
+					var cand_pos: Vector3 = Vector3(tpos.x, y_h, tpos.z)
+					if cam != null:
+						for _step: int in range(6):
+							var sp: Vector2 = cam.unproject_position(cand_pos)
+							var collides: bool = false
+							for prev: Dictionary in placed_labels:
+								var ox: float = float(prev.get("sx", 0.0))
+								var oy: float = float(prev.get("sy", 0.0))
+								var req_dy: float = 38.0 if (has_nl or bool(prev.get("has_nl", false))) else 28.0
+								if absf(sp.x - ox) < 118.0 and absf(sp.y - oy) < req_dy:
+									collides = true
+									break
+							if not collides:
+								break
+							cand_pos.y += 0.45
+						var final_sp: Vector2 = cam.unproject_position(cand_pos)
+						placed_labels.append({ "sx": final_sp.x, "sy": final_sp.y, "has_nl": has_nl })
+					else:
+						for _step: int in range(6):
+							var collides: bool = false
+							for prev_w: Dictionary in placed_labels:
+								var pw: Vector3 = prev_w.get("world", Vector3.ZERO) as Vector3
+								if absf(cand_pos.x - pw.x) < 3.0 and absf(cand_pos.z - pw.z) < 2.8 and absf(cand_pos.y - pw.y) < 0.95:
+									collides = true
+									break
+							if not collides:
+								break
+							cand_pos.y += 1.05
+						placed_labels.append({ "world": cand_pos, "has_nl": has_nl })
+
 					plbl.visible = true
 					plbl.text = txt
 					plbl.modulate = lcol
-					plbl.position = Vector3(tpos.x, y_h, tpos.z)
+					plbl.position = cand_pos
 					var pill_n: MeshInstance3D = plbl.get_node_or_null("PillBg") as MeshInstance3D
 					if pill_n != null and pill_n.mesh is QuadMesh:
 						var lines: PackedStringArray = txt.split("\n")

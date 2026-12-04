@@ -2,7 +2,7 @@ import type { ContentConfig } from './content';
 import { defaultArena, gameplayOf } from './gameplay/defaults';
 import { communicationOf } from './communication';
 import { presentationOf } from './presentation';
-import { metaOf } from './meta';
+import { metaOf, upgradeMeta } from './meta';
 
 /** Schema upgrades are pure data transforms; module code never comes from the database. */
 export interface RuleModuleDefinition {
@@ -31,7 +31,14 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   define('items', 'Vật phẩm cửa hàng'),
   define('communication', 'Emoji và chat nhanh'),
   define('presentation', 'Đội hình hiển thị'),
-  define('meta', 'Phần thưởng, rương, rèn thẻ, nhiệm vụ & chiến dịch'),
+  Object.freeze({
+    id: 'meta',
+    name: 'Phần thưởng, rương, rèn thẻ, nhiệm vụ, hạng & chiến dịch',
+    schemaVersion: 2,
+    migrations: Object.freeze({
+      1: (data: unknown) => upgradeMeta(data),
+    }),
+  }),
   Object.freeze({
     id: 'arena',
     name: 'Arena v2: sao, liên kết trên sân, draft, nhịp độ & phép',

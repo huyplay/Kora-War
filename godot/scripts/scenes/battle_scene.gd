@@ -151,7 +151,7 @@ func _setup_qa_scenario(scen: String) -> void:
 	if scen in ["battle-boss", "battle-nightmare", "battle-daily", "battle-boss-vfx"]:
 		_setup_qa_campaign_showcase(scen)
 		return
-	if scen in ["battle-spells", "battle-spells-support", "battle-x2", "battle-spell-preview", "battle-heal-preview"]:
+	if scen in ["battle-spells", "battle-spells-support", "battle-spells-tactical", "battle-x2", "battle-spell-preview", "battle-heal-preview"]:
 		_setup_qa_v14_showcase(scen)
 		return
 	var p_deck: Array = GameData.default_arena_deck.duplicate()
@@ -465,6 +465,36 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 		controller.sandbox_cast_spell(0, "shield", 1, -2.2)
 		# Step 7 ticks (0.35s): past shield (0.25s) and heal (0.30s)
 		for _sp_t2: int in range(7):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		controller.sync_views(1.0)
+	elif scen == "battle-spells-tactical":
+		for _st_t: int in range(40):
+			if sim.phase != "playing":
+				break
+			sim.step()
+			controller.track_tick_telemetry()
+			controller._consume_events()
+			controller._sync_spell_zones()
+		# Lane 0 (wind): sweeping crescent wall; Lane 1 (haste): forward chevrons; Lane 2 (weaken): crossed curse chains
+		controller.sandbox_spawn_hero(0, "solan", 2, 0, -1.8)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 0, 1.4)
+		controller.sandbox_spawn_hero(1, "lyra", 1, 0, 2.5)
+		controller.sandbox_spawn_hero(0, "ezran", 2, 1, -3.2)
+		controller.sandbox_spawn_hero(0, "kira", 2, 1, -2.0)
+		controller.sandbox_spawn_hero(1, "brann", 2, 1, 3.0)
+		controller.sandbox_spawn_hero(0, "kael", 2, 2, -1.6)
+		controller.sandbox_spawn_hero(1, "brann", 2, 2, 2.0)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 2, 3.1)
+		controller.sandbox_cast_spell(0, "wind", 0, 1.6)
+		controller.sandbox_cast_spell(0, "haste", 1, -2.6)
+		controller.sandbox_cast_spell(0, "weaken", 2, 2.4)
+		# Step 9 ticks (0.45s): past wind (0.25s), haste (0.25s), and weaken (0.40s)
+		for _sp_t5: int in range(9):
 			if sim.phase != "playing":
 				break
 			sim.step()

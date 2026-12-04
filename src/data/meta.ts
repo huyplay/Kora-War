@@ -82,7 +82,30 @@ export interface ForgeDealDef {
   goldCost: number;
   xpGain: number;
 }
+export interface RankTierDef {
+  id: string;
+  name: string;
+  minPoints: number;
+  color: string;
+}
+export interface EventMilestoneDef {
+  iconKey: string;
+  label: string;
+  highlight: boolean;
+}
 export interface MetaConfig {
+  starterProfile: {
+    gold: number;
+    gems: number;
+    xp: number;
+    rankPoints: number;
+  };
+  castleLevel: {
+    baseLevel: number;
+    xpPerLevel: number;
+    maxLevel: number;
+  };
+  rankTiers: RankTierDef[];
   matchRewards: {
     win: MatchRewardBundle;
     loss: MatchRewardBundle;
@@ -91,12 +114,20 @@ export interface MetaConfig {
     initialUnlockSeconds: [number, number, number];
     resetUnlockSeconds: [number, number, number];
     readyOpenGems: number;
+    victoryCrowns: number;
+    cardBonusCopies: [number, number, number];
     speedup: {
       secondsPerGem: number;
       minGems: number;
       maxGems: number;
     };
     openReward: RewardBundle;
+  };
+  events: {
+    title: string;
+    subtitle: string;
+    resetLabel: string;
+    milestones: EventMilestoneDef[];
   };
   forge: {
     maxLevel: number;
@@ -165,6 +196,18 @@ const QUEST_STAT_KEYS: readonly QuestStatKey[] = [
 
 export function defaultMeta(): MetaConfig {
   return {
+    starterProfile: { gold: 7320, gems: 455, xp: 2040, rankPoints: 1212 },
+    castleLevel: { baseLevel: 5, xpPerLevel: 3000, maxLevel: 15 },
+    rankTiers: [
+      { id: 'bronze', name: 'Đồng', minPoints: 0, color: '#B45309' },
+      { id: 'silver', name: 'Bạc', minPoints: 200, color: '#94A3B8' },
+      { id: 'gold', name: 'Vàng', minPoints: 400, color: '#FACC15' },
+      { id: 'platinum', name: 'Bạch Kim', minPoints: 600, color: '#2DD4BF' },
+      { id: 'diamond', name: 'Kim Cương', minPoints: 800, color: '#38BDF8' },
+      { id: 'master', name: 'Tinh Anh', minPoints: 1000, color: '#C084FC' },
+      { id: 'grandmaster', name: 'Cao Thủ', minPoints: 1200, color: '#A855F7' },
+      { id: 'challenger', name: 'Thách Đấu', minPoints: 1500, color: '#F43F5E' },
+    ],
     matchRewards: {
       win: { gold: 150, gems: 15, xp: 120, rankPoints: 28 },
       loss: { gold: 45, gems: 0, xp: 40, rankPoints: 16 },
@@ -173,12 +216,28 @@ export function defaultMeta(): MetaConfig {
       initialUnlockSeconds: [6852, 10800, 14400],
       resetUnlockSeconds: [7200, 10800, 14400],
       readyOpenGems: 24,
+      victoryCrowns: 8,
+      cardBonusCopies: [2, 3, 1],
       speedup: {
         secondsPerGem: 600,
         minGems: 1,
         maxGems: 24,
       },
       openReward: { gold: 120, gems: 15, xp: 80 },
+    },
+    events: {
+      title: 'PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA',
+      subtitle: 'Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!',
+      resetLabel: 'CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p',
+      milestones: [
+        { iconKey: 'silver', label: '1x', highlight: true },
+        { iconKey: 'gold', label: '1x', highlight: false },
+        { iconKey: 'card', label: '86x', highlight: false },
+        { iconKey: 'card_gold', label: '11x', highlight: false },
+        { iconKey: 'coin', label: '550x', highlight: false },
+        { iconKey: 'card_epic', label: '2x', highlight: false },
+        { iconKey: 'magic', label: 'Chọn', highlight: false },
+      ],
     },
     forge: {
       maxLevel: 20,
@@ -760,8 +819,34 @@ export function defaultMeta(): MetaConfig {
   };
 }
 
+/** Non-destructively backfill missing v17 fields onto older v16 MetaConfig objects. */
+export function upgradeMeta(raw: unknown): MetaConfig {
+  const def = defaultMeta();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = structuredClone(raw) as Partial<MetaConfig>;
+  const rChests = (r.chests && typeof r.chests === 'object' ? r.chests : {}) as Partial<MetaConfig['chests']>;
+  const rStarter =
+    r.starterProfile && typeof r.starterProfile === 'object' ? r.starterProfile : undefined;
+  const rCastle = r.castleLevel && typeof r.castleLevel === 'object' ? r.castleLevel : undefined;
+  const rEvents = r.events && typeof r.events === 'object' ? r.events : undefined;
+  return {
+    ...def,
+    ...r,
+    starterProfile: rStarter ? { ...def.starterProfile, ...rStarter } : def.starterProfile,
+    castleLevel: rCastle ? { ...def.castleLevel, ...rCastle } : def.castleLevel,
+    rankTiers: r.rankTiers ?? def.rankTiers,
+    chests: {
+      ...def.chests,
+      ...rChests,
+      victoryCrowns: rChests.victoryCrowns ?? def.chests.victoryCrowns,
+      cardBonusCopies: rChests.cardBonusCopies ?? def.chests.cardBonusCopies,
+    },
+    events: rEvents ? { ...def.events, ...rEvents } : def.events,
+  };
+}
+
 export function metaOf(content: { meta?: MetaConfig }): MetaConfig {
-  return content.meta ?? defaultMeta();
+  return content.meta ? upgradeMeta(content.meta) : defaultMeta();
 }
 
 export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
@@ -807,7 +892,49 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
 
   const arenaGameplay: GameplayConfig = { ...gameplay, deck: defaultGameplay().deck };
 
-  obj(m, '', ['matchRewards', 'chests', 'forge', 'deckPresets', 'quests', 'campaign']);
+  obj(m, '', [
+    'starterProfile',
+    'castleLevel',
+    'rankTiers',
+    'matchRewards',
+    'chests',
+    'events',
+    'forge',
+    'deckPresets',
+    'quests',
+    'campaign',
+  ]);
+
+  // starterProfile
+  obj(m.starterProfile, 'starterProfile', ['gold', 'gems', 'xp', 'rankPoints']);
+  num(m.starterProfile.gold, 'starterProfile.gold', 0, 10000000, true);
+  num(m.starterProfile.gems, 'starterProfile.gems', 0, 10000000, true);
+  num(m.starterProfile.xp, 'starterProfile.xp', 0, 10000000, true);
+  num(m.starterProfile.rankPoints, 'starterProfile.rankPoints', 0, 100000, true);
+
+  // castleLevel
+  obj(m.castleLevel, 'castleLevel', ['baseLevel', 'xpPerLevel', 'maxLevel']);
+  num(m.castleLevel.baseLevel, 'castleLevel.baseLevel', 1, 100, true);
+  num(m.castleLevel.xpPerLevel, 'castleLevel.xpPerLevel', 1, 1000000, true);
+  num(m.castleLevel.maxLevel, 'castleLevel.maxLevel', m.castleLevel.baseLevel, 100, true);
+
+  // rankTiers
+  if (!Array.isArray(m.rankTiers) || m.rankTiers.length < 2 || m.rankTiers.length > 16) fail('rankTiers');
+  const tierIds = new Set<string>();
+  let prevMin = -1;
+  for (let i = 0; i < m.rankTiers.length; i++) {
+    const rt = m.rankTiers[i];
+    obj(rt, `rankTiers[${i}]`, ['id', 'name', 'minPoints', 'color']);
+    str(rt.id, `rankTiers[${i}].id`, 64);
+    if (tierIds.has(rt.id)) fail(`rankTiers[${i}].id`);
+    tierIds.add(rt.id);
+    str(rt.name, `rankTiers[${i}].name`, 80);
+    num(rt.minPoints, `rankTiers[${i}].minPoints`, 0, 100000, true);
+    if (i === 0 && rt.minPoints !== 0) fail('rankTiers[0].minPoints');
+    if (rt.minPoints <= prevMin) fail(`rankTiers[${i}].minPoints`);
+    prevMin = rt.minPoints;
+    if (typeof rt.color !== 'string' || !/^#[a-f\d]{6}$/i.test(rt.color)) fail(`rankTiers[${i}].color`);
+  }
 
   // matchRewards
   obj(m.matchRewards, 'matchRewards', ['win', 'loss']);
@@ -821,18 +948,45 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
   }
 
   // chests
-  obj(m.chests, 'chests', ['initialUnlockSeconds', 'resetUnlockSeconds', 'readyOpenGems', 'speedup', 'openReward']);
+  obj(m.chests, 'chests', [
+    'initialUnlockSeconds',
+    'resetUnlockSeconds',
+    'readyOpenGems',
+    'victoryCrowns',
+    'cardBonusCopies',
+    'speedup',
+    'openReward',
+  ]);
   for (const key of ['initialUnlockSeconds', 'resetUnlockSeconds'] as const) {
     const arr = m.chests[key];
     if (!Array.isArray(arr) || arr.length !== 3) fail(`chests.${key}`);
     for (let i = 0; i < 3; i++) num(arr[i], `chests.${key}[${i}]`, 0, 86400 * 7, true);
   }
   num(m.chests.readyOpenGems, 'chests.readyOpenGems', 0, 10000, true);
+  num(m.chests.victoryCrowns, 'chests.victoryCrowns', 1, 50, true);
+  if (!Array.isArray(m.chests.cardBonusCopies) || m.chests.cardBonusCopies.length !== 3)
+    fail('chests.cardBonusCopies');
+  for (let i = 0; i < 3; i++) num(m.chests.cardBonusCopies[i], `chests.cardBonusCopies[${i}]`, 1, 100, true);
   obj(m.chests.speedup, 'chests.speedup', ['secondsPerGem', 'minGems', 'maxGems']);
   num(m.chests.speedup.secondsPerGem, 'chests.speedup.secondsPerGem', 1, 86400);
   num(m.chests.speedup.minGems, 'chests.speedup.minGems', 0, 10000, true);
   num(m.chests.speedup.maxGems, 'chests.speedup.maxGems', m.chests.speedup.minGems, 10000, true);
   checkRewards(m.chests.openReward, 'chests.openReward');
+
+  // events
+  obj(m.events, 'events', ['title', 'subtitle', 'resetLabel', 'milestones']);
+  str(m.events.title, 'events.title', 200);
+  str(m.events.subtitle, 'events.subtitle', 200);
+  str(m.events.resetLabel, 'events.resetLabel', 200);
+  if (!Array.isArray(m.events.milestones) || m.events.milestones.length < 1 || m.events.milestones.length > 12)
+    fail('events.milestones');
+  for (let i = 0; i < m.events.milestones.length; i++) {
+    const ms = m.events.milestones[i];
+    obj(ms, `events.milestones[${i}]`, ['iconKey', 'label', 'highlight']);
+    str(ms.iconKey, `events.milestones[${i}].iconKey`, 32);
+    str(ms.label, `events.milestones[${i}].label`, 64);
+    if (typeof ms.highlight !== 'boolean') fail(`events.milestones[${i}].highlight`);
+  }
 
   // forge
   obj(m.forge, 'forge', ['maxLevel', 'levelStatGrowth', 'costPerMana', 'costPerLevel', 'xpPerMana', 'dailyDeals']);

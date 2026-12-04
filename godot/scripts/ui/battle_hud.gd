@@ -89,6 +89,9 @@ var _emote_bubble: PanelContainer
 var _emote_bubble_tw: Tween
 var _enemy_emote_bubble: PanelContainer = null
 var _enemy_emote_tw: Tween = null
+var _comm_sent_count: int = 0
+var _last_comm_sent_ms: int = -100000
+var _comm_phrase_map: Dictionary = {}
 
 var _toast_lbl: Label
 var _toast_tw: Tween
@@ -275,6 +278,8 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 
 	_kill_timestamps.clear()
 	_first_blood_announced = false
+	_comm_sent_count = 0
+	_last_comm_sent_ms = -100000
 	_last_pacing_id = ""
 	_last_phase_pill_id = ""
 	_is_double_mana_phase = false
@@ -374,7 +379,8 @@ func _build_top_bar(parent: Control) -> void:
 	p_row1.add_theme_constant_override("separation", 6)
 	p_vb.add_child(p_row1)
 
-	var p_crown: Control = _make_crown_badge(0, 9)
+	var p_lvl: int = _player_castle_level()
+	var p_crown: Control = _make_crown_badge(0, p_lvl)
 	p_row1.add_child(p_crown)
 
 	var p_bar_wrap: Control = Control.new()
@@ -404,7 +410,7 @@ func _build_top_bar(parent: Control) -> void:
 	p_row1.add_child(p_tr_hb)
 	p_tr_hb.add_child(CcDraw.make_trophy_control(Vector2(22.0, 24.0)))
 	var p_trophy: Label = Label.new()
-	var p_tr_num: int = 1280 + (int(Session.save_data.get("wins", 0)) * 28 if Session != null else 0)
+	var p_tr_num: int = int(Session.save_data.get("rankPoints", 1212)) if Session != null else 1212
 	p_trophy.text = str(p_tr_num)
 	p_trophy.add_theme_font_size_override("font_size", 16)
 	p_trophy.add_theme_color_override("font_color", Color("#FEF08A"))
@@ -643,6 +649,7 @@ func _build_bottom_bar(parent: Control) -> void:
 	_chat_btn = Button.new()
 	_chat_btn.flat = true
 	_chat_btn.custom_minimum_size = Vector2(58.0, 52.0)
+	_chat_btn.visible = bool(_comm_config().get("enabled", true))
 	_chat_btn.pressed.connect(_toggle_emote_drawer)
 	_chat_btn.draw.connect(func() -> void:
 		var r: Rect2 = Rect2(Vector2(4, 4), Vector2(50, 38))
@@ -883,9 +890,38 @@ func _build_emote_drawer(parent: Control) -> void:
 	body_hb.add_child(phrases_vb)
 
 	var white_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#F1F5F9"), Color("#0F172A"), Color("#94A3B8"), 2, 6, 8, 6)
-	for pi: int in range(QUICK_PHRASES.size()):
-		var phrase: String = QUICK_PHRASES[pi]
-		var pid: String = QUICK_PHRASE_IDS[pi] if pi < QUICK_PHRASE_IDS.size() else "hello"
+	_comm_phrase_map.clear()
+	var comm_cfg: Dictionary = _comm_config()
+	var phrases_cfg: Array[Dictionary] = []
+	var emojis_cfg: Array[Dictionary] = []
+	var raw_rx: Variant = comm_cfg.get("reactions", [])
+	if raw_rx is Array:
+		for rv: Variant in (raw_rx as Array):
+			if not (rv is Dictionary):
+				continue
+			var rd: Dictionary = rv as Dictionary
+			var r_id: String = str(rd.get("id", ""))
+			var r_kind: String = str(rd.get("kind", "phrase"))
+			var r_lbl: String = str(rd.get("label", r_id))
+			if r_id == "":
+				continue
+			if r_kind == "emoji":
+				emojis_cfg.append({ "id": r_id, "label": r_lbl })
+			else:
+				phrases_cfg.append({ "id": r_id, "label": r_lbl })
+				_comm_phrase_map[r_id] = r_lbl
+	if phrases_cfg.is_empty():
+		for pi: int in range(QUICK_PHRASES.size()):
+			var pid_fb: String = QUICK_PHRASE_IDS[pi] if pi < QUICK_PHRASE_IDS.size() else "hello"
+			phrases_cfg.append({ "id": pid_fb, "label": QUICK_PHRASES[pi] })
+			_comm_phrase_map[pid_fb] = QUICK_PHRASES[pi]
+	if emojis_cfg.is_empty():
+		for pair: Array in EMOTE_FILES:
+			emojis_cfg.append({ "id": str(pair[0]), "label": str(pair[0]) })
+
+	for ph_d: Dictionary in phrases_cfg:
+		var phrase: String = str(ph_d["label"])
+		var pid: String = str(ph_d["id"])
 		var pb: Button = Button.new()
 		pb.text = phrase
 		pb.custom_minimum_size = Vector2(142.0, 48.0)
@@ -899,9 +935,8 @@ func _build_emote_drawer(parent: Control) -> void:
 		var pid_cap: String = pid
 		pb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
-			_pop_emote_bubble(msg_cap, "")
-			if PvpClient != null and PvpClient.is_room_active():
-				PvpClient.send_reaction(pid_cap)
+			if _try_send_comm(pid_cap):
+				_pop_emote_bubble(msg_cap, "")
 		)
 		phrases_vb.add_child(pb)
 
@@ -911,14 +946,15 @@ func _build_emote_drawer(parent: Control) -> void:
 	emote_grid.add_theme_constant_override("v_separation", 8)
 	body_hb.add_child(emote_grid)
 
-	for pair: Array in EMOTE_FILES:
-		var eid: String = str(pair[0])
-		var tex_path: String = str(pair[1])
+	for em_d: Dictionary in emojis_cfg:
+		var eid: String = str(em_d["id"])
+		var elabel: String = str(em_d["label"])
+		var tex_path: String = _emote_texture_for_id(eid)
 		var eb: Button = Button.new()
 		eb.custom_minimum_size = Vector2(82.0, 72.0)
 		eb.add_theme_stylebox_override("normal", white_sb)
 		eb.add_theme_stylebox_override("hover", white_sb)
-		if ResourceLoader.exists(tex_path):
+		if tex_path != "" and ResourceLoader.exists(tex_path):
 			var tr: TextureRect = TextureRect.new()
 			tr.texture = load(tex_path) as Texture2D
 			tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -930,13 +966,18 @@ func _build_emote_drawer(parent: Control) -> void:
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			eb.add_child(tr)
+		else:
+			eb.text = elabel
+			eb.add_theme_color_override("font_color", Color("#09070F"))
+			eb.add_theme_constant_override("outline_size", 0)
+			eb.add_theme_font_size_override("font_size", 24)
 		var p_cap: String = tex_path
+		var l_cap: String = elabel
 		var eid_cap: String = eid
 		eb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
-			_pop_emote_bubble("", p_cap)
-			if PvpClient != null and PvpClient.is_room_active():
-				PvpClient.send_reaction(eid_cap)
+			if _try_send_comm(eid_cap):
+				_pop_emote_bubble(l_cap if p_cap == "" else "", p_cap)
 		)
 		emote_grid.add_child(eb)
 
@@ -984,8 +1025,10 @@ func _on_pvp_reaction_received(side: int, reaction_id: String) -> void:
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_enemy_emote_bubble.add_child(tr)
 	else:
-		var idx: int = QUICK_PHRASE_IDS.find(reaction_id)
-		var txt: String = QUICK_PHRASES[idx] if idx >= 0 else reaction_id
+		var txt: String = str(_comm_phrase_map.get(reaction_id, ""))
+		if txt == "":
+			var idx: int = QUICK_PHRASE_IDS.find(reaction_id)
+			txt = QUICK_PHRASES[idx] if idx >= 0 else reaction_id
 		var l: Label = Label.new()
 		l.text = txt
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -999,9 +1042,10 @@ func _on_pvp_reaction_received(side: int, reaction_id: String) -> void:
 	_enemy_emote_bubble.scale = Vector2(0.3, 0.3)
 	if _enemy_emote_tw != null and _enemy_emote_tw.is_valid():
 		_enemy_emote_tw.kill()
+	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 1.8)))
 	_enemy_emote_tw = create_tween()
 	_enemy_emote_tw.tween_property(_enemy_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_enemy_emote_tw.tween_interval(1.8)
+	_enemy_emote_tw.tween_interval(disp_sec)
 	_enemy_emote_tw.tween_property(_enemy_emote_bubble, "modulate:a", 0.0, 0.35)
 	_enemy_emote_tw.tween_callback(func() -> void: _enemy_emote_bubble.visible = false)
 
@@ -1028,9 +1072,10 @@ func _pop_emote_bubble(txt: String, icon_path: String) -> void:
 	_emote_bubble.scale = Vector2(0.3, 0.3)
 	if _emote_bubble_tw != null:
 		_emote_bubble_tw.kill()
+	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 1.8)))
 	_emote_bubble_tw = create_tween()
 	_emote_bubble_tw.tween_property(_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_emote_bubble_tw.tween_interval(1.6)
+	_emote_bubble_tw.tween_interval(disp_sec)
 	_emote_bubble_tw.tween_property(_emote_bubble, "modulate:a", 0.0, 0.35)
 	_emote_bubble_tw.tween_callback(func() -> void: _emote_bubble.visible = false)
 
@@ -1207,7 +1252,7 @@ func _build_end_overlay() -> void:
 	vb.add_theme_constant_override("separation", 14)
 	cc.add_child(vb)
 
-	_end_shield = CcHeraldicShield.new(true, "+28")
+	_end_shield = CcHeraldicShield.new(true, _match_rp_delta(true))
 	_end_shield.custom_minimum_size = Vector2(480.0, 320.0)
 	vb.add_child(_end_shield)
 
@@ -1352,9 +1397,8 @@ func _on_state_changed() -> void:
 		var charging: bool = (i == whole and cur_mana - float(whole) > 0.35)
 		_mana_gems[i].set_state(i + 1, filled, not filled and not charging)
 
-	# Hand affordability (grayscale shader when unaffordable, lift first affordable card as Castle Crush cue!)
+	# Hand affordability (grayscale shader when unaffordable; lift only while actively dragged)
 	var cd_map: Dictionary = sim.cooldowns[0]
-	var lifted_one: bool = false
 	for i: int in range(_hand_cards.size()):
 		var cv: CardView = _hand_cards[i]
 		if not cv.visible:
@@ -1370,11 +1414,8 @@ func _on_state_changed() -> void:
 			cv.set_cooldown(0.0)
 		var draw_running: bool = (i < _hand_draw_tweens.size() and _hand_draw_tweens[i] != null and _hand_draw_tweens[i].is_valid() and _hand_draw_tweens[i].is_running())
 		if not draw_running:
-			if ok_mana and not on_cd and not lifted_one and (card_drag == null or card_drag._dragging_card == null):
-				cv.set_selected_lift(true)
-				lifted_one = true
-			elif card_drag == null or card_drag._dragging_card != cv:
-				cv.set_selected_lift(false)
+			var is_active: bool = (card_drag != null and card_drag._dragging_card == cv)
+			cv.set_selected_lift(is_active)
 
 	_refresh_hand_merge_hints()
 
@@ -1726,19 +1767,19 @@ static func format_spell_summary(res: Dictionary) -> Dictionary:
 
 	if heal_tot > 0 or spell_id == "heal":
 		if targets_cnt <= 0:
-			return { "text": "0 đồng minh trong vùng", "tone": "emerald" }
+			return { "text": "⚠ 0 đồng minh trong vùng", "tone": "amber" }
 		if heal_tot > 0:
 			return { "text": "%d đồng minh · Hồi +%d" % [targets_cnt, heal_tot], "tone": "emerald" }
 		return { "text": "%d đồng minh trong vùng" % targets_cnt, "tone": "emerald" }
 	if shield_tot > 0 or spell_id == "shield":
 		if targets_cnt <= 0:
-			return { "text": "0 đồng minh trong vùng", "tone": "cyan" }
+			return { "text": "⚠ 0 đồng minh trong vùng", "tone": "amber" }
 		if shield_tot > 0:
 			return { "text": "%d đồng minh · Khiên +%d" % [targets_cnt, shield_tot], "tone": "cyan" }
 		return { "text": "%d đồng minh trong vùng" % targets_cnt, "tone": "cyan" }
 
 	if targets_cnt <= 0 and struct_dmg <= 0:
-		return { "text": "0 mục tiêu trong vùng", "tone": "gold" }
+		return { "text": "⚠ 0 mục tiêu trong vùng", "tone": "amber" }
 	var parts: Array[String] = []
 	if targets_cnt > 0:
 		parts.append("%d mục tiêu" % targets_cnt)
@@ -1772,7 +1813,12 @@ static func update_spell_summary_chip(panel: PanelContainer, lbl: Label, res: Di
 		return
 	var fmt: Dictionary = format_spell_summary(res)
 	var tone: String = str(fmt.get("tone", "gold"))
-	lbl.text = str(fmt.get("text", ""))
+	var chip_txt: String = str(fmt.get("text", ""))
+	if chip_txt.begins_with("0 mục tiêu") or chip_txt.begins_with("0 đồng minh"):
+		if not chip_txt.begins_with("⚠ "):
+			chip_txt = "⚠ " + chip_txt
+		tone = "amber"
+	lbl.text = chip_txt
 	var bg_col: Color = Color("#181228F2")
 	var bd_col: Color = Color("#FACC15")
 	var sh_col: Color = Color("#451A03")
@@ -1787,6 +1833,11 @@ static func update_spell_summary_chip(panel: PanelContainer, lbl: Label, res: Di
 		bd_col = Color("#38BDF8")
 		sh_col = Color("#0C4A6E")
 		tx_col = Color("#E0F2FE")
+	elif tone == "amber":
+		bg_col = Color("#241908F2")
+		bd_col = Color("#F59E0B")
+		sh_col = Color("#78350F")
+		tx_col = Color("#FDE047")
 	elif tone == "crimson":
 		bg_col = Color("#2A0E14F2")
 		bd_col = Color("#EF4444")
@@ -1797,7 +1848,7 @@ static func update_spell_summary_chip(panel: PanelContainer, lbl: Label, res: Di
 	panel.add_theme_stylebox_override("panel", sb)
 
 
-## Displays a static spell preview summary chip above screen_pos for QA screenshot capture.
+## Displays a static spell preview summary chip cleanly below the AoE ground disc (or high above if near bottom hand) for QA screenshot capture.
 func qa_show_spell_preview_summary(res: Dictionary, screen_pos: Vector2) -> void:
 	if _qa_spell_chip == null or not is_instance_valid(_qa_spell_chip):
 		var built: Dictionary = create_spell_summary_chip()
@@ -1811,7 +1862,22 @@ func qa_show_spell_preview_summary(res: Dictionary, screen_pos: Vector2) -> void
 	var chip_sz: Vector2 = _qa_spell_chip.get_combined_minimum_size()
 	var vp_sz: Vector2 = get_viewport_rect().size
 	var cx: float = clampf(screen_pos.x - chip_sz.x * 0.5, 12.0, maxf(12.0, vp_sz.x - chip_sz.x - 12.0))
-	var cy: float = clampf(screen_pos.y - chip_sz.y - 44.0, 12.0, maxf(12.0, vp_sz.y - chip_sz.y - 12.0))
+
+	var summary: Dictionary = res.get("summary", {}) as Dictionary
+	var raw_targets: Variant = res.get("targets", [])
+	var fallback_cnt: int = (raw_targets as Array).size() if raw_targets is Array else 0
+	var targets_cnt: int = int(summary.get("targets", fallback_cnt))
+	var struct_dmg: int = int(summary.get("structure_dmg", 0))
+
+	var cy: float
+	if targets_cnt > 0 or struct_dmg > 0:
+		var hand_limit_y: float = (_bottom_bar.get_global_rect().position.y - 10.0) if (_bottom_bar != null and _bottom_bar.size.y > 1.0) else (vp_sz.y - 188.0)
+		var aoe_below_off: float = maxf(46.0, vp_sz.y * 0.25)
+		cy = screen_pos.y + aoe_below_off
+		if cy + chip_sz.y > hand_limit_y:
+			cy = clampf(screen_pos.y - chip_sz.y - maxf(96.0, vp_sz.y * 0.14), 68.0, maxf(68.0, hand_limit_y - chip_sz.y))
+	else:
+		cy = clampf(screen_pos.y - chip_sz.y - 44.0, 12.0, maxf(12.0, vp_sz.y - chip_sz.y - 12.0))
 	_qa_spell_chip.position = Vector2(cx, cy)
 
 
@@ -3280,7 +3346,7 @@ func _on_match_ended(win_side: int) -> void:
 	if _is_live_combat_for_announce():
 		AudioBus.announce("victory" if win_side == 0 else "defeat")
 	_end_overlay.visible = true
-	_end_shield.set_outcome(win_side == 0, "+28" if win_side == 0 else "-24")
+	_end_shield.set_outcome(win_side == 0, _match_rp_delta(win_side == 0))
 	_end_shield.pivot_offset = Vector2(240.0, 160.0)
 	_end_shield.scale = Vector2(1.35, 1.35)
 	var tw: Tween = create_tween()
@@ -3312,3 +3378,62 @@ func _apply_safe_area() -> void:
 	_safe_margin.add_theme_constant_override("margin_top", pad_t)
 	_safe_margin.add_theme_constant_override("margin_right", pad_r)
 	_safe_margin.add_theme_constant_override("margin_bottom", pad_b)
+
+
+static func _comm_config() -> Dictionary:
+	if GameData != null and GameData.content.get("communication", null) is Dictionary:
+		return GameData.content["communication"] as Dictionary
+	return {
+		"enabled": true,
+		"cooldownSeconds": 2.0,
+		"displaySeconds": 1.8,
+		"maxPerMatch": 12,
+		"reactions": [],
+	}
+
+
+static func _emote_texture_for_id(eid: String) -> String:
+	for pair: Array in EMOTE_FILES:
+		if str(pair[0]) == eid:
+			return str(pair[1])
+	return ""
+
+
+func _try_send_comm(reaction_id: String) -> bool:
+	var cfg: Dictionary = _comm_config()
+	if not bool(cfg.get("enabled", true)):
+		return false
+	var max_per_match: int = int(cfg.get("maxPerMatch", 12))
+	if max_per_match > 0 and _comm_sent_count >= max_per_match:
+		show_toast("Đã đạt giới hạn biểu cảm trận này!")
+		return false
+	var cd_ms: int = int(round(maxf(0.0, float(cfg.get("cooldownSeconds", 2.0))) * 1000.0))
+	var now_ms: int = Time.get_ticks_msec()
+	if cd_ms > 0 and now_ms - _last_comm_sent_ms < cd_ms:
+		show_toast("Đợi một chút trước khi gửi tiếp!")
+		return false
+	_comm_sent_count += 1
+	_last_comm_sent_ms = now_ms
+	if PvpClient != null and PvpClient.is_room_active():
+		PvpClient.send_reaction(reaction_id)
+	return true
+
+
+static func _player_castle_level() -> int:
+	var p_xp: int = int(Session.save_data.get("xp", 2040)) if Session != null else 2040
+	var meta_d: Dictionary = GameData.meta() if GameData != null else {}
+	var lvl_cfg_var: Variant = meta_d.get("castleLevel", meta_d.get("playerLevel", {}))
+	var lvl_cfg: Dictionary = lvl_cfg_var as Dictionary if lvl_cfg_var is Dictionary else {}
+	var base_lv: int = int(lvl_cfg.get("base", 5))
+	var xp_per_lv: int = maxi(1, int(lvl_cfg.get("xpPerLevel", 3000)))
+	var max_lv: int = maxi(1, int(lvl_cfg.get("maxLevel", 20)))
+	return clampi(base_lv + int(p_xp / xp_per_lv), 1, max_lv)
+
+
+static func _match_rp_delta(won: bool) -> String:
+	var mr: Dictionary = (GameData.meta().get("matchRewards", {}) as Dictionary) if GameData != null else {}
+	var win_r: Dictionary = mr.get("win", {}) as Dictionary
+	var loss_r: Dictionary = mr.get("loss", {}) as Dictionary
+	if won:
+		return "+%d" % int(win_r.get("rankPoints", 28))
+	return "-%d" % int(loss_r.get("rankPoints", 16))

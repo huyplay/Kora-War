@@ -45,20 +45,21 @@ func default_save() -> Dictionary:
 	var slot_2: Array = (presets[2]["cards"] as Array).duplicate() if presets.size() > 2 else fallback_deck.duplicate()
 	var chest_cfg: Dictionary = get_chests_config()
 	var init_chests: Array = (chest_cfg.get("initialUnlockSeconds", [6852, 10800, 14400]) as Array).duplicate()
+	var sp: Dictionary = get_starter_profile()
 	return {
 		"version": SAVE_VERSION,
 		"playerName": "Chiến Tướng",
 		"deck": fallback_deck.duplicate(),
 		"deckSlots": [fallback_deck.duplicate(), slot_1, slot_2],
 		"activeDeckSlot": 0,
-		"rankPoints": 1212,
+		"rankPoints": int(sp["rankPoints"]),
 		"chestUnlockRemainingSec": init_chests,
 		"wins": 0,
 		"losses": 0,
 		"highestStar": 1,
-		"gold": 7320,
-		"gems": 455,
-		"xp": 2040,
+		"gold": int(sp["gold"]),
+		"gems": int(sp["gems"]),
+		"xp": int(sp["xp"]),
 		"cardLevels": {},
 		"matchHistory": [],
 		"pvpToken": "",
@@ -142,9 +143,12 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	out["wins"] = maxi(0, int(raw.get("wins", 0)))
 	out["losses"] = maxi(0, int(raw.get("losses", 0)))
 	if raw.has("rankPoints"):
-		out["rankPoints"] = maxi(0, int(raw.get("rankPoints", 1212)))
+		out["rankPoints"] = maxi(0, int(raw.get("rankPoints", out["rankPoints"])))
 	else:
-		out["rankPoints"] = maxi(0, 1212 + int(out["wins"]) * 28 - int(out["losses"]) * 16)
+		var mr_mig: Dictionary = get_match_rewards_config()
+		var win_rp_mig: int = int((mr_mig["win"] as Dictionary).get("rankPoints", 28))
+		var loss_rp_mig: int = int((mr_mig["loss"] as Dictionary).get("rankPoints", 16))
+		out["rankPoints"] = maxi(0, int(out["rankPoints"]) + int(out["wins"]) * win_rp_mig - int(out["losses"]) * loss_rp_mig)
 	if raw.get("chestUnlockRemainingSec", null) is Array:
 		var raw_ch: Array = raw["chestUnlockRemainingSec"] as Array
 		var def_ch: Array = out["chestUnlockRemainingSec"] as Array
@@ -308,6 +312,139 @@ func _meta_dict() -> Dictionary:
 	return GameData.meta() if GameData != null else {}
 
 
+func get_starter_profile() -> Dictionary:
+	var raw_sp: Variant = _meta_dict().get("starterProfile", null)
+	var sp: Dictionary = (raw_sp as Dictionary) if raw_sp is Dictionary else {}
+	return {
+		"gold": maxi(0, int(sp.get("gold", 7320))),
+		"gems": maxi(0, int(sp.get("gems", 455))),
+		"xp": maxi(0, int(sp.get("xp", 2040))),
+		"rankPoints": maxi(0, int(sp.get("rankPoints", 1212))),
+	}
+
+
+func get_castle_level_config() -> Dictionary:
+	var raw_cl: Variant = _meta_dict().get("castleLevel", null)
+	var cl: Dictionary = (raw_cl as Dictionary) if raw_cl is Dictionary else {}
+	return {
+		"baseLevel": maxi(1, int(cl.get("baseLevel", 5))),
+		"xpPerLevel": maxi(1, int(cl.get("xpPerLevel", 3000))),
+		"maxLevel": maxi(1, int(cl.get("maxLevel", 15))),
+	}
+
+
+func get_castle_level(xp_val: int = -1) -> int:
+	var cfg: Dictionary = get_castle_level_config()
+	var total_xp: int = xp_val if xp_val >= 0 else maxi(0, int(save_data.get("xp", get_starter_profile()["xp"])))
+	return clampi(int(cfg["baseLevel"]) + total_xp / maxi(1, int(cfg["xpPerLevel"])), 1, int(cfg["maxLevel"]))
+
+
+func get_rank_tiers() -> Array:
+	var raw_rt: Variant = _meta_dict().get("rankTiers", null)
+	var src: Array = (raw_rt as Array) if (raw_rt is Array and not (raw_rt as Array).is_empty()) else [
+		{ "id": "bronze", "name": "Đồng", "minPoints": 0, "color": "#B45309" },
+		{ "id": "silver", "name": "Bạc", "minPoints": 200, "color": "#94A3B8" },
+		{ "id": "gold", "name": "Vàng", "minPoints": 400, "color": "#FACC15" },
+		{ "id": "platinum", "name": "Bạch Kim", "minPoints": 600, "color": "#2DD4BF" },
+		{ "id": "diamond", "name": "Kim Cương", "minPoints": 800, "color": "#38BDF8" },
+		{ "id": "master", "name": "Tinh Anh", "minPoints": 1000, "color": "#C084FC" },
+		{ "id": "grandmaster", "name": "Cao Thủ", "minPoints": 1200, "color": "#A855F7" },
+		{ "id": "challenger", "name": "Thách Đấu", "minPoints": 1500, "color": "#F43F5E" },
+	]
+	var items: Array[Dictionary] = []
+	for t_var: Variant in src:
+		if t_var is Dictionary:
+			var td: Dictionary = t_var as Dictionary
+			items.append({
+				"id": str(td.get("id", "")),
+				"name": str(td.get("name", "")),
+				"minPoints": int(td.get("minPoints", td.get("min", 0))),
+				"maxPoints": int(td.get("maxPoints", td.get("max", -1))),
+				"color": str(td.get("color", "#A855F7")),
+			})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["minPoints"]) < int(b["minPoints"])
+	)
+	var out: Array = []
+	for i: int in range(items.size()):
+		var entry: Dictionary = items[i]
+		if int(entry["maxPoints"]) <= int(entry["minPoints"]):
+			if i + 1 < items.size():
+				entry["maxPoints"] = int(items[i + 1]["minPoints"])
+			else:
+				entry["maxPoints"] = maxi(2000, int(entry["minPoints"]) + 500)
+		out.append(entry)
+	return out
+
+
+func get_rank_tier_for_points(pts: int = -1) -> Dictionary:
+	var tiers: Array = get_rank_tiers()
+	if tiers.is_empty():
+		return { "id": "grandmaster", "name": "Cao Thủ", "minPoints": 1200, "maxPoints": 1500, "color": "#A855F7" }
+	var p: int = pts if pts >= 0 else maxi(0, int(save_data.get("rankPoints", get_starter_profile()["rankPoints"])))
+	var chosen: Dictionary = tiers[0] as Dictionary
+	for t_var: Variant in tiers:
+		var td: Dictionary = t_var as Dictionary
+		if p >= int(td.get("minPoints", 0)):
+			chosen = td
+	return chosen.duplicate(true)
+
+
+func get_match_rewards_config() -> Dictionary:
+	var raw_mr: Variant = _meta_dict().get("matchRewards", null)
+	var mr: Dictionary = (raw_mr as Dictionary) if raw_mr is Dictionary else {}
+	var w_raw: Variant = mr.get("win", null)
+	var w: Dictionary = (w_raw as Dictionary) if w_raw is Dictionary else {}
+	var l_raw: Variant = mr.get("loss", null)
+	var l: Dictionary = (l_raw as Dictionary) if l_raw is Dictionary else {}
+	return {
+		"win": {
+			"gold": maxi(0, int(w.get("gold", 150))),
+			"gems": maxi(0, int(w.get("gems", 15))),
+			"xp": maxi(0, int(w.get("xp", 120))),
+			"rankPoints": maxi(0, int(w.get("rankPoints", 28))),
+		},
+		"loss": {
+			"gold": maxi(0, int(l.get("gold", 45))),
+			"gems": maxi(0, int(l.get("gems", 0))),
+			"xp": maxi(0, int(l.get("xp", 40))),
+			"rankPoints": maxi(0, int(l.get("rankPoints", 16))),
+		},
+	}
+
+
+func get_events_config() -> Dictionary:
+	var raw_ev: Variant = _meta_dict().get("events", null)
+	var ev: Dictionary = (raw_ev as Dictionary) if raw_ev is Dictionary else {}
+	var milestones: Array = []
+	var raw_ms: Variant = ev.get("milestones", null)
+	if raw_ms is Array and not (raw_ms as Array).is_empty():
+		for m_var: Variant in (raw_ms as Array):
+			if m_var is Dictionary:
+				var md: Dictionary = m_var as Dictionary
+				milestones.append({
+					"iconKey": str(md.get("iconKey", "silver")),
+					"label": str(md.get("label", "1x")),
+					"highlight": bool(md.get("highlight", false)),
+				})
+	if milestones.is_empty():
+		milestones = [
+			{ "iconKey": "silver", "label": "1x", "highlight": true },
+			{ "iconKey": "gold", "label": "1x", "highlight": false },
+			{ "iconKey": "card", "label": "86x", "highlight": false },
+			{ "iconKey": "card_gold", "label": "11x", "highlight": false },
+			{ "iconKey": "coin", "label": "550x", "highlight": false },
+			{ "iconKey": "card_epic", "label": "2x", "highlight": false },
+			{ "iconKey": "magic", "label": "Chọn", "highlight": false },
+		]
+	return {
+		"title": str(ev.get("title", "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA")),
+		"subtitle": str(ev.get("subtitle", "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!")),
+		"resetLabel": str(ev.get("resetLabel", "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p")),
+		"milestones": milestones,
+	}
+
+
 func get_chests_config() -> Dictionary:
 	var raw_ch: Variant = _meta_dict().get("chests", null)
 	var ch: Dictionary = (raw_ch as Dictionary) if raw_ch is Dictionary else {}
@@ -317,6 +454,9 @@ func get_chests_config() -> Dictionary:
 	var reset_arr: Array = [7200, 10800, 14400]
 	if ch.get("resetUnlockSeconds", null) is Array and (ch["resetUnlockSeconds"] as Array).size() >= 3:
 		reset_arr = (ch["resetUnlockSeconds"] as Array).duplicate()
+	var copies_arr: Array = [2, 3, 1]
+	if ch.get("cardBonusCopies", null) is Array and not (ch["cardBonusCopies"] as Array).is_empty():
+		copies_arr = (ch["cardBonusCopies"] as Array).duplicate()
 	var sp_raw: Variant = ch.get("speedup", null)
 	var sp: Dictionary = (sp_raw as Dictionary) if sp_raw is Dictionary else {}
 	var rew_raw: Variant = ch.get("openReward", null)
@@ -325,6 +465,8 @@ func get_chests_config() -> Dictionary:
 		"initialUnlockSeconds": init_arr,
 		"resetUnlockSeconds": reset_arr,
 		"readyOpenGems": maxi(0, int(ch.get("readyOpenGems", 24))),
+		"victoryCrowns": maxi(1, int(ch.get("victoryCrowns", 8))),
+		"cardBonusCopies": copies_arr,
 		"speedup": {
 			"secondsPerGem": maxi(1, int(sp.get("secondsPerGem", 600))),
 			"minGems": maxi(1, int(sp.get("minGems", 1))),
@@ -459,24 +601,22 @@ func record_match_result(
 	unlocked_tiers: Array,
 	hero_breakdown: Array = [],
 ) -> void:
-	var mr_raw: Variant = _meta_dict().get("matchRewards", null)
-	var mr: Dictionary = (mr_raw as Dictionary) if mr_raw is Dictionary else {}
+	var mr: Dictionary = get_match_rewards_config()
+	var sp: Dictionary = get_starter_profile()
 	if winner_side == 0:
-		var win_r_raw: Variant = mr.get("win", null)
-		var win_r: Dictionary = (win_r_raw as Dictionary) if win_r_raw is Dictionary else {}
+		var win_r: Dictionary = mr["win"] as Dictionary
 		save_data["wins"] = int(save_data.get("wins", 0)) + 1
-		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) + int(win_r.get("rankPoints", 28)))
-		save_data["gold"] = int(save_data.get("gold", 7320)) + int(win_r.get("gold", 150))
-		save_data["gems"] = int(save_data.get("gems", 455)) + int(win_r.get("gems", 15))
-		save_data["xp"] = int(save_data.get("xp", 2040)) + int(win_r.get("xp", 120))
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", int(sp["rankPoints"]))) + int(win_r.get("rankPoints", 28)))
+		save_data["gold"] = int(save_data.get("gold", int(sp["gold"]))) + int(win_r.get("gold", 150))
+		save_data["gems"] = int(save_data.get("gems", int(sp["gems"]))) + int(win_r.get("gems", 15))
+		save_data["xp"] = int(save_data.get("xp", int(sp["xp"]))) + int(win_r.get("xp", 120))
 	else:
-		var loss_r_raw: Variant = mr.get("loss", null)
-		var loss_r: Dictionary = (loss_r_raw as Dictionary) if loss_r_raw is Dictionary else {}
+		var loss_r: Dictionary = mr["loss"] as Dictionary
 		save_data["losses"] = int(save_data.get("losses", 0)) + 1
-		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", 1212)) - int(loss_r.get("rankPoints", 16)))
-		save_data["gold"] = int(save_data.get("gold", 7320)) + int(loss_r.get("gold", 45))
-		save_data["gems"] = int(save_data.get("gems", 455)) + int(loss_r.get("gems", 0))
-		save_data["xp"] = int(save_data.get("xp", 2040)) + int(loss_r.get("xp", 40))
+		save_data["rankPoints"] = maxi(0, int(save_data.get("rankPoints", int(sp["rankPoints"]))) - int(loss_r.get("rankPoints", 16)))
+		save_data["gold"] = int(save_data.get("gold", int(sp["gold"]))) + int(loss_r.get("gold", 45))
+		save_data["gems"] = int(save_data.get("gems", int(sp["gems"]))) + int(loss_r.get("gems", 0))
+		save_data["xp"] = int(save_data.get("xp", int(sp["xp"]))) + int(loss_r.get("xp", 40))
 	save_data["highestStar"] = maxi(int(save_data.get("highestStar", 1)), highest_star)
 	var q_st: Dictionary = _ensure_quest_stats()
 	q_st["matchesPlayed"] = int(q_st.get("matchesPlayed", 0)) + 1

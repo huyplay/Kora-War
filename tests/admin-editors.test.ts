@@ -85,10 +85,34 @@ test('studio sections and renderStudioPage wire Meta & Chiến dịch cleanly', 
 test('metaEditor renders every MetaConfig field, preserves 10-stage note and fixed daily modifier IDs, and escapes HTML', () => {
   const c = defaultContent();
   c.meta!.quests[0].title = '<script>alert(1)</script>';
+  c.meta!.rankTiers[0].name = '<img src=x onerror=alert(2)>';
+  c.meta!.events.title = '<b>Sự kiện</b>';
+  c.meta!.events.milestones[0].label = '<svg onload=alert(3)>';
   const html = metaEditor(c);
 
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!html.includes('<img src=x onerror=alert(2)>'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(2)&gt;'));
+  assert.ok(!html.includes('<b>Sự kiện</b>'));
+  assert.ok(html.includes('&lt;b&gt;Sự kiện&lt;/b&gt;'));
+  assert.ok(!html.includes('<svg onload=alert(3)>'));
+  assert.ok(html.includes('&lt;svg onload=alert(3)&gt;'));
+
+  // 0. starterProfile, castleLevel, rankTiers
+  for (const k of ['gold', 'gems', 'xp', 'rankPoints']) {
+    assert.ok(html.includes(`data-path="meta.starterProfile.${k}"`));
+  }
+  for (const k of ['baseLevel', 'xpPerLevel', 'maxLevel']) {
+    assert.ok(html.includes(`data-path="meta.castleLevel.${k}"`));
+  }
+  assert.ok(html.includes('data-meta-rank-add'));
+  assert.ok(html.includes('data-meta-rank-remove="0"'));
+  for (let i = 0; i < c.meta!.rankTiers.length; i++) {
+    for (const k of ['id', 'name', 'minPoints', 'color']) {
+      assert.ok(html.includes(`data-path="meta.rankTiers.${i}.${k}"`), `missing rankTiers ${i}.${k}`);
+    }
+  }
 
   // 1. matchRewards
   for (const outcome of ['win', 'loss'] as const) {
@@ -97,17 +121,31 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
     }
   }
 
-  // 2. chests
+  // 2. chests (including v2 victoryCrowns & cardBonusCopies)
   for (let i = 0; i < 3; i++) {
     assert.ok(html.includes(`data-path="meta.chests.initialUnlockSeconds.${i}"`));
     assert.ok(html.includes(`data-path="meta.chests.resetUnlockSeconds.${i}"`));
+    assert.ok(html.includes(`data-path="meta.chests.cardBonusCopies.${i}"`));
   }
   assert.ok(html.includes('data-path="meta.chests.readyOpenGems"'));
+  assert.ok(html.includes('data-path="meta.chests.victoryCrowns"'));
   for (const k of ['secondsPerGem', 'minGems', 'maxGems']) {
     assert.ok(html.includes(`data-path="meta.chests.speedup.${k}"`));
   }
   for (const k of ['gold', 'gems', 'xp']) {
     assert.ok(html.includes(`data-path="meta.chests.openReward.${k}"`));
+  }
+
+  // 2b. events & milestones
+  for (const k of ['title', 'subtitle', 'resetLabel']) {
+    assert.ok(html.includes(`data-path="meta.events.${k}"`));
+  }
+  assert.ok(html.includes('data-meta-milestone-add'));
+  assert.ok(html.includes('data-meta-milestone-remove="0"'));
+  for (let i = 0; i < c.meta!.events.milestones.length; i++) {
+    assert.ok(html.includes(`data-path="meta.events.milestones.${i}.iconKey"`));
+    assert.ok(html.includes(`data-path="meta.events.milestones.${i}.label"`));
+    assert.ok(html.includes(`data-bool="meta.events.milestones.${i}.highlight"`));
   }
 
   // 3. forge

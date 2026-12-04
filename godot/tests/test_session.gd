@@ -268,8 +268,16 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	var meta_mut: Dictionary = meta_backup.duplicate(true)
 	(meta_mut["matchRewards"]["win"] as Dictionary)["gold"] = 333
 	(meta_mut["chests"] as Dictionary)["readyOpenGems"] = 19
+	(meta_mut["chests"] as Dictionary)["victoryCrowns"] = 12
+	(meta_mut["chests"] as Dictionary)["cardBonusCopies"] = [4, 5, 2]
 	(meta_mut["forge"] as Dictionary)["costPerMana"] = 450
 	(meta_mut["campaign"] as Dictionary)["repeatRewardRatio"] = 0.5
+	meta_mut["castleLevel"] = { "baseLevel": 10, "xpPerLevel": 1000, "maxLevel": 20 }
+	meta_mut["rankTiers"] = [
+		{ "id": "bronze", "name": "Khởi Đầu", "minPoints": 0, "color": "#B45309" },
+		{ "id": "legend", "name": "Huyền Thoại", "minPoints": 900, "color": "#F43F5E" },
+	]
+	(meta_mut["events"] as Dictionary)["title"] = "SỰ KIỆN TÙY CHỈNH"
 	var mut_quests: Array = meta_mut["quests"] as Array
 	if not mut_quests.is_empty():
 		(mut_quests[5] as Dictionary)["category"] = "achievement"
@@ -279,7 +287,16 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	sess.call("record_match_result", 0, [{ "damage": 900.0 }], 2, "solan", 900.0, [])
 	t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), g_pre_mr + 333, "meta: matchRewards.win.gold dynamically awards 333 gold")
 	t.assert_eq(int((sess.call("get_chests_config") as Dictionary).get("readyOpenGems", 0)), 19, "meta: chests.readyOpenGems reflects 19")
+	t.assert_eq(int((sess.call("get_chests_config") as Dictionary).get("victoryCrowns", 0)), 12, "meta: chests.victoryCrowns reflects 12")
+	var dyn_copies: Array = (sess.call("get_chests_config") as Dictionary).get("cardBonusCopies", []) as Array
+	t.assert_eq(int(dyn_copies[0]), 4, "meta: chests.cardBonusCopies reflects [4, 5, 2]")
 	t.assert_eq(int((sess.call("get_forge_config") as Dictionary).get("costPerMana", 0)), 450, "meta: forge.costPerMana reflects 450")
+	t.assert_eq(int(sess.call("get_castle_level", 2500)), 12, "meta: get_castle_level computes 10 + 2500/1000 == 12")
+	t.assert_eq(int(sess.call("get_castle_level", 99999)), 20, "meta: get_castle_level clamps to maxLevel 20")
+	var dyn_tier: Dictionary = sess.call("get_rank_tier_for_points", 950) as Dictionary
+	t.assert_eq(str(dyn_tier.get("name", "")), "Huyền Thoại", "meta: get_rank_tier_for_points resolves dynamic tier")
+	var dyn_ev: Dictionary = sess.call("get_events_config") as Dictionary
+	t.assert_eq(str(dyn_ev.get("title", "")), "SỰ KIỆN TÙY CHỈNH", "meta: get_events_config reflects dynamic title")
 	var dyn_q: Array = sess.call("get_quests_catalog") as Array
 	t.assert_eq(str((dyn_q[5] as Dictionary).get("category", "")), "achieve", "meta: quests normalizes 'achievement' -> 'achieve'")
 	sess.call("start_campaign_stage", 0, "normal")

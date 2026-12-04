@@ -192,7 +192,9 @@ func _build_ui() -> void:
 	right_vb.add_theme_constant_override("separation", 4)
 	right_panel.add_child(right_vb)
 
-	_deck_ribbon = CcRibbonHeader.new("Bộ Bài Ra Trận (14/14)", "gold")
+	var gp_init: Dictionary = GameData.content.get("gameplay", {}) as Dictionary if GameData != null else {}
+	var deck_size_init: int = maxi(1, int((gp_init.get("deck", {}) as Dictionary).get("size", 14)))
+	_deck_ribbon = CcRibbonHeader.new("Bộ Bài Ra Trận (%d/%d)" % [deck_size_init, deck_size_init], "gold")
 	right_vb.add_child(_deck_ribbon)
 
 	# Meta Preset Bar (3 curated 14-card meta decks + ÁP DỤNG META)
@@ -209,11 +211,13 @@ func _build_ui() -> void:
 	meta_vb.add_child(meta_tabs_hb)
 
 	_meta_btns.clear()
-	var short_names: Array[String] = ["Bình Minh", "Lôi Đình", "Hư Không"]
 	for m_idx: int in range(_meta_presets.size()):
 		var p_dict: Dictionary = _meta_presets[m_idx]
-		var s_title: String = short_names[m_idx] if m_idx < short_names.size() else str(p_dict.get("name", "Meta"))
+		var s_title: String = str(p_dict.get("name", "")).strip_edges()
+		if s_title == "":
+			s_title = "Preset %d" % (m_idx + 1)
 		var mb: CcBevelButton = CcBevelButton.new(s_title, "stone", 6.0)
+		mb.clip_text = true
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mb.custom_minimum_size = Vector2(0.0, 26.0)
 		mb.add_theme_font_size_override("font_size", 11)
@@ -408,12 +412,14 @@ func _refresh_all() -> void:
 	var err: String = DrawDeck.deck_error(_cards, gp, GameData.heroes_by_id, true)
 	var ok: bool = (err == "")
 
+	var deck_cfg: Dictionary = gp.get("deck", {}) as Dictionary
+	var deck_size: int = maxi(1, int(deck_cfg.get("size", 14)))
 	var active_slot: int = Session.get_active_deck_slot() if Session != null else 0
 	if _deck_ribbon != null:
-		_deck_ribbon.title_text = "Bộ Bài %d (%d/14)" % [active_slot + 1, _cards.size()]
+		_deck_ribbon.title_text = "Bộ Bài %d (%d/%d)" % [active_slot + 1, _cards.size(), deck_size]
 		_deck_ribbon.queue_redraw()
 	if _header != null:
-		_header.refresh_from_session("BỘ BÀI %d (%d/14)" % [active_slot + 1, _cards.size()])
+		_header.refresh_from_session("BỘ BÀI %d (%d/%d)" % [active_slot + 1, _cards.size(), deck_size])
 	if _mana_lbl != null:
 		_mana_lbl.text = "⚡ Mana TB: %.1f" % _compute_avg_mana(_cards)
 	_update_slot_and_meta_ui()
@@ -510,10 +516,14 @@ func _refresh_all() -> void:
 		if not DrawDeck.is_spell_id(cid):
 			unique_heroes.append(cid)
 	var syn: Dictionary = SynergySystem.deck_traits(unique_heroes, GameData.heroes_by_id)
+	var arena_cfg_s: Dictionary = gp.get("arena", {}) as Dictionary
+	var tiers_cfg: Dictionary = arena_cfg_s.get("tiers", {}) as Dictionary
+	var syn_cfg: Dictionary = gp.get("synergies", {}) as Dictionary
 	for k_var: Variant in syn.keys():
 		var tid: String = str(k_var)
 		var cnt: int = int(syn[tid])
-		if cnt < 2:
+		var min_req: int = _synergy_min_required(tid, tiers_cfg, syn_cfg)
+		if cnt < min_req:
 			continue
 		var is_org: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_org else GameData.traits_roles.get(tid, {})) as Dictionary
@@ -526,6 +536,21 @@ func _refresh_all() -> void:
 		l.add_theme_font_size_override("font_size", 13)
 		l.add_theme_color_override("font_color", t_col)
 		p.add_child(l)
+
+
+func _synergy_min_required(tid: String, tiers_cfg: Dictionary, syn_cfg: Dictionary) -> int:
+	var t_var: Variant = tiers_cfg.get(tid, null)
+	if t_var is Array and not (t_var as Array).is_empty():
+		var min_v: int = 999
+		for entry_v: Variant in (t_var as Array):
+			if entry_v is Dictionary:
+				min_v = mini(min_v, maxi(1, int((entry_v as Dictionary).get("required", 2))))
+		if min_v < 999:
+			return min_v
+	var s_var: Variant = syn_cfg.get(tid, null)
+	if s_var is Dictionary:
+		return maxi(1, int((s_var as Dictionary).get("required", 2)))
+	return 2
 
 
 func _spell_short_summary(sp: Dictionary) -> String:

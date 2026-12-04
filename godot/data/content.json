@@ -2149,6 +2149,67 @@
     }
   },
   "meta": {
+    "starterProfile": {
+      "gold": 7320,
+      "gems": 455,
+      "xp": 2040,
+      "rankPoints": 1212
+    },
+    "castleLevel": {
+      "baseLevel": 5,
+      "xpPerLevel": 3000,
+      "maxLevel": 15
+    },
+    "rankTiers": [
+      {
+        "id": "bronze",
+        "name": "Đồng",
+        "minPoints": 0,
+        "color": "#B45309"
+      },
+      {
+        "id": "silver",
+        "name": "Bạc",
+        "minPoints": 200,
+        "color": "#94A3B8"
+      },
+      {
+        "id": "gold",
+        "name": "Vàng",
+        "minPoints": 400,
+        "color": "#FACC15"
+      },
+      {
+        "id": "platinum",
+        "name": "Bạch Kim",
+        "minPoints": 600,
+        "color": "#2DD4BF"
+      },
+      {
+        "id": "diamond",
+        "name": "Kim Cương",
+        "minPoints": 800,
+        "color": "#38BDF8"
+      },
+      {
+        "id": "master",
+        "name": "Tinh Anh",
+        "minPoints": 1000,
+        "color": "#C084FC"
+      },
+      {
+        "id": "grandmaster",
+        "name": "Cao Thủ",
+        "minPoints": 1200,
+        "color": "#A855F7"
+      },
+      {
+        "id": "challenger",
+        "name": "Thách Đấu",
+        "minPoints": 1500,
+        "color": "#F43F5E"
+      }
+    ],
     "matchRewards": {
       "win": {
         "gold": 150,
@@ -2175,6 +2236,12 @@
         14400
       ],
       "readyOpenGems": 24,
+      "victoryCrowns": 8,
+      "cardBonusCopies": [
+        2,
+        3,
+        1
+      ],
       "speedup": {
         "secondsPerGem": 600,
         "minGems": 1,
@@ -2185,6 +2252,48 @@
         "gems": 15,
         "xp": 80
       }
+    },
+    "events": {
+      "title": "PHẦN THƯỞNG TUẦN · ĐẤU TRƯỜNG ELYNDRA",
+      "subtitle": "Cấm 2 tướng khắc chế · Chọn Snake 5 tướng chủ lực · Ghép sao 3★!",
+      "resetLabel": "CHẾ ĐỘ HÔM NAY · Đổi mới sau: 04g 33p",
+      "milestones": [
+        {
+          "iconKey": "silver",
+          "label": "1x",
+          "highlight": true
+        },
+        {
+          "iconKey": "gold",
+          "label": "1x",
+          "highlight": false
+        },
+        {
+          "iconKey": "card",
+          "label": "86x",
+          "highlight": false
+        },
+        {
+          "iconKey": "card_gold",
+          "label": "11x",
+          "highlight": false
+        },
+        {
+          "iconKey": "coin",
+          "label": "550x",
+          "highlight": false
+        },
+        {
+          "iconKey": "card_epic",
+          "label": "2x",
+          "highlight": false
+        },
+        {
+          "iconKey": "magic",
+          "label": "Chọn",
+          "highlight": false
+        }
+      ]
     },
     "forge": {
       "maxLevel": 20,
@@ -2933,6 +3042,264 @@
       }
     }
   },
+  "communication": {
+    "enabled": true,
+    "cooldownSeconds": 2,
+    "displaySeconds": 4,
+    "maxPerMatch": 120,
+    "reactions": [
+      {
+        "id": "hello",
+        "kind": "phrase",
+        "text": "Xin chào!",
+        "label": "Xin chào!",
+        "enabled": true
+      },
+      {
+        "id": "luck",
+        "kind": "phrase",
+        "text": "Chúc may mắn!",
+        "label": "Chúc may mắn!",
+        "enabled": true
+      },
+      {
+        "id": "thanks",
+        "kind": "phrase",
+        "text": "Cảm ơn!",
+        "label": "Cảm ơn!",
+        "enabled": true
+      },
+      {
+        "id": "oops",
+        "kind": "phrase",
+        "text": "Ôi, nhầm rồi!",
+        "label": "Ôi, nhầm rồi!",
+        "enabled": true
+      },
+      {
+        "id": "well-played",
+        "kind": "phrase",
+        "text": "Hay lắm!",
+        "label": "Hay lắm!",
+        "enabled": true
+      },
+      {
+        "id": "good-game",
+        "kind": "phrase",
+        "text": "Trận đấu hay!",
+        "label": "Trận đấu hay!",
+        "enabled": true
+      },
+      {
+        "id": "happy",
+        "kind": "emoji",
+        "text": "😄",
+        "label": "Vui vẻ",
+        "enabled": true
+      },
+      {
+        "id": "cheer",
+        "kind": "emoji",
+        "text": "🥳",
+        "label": "Cổ vũ",
+        "enabled": true
+      },
+      {
+        "id": "wow",
+        "kind": "emoji",
+        "text": "😮",
+        "label": "Bất ngờ",
+        "enabled": true
+      },
+      {
+        "id": "cry",
+        "kind": "emoji",
+        "text": "😭",
+        "label": "Buồn quá",
+        "enabled": true
+      },
+      {
+        "id": "laugh",
+        "kind": "emoji",
+        "text": "😂",
+        "label": "Cười",
+        "enabled": true
+      },
+      {
+        "id": "respect",
+        "kind": "emoji",
+        "text": "👏",
+        "label": "Tán thưởng",
+        "enabled": true
+      },
+      {
+        "id": "fire",
+        "kind": "emoji",
+        "text": "🔥",
+        "label": "Bùng cháy",
+        "enabled": true
+      },
+      {
+        "id": "heart",
+        "kind": "emoji",
+        "text": "💙",
+        "label": "Yêu thích",
+        "enabled": true
+      }
+    ]
+  },
+  "presentation": {
+    "formation": {
+      "enabled": true,
+      "radius": 0.6,
+      "laneRows": 3,
+      "spacing": 0.12,
+      "smoothing": 14,
+      "modelScale": 0.88
+    }
+  },
+  "items": [
+    {
+      "id": "shard-solan",
+      "name": "Mảnh Solan",
+      "price": 40,
+      "heroId": "solan",
+      "copies": 2
+    },
+    {
+      "id": "shard-aurelia",
+      "name": "Mảnh Aurelia",
+      "price": 40,
+      "heroId": "aurelia",
+      "copies": 2
+    },
+    {
+      "id": "shard-lyra",
+      "name": "Mảnh Lyra",
+      "price": 40,
+      "heroId": "lyra",
+      "copies": 2
+    },
+    {
+      "id": "shard-brann",
+      "name": "Mảnh Brann",
+      "price": 40,
+      "heroId": "brann",
+      "copies": 2
+    },
+    {
+      "id": "shard-nyx",
+      "name": "Mảnh Nyx",
+      "price": 40,
+      "heroId": "nyx",
+      "copies": 2
+    },
+    {
+      "id": "shard-vesper",
+      "name": "Mảnh Vesper",
+      "price": 40,
+      "heroId": "vesper",
+      "copies": 2
+    },
+    {
+      "id": "shard-kael",
+      "name": "Mảnh Kael",
+      "price": 40,
+      "heroId": "kael",
+      "copies": 2
+    },
+    {
+      "id": "shard-mira",
+      "name": "Mảnh Mira",
+      "price": 40,
+      "heroId": "mira",
+      "copies": 2
+    },
+    {
+      "id": "shard-raiko",
+      "name": "Mảnh Raiko",
+      "price": 40,
+      "heroId": "raiko",
+      "copies": 2
+    },
+    {
+      "id": "shard-orin",
+      "name": "Mảnh Orin",
+      "price": 40,
+      "heroId": "orin",
+      "copies": 2
+    },
+    {
+      "id": "shard-seren",
+      "name": "Mảnh Seren",
+      "price": 40,
+      "heroId": "seren",
+      "copies": 2
+    },
+    {
+      "id": "shard-ezran",
+      "name": "Mảnh Ezran",
+      "price": 40,
+      "heroId": "ezran",
+      "copies": 2
+    },
+    {
+      "id": "shard-faelynn",
+      "name": "Mảnh Faelynn",
+      "price": 40,
+      "heroId": "faelynn",
+      "copies": 2
+    },
+    {
+      "id": "shard-kira",
+      "name": "Mảnh Kira",
+      "price": 40,
+      "heroId": "kira",
+      "copies": 2
+    },
+    {
+      "id": "shard-zhar",
+      "name": "Mảnh Zhar",
+      "price": 40,
+      "heroId": "zhar",
+      "copies": 2
+    },
+    {
+      "id": "shard-vael",
+      "name": "Mảnh Vael",
+      "price": 40,
+      "heroId": "vael",
+      "copies": 2
+    },
+    {
+      "id": "shard-isolde",
+      "name": "Mảnh Isolde",
+      "price": 40,
+      "heroId": "isolde",
+      "copies": 2
+    },
+    {
+      "id": "shard-bjorn",
+      "name": "Mảnh Bjorn",
+      "price": 40,
+      "heroId": "bjorn",
+      "copies": 2
+    },
+    {
+      "id": "shard-zephyr",
+      "name": "Mảnh Zephyr",
+      "price": 40,
+      "heroId": "zephyr",
+      "copies": 2
+    },
+    {
+      "id": "shard-lumi",
+      "name": "Mảnh Lumi",
+      "price": 40,
+      "heroId": "lumi",
+      "copies": 2
+    }
+  ],
   "vfx": {
     "ally": "#7ddcff",
     "enemy": "#ffa075",

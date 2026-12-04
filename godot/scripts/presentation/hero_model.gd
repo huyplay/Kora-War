@@ -89,8 +89,11 @@ func _process(delta: float) -> void:
 	_crown_t += delta
 	if _crown_piv != null and is_instance_valid(_crown_piv):
 		_update_crown_base_y()
-		_crown_piv.rotation.y = _crown_t * 2.2
+		_crown_piv.rotation.y = sin(_crown_t * 1.25) * 0.14
 		_crown_piv.position.y = _crown_base_y + sin(_crown_t * 3.0) * 0.04
+		var ring_piv: Node3D = _crown_piv.get_node_or_null("CrownHaloRing") as Node3D
+		if ring_piv != null and is_instance_valid(ring_piv):
+			ring_piv.rotation.y = -_crown_t * 1.35
 	if _gold_feet_ring != null and is_instance_valid(_gold_feet_ring):
 		_gold_feet_ring.rotation.y = -_crown_t * 1.4
 
@@ -295,32 +298,63 @@ func _build_star_crown() -> void:
 	gold_mat.albedo_color = Color("#FEF08A")
 	gold_mat.emission_enabled = true
 	gold_mat.emission = Color("#FACC15")
-	gold_mat.emission_energy_multiplier = 2.4
-	gold_mat.metallic = 0.6
-	gold_mat.roughness = 0.2
+	gold_mat.emission_energy_multiplier = 2.5
+	gold_mat.metallic = 0.72
+	gold_mat.roughness = 0.16
+
+	var rim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rim_mat.albedo_color = Color("#FDE047")
+	rim_mat.emission_enabled = true
+	rim_mat.emission = Color("#F59E0B")
+	rim_mat.emission_energy_multiplier = 1.9
+	rim_mat.metallic = 0.6
+	rim_mat.roughness = 0.22
+
+	var ring_piv: Node3D = Node3D.new()
+	ring_piv.name = "CrownHaloRing"
+	_crown_piv.add_child(ring_piv)
 
 	var halo: MeshInstance3D = MeshInstance3D.new()
 	var halo_tm: TorusMesh = TorusMesh.new()
-	halo_tm.inner_radius = 0.30
-	halo_tm.outer_radius = 0.34
+	halo_tm.inner_radius = 0.27
+	halo_tm.outer_radius = 0.32
 	halo_tm.rings = 24
 	halo_tm.ring_segments = 6
 	halo.mesh = halo_tm
 	halo.scale = Vector3(1.0, 0.22, 1.0)
-	halo.material_override = gold_mat
-	_crown_piv.add_child(halo)
+	halo.material_override = rim_mat
+	ring_piv.add_child(halo)
 
+	var stud_mesh: SphereMesh = SphereMesh.new()
+	stud_mesh.radial_segments = 4
+	stud_mesh.rings = 2
+	stud_mesh.radius = 0.042
+	stud_mesh.height = 0.095
+	for si: int in range(4):
+		var sang: float = float(si) * (TAU / 4.0) + PI * 0.25
+		var stud: MeshInstance3D = MeshInstance3D.new()
+		stud.mesh = stud_mesh
+		stud.position = Vector3(cos(sang) * 0.31, 0.01, sin(sang) * 0.31)
+		stud.rotation = Vector3(0.0, -sang, 0.25)
+		stud.material_override = rim_mat
+		ring_piv.add_child(stud)
+
+	# Regal 3-prism crown arc facing front (+Z): center sovereign prism +0.08m higher & 1.22x larger
 	var gem_mesh: SphereMesh = SphereMesh.new()
 	gem_mesh.radial_segments = 4
 	gem_mesh.rings = 2
 	gem_mesh.radius = 0.085
-	gem_mesh.height = 0.21
-	for i: int in range(4):
-		var ang: float = float(i) * (TAU / 4.0)
+	gem_mesh.height = 0.22
+	var arc_angles: Array[float] = [-0.66, 0.0, 0.66]
+	for ai: int in range(arc_angles.size()):
+		var theta: float = arc_angles[ai]
+		var is_center: bool = (ai == 1)
 		var gem: MeshInstance3D = MeshInstance3D.new()
 		gem.mesh = gem_mesh
-		gem.position = Vector3(cos(ang) * 0.36, 0.02, sin(ang) * 0.36)
-		gem.rotation = Vector3(0.0, -ang, 0.22)
+		var arc_r: float = 0.29
+		gem.position = Vector3(sin(theta) * arc_r, 0.10 if is_center else 0.02, cos(theta) * arc_r)
+		gem.rotation = Vector3(0.16, theta * 0.45, -sin(theta) * 0.34)
+		gem.scale = Vector3.ONE * (1.22 if is_center else 1.0)
 		gem.material_override = gold_mat
 		_crown_piv.add_child(gem)
 

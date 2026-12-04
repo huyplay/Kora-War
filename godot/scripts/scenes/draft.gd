@@ -392,7 +392,7 @@ func _on_hero_tapped(cv: CardView) -> void:
 		if _is_online_draft and draft.ban_submitted[0]:
 			_show_toast("Đã khóa lượt cấm, đang chờ đối thủ.")
 			return
-		var max_bans: int = int((draft.arena.get("draft", {}) as Dictionary).get("bansPerSide", 2))
+		var max_bans: int = _max_bans_per_side()
 		if _selected_bans.has(hid):
 			_selected_bans.erase(hid)
 		elif _selected_bans.size() < max_bans:
@@ -460,7 +460,7 @@ func lock_bans() -> void:
 		return
 	var ai_bans: Array[String] = DraftState.ai_draft_bans(
 		GameData.content,
-		int((draft.arena.get("draft", {}) as Dictionary).get("bansPerSide", 2)),
+		_max_bans_per_side(),
 		rng.next_float,
 	)
 	draft.submit_bans(0, _selected_bans)
@@ -475,7 +475,7 @@ func lock_bans() -> void:
 
 func quick_finish() -> void:
 	if draft.phase == "ban":
-		var max_b: int = int((draft.arena.get("draft", {}) as Dictionary).get("bansPerSide", 2))
+		var max_b: int = _max_bans_per_side()
 		if _selected_bans.is_empty():
 			_selected_bans = DraftState.ai_draft_bans(GameData.content, max_b, rng.next_float)
 		lock_bans()
@@ -530,9 +530,10 @@ func _refresh_ui() -> void:
 			_phase_ribbon.title_text = "ĐÃ KHÓA CẤM — ĐANG CHỜ ĐỐI THỦ…"
 			_action_btn.visible = false
 		else:
-			_phase_ribbon.title_text = "GIAI ĐOẠN CẤM TƯỚNG — CHỌN TỐI ĐA 2"
+			var max_b_ui: int = _max_bans_per_side()
+			_phase_ribbon.title_text = "GIAI ĐOẠN CẤM TƯỚNG — CHỌN TỐI ĐA %d" % max_b_ui
 			_action_btn.visible = true
-			_action_btn.text = "KHÓA CẤM (%d/2)" % _selected_bans.size()
+			_action_btn.text = "KHÓA CẤM (%d/%d)" % [_selected_bans.size(), max_b_ui]
 			_action_btn.configure("purple")
 		_phase_ribbon.style_kind = "crimson"
 		_phase_ribbon.queue_redraw()
@@ -618,7 +619,8 @@ func _fill_ban_badges(hb: HBoxContainer, bans: Array) -> void:
 	ban_lbl.add_theme_font_size_override("font_size", 11)
 	ban_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
 	hb.add_child(ban_lbl)
-	for i: int in range(2):
+	var ban_slots: int = clampi(_max_bans_per_side(), 1, 5)
+	for i: int in range(ban_slots):
 		var slot: PanelContainer = PanelContainer.new()
 		slot.custom_minimum_size = Vector2(32.0, 32.0)
 		slot.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#1A1020"), Color("#EF4444") if i < bans.size() else Color("#475569"), 2, 5, 2, 2))
@@ -663,10 +665,15 @@ func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
 			if k != "":
 				counts[k] = int(counts.get(k, 0)) + 1
 	var shown: int = 0
+	var tiers_map: Dictionary = draft.arena.get("tiers", {}) as Dictionary
 	for tid_v: Variant in counts.keys():
 		var tid: String = str(tid_v)
 		var cnt: int = int(counts[tid])
-		if cnt < 2 or shown >= 3:
+		var min_req: int = 2
+		var t_list: Variant = tiers_map.get(tid, null)
+		if t_list is Array and not (t_list as Array).is_empty() and (t_list as Array)[0] is Dictionary:
+			min_req = maxi(1, int(((t_list as Array)[0] as Dictionary).get("required", 2)))
+		if cnt < min_req or shown >= 3:
 			continue
 		shown += 1
 		var is_orig: bool = GameData.traits_origins.has(tid)
@@ -680,6 +687,13 @@ func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
 		l.add_theme_font_size_override("font_size", 10)
 		l.add_theme_color_override("font_color", t_col.lightened(0.25))
 		pill_p.add_child(l)
+
+
+func _max_bans_per_side() -> int:
+	if draft == null:
+		return 2
+	var dc: Dictionary = draft.arena.get("draft", {}) as Dictionary
+	return maxi(1, int(dc.get("bans", dc.get("bansPerSide", 2))))
 
 
 func _fill_side_slots(box: VBoxContainer, picks: Array, side_idx: int) -> void:

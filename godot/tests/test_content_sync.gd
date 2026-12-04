@@ -13,7 +13,7 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	var base: Dictionary = (gd.get("content") as Dictionary).duplicate(true)
 	t.assert_true(not base.is_empty(), "content_sync: bundled content loaded")
 
-	# 1. Valid remote merge overrides allowed keys and preserves bundled-only keys (traits, decks)
+	# 1. Valid remote merge overrides allowed keys (including communication, items, presentation, vfx, map) and preserves bundled-only keys (traits, decks)
 	var valid_remote: Dictionary = {
 		"rules": (base["rules"] as Dictionary).duplicate(true),
 		"heroes": (base["heroes"] as Array).duplicate(true),
@@ -21,13 +21,21 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		"gameplay": (base["gameplay"] as Dictionary).duplicate(true),
 		"meta": (base["meta"] as Dictionary).duplicate(true),
 		"economy": (base["economy"] as Dictionary).duplicate(true),
-		"items": [],
+		"items": (base.get("items", []) as Array).duplicate(true),
+		"communication": (base.get("communication", {}) as Dictionary).duplicate(true),
+		"presentation": (base.get("presentation", {}) as Dictionary).duplicate(true),
+		"vfx": (base.get("vfx", {}) as Dictionary).duplicate(true),
+		"map": (base.get("map", {}) as Dictionary).duplicate(true),
 		"traits": { "bogus": true },
 	}
 	((valid_remote["meta"] as Dictionary)["matchRewards"] as Dictionary)["win"]["gold"] = 777
+	(valid_remote["economy"] as Dictionary)["winGold"] = 999
+	(valid_remote["communication"] as Dictionary)["cooldownSeconds"] = 3.5
 	var merged: Dictionary = gd_script.call("merge_remote_content", base, valid_remote) as Dictionary
 	t.assert_true(not merged.is_empty(), "content_sync: valid merge succeeds")
 	t.assert_eq(int(((merged["meta"] as Dictionary)["matchRewards"] as Dictionary)["win"]["gold"]), 777, "content_sync: meta win gold overridden")
+	t.assert_eq(int((merged["economy"] as Dictionary)["winGold"]), 999, "content_sync: economy winGold overridden")
+	t.assert_near(float((merged["communication"] as Dictionary)["cooldownSeconds"]), 3.5, 0.001, "content_sync: communication overridden")
 	t.assert_true((merged["traits"] as Dictionary).has("origins"), "content_sync: disallowed key 'traits' not overwritten")
 
 	# 2. Invalid remote payloads return {} without mutating base
@@ -47,6 +55,14 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	bad_meta["meta"] = "not-a-dict"
 	t.assert_true((gd_script.call("merge_remote_content", base, bad_meta) as Dictionary).is_empty(), "content_sync: rejects non-Dictionary meta")
 
+	var bad_comm: Dictionary = valid_remote.duplicate(true)
+	bad_comm["communication"] = "bad"
+	t.assert_true((gd_script.call("merge_remote_content", base, bad_comm) as Dictionary).is_empty(), "content_sync: rejects non-Dictionary communication")
+
+	var bad_items: Dictionary = valid_remote.duplicate(true)
+	bad_items["items"] = {}
+	t.assert_true((gd_script.call("merge_remote_content", base, bad_items) as Dictionary).is_empty(), "content_sync: rejects non-Array items")
+
 	# 3. Cache roundtrip + meta() fallback using isolated GameData instance
 	var cache_path: String = "user://test_content_cache.json"
 	var inst: Node = gd_script.new() as Node
@@ -57,12 +73,22 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_eq(str(inst.get("content_source")), "cache", "content_sync: content_source == cache")
 	t.assert_eq(int((((inst.call("meta") as Dictionary)["matchRewards"] as Dictionary)["win"] as Dictionary)["gold"]), 777, "content_sync: meta() reflects cached override")
 
-	# Fallback when content.meta is missing
+	# Fallback when content.meta / communication / items / economy are missing
+	t.assert_eq(int((inst.call("economy") as Dictionary).get("winGold", 0)), 999, "content_sync: economy() reads active content")
+	t.assert_near(float((inst.call("communication") as Dictionary).get("cooldownSeconds", 0.0)), 3.5, 0.001, "content_sync: communication() reads active content")
+	t.assert_true((inst.call("items") as Array).size() > 0, "content_sync: items() returns exported items")
+
 	var cur_copy: Dictionary = (inst.get("content") as Dictionary).duplicate(true)
 	cur_copy.erase("meta")
+	cur_copy.erase("communication")
+	cur_copy.erase("items")
+	cur_copy.erase("economy")
 	inst.set("content", cur_copy)
 	var fallback_meta: Dictionary = inst.call("meta") as Dictionary
 	t.assert_eq(int(((fallback_meta["matchRewards"] as Dictionary)["win"] as Dictionary)["gold"]), 150, "content_sync: meta() falls back to bundled meta")
+	t.assert_near(float((inst.call("communication") as Dictionary).get("cooldownSeconds", 0.0)), 2.0, 0.001, "content_sync: communication() falls back to bundled")
+	t.assert_eq(int((inst.call("economy") as Dictionary).get("winGold", 0)), 80, "content_sync: economy() falls back to bundled")
+	t.assert_true((inst.call("items") as Array).size() > 0, "content_sync: items() falls back to bundled")
 	inst.free()
 
 	if FileAccess.file_exists(cache_path):

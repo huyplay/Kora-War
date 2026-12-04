@@ -245,24 +245,43 @@ func _build_ui() -> void:
 			dtw.tween_interval(float(idx_c) * 0.045)
 			dtw.tween_property(cv, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-		# Role / Spell Pill under card
-		var role_pill: PanelContainer = PanelContainer.new()
+		# Origin / Spell Category Pill under card (Role icon is already on CardView top-right)
+		var tag_pill: PanelContainer = PanelContainer.new()
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
-		var r_id: String = "mage" if is_sp else str(GameData.get_hero(cid).get("role", "vanguard"))
-		var r_col: Color = Color("#38BDF8") if is_sp else CcIcons.role_color(r_id)
-		role_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#141024E8"), r_col))
-		role_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		slot_vb.add_child(role_pill)
+		var tag_col: Color = Color("#38BDF8")
+		var tag_txt: String = "Phép Chiến Thuật"
+		var icon_group: String = "stat"
+		var icon_key: String = "mana"
+		if is_sp:
+			var sp_cfg: Dictionary = GameData.arena_spell(cid) if GameData != null else {}
+			var tgt: String = str(sp_cfg.get("target", ""))
+			if tgt == "enemy":
+				tag_txt = "Phép Sát Thương"
+				tag_col = Color("#F97316")
+			elif tgt == "ally":
+				tag_txt = "Phép Hỗ Trợ"
+				tag_col = Color("#22C55E")
+		else:
+			var h_cfg: Dictionary = GameData.get_hero(cid) if GameData != null else {}
+			var orig_id: String = str(h_cfg.get("origin", "dawn"))
+			var orig_meta: Dictionary = (GameData.traits_origins.get(orig_id, {}) as Dictionary) if GameData != null else {}
+			tag_txt = str(orig_meta.get("name", orig_id))
+			tag_col = Color(str(orig_meta.get("color", "#FACC15")))
+			icon_group = "origin"
+			icon_key = orig_id
+		tag_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#141024E8"), tag_col))
+		tag_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		slot_vb.add_child(tag_pill)
 
 		var rp_hb: HBoxContainer = HBoxContainer.new()
 		rp_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		rp_hb.add_theme_constant_override("separation", 4)
-		role_pill.add_child(rp_hb)
-		rp_hb.add_child(CcIcons.make_control("stat" if is_sp else "role", "mana" if is_sp else r_id, Vector2(14.0, 14.0), false))
+		tag_pill.add_child(rp_hb)
+		rp_hb.add_child(CcIcons.make_control(icon_group, icon_key, Vector2(14.0, 14.0), false))
 		var rl: Label = Label.new()
-		rl.text = "Phép Thuật" if is_sp else CcIcons.role_combat_title_vi(r_id).split(" · ")[0]
+		rl.text = tag_txt
 		rl.add_theme_font_size_override("font_size", 11)
-		rl.add_theme_color_override("font_color", r_col.lightened(0.28))
+		rl.add_theme_color_override("font_color", tag_col.lightened(0.28))
 		rp_hb.add_child(rl)
 
 	# Footer Row: Average Mana Curve + Emerald Battle CTA
@@ -276,11 +295,10 @@ func _build_ui() -> void:
 	mana_info_p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot_hb.add_child(mana_info_p)
 	_avg_mana_lbl = Label.new()
-	var avg_m: float = (total_cost / float(maxi(1, hand.size())))
-	_avg_mana_lbl.text = "⚡ Mana TB tay đầu: %.1f" % avg_m
 	_avg_mana_lbl.add_theme_font_size_override("font_size", 15)
 	_avg_mana_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
 	mana_info_p.add_child(_avg_mana_lbl)
+	_update_avg_mana_label()
 
 	_confirm_btn = CcBevelButton.new("XUẤT TRẬN NGAY!", "green", 18.0)
 	_confirm_btn.set_sparkle(true)
@@ -338,6 +356,25 @@ func _refresh_cards() -> void:
 		cv.set_marker("swap" if selected_uids.has(cv.card_uid) else "")
 	if _swap_count_lbl != null:
 		_swap_count_lbl.text = "Đổi bài: %d/%d" % [selected_uids.size(), _max_swap]
+	_update_avg_mana_label()
+
+
+func _update_avg_mana_label() -> void:
+	if _avg_mana_lbl == null:
+		return
+	var total: float = 0.0
+	var count: int = 0
+	var has_swaps: bool = not selected_uids.is_empty()
+	for cv: CardView in _card_views:
+		if has_swaps and selected_uids.has(cv.card_uid):
+			continue
+		total += float(cv.cost)
+		count += 1
+	var avg: float = (total / float(count)) if count > 0 else 0.0
+	if has_swaps:
+		_avg_mana_lbl.text = "⚡ Mana giữ lại: %.1f" % avg
+	else:
+		_avg_mana_lbl.text = "⚡ Mana trung bình: %.1f" % avg
 
 
 func confirm() -> String:

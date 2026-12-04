@@ -119,7 +119,7 @@ func sync_views(alpha: float) -> void:
 				var uv: UnitView = UnitView.new()
 				uv.name = "Unit_%d" % uid
 				units_root.add_child(uv)
-				uv.bind(u)
+				uv.bind(u, vfx)
 				unit_views[uid] = uv
 			else:
 				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes)
@@ -298,14 +298,15 @@ func _dispatch_event(ev: Dictionary) -> void:
 				vfx.damage_number(pos, int(ev.get("value", 0)), "heal")
 		"projectile":
 			if vfx != null:
-				var p_col: Color = Color("#FFFFFF")
-				if hero_id != "":
-					var h: Dictionary = GameData.get_hero(hero_id)
-					var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
-					p_col = Color(str(org.get("color", "#38BDF8")))
+				var p_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8"))
 				var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
-				vfx.projectile(pos, to_pos, p_col)
+				vfx.ranged_projectile(pos, to_pos, hero_id, p_col)
 		"skill":
+			if vfx != null and hero_id != "":
+				var s_to: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
+				vfx.hero_skill_vfx(hero_id, pos, s_to, ev_side)
+			if camera_rig != null and hero_id != "":
+				camera_rig.add_trauma(0.14)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_SKILL_HERO if hero_id != "" else SFX_SKILL_SPELL, 0.06, -5.0)
 		"merge":

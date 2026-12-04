@@ -1,59 +1,88 @@
 extends Control
-## Modal settings overlay updating audio volumes, quality, difficulty and flash reduction live.
+## UI-baseline Royal Violet Settings Modal with Gold Ribbon Header, Yellow X,
+## Beveled Stat Rows, Chamfered Segmented Toggles, and Emerald OK CTA.
 
 var close_btn: Button
 
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = ThemeFactory.build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 
 
 func _build_ui() -> void:
 	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.07, 0.78)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.01, 0.02, 0.05, 0.75)
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			if Router != null:
+				Router.pop_overlay()
+	)
 	add_child(dim)
 
 	var cc: CenterContainer = CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cc)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640.0, 560.0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#D4AF37"), Color("#0F172AF5")))
+	panel.custom_minimum_size = Vector2(660.0, 520.0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 
-	var title: Label = UiFx.panel_title("CÀI ĐẶT")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(title)
+	# Header Row with Gold Ribbon + Yellow X
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(top_hb)
+
+	var rib: CcRibbonHeader = CcRibbonHeader.new("CÀI ĐẶT HỆ THỐNG", "gold")
+	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_hb.add_child(rib)
+
+	var x_btn: Button = Button.new()
+	x_btn.text = "✕"
+	x_btn.flat = true
+	x_btn.custom_minimum_size = Vector2(38.0, 38.0)
+	x_btn.add_theme_font_size_override("font_size", 24)
+	x_btn.add_theme_color_override("font_color", Color("#FACC15"))
+	x_btn.pressed.connect(func() -> void:
+		if Router != null:
+			Router.pop_overlay()
+	)
+	top_hb.add_child(x_btn)
 
 	var settings: Dictionary = Session.get_settings() if Session != null else {}
+
 	var sliders: Array[Array] = [
-		["masterVolume", "Âm lượng tổng"],
-		["sfxVolume", "Hiệu ứng"],
-		["bgmVolume", "Nhạc nền"],
-		["voiceVolume", "Giọng nói"],
-		["shakeStrength", "Rung màn hình"],
+		["masterVolume", "Âm lượng tổng", 0.9],
+		["sfxVolume", "Hiệu ứng chiến đấu", 0.9],
+		["bgmVolume", "Nhạc nền lâu đài", 0.7],
+		["voiceVolume", "Giọng tướng", 0.85],
+		["shakeStrength", "Độ rung chấn màn hình", 1.0],
 	]
 	for item: Array in sliders:
 		var key: String = str(item[0])
-		var lbl_txt: String = str(item[1])
-		var cur_val: float = float(settings.get(key, 0.9))
+		var cur_val: float = float(settings.get(key, item[2]))
+		var row_p: PanelContainer = PanelContainer.new()
+		row_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+		vb.add_child(row_p)
 
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		vb.add_child(row)
+		row_p.add_child(row)
 
-		var l: Label = Label.new()
-		l.text = lbl_txt
-		l.custom_minimum_size = Vector2(180.0, 0.0)
-		row.add_child(l)
+		var lbl: Label = Label.new()
+		lbl.text = str(item[1])
+		lbl.custom_minimum_size = Vector2(210.0, 0.0)
+		lbl.add_theme_font_size_override("font_size", 16)
+		row.add_child(lbl)
 
 		var sl: HSlider = HSlider.new()
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -61,13 +90,14 @@ func _build_ui() -> void:
 		sl.max_value = 1.0
 		sl.step = 0.05
 		sl.value = cur_val
-		sl.custom_minimum_size = Vector2(220.0, 32.0)
+		sl.custom_minimum_size = Vector2(200.0, 28.0)
 		row.add_child(sl)
 
 		var pct: Label = Label.new()
 		pct.text = "%d%%" % int(round(cur_val * 100.0))
-		pct.custom_minimum_size = Vector2(60.0, 0.0)
+		pct.custom_minimum_size = Vector2(58.0, 0.0)
 		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pct.add_theme_color_override("font_color", Color("#FEF08A"))
 		row.add_child(pct)
 
 		sl.value_changed.connect(func(v: float) -> void:
@@ -78,67 +108,55 @@ func _build_ui() -> void:
 
 	# Quality segmented row
 	var q_row: HBoxContainer = HBoxContainer.new()
-	q_row.add_theme_constant_override("separation", 12)
+	q_row.add_theme_constant_override("separation", 10)
 	vb.add_child(q_row)
 	var q_lbl: Label = Label.new()
-	q_lbl.text = "Chất lượng đồ họa"
-	q_lbl.custom_minimum_size = Vector2(180.0, 0.0)
+	q_lbl.text = "Chất lượng đồ hoạ"
+	q_lbl.custom_minimum_size = Vector2(200.0, 0.0)
 	q_row.add_child(q_lbl)
-	var q_group: ButtonGroup = ButtonGroup.new()
 	var cur_q: String = str(settings.get("quality", "high"))
-	var q_btns: Array[Button] = []
+	var q_btns: Array[CcBevelButton] = []
 	for q_item: Array in [["high", "CAO"], ["low", "THẤP"]]:
-		var qb: Button = Button.new()
-		qb.text = str(q_item[1])
-		qb.toggle_mode = true
-		qb.button_group = q_group
-		qb.custom_minimum_size = Vector2(110.0, 44.0)
 		var q_val: String = str(q_item[0])
-		qb.button_pressed = (cur_q == q_val)
+		var qb: CcBevelButton = CcBevelButton.new(str(q_item[1]), "amber" if cur_q == q_val else "stone", 10.0)
+		qb.custom_minimum_size = Vector2(118.0, 42.0)
+		qb.add_theme_font_size_override("font_size", 16)
 		q_btns.append(qb)
 		qb.pressed.connect(func() -> void:
-			_style_segmented(q_btns, qb)
+			for b: CcBevelButton in q_btns:
+				b.configure("amber" if b == qb else "stone")
 			if Session != null:
 				Session.update_settings({ "quality": q_val })
 		)
 		q_row.add_child(qb)
-	for qb: Button in q_btns:
-		if qb.button_pressed:
-			_style_segmented(q_btns, qb)
 
 	# Difficulty segmented row
 	var d_row: HBoxContainer = HBoxContainer.new()
-	d_row.add_theme_constant_override("separation", 12)
+	d_row.add_theme_constant_override("separation", 10)
 	vb.add_child(d_row)
 	var d_lbl: Label = Label.new()
 	d_lbl.text = "Độ khó AI"
-	d_lbl.custom_minimum_size = Vector2(180.0, 0.0)
+	d_lbl.custom_minimum_size = Vector2(200.0, 0.0)
 	d_row.add_child(d_lbl)
-	var d_group: ButtonGroup = ButtonGroup.new()
 	var cur_d: String = str(settings.get("difficulty", "normal"))
-	var d_btns: Array[Button] = []
+	var d_btns: Array[CcBevelButton] = []
 	for d_item: Array in [["story", "DỄ"], ["normal", "THƯỜNG"], ["hard", "KHÓ"]]:
-		var db_btn: Button = Button.new()
-		db_btn.text = str(d_item[1])
-		db_btn.toggle_mode = true
-		db_btn.button_group = d_group
-		db_btn.custom_minimum_size = Vector2(110.0, 44.0)
 		var d_val: String = str(d_item[0])
-		db_btn.button_pressed = (cur_d == d_val)
+		var db_btn: CcBevelButton = CcBevelButton.new(str(d_item[1]), "amber" if cur_d == d_val else "stone", 10.0)
+		db_btn.custom_minimum_size = Vector2(118.0, 42.0)
+		db_btn.add_theme_font_size_override("font_size", 16)
 		d_btns.append(db_btn)
 		db_btn.pressed.connect(func() -> void:
-			_style_segmented(d_btns, db_btn)
+			for b: CcBevelButton in d_btns:
+				b.configure("amber" if b == db_btn else "stone")
 			if Session != null:
 				Session.update_settings({ "difficulty": d_val })
 		)
 		d_row.add_child(db_btn)
-	for db_btn: Button in d_btns:
-		if db_btn.button_pressed:
-			_style_segmented(d_btns, db_btn)
 
-	# Reduce Flash
+	# Reduce Flash toggle
 	var fl_btn: CheckButton = CheckButton.new()
-	fl_btn.text = "Giảm nháy sáng (bảo vệ mắt)"
+	fl_btn.text = "Giảm nháy sáng hiệu ứng (bảo vệ mắt)"
 	fl_btn.button_pressed = bool(settings.get("reduceFlash", false))
 	fl_btn.toggled.connect(func(on: bool) -> void:
 		if Session != null:
@@ -146,42 +164,17 @@ func _build_ui() -> void:
 	)
 	vb.add_child(fl_btn)
 
-	var sp: Control = Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sp)
-
-	close_btn = Button.new()
-	close_btn.text = "ĐÓNG"
-	close_btn.custom_minimum_size = Vector2(220.0, 56.0)
-	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	UiFx.primary(close_btn)
-	UiFx.wire_button(close_btn)
-	close_btn.pressed.connect(func() -> void:
+	var ok_btn: CcBevelButton = CcBevelButton.new("OK · ĐÓNG", "green", 14.0)
+	ok_btn.custom_minimum_size = Vector2(220.0, 56.0)
+	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok_btn.add_theme_font_size_override("font_size", 22)
+	ok_btn.pressed.connect(func() -> void:
 		if Router != null:
 			Router.pop_overlay()
 	)
-	vb.add_child(close_btn)
+	vb.add_child(ok_btn)
+	close_btn = ok_btn
 
-
-func _style_segmented(buttons: Array[Button], active_btn: Button) -> void:
-	for b: Button in buttons:
-		var is_active: bool = (b == active_btn)
-		if is_active:
-			var st: StyleBoxFlat = ThemeFactory.pill(Color("#D4AF37"), Color("#FEF08A"))
-			st.content_margin_left = 10.0
-			st.content_margin_right = 10.0
-			st.content_margin_top = 6.0
-			st.content_margin_bottom = 6.0
-			b.add_theme_stylebox_override("normal", st)
-			b.add_theme_stylebox_override("hover", st)
-			b.add_theme_stylebox_override("pressed", st)
-			b.add_theme_color_override("font_color", Color("#1C1917"))
-			b.add_theme_color_override("font_hover_color", Color("#1C1917"))
-			b.add_theme_color_override("font_pressed_color", Color("#1C1917"))
-		else:
-			b.remove_theme_stylebox_override("normal")
-			b.remove_theme_stylebox_override("hover")
-			b.remove_theme_stylebox_override("pressed")
-			b.remove_theme_color_override("font_color")
-			b.remove_theme_color_override("font_hover_color")
-			b.remove_theme_color_override("font_pressed_color")
+	panel.pivot_offset = panel.custom_minimum_size * 0.5
+	panel.scale = Vector2(0.86, 0.86)
+	panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

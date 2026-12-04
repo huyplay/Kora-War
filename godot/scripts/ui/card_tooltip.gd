@@ -1,92 +1,227 @@
 class_name CardTooltip
-extends PanelContainer
-## Floating hero/spell stat & ability detail popup shown on card long-press.
+extends Control
+## Castle Crush "Storm Elemental"-style Royal Violet Card Detail & Stat Inspector Modal.
 
-var _vbox: VBoxContainer
+var _backdrop: ColorRect
+var _dialog: PanelContainer
+var _content_vb: VBoxContainer
 
 
 func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	z_index = 80
-	custom_minimum_size = Vector2(310.0, 180.0)
-	add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#D4AF37"), Color("#0F172AF2")))
-	_vbox = VBoxContainer.new()
-	_vbox.add_theme_constant_override("separation", 6)
-	add_child(_vbox)
+	z_index = 90
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0.04, 0.03, 0.08, 0.72)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			hide_modal()
+	)
+	add_child(_backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_dialog = PanelContainer.new()
+	_dialog.custom_minimum_size = Vector2(620.0, 470.0)
+	_dialog.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	center.add_child(_dialog)
+
+	_content_vb = VBoxContainer.new()
+	_content_vb.add_theme_constant_override("separation", 10)
+	_dialog.add_child(_content_vb)
 
 
-func _input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		visible = false
+func hide_modal() -> void:
+	visible = false
 
 
-func show_for(card_id: String, anchor_rect: Rect2) -> void:
-	for ch: Node in _vbox.get_children():
+func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
+	for ch: Node in _content_vb.get_children():
 		ch.queue_free()
 
-	if DrawDeck.is_spell_id(card_id):
+	var is_sp: bool = DrawDeck.is_spell_id(card_id)
+	var cost: int = 3
+	var title_txt: String = card_id
+	var rarity_txt: String = "Thẻ Hiếm"
+	var rarity_col: Color = Color("#FDE047")
+	var desc_txt: String = ""
+	var stat_rows: Array[Dictionary] = []
+
+	if is_sp:
 		var sp: Dictionary = GameData.get_spell(card_id)
-		_add_title(str(sp.get("name", card_id)))
-		_add_line("Phép · Chi phí: %s Mana · Hồi: %ss · Bán kính: %sm" % [
-			str(sp.get("cost", 0)), str(sp.get("cooldown", 0)), str(sp.get("radius", 0))
-		], Color("#7DD3FC"))
-		_add_desc(str(sp.get("description", "")))
+		cost = int(sp.get("cost", 3))
+		title_txt = str(sp.get("name", card_id))
+		var tier_s: int = CardView.rarity_for_cost(cost)
+		rarity_txt = "%s · Phép Chiến Thuật" % CardView.rarity_name_vi(tier_s)
+		rarity_col = CardView.border_for_rarity(tier_s).lightened(0.25)
+		desc_txt = str(sp.get("description", ""))
+		stat_rows = [
+			{ "icon": "mana", "label": "Năng lượng tiêu hao", "value": "%s Mana" % str(cost), "col": Color("#38BDF8") },
+			{ "icon": "bow", "label": "Bán kính tác dụng", "value": "%s m" % str(sp.get("radius", 2.5)), "col": Color("#FACC15") },
+			{ "icon": "boot", "label": "Hồi chiêu", "value": "%s giây" % str(sp.get("cooldown", 8)), "col": Color("#4ADE80") },
+			{ "icon": "star", "label": "Độ trễ cảnh báo", "value": "%s giây" % str(sp.get("warning", 0.4)), "col": Color("#FB923C") },
+		]
 	else:
 		var h: Dictionary = GameData.get_hero(card_id)
-		_add_title("%s (%s Mana)" % [str(h.get("name", card_id)), str(h.get("cost", 0))])
+		cost = int(h.get("cost", 3))
+		title_txt = "Cấp 1 · %s" % str(h.get("name", card_id))
+		var tier_h: int = CardView.rarity_for_cost(cost)
+		rarity_txt = CardView.rarity_name_vi(tier_h)
+		rarity_col = CardView.border_for_rarity(tier_h).lightened(0.25)
 		var org_id: String = str(h.get("origin", ""))
 		var role_id: String = str(h.get("role", ""))
 		var org_meta: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary
 		var role_meta: Dictionary = GameData.traits_roles.get(role_id, {}) as Dictionary
-		var org_col: Color = Color(str(org_meta.get("color", "#7DD3FC")))
-		_add_line("Tộc: %s · Hệ: %s" % [str(org_meta.get("name", org_id)), str(role_meta.get("name", role_id))], org_col)
-		_add_line("Máu: %s · Công: %s · Tầm: %s · Tốc chạy: %s" % [
-			str(h.get("hp", 0)), str(h.get("attack", 0)), str(h.get("range", 0)), str(h.get("speed", 0))
-		], Color("#E2E8F0"))
-		_add_line("Tốc đánh: %ss/đòn · Hồi chiêu: %ss" % [
-			str(h.get("interval", 1.0)), str(h.get("skillCooldown", 8.0))
-		], Color("#CBD5E1"))
-		_add_line("Kỹ năng: %s" % str(h.get("ability", "")), Color("#FACC15"))
-		_add_desc(str(h.get("description", "")))
+		desc_txt = "Kỹ năng [%s]: %s" % [str(h.get("ability", "")), str(h.get("description", ""))]
+		var hp1: int = int(h.get("hp", 100))
+		var atk1: int = int(h.get("attack", 20))
+		stat_rows = [
+			{ "icon": "sword", "label": "Sát thương đòn đánh", "value": str(atk1), "col": Color("#FACC15") },
+			{ "icon": "heart", "label": "Sinh lực tối đa", "value": str(hp1), "col": Color("#EF4444") },
+			{ "icon": "bow", "label": "Tầm đánh", "value": ("Cận chiến" if float(h.get("range", 1.2)) <= 2.0 else ("Tầm xa (%sm)" % str(h.get("range", 4.0)))), "col": Color("#FB923C") },
+			{ "icon": "boot", "label": "Tốc độ di chuyển", "value": str(h.get("speed", 2.0)), "col": Color("#FDE047") },
+			{ "icon": "star", "label": "Nâng sao 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp1) * 1.8)), int(round(float(hp1) * 3.24))], "col": Color("#4ADE80") },
+			{ "icon": "trait", "label": "Tộc & Hệ", "value": "%s · %s" % [str(org_meta.get("name", org_id)), str(role_meta.get("name", role_id))], "col": Color(str(org_meta.get("color", "#38BDF8"))) },
+		]
+
+	# Header Row: Centered Title + Yellow X button
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	_content_vb.add_child(top_hb)
+
+	var spacer_l: Control = Control.new()
+	spacer_l.custom_minimum_size = Vector2(36.0, 0.0)
+	top_hb.add_child(spacer_l)
+
+	var title_vb: VBoxContainer = VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.add_theme_constant_override("separation", 1)
+	top_hb.add_child(title_vb)
+
+	var t_lbl: Label = Label.new()
+	t_lbl.text = title_txt
+	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_lbl.add_theme_font_size_override("font_size", 24)
+	title_vb.add_child(t_lbl)
+
+	var r_lbl: Label = Label.new()
+	r_lbl.text = rarity_txt
+	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	r_lbl.add_theme_font_size_override("font_size", 17)
+	r_lbl.add_theme_color_override("font_color", rarity_col)
+	title_vb.add_child(r_lbl)
+
+	var x_btn: Button = Button.new()
+	x_btn.text = "✕"
+	x_btn.flat = true
+	x_btn.custom_minimum_size = Vector2(38.0, 38.0)
+	x_btn.add_theme_font_size_override("font_size", 24)
+	x_btn.add_theme_color_override("font_color", Color("#FACC15"))
+	x_btn.pressed.connect(hide_modal)
+	top_hb.add_child(x_btn)
+
+	# Body Split: Large Hero Card (left) + 6 Beveled Stat Rows (right)
+	var mid_hb: HBoxContainer = HBoxContainer.new()
+	mid_hb.add_theme_constant_override("separation", 18)
+	_content_vb.add_child(mid_hb)
+
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_hb.add_child(left_vb)
+
+	var big_card: CardView = CardView.new()
+	left_vb.add_child(big_card)
+	big_card.setup(card_id, -1, false, Vector2(182.0, 236.0), true)
+	var deck_copies: int = 0
+	if Session != null:
+		for c_str: String in Session.get_deck():
+			if c_str == card_id:
+				deck_copies += 1
+	big_card.set_marker("count:%d" % maxi(1, deck_copies))
+
+	var stats_vb: VBoxContainer = VBoxContainer.new()
+	stats_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats_vb.add_theme_constant_override("separation", 6)
+	mid_hb.add_child(stats_vb)
+
+	for s_row: Dictionary in stat_rows:
+		var rp: PanelContainer = PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
+		stats_vb.add_child(rp)
+
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 10)
+		rp.add_child(rhb)
+
+		var ic: Control = _make_stat_icon(str(s_row["icon"]), s_row["col"] as Color)
+		rhb.add_child(ic)
+
+		var rvb: VBoxContainer = VBoxContainer.new()
+		rvb.add_theme_constant_override("separation", 0)
+		rhb.add_child(rvb)
+
+		var sl: Label = Label.new()
+		sl.text = str(s_row["label"])
+		sl.add_theme_font_size_override("font_size", 12)
+		sl.add_theme_color_override("font_color", Color("#E2E8F0"))
+		rvb.add_child(sl)
+
+		var sv: Label = Label.new()
+		sv.text = str(s_row["value"])
+		sv.add_theme_font_size_override("font_size", 16)
+		sv.add_theme_color_override("font_color", Color("#FFFFFF"))
+		rvb.add_child(sv)
+
+	# Bottom Inset Ability Description Box (#2B394C)
+	var desc_panel: PanelContainer = PanelContainer.new()
+	desc_panel.add_theme_stylebox_override("panel", ThemeFactory.inset_box_style())
+	_content_vb.add_child(desc_panel)
+
+	var d_lbl: Label = Label.new()
+	d_lbl.text = desc_txt
+	d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_lbl.custom_minimum_size = Vector2(560.0, 44.0)
+	d_lbl.add_theme_font_size_override("font_size", 15)
+	desc_panel.add_child(d_lbl)
 
 	visible = true
-	reset_size()
-	var vp_size: Vector2 = get_viewport_rect().size
-	var w: float = maxf(size.x, 320.0)
-	var h_px: float = maxf(size.y, 190.0)
-	var x: float = anchor_rect.end.x + 12.0
-	if x + w > vp_size.x - 16.0:
-		x = maxf(16.0, anchor_rect.position.x - w - 12.0)
-	var y: float = clampf(anchor_rect.position.y, 16.0, maxf(16.0, vp_size.y - h_px - 16.0))
-	position = Vector2(x, y)
+	_dialog.pivot_offset = _dialog.custom_minimum_size * 0.5
+	_dialog.scale = Vector2(0.86, 0.86)
+	var tw: Tween = create_tween()
+	tw.tween_property(_dialog, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _add_title(t: String) -> void:
-	var l: Label = Label.new()
-	l.text = t
-	l.add_theme_font_size_override("font_size", 22)
-	l.add_theme_color_override("font_color", Color("#FACC15"))
-	if ThemeFactory.font_bold() != null:
-		l.add_theme_font_override("font", ThemeFactory.font_bold())
-	_vbox.add_child(l)
-
-
-func _add_line(t: String, col: Color) -> void:
-	var l: Label = Label.new()
-	l.text = t
-	l.add_theme_font_size_override("font_size", 15)
-	l.add_theme_color_override("font_color", col)
-	_vbox.add_child(l)
-
-
-func _add_desc(t: String) -> void:
-	var l: Label = Label.new()
-	l.text = t
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(290.0, 0.0)
-	l.add_theme_font_size_override("font_size", 15)
-	l.add_theme_color_override("font_color", Color("#F8FAFC"))
-	_vbox.add_child(l)
-
+static func _make_stat_icon(kind: String, col: Color) -> Control:
+	var ctrl: Control = Control.new()
+	ctrl.custom_minimum_size = Vector2(28.0, 28.0)
+	ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl.draw.connect(func() -> void:
+		var c: Vector2 = ctrl.size * 0.5
+		match kind:
+			"heart":
+				ctrl.draw_circle(c + Vector2(-4.5, -2.5), 6.0, Color("#EF4444"))
+				ctrl.draw_circle(c + Vector2(4.5, -2.5), 6.0, Color("#EF4444"))
+				ctrl.draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-10.0, -0.5), c + Vector2(10.0, -0.5), c + Vector2(0.0, 11.0)
+				]), Color("#EF4444"))
+			"sword":
+				ctrl.draw_line(c + Vector2(-8, 8), c + Vector2(8, -8), Color("#E2E8F0"), 4.0)
+				ctrl.draw_line(c + Vector2(-6, 2), c + Vector2(-2, 6), Color("#FACC15"), 3.5)
+			"bow":
+				ctrl.draw_arc(c + Vector2(-2, 0), 9.0, -PI * 0.42, PI * 0.42, 12, Color("#D97706"), 3.0)
+				ctrl.draw_line(c + Vector2(-2, -8), c + Vector2(-2, 8), Color("#E2E8F0"), 1.5)
+				ctrl.draw_line(c + Vector2(-6, 0), c + Vector2(9, 0), Color("#FACC15"), 2.2)
+			"boot":
+				ctrl.draw_rect(Rect2(c.x - 6, c.y - 6, 8, 12), col)
+				ctrl.draw_rect(Rect2(c.x - 6, c.y + 2, 14, 6), col)
+			_:
+				CcDraw.draw_mana_hex(ctrl, c, 10.5, true, false)
+	)
+	return ctrl

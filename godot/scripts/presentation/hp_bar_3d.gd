@@ -1,6 +1,6 @@
 class_name HpBar3D
 extends Node3D
-## Billboarded 3D health + shield + star badge bar.
+## Billboarded 3D Castle Crush circular Team Level/Star Medallion + Health/Shield bar.
 
 var bar_width: float = 1.1
 var bar_height: float = 0.13
@@ -10,8 +10,11 @@ var _fill_pivot: Node3D
 var _fill_mesh: MeshInstance3D
 var _shield_pivot: Node3D
 var _shield_mesh: MeshInstance3D
+var _medallion_ring: MeshInstance3D
+var _medallion_disc: MeshInstance3D
 var _star_label: Label3D
 var _fill_mat: StandardMaterial3D
+var _medallion_mat: StandardMaterial3D
 
 
 func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: int = 0) -> void:
@@ -24,8 +27,7 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	q_bg.size = Vector2(bar_width + 0.06, bar_height + 0.05)
 	_bg_mesh = MeshInstance3D.new()
 	_bg_mesh.mesh = q_bg
-	var bg_mat: StandardMaterial3D = _unshaded_mat(Color("#0B1220"), 9)
-	_bg_mesh.material_override = bg_mat
+	_bg_mesh.material_override = _unshaded_mat(Color("#09070F"), 9)
 	add_child(_bg_mesh)
 
 	_fill_pivot = Node3D.new()
@@ -37,7 +39,7 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	_fill_mesh = MeshInstance3D.new()
 	_fill_mesh.mesh = q_fill
 	_fill_mesh.position = Vector3(bar_width * 0.5, 0.0, 0.0)
-	_fill_mat = _unshaded_mat(Color("#38BDF8") if side == 0 else Color("#FB7185"), 10)
+	_fill_mat = _unshaded_mat(Color("#2563EB") if side == 0 else Color("#DC2626"), 10)
 	_fill_mesh.material_override = _fill_mat
 	_fill_pivot.add_child(_fill_mesh)
 
@@ -54,20 +56,43 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	_shield_mesh.material_override = _unshaded_mat(Color("#F8FAFC"), 11)
 	_shield_pivot.add_child(_shield_mesh)
 
-	_star_label = Label3D.new()
-	_star_label.position = Vector3(0.0, bar_height * 0.5 + 0.17, 0.005)
-	_star_label.font_size = 44
-	_star_label.pixel_size = 0.0045
-	_star_label.outline_size = 8
-	_star_label.outline_modulate = Color("#0F172A")
-	_star_label.modulate = Color("#FACC15")
-	_star_label.no_depth_test = true
-	_star_label.render_priority = 12
-	var bold_font: Font = ThemeFactory.font_bold()
-	if bold_font != null:
-		_star_label.font = bold_font
-	add_child(_star_label)
-	set_stars(show_stars)
+	# Castle Crush Circular Team Medallion on the left end of HP bar (for units)
+	if show_stars > 0:
+		var m_pos: Vector3 = Vector3(-bar_width * 0.5 - 0.14, 0.02, 0.006)
+		var ring_m: SphereMesh = SphereMesh.new()
+		ring_m.radius = 0.19
+		ring_m.height = 0.38
+		_medallion_ring = MeshInstance3D.new()
+		_medallion_ring.mesh = ring_m
+		_medallion_ring.scale = Vector3(1.0, 1.0, 0.08)
+		_medallion_ring.position = m_pos
+		_medallion_ring.material_override = _unshaded_mat(Color("#FDE047") if show_stars >= 2 else Color("#0F172A"), 11)
+		add_child(_medallion_ring)
+
+		var disc_m: SphereMesh = SphereMesh.new()
+		disc_m.radius = 0.15
+		disc_m.height = 0.30
+		_medallion_disc = MeshInstance3D.new()
+		_medallion_disc.mesh = disc_m
+		_medallion_disc.scale = Vector3(1.0, 1.0, 0.09)
+		_medallion_disc.position = m_pos + Vector3(0.0, 0.0, 0.003)
+		_medallion_mat = _unshaded_mat(Color("#2563EB") if side == 0 else Color("#DC2626"), 12)
+		_medallion_disc.material_override = _medallion_mat
+		add_child(_medallion_disc)
+
+		_star_label = Label3D.new()
+		_star_label.position = m_pos + Vector3(0.0, 0.0, 0.01)
+		_star_label.font_size = 44
+		_star_label.pixel_size = 0.0046
+		_star_label.outline_size = 9
+		_star_label.outline_modulate = Color("#09070F")
+		_star_label.no_depth_test = true
+		_star_label.render_priority = 13
+		var bold_font: Font = ThemeFactory.font_bold()
+		if bold_font != null:
+			_star_label.font = bold_font
+		add_child(_star_label)
+		set_stars(show_stars)
 
 
 func _process(_delta: float) -> void:
@@ -80,8 +105,11 @@ func _process(_delta: float) -> void:
 
 
 func set_team(side: int) -> void:
+	var c: Color = Color("#2563EB") if side == 0 else Color("#DC2626")
 	if _fill_mat != null:
-		_fill_mat.albedo_color = Color("#38BDF8") if side == 0 else Color("#FB7185")
+		_fill_mat.albedo_color = c
+	if _medallion_mat != null:
+		_medallion_mat.albedo_color = c
 
 
 func set_stars(star_count: int) -> void:
@@ -91,11 +119,11 @@ func set_stars(star_count: int) -> void:
 		_star_label.visible = false
 		return
 	_star_label.visible = true
-	var stars_txt: String = ""
-	for _i: int in range(clampi(star_count, 1, 3)):
-		stars_txt += "★"
-	_star_label.text = stars_txt
-	_star_label.modulate = Color("#FACC15") if star_count >= 2 else Color("#E2E8F0")
+	var clamped: int = clampi(star_count, 1, 3)
+	_star_label.text = str(clamped) if clamped == 1 else ("%d★" % clamped)
+	_star_label.modulate = Color("#FEF08A") if clamped >= 2 else Color("#FFFFFF")
+	if _medallion_ring != null:
+		_medallion_ring.material_override = _unshaded_mat(Color("#FACC15") if clamped >= 2 else Color("#09070F"), 11)
 
 
 func set_values(hp: float, max_hp: float, shield: float = 0.0) -> void:
@@ -118,10 +146,9 @@ func set_values(hp: float, max_hp: float, shield: float = 0.0) -> void:
 
 
 static func _unshaded_mat(col: Color, prio: int) -> StandardMaterial3D:
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = col
-	m.no_depth_test = true
-	m.render_priority = prio
-	return m
-
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.no_depth_test = true
+	mat.render_priority = prio
+	return mat

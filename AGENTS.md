@@ -57,7 +57,8 @@ Xem [kiến trúc](docs/ARCHITECTURE.md) và [quyết định](docs/DECISIONS.md
 - Mã nguồn Godot nằm tại `godot/`, tài liệu kiến trúc/mỹ thuật/UX/hiệu năng nằm tại `docs/godot/`.
 - `godot/scripts/core/` bắt buộc chỉ kế thừa `RefCounted`, chạy cố định 20 Hz, dùng `Prng` và `StableSort` — cấm gọi `Node`, `Time`, hay `randi()`/`randf()` toàn cục để bảo toàn tính tất định với `tests/test_parity.gd` và máy chủ Godot Headless tương lai.
 - Sau khi sửa mã GDScript hoặc dữ liệu, bắt buộc chạy cả `godot --headless --path godot --script res://tests/run_all.gd` và `npm run check`.
-- Tuyệt đối không commit tệp nhị phân `.glb` trong `godot/assets/riot/`, thư mục `.godot/`, tệp `*.import` hoặc `godot/build/`.
+- Tuyệt đối không commit tệp nhị phân `.glb` trong `godot/assets/riot/`, thư mục `.godot/`, tệp `*.import`, `UI-baseline/` hoặc `godot/build/`.
+- **Quy chuẩn Giao diện `UI-baseline` & VFX 3D:** Mọi màn hình, thẻ bài, nút bấm bát giác vát cạnh (`CcBevelButton`), tinh thể mana 6 cạnh (`CcManaCrystal`), cột đá + cờ hiệu hai bên (`CcSidePillars`), thanh đầu trang đồng-vàng (`CcHeaderBar`), khiên huy hiệu chiến thắng (`CcHeraldicShield`) và 5 shader kỹ năng 3D (`godot/assets/shaders/vfx/*.gdshader`) phải tuân thủ 100% quy ước tại [UI-BASELINE-RULE.md](docs/godot/UI-BASELINE-RULE.md) và `.agents/rules/ui-baseline-style.md`. Chạy `godot --headless --path godot --script res://tests/compile_shaders.gd` mỗi khi sửa `.gdshader`.
 
 ## Codex lead và Gemini design
 

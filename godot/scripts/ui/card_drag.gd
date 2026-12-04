@@ -70,7 +70,8 @@ func _try_begin_drag(index: int, pos: Vector2) -> void:
 			_finger_index = index
 			_dragging_card = cv
 			_origin_pos = cv.get_global_rect().get_center()
-			cv.modulate.a = 0.25
+			cv.set_selected_lift(true)
+			cv.modulate.a = 0.35
 			if camera_rig != null:
 				camera_rig.drag_blocked = true
 			_spawn_ghost(cv, pos)
@@ -168,6 +169,7 @@ func _finish_drag(pos: Vector2) -> void:
 	_hide_previews()
 
 	if cv != null and is_instance_valid(cv):
+		cv.set_selected_lift(false)
 		cv.modulate.a = 1.0
 
 	if over_field and world is Vector3 and uid >= 0:

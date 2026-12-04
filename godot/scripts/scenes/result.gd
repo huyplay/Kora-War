@@ -1,7 +1,6 @@
 extends Node3D
-## Post-match Result screen with rotating 3D MVP Hero, stats breakdown and rematch controls.
-
-const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
+## UI-baseline Post-Match Result screen featuring the ornate Castle Crush Heraldic Shield
+## (Crown + 4 Golden Trumpets + Stone Shield + Ribbon), 3D MVP Hero, and Emerald Bevel CTA.
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var cam: Camera3D = $Camera3D
@@ -21,24 +20,20 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _mvp_model != null:
-		_mvp_model.rotation.y += deg_to_rad(20.0) * delta
+		_mvp_model.rotation.y += deg_to_rad(22.0) * delta
 
 
 func _setup_env() -> void:
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		if ResourceLoader.exists(HDRI_PATH):
-			var hdr_tex: Texture2D = load(HDRI_PATH) as Texture2D
-			if hdr_tex != null:
-				var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
-				pano.panorama = hdr_tex
-				env.sky.sky_material = pano
-			else:
-				env.sky.sky_material = ProceduralSkyMaterial.new()
-		else:
-			env.sky.sky_material = ProceduralSkyMaterial.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color("#120D1D")
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("#9B8CE0")
+		env.ambient_light_energy = 0.9
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	if cam != null:
-		cam.look_at_from_position(Vector3(1.8, 2.6, 6.4), Vector3(0.4, 1.35, 0.0), Vector3.UP)
+		cam.look_at_from_position(Vector3(1.55, 2.55, 6.4), Vector3(0.1, 1.25, 0.0), Vector3.UP)
 
 
 func _resolve_result() -> Dictionary:
@@ -67,26 +62,41 @@ func _build_3d() -> void:
 	cm.bottom_radius = 1.55
 	cm.height = 0.55
 	ped.mesh = cm
-	ped.position = Vector3(-1.4, 0.275, 0.0)
+	ped.position = Vector3(-1.55, 0.275, 0.0)
 	var pmat: StandardMaterial3D = StandardMaterial3D.new()
-	pmat.albedo_color = Color("#1E293B")
-	pmat.roughness = 0.4
+	pmat.albedo_color = Color("#3A334A")
+	pmat.roughness = 0.45
 	ped.material_override = pmat
 	stage.add_child(ped)
 
+	var lava_rim: MeshInstance3D = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = 1.18
+	tm.outer_radius = 1.35
+	lava_rim.mesh = tm
+	lava_rim.scale = Vector3(1.0, 0.3, 1.0)
+	lava_rim.position = Vector3(-1.55, 0.56, 0.0)
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.albedo_color = Color("#FACC15")
+	rmat.emission_enabled = true
+	rmat.emission = Color("#F59E0B")
+	rmat.emission_energy_multiplier = 2.0
+	lava_rim.material_override = rmat
+	stage.add_child(lava_rim)
+
 	var spot: SpotLight3D = SpotLight3D.new()
-	spot.position = Vector3(-1.4, 5.5, 2.2)
+	spot.position = Vector3(-1.55, 5.5, 2.2)
 	spot.light_color = Color("#FEF08A")
-	spot.light_energy = 5.0
+	spot.light_energy = 5.2
 	spot.spot_range = 12.0
-	spot.spot_angle = 40.0
+	spot.spot_angle = 42.0
 	stage.add_child(spot)
-	spot.look_at(Vector3(-1.4, 1.0, 0.0), Vector3.UP)
+	spot.look_at(Vector3(-1.55, 1.0, 0.0), Vector3.UP)
 
 	var mvp_id: String = str(_data.get("mvpHero", "solan"))
 	var h_star: int = int(_data.get("highestStar", 2))
 	_mvp_model = HeroModel.new()
-	_mvp_model.position = Vector3(-1.4, 0.55, 0.0)
+	_mvp_model.position = Vector3(-1.55, 0.55, 0.0)
 	stage.add_child(_mvp_model)
 	_mvp_model.setup(mvp_id, 0, h_star)
 	if _mvp_model.has_node("FacingPivot"):
@@ -95,8 +105,8 @@ func _build_3d() -> void:
 
 	if int(_data.get("winner", 1)) == 0:
 		var confetti: CPUParticles3D = CPUParticles3D.new()
-		confetti.position = Vector3(-1.4, 4.2, 0.0)
-		confetti.amount = 36
+		confetti.position = Vector3(-1.55, 4.2, 0.0)
+		confetti.amount = 40
 		confetti.lifetime = 2.2
 		confetti.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		confetti.emission_box_extents = Vector3(2.5, 0.2, 1.5)
@@ -115,162 +125,145 @@ func _build_3d() -> void:
 
 func _build_ui() -> void:
 	root_ui.theme = ThemeFactory.build()
+	root_ui.add_child(CcSidePillars.new(0, 1, 58.0))
+
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 20)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	margin.add_theme_constant_override("margin_left", 72)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_right", 72)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	root_ui.add_child(margin)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.add_theme_constant_override("separation", 14)
 	margin.add_child(hb)
 
-	# Left space frames the 3D MVP
-	var left_sp: Control = Control.new()
-	left_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_sp.size_flags_stretch_ratio = 0.44
-	hb.add_child(left_sp)
-
-	var right_panel: PanelContainer = PanelContainer.new()
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.size_flags_stretch_ratio = 0.56
-	right_panel.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#D4AF37"), Color("#0F172AE8")))
-	hb.add_child(right_panel)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	right_panel.add_child(vb)
-
-	var is_win: bool = int(_data.get("winner", 1)) == 0
-	var banner: Label = Label.new()
-	banner.text = "CHIẾN THẮNG!" if is_win else "THẤT BẠI"
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size", 44)
-	banner.add_theme_color_override("font_color", Color("#FACC15") if is_win else Color("#FB7185"))
-	banner.add_theme_constant_override("outline_size", 8)
-	if ThemeFactory.font_bold() != null:
-		banner.add_theme_font_override("font", ThemeFactory.font_bold())
-	vb.add_child(banner)
-	banner.scale = Vector2(0.5, 0.5)
-	var tw: Tween = create_tween()
-	tw.tween_property(banner, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Left frames the 3D MVP Hero + MVP Caption Plaque
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.size_flags_stretch_ratio = 0.40
+	left_vb.alignment = BoxContainer.ALIGNMENT_END
+	left_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(left_vb)
 
 	var mvp_id: String = str(_data.get("mvpHero", "solan"))
-	var hero: Dictionary = GameData.get_hero(mvp_id)
-	var h_star: int = int(_data.get("highestStar", 1))
-	var stars_str: String = ""
-	for _i: int in range(clampi(h_star, 1, 3)):
-		stars_str += "★"
+	var mvp_name: String = str(GameData.get_hero(mvp_id).get("name", mvp_id))
+	var mvp_dmg: int = int(round(float(_data.get("mvpDamage", 0.0))))
+	var h_star: int = clampi(int(_data.get("highestStar", 1)), 1, 3)
+	var stars_txt: String = ""
+	for _i: int in range(h_star):
+		stars_txt += "★"
 
+	var mvp_plaque: PanelContainer = PanelContainer.new()
+	mvp_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mvp_plaque.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	left_vb.add_child(mvp_plaque)
 	var mvp_lbl: Label = Label.new()
-	mvp_lbl.text = "MVP: %s · %d sát thương   |   Cấp sao cao nhất: %s" % [
-		str(hero.get("name", mvp_id)), int(round(float(_data.get("mvpDamage", 0.0)))), stars_str
-	]
+	mvp_lbl.text = "MVP: %s %s\n%d Sát thương" % [mvp_name, stars_txt, mvp_dmg]
 	mvp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mvp_lbl.add_theme_font_size_override("font_size", 18)
-	mvp_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
-	vb.add_child(mvp_lbl)
+	mvp_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	mvp_plaque.add_child(mvp_lbl)
 
-	# Stats Table (3 cols: Label, TA, ĐỊCH)
+	# Right Column: Iconic Castle Crush Heraldic Shield + Compact Stats Card + Emerald OK & Rematch Buttons
+	var right_vb: VBoxContainer = VBoxContainer.new()
+	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vb.size_flags_stretch_ratio = 0.60
+	right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_vb.add_theme_constant_override("separation", 8)
+	hb.add_child(right_vb)
+
+	var is_win: bool = int(_data.get("winner", 1)) == 0
+	var shield: CcHeraldicShield = CcHeraldicShield.new(is_win, "+28" if is_win else "-16")
+	shield.custom_minimum_size = Vector2(440.0, 275.0)
+	shield.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	right_vb.add_child(shield)
+	shield.pivot_offset = Vector2(220.0, 137.0)
+	shield.scale = Vector2(1.28, 1.28)
+	shield.create_tween().tween_property(shield, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# Compact Royal Violet Battle Summary Box
+	var stats_box: PanelContainer = PanelContainer.new()
+	stats_box.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	right_vb.add_child(stats_box)
+
+	var svb: VBoxContainer = VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 6)
+	stats_box.add_child(svb)
+
 	var stats_arr: Array = _data.get("stats", [{}, {}]) as Array
 	var st0: Dictionary = stats_arr[0] as Dictionary if stats_arr.size() > 0 else {}
 	var st1: Dictionary = stats_arr[1] as Dictionary if stats_arr.size() > 1 else {}
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 4)
-	vb.add_child(grid)
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 3)
+	svb.add_child(grid)
 
-	_add_cell(grid, "CHỈ SỐ", Color("#94A3B8"), true)
-	_add_cell(grid, "TA", Color("#38BDF8"), true)
-	_add_cell(grid, "ĐỊCH", Color("#FB7185"), true)
+	_add_cell(grid, "CHỈ SỐ TRẬN", Color("#CBD5E1"), HORIZONTAL_ALIGNMENT_LEFT)
+	_add_cell(grid, "🛡 TA", Color("#7DD3FC"), HORIZONTAL_ALIGNMENT_CENTER)
+	_add_cell(grid, "⚔ ĐỊCH", Color("#FCA5A5"), HORIZONTAL_ALIGNMENT_CENTER)
 
 	var rows: Array[Array] = [
-		["Sát thương", "damage"],
-		["Tướng triển khai", "deployed"],
-		["Hạ gục", "kills"],
-		["Trụ phá huỷ", "towers"],
-		["Hồi máu", "healed"],
-		["Năng lượng đã dùng", "spent"],
-		["Kỹ năng", "skills"],
+		["Tổng sát thương", int(round(float(st0.get("damage", 0.0)))), int(round(float(st1.get("damage", 0.0))))],
+		["Hạ gục / Phá trụ", "%d / %d" % [int(st0.get("kills", 0)), int(st0.get("towers", 0))], "%d / %d" % [int(st1.get("kills", 0)), int(st1.get("towers", 0))]],
+		["Hồi máu / Kỹ năng", "%d / %d" % [int(round(float(st0.get("healed", 0.0)))), int(st0.get("skills", 0))], "%d / %d" % [int(round(float(st1.get("healed", 0.0)))), int(st1.get("skills", 0))]],
 	]
 	for r: Array in rows:
-		var k: String = str(r[1])
-		_add_cell(grid, str(r[0]), Color("#E2E8F0"), false)
-		_add_cell(grid, str(int(round(float(st0.get(k, 0))))), Color("#F8FAFC"), false)
-		_add_cell(grid, str(int(round(float(st1.get(k, 0))))), Color("#CBD5E1"), false)
+		_add_cell(grid, str(r[0]), Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_LEFT)
+		_add_cell(grid, str(r[1]), Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER)
+		_add_cell(grid, str(r[2]), Color("#E2E8F0"), HORIZONTAL_ALIGNMENT_CENTER)
 
-	# Tiers
-	var tier_row: HFlowContainer = HFlowContainer.new()
-	tier_row.add_theme_constant_override("h_separation", 6)
-	vb.add_child(tier_row)
-	for tr_var: Variant in (_data.get("tiers", []) as Array):
-		var tr_d: Dictionary = tr_var as Dictionary
-		var tid: String = str(tr_d.get("id", ""))
+	var syn_hb: HBoxContainer = HBoxContainer.new()
+	syn_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	syn_hb.add_theme_constant_override("separation", 8)
+	svb.add_child(syn_hb)
+	for t_var: Variant in (_data.get("tiers", []) as Array):
+		var td: Dictionary = t_var as Dictionary
+		var tid: String = str(td.get("id", ""))
 		var is_org: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_org else GameData.traits_roles.get(tid, {})) as Dictionary
-		var col: Color = Color(str(meta.get("color", "#CBD5E1")))
-		var p: PanelContainer = PanelContainer.new()
-		p.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#0F172AE0"), col))
-		tier_row.add_child(p)
-		var tl: Label = Label.new()
-		tl.text = "%s (%d/%d)" % [str(meta.get("name", tid)), int(tr_d.get("count", 0)), int(tr_d.get("required", 0))]
-		tl.add_theme_font_size_override("font_size", 14)
-		tl.add_theme_color_override("font_color", col)
-		p.add_child(tl)
+		var col: Color = Color(str(meta.get("color", "#FACC15")))
+		var pill: PanelContainer = PanelContainer.new()
+		pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#1E1B2EE8"), col))
+		syn_hb.add_child(pill)
+		var l: Label = Label.new()
+		l.text = "%s (%d/%d)" % [str(meta.get("name", tid)), int(td.get("count", 0)), int(td.get("required", 2))]
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", col)
+		pill.add_child(l)
 
-	var wins_v: int = int(Session.save_data.get("wins", 0)) if Session != null else 0
-	var losses_v: int = int(Session.save_data.get("losses", 0)) if Session != null else 0
-	var rec_lbl: Label = Label.new()
-	rec_lbl.text = "Tổng: Thắng %d · Thua %d" % [wins_v, losses_v]
-	rec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rec_lbl.add_theme_font_size_override("font_size", 16)
-	vb.add_child(rec_lbl)
-
-	var sp: Control = Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sp)
-
+	# Bottom CTA Row matching Castle Crush chunky Emerald "OK" button + Purple "ĐẤU LẠI"
 	var btn_row: HBoxContainer = HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 16)
-	vb.add_child(btn_row)
+	right_vb.add_child(btn_row)
 
-	var rematch_btn: Button = Button.new()
-	rematch_btn.text = "ĐẤU LẠI"
-	rematch_btn.custom_minimum_size = Vector2(210.0, 68.0)
-	UiFx.primary(rematch_btn)
-	UiFx.wire_button(rematch_btn)
+	var lobby_btn: CcBevelButton = CcBevelButton.new("OK · VỀ SẢNH", "green", 16.0)
+	lobby_btn.custom_minimum_size = Vector2(220.0, 68.0)
+	lobby_btn.add_theme_font_size_override("font_size", 24)
+	lobby_btn.pressed.connect(func() -> void: Router.go("lobby"))
+	btn_row.add_child(lobby_btn)
+
+	var rematch_btn: CcBevelButton = CcBevelButton.new("ĐẤU LẠI", "purple", 16.0)
+	rematch_btn.custom_minimum_size = Vector2(200.0, 68.0)
+	rematch_btn.add_theme_font_size_override("font_size", 22)
 	rematch_btn.pressed.connect(func() -> void:
 		if Session != null:
+			Session.match_seed = (Session.match_seed + 1) & 0x7FFFFFFF
 			Session.active_battle = null
-			Session.match_seed += 1
 		Router.go("mulligan")
 	)
 	btn_row.add_child(rematch_btn)
 
-	var lobby_btn: Button = Button.new()
-	lobby_btn.text = "VỀ SẢNH"
-	lobby_btn.custom_minimum_size = Vector2(210.0, 68.0)
-	UiFx.wire_button(lobby_btn)
-	lobby_btn.pressed.connect(func() -> void:
-		if Session != null:
-			Session.active_battle = null
-		Router.go("lobby")
-	)
-	btn_row.add_child(lobby_btn)
 
-
-func _add_cell(grid: GridContainer, txt: String, col: Color, bold_flag: bool) -> void:
+static func _add_cell(grid: GridContainer, txt: String, col: Color, align: HorizontalAlignment) -> void:
 	var l: Label = Label.new()
 	l.text = txt
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = align
+	l.add_theme_font_size_override("font_size", 14)
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_font_size_override("font_size", 16 if not bold_flag else 17)
-	if bold_flag and ThemeFactory.font_bold() != null:
-		l.add_theme_font_override("font", ThemeFactory.font_bold())
 	grid.add_child(l)
-

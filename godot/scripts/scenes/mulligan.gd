@@ -1,5 +1,6 @@
 extends Node3D
-## Opening-hand Mulligan scene over dimmed 3D arena backdrop.
+## UI-baseline Opening-Hand Mulligan over dimmed 3D Castle Arena with Side Pillars,
+## Gold Ribbon Header, Castle Crush Rarity Cards, and Octagonal Emerald CTA.
 
 const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 
@@ -16,7 +17,7 @@ var _max_swap: int = 2
 
 var _card_views: Array[CardView] = []
 var _timer_lbl: Label
-var _confirm_btn: Button
+var _confirm_btn: CcBevelButton
 var _toast_lbl: Label
 var _toast_tw: Tween
 
@@ -44,7 +45,7 @@ func _process(delta: float) -> void:
 		return
 	_time_left -= delta
 	if _timer_lbl != null:
-		_timer_lbl.text = "Tự xuất trận sau %ds" % maxi(0, int(ceil(_time_left)))
+		_timer_lbl.text = "Tự động xuất trận sau %ds" % maxi(0, int(ceil(_time_left)))
 	if _time_left <= 0.0:
 		confirm()
 
@@ -83,38 +84,47 @@ func _build_ui() -> void:
 	root_ui.theme = ThemeFactory.build()
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color("#0B1220B0")
+	dim.color = Color("#0D0A18BF")
 	root_ui.add_child(dim)
+
+	root_ui.add_child(CcSidePillars.new(0, 1, 58.0))
 
 	var cc: CenterContainer = CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root_ui.add_child(cc)
 
+	var modal: PanelContainer = PanelContainer.new()
+	modal.custom_minimum_size = Vector2(920.0, 460.0)
+	modal.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	cc.add_child(modal)
+
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 18)
-	cc.add_child(vb)
+	vb.add_theme_constant_override("separation", 14)
+	modal.add_child(vb)
 
-	var title: Label = UiFx.panel_title("CHỌN BÀI ĐẦU TRẬN")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(title)
+	var rib: CcRibbonHeader = CcRibbonHeader.new("CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU", "gold")
+	rib.custom_minimum_size = Vector2(520.0, 44.0)
+	rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(rib)
 
 	var sub: Label = Label.new()
-	sub.text = "Chạm để đổi tối đa %d lá" % _max_swap
+	sub.text = "Chạm vào thẻ để đổi tối đa %d lá trước khi giao tranh" % _max_swap
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("#7DD3FC"))
-	sub.add_theme_font_size_override("font_size", 22)
+	sub.add_theme_color_override("font_color", Color("#BAE6FD"))
+	sub.add_theme_font_size_override("font_size", 18)
 	vb.add_child(sub)
 
 	_timer_lbl = Label.new()
-	_timer_lbl.text = "Tự xuất trận sau 15s"
+	_timer_lbl.text = "Tự động xuất trận sau 15s"
 	_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_lbl.add_theme_font_size_override("font_size", 18)
+	_timer_lbl.add_theme_font_size_override("font_size", 16)
+	_timer_lbl.add_theme_color_override("font_color", Color("#FDE047"))
 	vb.add_child(_timer_lbl)
 
 	var hand_row: HBoxContainer = HBoxContainer.new()
 	hand_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hand_row.add_theme_constant_override("separation", 14)
+	hand_row.add_theme_constant_override("separation", 12)
 	vb.add_child(hand_row)
 
 	var hand: Array = _sim.hands[0] if _sim != null else []
@@ -122,28 +132,26 @@ func _build_ui() -> void:
 		var c: Dictionary = c_var as Dictionary
 		var cv: CardView = CardView.new()
 		hand_row.add_child(cv)
-		cv.setup(str(c["id"]), int(c["uid"]), false, Vector2(132.0, 172.0))
+		cv.setup(str(c["id"]), int(c["uid"]), false, Vector2(124.0, 166.0))
 		cv.set_interactive(true)
 		cv.tapped.connect(func(card: CardView) -> void: toggle_swap(card.card_uid))
 		_card_views.append(cv)
 
-	_confirm_btn = Button.new()
-	_confirm_btn.text = "XÁC NHẬN & XUẤT TRẬN"
-	_confirm_btn.custom_minimum_size = Vector2(360.0, 88.0)
+	_confirm_btn = CcBevelButton.new("XUẤT TRẬN NGAY!", "green", 18.0)
+	_confirm_btn.custom_minimum_size = Vector2(320.0, 76.0)
 	_confirm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	UiFx.primary(_confirm_btn)
-	UiFx.wire_button(_confirm_btn)
+	_confirm_btn.add_theme_font_size_override("font_size", 26)
 	_confirm_btn.pressed.connect(confirm)
 	vb.add_child(_confirm_btn)
 
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_top = 48.0
+	_toast_lbl.offset_top = 34.0
 	_toast_lbl.offset_left = -260.0
 	_toast_lbl.offset_right = 260.0
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.modulate.a = 0.0
-	_toast_lbl.add_theme_color_override("font_color", Color("#FB7185"))
+	_toast_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
 	root_ui.add_child(_toast_lbl)
 
 
@@ -160,28 +168,31 @@ func toggle_swap(uid: int) -> bool:
 	return true
 
 
-func confirm() -> String:
-	if _confirmed or _sim == null:
-		return ""
-	var err: String = _sim.mulligan(0, selected_uids)
-	if err != "":
-		_show_toast(err)
-		return err
-	_confirmed = true
-	_sim.mulligan(1, [])
-	_sim.start()
-	Router.go("battle")
-	return ""
-
-
 func _refresh_cards() -> void:
 	for cv: CardView in _card_views:
 		cv.set_marker("swap" if selected_uids.has(cv.card_uid) else "")
 
 
+func confirm() -> String:
+	if _confirmed:
+		return ""
+	if _sim == null:
+		return "Chưa tạo trận đấu."
+	var err: String = _sim.mulligan(0, selected_uids)
+	if err != "":
+		_show_toast(err)
+		return err
+	if not _sim.mulligan_done[1]:
+		_sim.mulligan(1, [])
+	_sim.start()
+	_confirmed = true
+	if AudioBus != null:
+		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
+	Router.go("battle")
+	return ""
+
+
 func _show_toast(msg: String) -> void:
-	if _toast_lbl == null:
-		return
 	_toast_lbl.text = msg
 	_toast_lbl.modulate.a = 1.0
 	if _toast_tw != null:
@@ -189,4 +200,3 @@ func _show_toast(msg: String) -> void:
 	_toast_tw = create_tween()
 	_toast_tw.tween_interval(0.7)
 	_toast_tw.tween_property(_toast_lbl, "modulate:a", 0.0, 0.7)
-

@@ -1,31 +1,35 @@
 class_name CardView
 extends PanelContainer
-## Mobile hero/spell card widget supporting custom sizes, status markers and tap/long-press gestures.
+## Castle Crush / UI-baseline Hero & Spell Card with protruding 6-sided Mana Crystal, 4-tier Rarity Frames,
+## Legendary Ruby Corner Facets, Grayscale+Sheen shader when unaffordable, and Copy Progress Bar.
 
 signal tapped(cv: CardView)
 signal long_pressed(cv: CardView)
 
-const ICON_MANA := "res://assets/ui/icons/mana.svg"
 const ICON_SWAP := "res://assets/ui/icons/swap.svg"
+const SHADER_PORTRAIT := "res://assets/shaders/ui/card_portrait.gdshader"
+const SHADER_SHINE := "res://assets/shaders/ui/shine_sweep.gdshader"
 
 var card_id: String = ""
 var card_uid: int = -1
 var cost: int = 0
 var is_spell: bool = false
 var is_mini: bool = false
+var battle_hand_mode: bool = false
 
 var _portrait_rect: TextureRect
+var _portrait_mat: ShaderMaterial
+var _name_bg: ColorRect
 var _name_label: Label
-var _cost_label: Label
-var _cost_badge: PanelContainer
+var _mana_crystal: CcManaCrystal
 var _cooldown_mask: ColorRect
-var _trait_dot: Panel
+var _frame_overlay: Control
 var _marker_layer: Control
 var _border_col: Color = Color("#D4AF37")
-var _bg_col: Color = Color("#111827E8")
+var _bg_col: Color = Color("#161321")
 var _affordable: bool = true
-var _cost_badge_ok: StyleBoxFlat
-var _cost_badge_bad: StyleBoxFlat
+var _selected_lift: bool = false
+var _rarity_tier: int = 1 # 1=Common, 2=Rare, 3=Epic, 4=Legendary
 
 var _interactive: bool = false
 var _pressing: bool = false
@@ -39,13 +43,19 @@ func _ready() -> void:
 		Portraits.portrait_ready.connect(_on_portrait_ready)
 
 
-func setup(p_card_id: String, p_uid: int = -1, p_mini: bool = false, p_size: Vector2 = Vector2.ZERO, p_hide_name: bool = false) -> void:
+func setup(
+	p_card_id: String,
+	p_uid: int = -1,
+	p_mini: bool = false,
+	p_size: Vector2 = Vector2.ZERO,
+	p_hide_name: bool = false,
+) -> void:
 	card_id = p_card_id
 	card_uid = p_uid
-	var target_size: Vector2 = p_size if p_size != Vector2.ZERO else (Vector2(64.0, 84.0) if p_mini else Vector2(116.0, 152.0))
-	is_mini = p_mini or target_size.x < 96.0
-	var hide_name: bool = p_hide_name or target_size.y <= 64.0
+	var target_size: Vector2 = p_size if p_size != Vector2.ZERO else (Vector2(64.0, 84.0) if p_mini else Vector2(114.0, 148.0))
+	is_mini = p_mini or target_size.x < 92.0
 	is_spell = DrawDeck.is_spell_id(card_id)
+	var hide_name: bool = p_hide_name or battle_hand_mode or target_size.y <= 64.0
 
 	custom_minimum_size = target_size
 	if not _interactive:
@@ -55,8 +65,6 @@ func setup(p_card_id: String, p_uid: int = -1, p_mini: bool = false, p_size: Vec
 	for ch: Node in get_children():
 		ch.queue_free()
 
-	_border_col = Color("#D4AF37")
-	_bg_col = Color("#111827E8")
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
 
@@ -65,107 +73,102 @@ func setup(p_card_id: String, p_uid: int = -1, p_mini: bool = false, p_size: Vec
 		cost = int(sp.get("cost", 2))
 		display_name = str(sp.get("name", card_id))
 		var sc: Color = Color(str(sp.get("color", "#38BDF8")))
-		_bg_col = sc.darkened(0.62)
-		_bg_col.a = 0.94
-		_border_col = Color("#D4AF37")
+		_bg_col = sc.darkened(0.66)
+		_bg_col.a = 0.98
 		trait_col = sc
 	else:
 		var h: Dictionary = GameData.get_hero(card_id) if GameData != null else {}
 		cost = int(h.get("cost", 2))
 		display_name = str(h.get("name", card_id))
-		_border_col = _border_for_cost(cost)
 		var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
 		trait_col = Color(str(org.get("color", "#38BDF8")))
+		_bg_col = trait_col.darkened(0.76)
+		_bg_col.a = 0.98
 
-	add_theme_stylebox_override("panel", ThemeFactory.card_style(_border_col, _bg_col))
+	_rarity_tier = rarity_for_cost(cost)
+	_border_col = border_for_rarity(_rarity_tier)
+	add_theme_stylebox_override("panel", _build_frame_style(_border_col, _bg_col))
 
 	var root_box: Control = Control.new()
 	root_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root_box)
 
+	# Portrait with Castle Crush desaturation + diagonal glass sheen shader
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists(SHADER_PORTRAIT):
+		var sh: Shader = load(SHADER_PORTRAIT) as Shader
+		if sh != null:
+			_portrait_mat = ShaderMaterial.new()
+			_portrait_mat.shader = sh
+			_portrait_mat.set_shader_parameter("desaturate", 0.0)
+			_portrait_mat.set_shader_parameter("sheen_strength", 0.22)
+			_portrait_rect.material = _portrait_mat
+
 	if is_spell:
 		var sp_icon_path: String = "res://assets/ui/icons/spells/%s.svg" % card_id
 		if ResourceLoader.exists(sp_icon_path):
 			_portrait_rect.texture = load(sp_icon_path) as Texture2D
 		_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_portrait_rect.offset_left = 12.0 if not is_mini else 6.0
-		_portrait_rect.offset_right = -12.0 if not is_mini else -6.0
-		_portrait_rect.offset_top = 18.0 if not is_mini else 8.0
-		_portrait_rect.offset_bottom = -28.0 if not is_mini else (-6.0 if hide_name else -16.0)
-		_portrait_rect.modulate = trait_col.lightened(0.25)
+		var pad: float = 12.0 if not is_mini else 6.0
+		_portrait_rect.offset_left = pad
+		_portrait_rect.offset_right = -pad
+		_portrait_rect.offset_top = 14.0 if not is_mini else 6.0
+		_portrait_rect.offset_bottom = (-6.0 if hide_name else -22.0) if not is_mini else (-4.0 if hide_name else -14.0)
+		_portrait_rect.modulate = trait_col.lightened(0.32)
 	else:
 		_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_portrait_rect.offset_bottom = -24.0 if not is_mini else (-4.0 if hide_name else -14.0)
+		_portrait_rect.offset_bottom = (-2.0 if hide_name else -20.0) if not is_mini else (-2.0 if hide_name else -13.0)
 		if Portraits != null:
 			_portrait_rect.texture = Portraits.get_portrait(card_id)
 	root_box.add_child(_portrait_rect)
 
-	_cost_badge_ok = ThemeFactory.pill(Color("#0284C7"), Color("#7DD3FC"))
-	_cost_badge_ok.content_margin_left = 6.0
-	_cost_badge_ok.content_margin_right = 6.0
-	_cost_badge_ok.content_margin_top = 2.0
-	_cost_badge_ok.content_margin_bottom = 2.0
-	_cost_badge_bad = ThemeFactory.pill(Color("#B91C1C"), Color("#FCA5A5"))
-	_cost_badge_bad.content_margin_left = 6.0
-	_cost_badge_bad.content_margin_right = 6.0
-	_cost_badge_bad.content_margin_top = 2.0
-	_cost_badge_bad.content_margin_bottom = 2.0
+	# Custom Rarity Frame Corner Accents (Legendary Ruby Triangles & Metallic Inner Bevel)
+	_frame_overlay = Control.new()
+	_frame_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tier_cap: int = _rarity_tier
+	var bcol_cap: Color = _border_col
+	_frame_overlay.draw.connect(func() -> void:
+		var s: Vector2 = _frame_overlay.size
+		if tier_cap >= 4 and s.x >= 70.0:
+			# Legendary Storm-Elemental style ruby corner triangles (top-right & bottom-left)
+			var tri: float = minf(22.0, s.x * 0.20)
+			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+				Vector2(s.x - tri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, tri)
+			]), Color("#DC2626"))
+			_frame_overlay.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FDE047"), 2.0)
+			_frame_overlay.draw_colored_polygon(PackedVector2Array([
+				Vector2(0.0, s.y - tri), Vector2(tri, s.y), Vector2(0.0, s.y)
+			]), Color("#DC2626"))
+			_frame_overlay.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FDE047"), 2.0)
+		# Crisp inner gold/rarity bevel line
+		_frame_overlay.draw_rect(Rect2(Vector2(1.0, 1.0), s - Vector2(2.0, 2.0)), Color(bcol_cap.r, bcol_cap.g, bcol_cap.b, 0.45), false, 1.2)
+	)
+	root_box.add_child(_frame_overlay)
 
-	_cost_badge = PanelContainer.new()
-	_cost_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cost_badge.position = Vector2(3.0, 3.0)
-	_cost_badge.add_theme_stylebox_override("panel", _cost_badge_ok)
-	root_box.add_child(_cost_badge)
-
-	var cost_hbox: HBoxContainer = HBoxContainer.new()
-	cost_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost_hbox.add_theme_constant_override("separation", 2)
-	_cost_badge.add_child(cost_hbox)
-
-	if not is_mini and ResourceLoader.exists(ICON_MANA):
-		var icon_rect: TextureRect = TextureRect.new()
-		icon_rect.texture = load(ICON_MANA) as Texture2D
-		icon_rect.custom_minimum_size = Vector2(12.0, 12.0)
-		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cost_hbox.add_child(icon_rect)
-
-	_cost_label = Label.new()
-	_cost_label.text = str(cost)
-	_cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cost_label.add_theme_font_size_override("font_size", 12 if is_mini else 15)
-	if ThemeFactory.font_bold() != null:
-		_cost_label.add_theme_font_override("font", ThemeFactory.font_bold())
-	cost_hbox.add_child(_cost_label)
-
-	_trait_dot = Panel.new()
-	_trait_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dot_size: float = 8.0 if is_mini else 12.0
-	_trait_dot.custom_minimum_size = Vector2(dot_size, dot_size)
-	_trait_dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_trait_dot.offset_left = -(dot_size + 4.0)
-	_trait_dot.offset_right = -4.0
-	_trait_dot.offset_top = 5.0
-	_trait_dot.offset_bottom = 5.0 + dot_size
-	_trait_dot.add_theme_stylebox_override("panel", ThemeFactory.pill(trait_col, Color("#0F172A")))
-	root_box.add_child(_trait_dot)
+	if _rarity_tier >= 4 and not is_mini and ResourceLoader.exists(SHADER_SHINE):
+		var shine_rect: ColorRect = ColorRect.new()
+		shine_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shine_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var smat: ShaderMaterial = ShaderMaterial.new()
+		smat.shader = load(SHADER_SHINE) as Shader
+		shine_rect.material = smat
+		root_box.add_child(shine_rect)
 
 	if not hide_name:
-		var name_bg: ColorRect = ColorRect.new()
-		name_bg.color = Color("#0F172AD8")
-		name_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_bg.anchor_top = 1.0
-		name_bg.anchor_right = 1.0
-		name_bg.anchor_bottom = 1.0
-		name_bg.offset_top = -18.0 if is_mini else -28.0
-		root_box.add_child(name_bg)
+		_name_bg = ColorRect.new()
+		_name_bg.color = Color("#0E0B16DF")
+		_name_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_name_bg.anchor_top = 1.0
+		_name_bg.anchor_right = 1.0
+		_name_bg.anchor_bottom = 1.0
+		_name_bg.offset_top = -17.0 if is_mini else -24.0
+		root_box.add_child(_name_bg)
 
 		_name_label = Label.new()
 		_name_label.text = display_name
@@ -177,16 +180,16 @@ func setup(p_card_id: String, p_uid: int = -1, p_mini: bool = false, p_size: Vec
 		_name_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_name_label.offset_left = 2.0
 		_name_label.offset_right = -2.0
-		var name_fs: int = 15
+		var name_fs: int = 13
 		if is_mini:
-			name_fs = 9 if target_size.x < 68.0 else 11
+			name_fs = 9 if target_size.x < 68.0 else 10
 		_name_label.add_theme_font_size_override("font_size", name_fs)
 		if ThemeFactory.font_bold() != null:
 			_name_label.add_theme_font_override("font", ThemeFactory.font_bold())
-		name_bg.add_child(_name_label)
+		_name_bg.add_child(_name_label)
 
 	_cooldown_mask = ColorRect.new()
-	_cooldown_mask.color = Color(0.03, 0.05, 0.1, 0.72)
+	_cooldown_mask.color = Color(0.04, 0.03, 0.08, 0.74)
 	_cooldown_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cooldown_mask.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_cooldown_mask.anchor_bottom = 0.0
@@ -197,6 +200,35 @@ func setup(p_card_id: String, p_uid: int = -1, p_mini: bool = false, p_size: Vec
 	_marker_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marker_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_box.add_child(_marker_layer)
+
+	# Protruding Top-Left 6-Sided Mana Crystal Badge (exact UI-baseline anatomy!)
+	_mana_crystal = CcManaCrystal.new(cost, true)
+	var hex_sz: float = 24.0 if is_mini else 36.0
+	_mana_crystal.font_px = 12 if is_mini else 19
+	_mana_crystal.size = Vector2(hex_sz, hex_sz)
+	_mana_crystal.position = Vector2(-4.0 if is_mini else -7.0, -4.0 if is_mini else -7.0)
+	_mana_crystal.z_index = 4
+	root_box.add_child(_mana_crystal)
+
+
+func set_battle_hand_mode(on: bool) -> void:
+	battle_hand_mode = on
+
+
+func set_selected_lift(on: bool) -> void:
+	if _selected_lift == on:
+		return
+	_selected_lift = on
+	offset_transform_enabled = true
+	offset_transform_position = Vector2(0.0, -18.0 if on else 0.0)
+	offset_transform_scale = Vector2(1.06, 1.06) if on else Vector2.ONE
+	var active_border: Color = Color("#FDE047") if on else _border_col
+	var sb: StyleBoxFlat = _build_frame_style(active_border, _bg_col)
+	if on:
+		sb.set_border_width_all(4)
+		sb.shadow_color = Color(0.98, 0.82, 0.18, 0.65)
+		sb.shadow_size = 10
+	add_theme_stylebox_override("panel", sb)
 
 
 func set_interactive(on: bool) -> void:
@@ -224,10 +256,14 @@ func _gui_input(event: InputEvent) -> void:
 				_hold_sec = 0.0
 				_long_fired = false
 				_press_pos = mb.position
-			elif _pressing:
+			else:
+				var was_pressing: bool = _pressing
 				_pressing = false
-				if not _long_fired and mb.position.distance_to(_press_pos) < 12.0:
+				if was_pressing and not _long_fired and mb.position.distance_to(_press_pos) <= 18.0:
 					tapped.emit(self)
+	elif event is InputEventMouseMotion and _pressing:
+		if (event as InputEventMouseMotion).position.distance_to(_press_pos) > 18.0:
+			_pressing = false
 
 
 func set_marker(kind: String) -> void:
@@ -235,26 +271,30 @@ func set_marker(kind: String) -> void:
 		return
 	for ch: Node in _marker_layer.get_children():
 		ch.queue_free()
-	modulate = Color.WHITE
-	add_theme_stylebox_override("panel", ThemeFactory.card_style(_border_col, _bg_col))
-	offset_transform_enabled = false
-	offset_transform_position = Vector2.ZERO
+	add_theme_stylebox_override("panel", _build_frame_style(_border_col, _bg_col))
+	if not _selected_lift:
+		offset_transform_enabled = false
+		offset_transform_position = Vector2.ZERO
 
 	if kind == "":
 		return
 	if kind == "ban":
-		modulate = Color(0.55, 0.55, 0.6, 1.0)
+		var ov_b: ColorRect = ColorRect.new()
+		ov_b.color = Color(0.08, 0.04, 0.08, 0.72)
+		ov_b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ov_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_marker_layer.add_child(ov_b)
 		var x_lbl: Label = Label.new()
 		x_lbl.text = "✕"
-		x_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		x_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		x_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		x_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		x_lbl.add_theme_font_size_override("font_size", 36)
 		x_lbl.add_theme_color_override("font_color", Color("#EF4444"))
-		x_lbl.add_theme_font_size_override("font_size", 42)
 		x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_marker_layer.add_child(x_lbl)
 	elif kind == "pick_ally" or kind == "pick_enemy":
-		var tint: Color = Color("#38BDF855") if kind == "pick_ally" else Color("#FB718555")
+		var tint: Color = Color(0.08, 0.45, 0.75, 0.54) if kind == "pick_ally" else Color(0.75, 0.12, 0.24, 0.54)
 		var ov: ColorRect = ColorRect.new()
 		ov.color = tint
 		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -268,18 +308,18 @@ func set_marker(kind: String) -> void:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_marker_layer.add_child(badge)
 	elif kind == "selected":
-		var sb: StyleBoxFlat = ThemeFactory.card_style(Color("#FACC15"), _bg_col)
+		var sb: StyleBoxFlat = _build_frame_style(Color("#FEF08A"), _bg_col)
 		sb.set_border_width_all(5)
 		add_theme_stylebox_override("panel", sb)
 	elif kind == "swap":
 		offset_transform_enabled = true
-		offset_transform_position = Vector2(0.0, -12.0)
+		offset_transform_position = Vector2(0.0, -14.0)
 		var rib: PanelContainer = PanelContainer.new()
-		rib.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#DC2626"), Color("#FCA5A5")))
+		rib.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#DC2626"), Color("#FEF08A")))
 		rib.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		rib.offset_top = 28.0
-		rib.offset_left = -38.0
-		rib.offset_right = 38.0
+		rib.offset_top = 30.0
+		rib.offset_left = -40.0
+		rib.offset_right = 40.0
 		rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_marker_layer.add_child(rib)
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -301,39 +341,52 @@ func set_marker(kind: String) -> void:
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(lbl)
 	elif kind.begins_with("count:"):
-		var n_str: String = kind.substr(6)
-		var cbadge: PanelContainer = PanelContainer.new()
-		var pst: StyleBoxFlat = ThemeFactory.pill(Color("#D4AF37"), Color("#FEF08A"))
-		if is_mini:
-			pst.content_margin_left = 4.0
-			pst.content_margin_right = 4.0
-			pst.content_margin_top = 0.0
-			pst.content_margin_bottom = 0.0
-		cbadge.add_theme_stylebox_override("panel", pst)
-		cbadge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		cbadge.offset_left = -28.0 if is_mini else -38.0
-		cbadge.offset_right = -2.0 if is_mini else -3.0
-		cbadge.offset_top = -35.0 if is_mini else -46.0
-		cbadge.offset_bottom = -18.0 if is_mini else -22.0
-		cbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker_layer.add_child(cbadge)
-		var clbl: Label = Label.new()
-		clbl.text = "×%s" % n_str
-		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		clbl.add_theme_font_size_override("font_size", 10 if is_mini else 13)
-		clbl.add_theme_color_override("font_color", Color("#1C1917"))
-		clbl.add_theme_constant_override("outline_size", 0)
-		if ThemeFactory.font_bold() != null:
-			clbl.add_theme_font_override("font", ThemeFactory.font_bold())
-		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cbadge.add_child(clbl)
+		# Castle Crush green/blue bottom Copy Progress Bar ("▲ 2/3")!
+		var n_val: int = int(kind.substr(6))
+		var max_c: int = 1 if is_spell else 3
+		var bar_ctrl: Control = Control.new()
+		bar_ctrl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		var bar_h: float = 14.0 if is_mini else 18.0
+		bar_ctrl.offset_top = -(bar_h + (17.0 if is_mini else 24.0))
+		bar_ctrl.offset_bottom = -(17.0 if is_mini else 24.0)
+		bar_ctrl.offset_left = 2.0
+		bar_ctrl.offset_right = -2.0
+		bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var is_full: bool = n_val >= max_c
+		var txt_cap: String = "%d/%d" % [n_val, max_c]
+		var mini_cap: bool = is_mini
+		var ratio_cap: float = clampf(float(n_val) / float(maxi(1, max_c)), 0.0, 1.0)
+		bar_ctrl.draw.connect(func() -> void:
+			var s: Vector2 = bar_ctrl.size
+			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#09070FD8"))
+			var fill_col: Color = Color("#22C55E") if is_full else Color("#38BDF8")
+			bar_ctrl.draw_rect(Rect2(1.0, 1.0, (s.x - 2.0) * ratio_cap, s.y - 2.0), fill_col)
+			bar_ctrl.draw_rect(Rect2(Vector2.ZERO, s), Color("#0F172A"), false, 1.2)
+			# Upward upgrade arrow on left
+			if not mini_cap:
+				var ac: Vector2 = Vector2(9.0, s.y * 0.5)
+				bar_ctrl.draw_colored_polygon(PackedVector2Array([
+					ac + Vector2(0, -6), ac + Vector2(6, 2), ac + Vector2(2.5, 2),
+					ac + Vector2(2.5, 6), ac + Vector2(-2.5, 6), ac + Vector2(-2.5, 2), ac + Vector2(-6, 2)
+				]), Color("#4ADE80") if is_full else Color("#7DD3FC"))
+			var f: Font = ThemeFactory.font_bold()
+			if f != null:
+				var fs: int = 9 if mini_cap else 11
+				bar_ctrl.draw_string_outline(f, Vector2(0.0, s.y - 3.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, 4, Color("#000000"))
+				bar_ctrl.draw_string(f, Vector2(0.0, s.y - 3.0), txt_cap, HORIZONTAL_ALIGNMENT_CENTER, s.x, fs, Color("#FFFFFF"))
+		)
+		_marker_layer.add_child(bar_ctrl)
 
 
 func set_affordable(ok: bool) -> void:
 	_affordable = ok
-	modulate = Color(1.0, 1.0, 1.0, 1.0) if ok else Color(0.55, 0.55, 0.62, 1.0)
-	if _cost_badge != null:
-		_cost_badge.add_theme_stylebox_override("panel", _cost_badge_ok if ok else _cost_badge_bad)
+	if _portrait_mat != null:
+		_portrait_mat.set_shader_parameter("desaturate", 0.0 if ok else 1.0)
+		_portrait_mat.set_shader_parameter("sheen_strength", 0.18 if ok else 0.72)
+	if _mana_crystal != null:
+		_mana_crystal.set_state(cost, ok, false)
+	var b_col: Color = _border_col if ok else Color("#64748B")
+	add_theme_stylebox_override("panel", _build_frame_style(b_col, _bg_col if ok else Color("#1E222D")))
 
 
 func set_cooldown(ratio: float) -> void:
@@ -349,13 +402,43 @@ func _on_portrait_ready(p_hero_id: String, tex: Texture2D) -> void:
 		_portrait_rect.texture = tex
 
 
-static func _border_for_cost(c: int) -> Color:
-	if c <= 1:
-		return Color("#94A3B8")
-	if c == 2:
-		return Color("#22C55E")
+static func rarity_for_cost(c: int) -> int:
+	if c <= 2:
+		return 1 # Common
 	if c == 3:
-		return Color("#3B82F6")
+		return 2 # Rare
 	if c == 4:
-		return Color("#A855F7")
-	return Color("#D4AF37")
+		return 3 # Epic
+	return 4     # Legendary (5+)
+
+
+static func border_for_rarity(tier: int) -> Color:
+	match tier:
+		1: return Color("#64748B") # Forged Iron
+		2: return Color("#FACC15") # Rare Gold
+		3: return Color("#D946EF") # Epic Amethyst
+		_: return Color("#F97316") # Legendary Solar Orange-Gold
+
+
+static func rarity_name_vi(tier: int) -> String:
+	match tier:
+		1: return "Thẻ Thường"
+		2: return "Thẻ Hiếm"
+		3: return "Sử Thi"
+		_: return "Huyền Thoại"
+
+
+static func _build_frame_style(border_c: Color, bg_c: Color) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_c
+	sb.border_color = border_c
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = 3.0
+	sb.content_margin_right = 3.0
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 3.0
+	return sb

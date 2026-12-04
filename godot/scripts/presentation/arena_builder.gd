@@ -1,6 +1,8 @@
 class_name ArenaBuilder
 extends Node3D
-## Builds the 3D Kora War battlefield, lanes, river, bridges, banners, deploy overlays and structures.
+## Builds the Castle Crush / UI-baseline 3D Stone Bridge Battlefield:
+## 3 stone brick lanes, 4 raised bronze-and-lava divider rails, carved stone deploy arrows,
+## volcanic chasm backdrop, fortified castle gate bastions with glowing braziers, and structures.
 
 const STONE_DIFF := "res://assets/textures/arena/arena-stone-diffuse.webp"
 const STONE_NORM := "res://assets/textures/arena/arena-stone-normal.webp"
@@ -30,114 +32,218 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_deploy_mats.clear()
 	_lane_highlights.clear()
 
-	_build_ground(board)
-	_build_lanes(board)
-	_build_river_and_bridges()
-	_build_margins_and_walls()
+	_build_chasm_and_bridge_deck(board)
+	_build_lanes_and_ember_rails(board)
+	_build_deploy_stone_arrows()
+	_build_castle_bastions_and_braziers(board)
 	_build_banners()
 	_build_overlays(board)
 	_build_structures(board, vfx)
 
 
-func _build_ground(_board: Dictionary) -> void:
+func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
+	# Dark volcanic canyon abyss around the 3-lane castle bridge (matching UI-baseline Battle!)
+	var abyss: MeshInstance3D = MeshInstance3D.new()
+	abyss.name = "VolcanicAbyss"
+	var apm: PlaneMesh = PlaneMesh.new()
+	apm.size = Vector2(56.0, 38.0)
+	abyss.mesh = apm
+	abyss.position = Vector3(0.0, -0.55, 0.0)
+	var amat: StandardMaterial3D = StandardMaterial3D.new()
+	amat.albedo_color = Color("#1B1218")
+	amat.emission_enabled = true
+	amat.emission = Color("#431407")
+	amat.emission_energy_multiplier = 0.55
+	amat.roughness = 0.95
+	abyss.material_override = amat
+	add_child(abyss)
+
+	# Distant dark rocky cliffs behind top edge & foreground rocks along bottom edge
+	var rock_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rock_mat.albedo_color = Color("#2C1D1D")
+	rock_mat.roughness = 0.92
+	for rx: float in [-14.0, -7.5, 0.0, 7.5, 14.0]:
+		var crag: MeshInstance3D = MeshInstance3D.new()
+		var cmesh: PrismMesh = PrismMesh.new()
+		cmesh.size = Vector3(5.6, 2.8, 3.6)
+		crag.mesh = cmesh
+		crag.position = Vector3(rx, 0.35, -9.6)
+		crag.rotation.y = rx * 0.15
+		crag.material_override = rock_mat
+		add_child(crag)
+
+	# Main Stone Bridge Deck
 	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
-	floor_mesh.name = "StoneGround"
+	floor_mesh.name = "StoneBridgeDeck"
 	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(36.0, 18.0)
+	pm.size = Vector2(33.0, 14.4)
 	floor_mesh.mesh = pm
-	floor_mesh.material_override = _stone_mat(Color("#FFFFFF"), Vector3(9.0, 4.5, 1.0))
+	floor_mesh.material_override = _stone_mat(Color("#B89F8D"), Vector3(9.5, 4.2, 1.0))
 	add_child(floor_mesh)
 
 
-func _build_lanes(board: Dictionary) -> void:
+func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 	var half_w: float = float(board.get("halfWidth", 1.55))
-	var lane_mat: StandardMaterial3D = _stone_mat(Color("#FFF1D6"), Vector3(7.5, 0.9, 1.0))
-	lane_mat.roughness = 0.72
+	var lane_mat: StandardMaterial3D = _stone_mat(Color("#C9B09A"), Vector3(8.5, 1.05, 1.0))
+	lane_mat.roughness = 0.76
 	for i: int in range(LaneSpace.LANES.size()):
 		var lane_z: float = LaneSpace.LANES[i]
 		var strip: MeshInstance3D = MeshInstance3D.new()
 		strip.name = "LaneStrip_%d" % i
 		var pm: PlaneMesh = PlaneMesh.new()
-		pm.size = Vector2(28.0, 2.0 * half_w)
+		pm.size = Vector2(28.5, 2.0 * half_w)
 		strip.mesh = pm
 		strip.position = Vector3(0.0, 0.015, lane_z)
 		strip.material_override = lane_mat
 		add_child(strip)
 
+	# 4 Raised Bronze-and-Glowing-Ember Divider Rails (exact Castle Crush lane rails!)
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#473325")
+	bronze_mat.metallic = 0.45
+	bronze_mat.roughness = 0.48
 
-func _build_river_and_bridges() -> void:
-	var river: MeshInstance3D = MeshInstance3D.new()
-	river.name = "River"
-	var rpm: PlaneMesh = PlaneMesh.new()
-	rpm.size = Vector2(2.2, 14.6)
-	river.mesh = rpm
-	river.position = Vector3(0.0, 0.025, 0.0)
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.133, 0.827, 0.933, 0.8)
-	rmat.emission_enabled = true
-	rmat.emission = Color("#0EA5E9")
-	rmat.emission_energy_multiplier = 0.6
-	rmat.roughness = 0.08
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	river.material_override = rmat
-	add_child(river)
+	var ember_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ember_mat.albedo_color = Color("#F97316")
+	ember_mat.emission_enabled = true
+	ember_mat.emission = Color("#FB923C")
+	ember_mat.emission_energy_multiplier = 2.1
 
-	var bridge_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bridge_mat.albedo_color = Color("#9A7B56")
-	bridge_mat.roughness = 0.75
-	for i: int in range(LaneSpace.LANES.size()):
-		var b: MeshInstance3D = MeshInstance3D.new()
-		b.name = "Bridge_%d" % i
-		var bm: BoxMesh = BoxMesh.new()
-		bm.size = Vector3(2.6, 0.15, 3.0)
-		b.mesh = bm
-		b.position = Vector3(0.0, 0.03, LaneSpace.LANES[i])
-		b.material_override = bridge_mat
-		add_child(b)
+	var rail_zs: Array[float] = [-6.85, -2.4, 2.4, 6.85]
+	for rz: float in rail_zs:
+		var curb: MeshInstance3D = MeshInstance3D.new()
+		var cbm: BoxMesh = BoxMesh.new()
+		cbm.size = Vector3(29.6, 0.28, 0.42)
+		curb.mesh = cbm
+		curb.position = Vector3(0.0, 0.14, rz)
+		curb.material_override = bronze_mat
+		add_child(curb)
+
+		var seam: MeshInstance3D = MeshInstance3D.new()
+		var sbm: BoxMesh = BoxMesh.new()
+		sbm.size = Vector3(29.2, 0.08, 0.14)
+		seam.mesh = sbm
+		seam.position = Vector3(0.0, 0.29, rz)
+		seam.material_override = ember_mat
+		add_child(seam)
+
+	# Subtle glowing Aether center line across the 3 lanes (x = 0)
+	var center_line: MeshInstance3D = MeshInstance3D.new()
+	var clm: BoxMesh = BoxMesh.new()
+	clm.size = Vector3(0.18, 0.03, 13.6)
+	center_line.mesh = clm
+	center_line.position = Vector3(0.0, 0.025, 0.0)
+	var cl_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cl_mat.albedo_color = Color(1.0, 0.72, 0.35, 0.35)
+	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	center_line.material_override = cl_mat
+	add_child(center_line)
 
 
-func _build_margins_and_walls() -> void:
-	var grass_mat: StandardMaterial3D = StandardMaterial3D.new()
-	grass_mat.albedo_color = Color("#4D7C3A")
-	grass_mat.roughness = 0.9
-	for z_sign: float in [-1.0, 1.0]:
-		var grass: MeshInstance3D = MeshInstance3D.new()
-		var gp: PlaneMesh = PlaneMesh.new()
-		gp.size = Vector2(44.0, 10.0)
-		grass.mesh = gp
-		grass.position = Vector3(0.0, -0.01, z_sign * 11.6)
-		grass.material_override = grass_mat
-		add_child(grass)
+func _build_deploy_stone_arrows() -> void:
+	# Carved Stone Directional Deploy Arrows ("⇨") at left entrance of each lane!
+	var arrow_mat: StandardMaterial3D = StandardMaterial3D.new()
+	arrow_mat.albedo_color = Color(0.76, 0.85, 0.92, 0.46)
+	arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	for lz: float in LaneSpace.LANES:
+		var holder: Node3D = Node3D.new()
+		holder.position = Vector3(-11.4, 0.03, lz)
+		add_child(holder)
+
+		var ring: MeshInstance3D = MeshInstance3D.new()
+		var tm: TorusMesh = TorusMesh.new()
+		tm.inner_radius = 0.85
+		tm.outer_radius = 1.02
+		ring.mesh = tm
+		ring.scale = Vector3(1.0, 0.15, 1.0)
+		ring.material_override = arrow_mat
+		holder.add_child(ring)
+
+		var shaft: MeshInstance3D = MeshInstance3D.new()
+		var sbm: BoxMesh = BoxMesh.new()
+		sbm.size = Vector3(0.95, 0.02, 0.36)
+		shaft.mesh = sbm
+		shaft.position = Vector3(-0.2, 0.01, 0.0)
+		shaft.material_override = arrow_mat
+		holder.add_child(shaft)
+
+		var tip: MeshInstance3D = MeshInstance3D.new()
+		var pm: PrismMesh = PrismMesh.new()
+		pm.size = Vector3(0.85, 0.65, 0.03)
+		tip.mesh = pm
+		tip.rotation_degrees = Vector3(90.0, 0.0, -90.0)
+		tip.position = Vector3(0.45, 0.01, 0.0)
+		tip.material_override = arrow_mat
+		holder.add_child(tip)
+
+
+func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
+	var wall_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists(WALL_DIFF):
+		wall_mat.albedo_texture = load(WALL_DIFF) as Texture2D
+	wall_mat.albedo_color = Color("#574842")
+	wall_mat.roughness = 0.85
+
+	var fire_mat: StandardMaterial3D = StandardMaterial3D.new()
+	fire_mat.albedo_color = Color("#FB923C")
+	fire_mat.emission_enabled = true
+	fire_mat.emission = Color("#F97316")
+	fire_mat.emission_energy_multiplier = 3.0
+
+	for side_dir: float in [-1.0, 1.0]:
 		var wall: MeshInstance3D = MeshInstance3D.new()
-		var wm: BoxMesh = BoxMesh.new()
-		wm.size = Vector3(36.0, 1.3, 0.7)
-		wall.mesh = wm
-		wall.position = Vector3(0.0, 0.65, z_sign * 7.4)
-		var wmat: StandardMaterial3D = StandardMaterial3D.new()
-		if ResourceLoader.exists(WALL_DIFF):
-			wmat.albedo_texture = load(WALL_DIFF) as Texture2D
-		else:
-			wmat.albedo_color = Color("#64748B")
-		wmat.uv1_scale = Vector3(12.0, 1.0, 1.0)
-		wmat.roughness = 0.85
-		wall.material_override = wmat
+		var wbm: BoxMesh = BoxMesh.new()
+		wbm.size = Vector3(2.2, 2.8, 15.2)
+		wall.mesh = wbm
+		wall.position = Vector3(side_dir * 15.6, 1.1, 0.0)
+		wall.material_override = wall_mat
 		add_child(wall)
+
+		# Corner Fire Braziers casting warm torchlight onto castle gates
+		for bz: float in [-6.8, 6.8]:
+			var bowl: MeshInstance3D = MeshInstance3D.new()
+			var cm: CylinderMesh = CylinderMesh.new()
+			cm.top_radius = 0.85
+			cm.bottom_radius = 0.55
+			cm.height = 1.6
+			bowl.mesh = cm
+			bowl.position = Vector3(side_dir * 14.5, 1.6, bz)
+			bowl.material_override = wall_mat
+			add_child(bowl)
+
+			var coals: MeshInstance3D = MeshInstance3D.new()
+			var coal_m: SphereMesh = SphereMesh.new()
+			coal_m.radius = 0.62
+			coal_m.height = 0.45
+			coals.mesh = coal_m
+			coals.position = Vector3(side_dir * 14.5, 2.45, bz)
+			coals.material_override = fire_mat
+			add_child(coals)
+
+			var torch_light: OmniLight3D = OmniLight3D.new()
+			torch_light.position = Vector3(side_dir * 13.8, 3.2, bz)
+			torch_light.light_color = Color("#FDBA74")
+			torch_light.light_energy = 1.8
+			torch_light.omni_range = 8.5
+			add_child(torch_light)
 
 
 func _build_banners() -> void:
 	var infos: Array[Dictionary] = [
-		{ "x": -16.0, "tex": BANNER_BLUE, "tint": Color("#38BDF8"), "rot": PI * 0.5 },
-		{ "x": 16.0, "tex": BANNER_RED, "tint": Color("#FB7185"), "rot": -PI * 0.5 },
+		{ "x": -16.2, "tex": BANNER_BLUE, "tint": Color("#2563EB"), "rot": PI * 0.5 },
+		{ "x": 16.2, "tex": BANNER_RED, "tint": Color("#DC2626"), "rot": -PI * 0.5 },
 	]
 	for idx: int in range(infos.size()):
 		var info: Dictionary = infos[idx]
 		var banner: MeshInstance3D = MeshInstance3D.new()
 		banner.name = "Banner_%d" % idx
 		var qm: QuadMesh = QuadMesh.new()
-		qm.size = Vector2(3.6, 5.4)
+		qm.size = Vector2(3.6, 5.2)
 		banner.mesh = qm
-		banner.position = Vector3(float(info["x"]), 2.7, 0.0)
+		banner.position = Vector3(float(info["x"]), 2.8, 0.0)
 		banner.rotation.y = float(info["rot"])
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		var tex_p: String = str(info["tex"])
@@ -286,4 +392,3 @@ static func _stone_mat(tint: Color, uv_scale: Vector3) -> StandardMaterial3D:
 		mat.normal_texture = load(STONE_NORM) as Texture2D
 	mat.uv1_scale = uv_scale
 	return mat
-

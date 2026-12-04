@@ -1,9 +1,33 @@
 class_name BattleHud
 extends Control
-## Responsive Vietnamese mobile HUD for 3D Arena Battle.
+## 100% UI-baseline (Castle Crush) Battle HUD:
+## - Flanking Blue & Red Royal Banners on Stone Pillars
+## - Top Blue/Red Crown Shields + Castle HP Bars (HP centered inside bar) + Trophies + Flags & Fanned Red Enemy Hand
+## - Bottom-Left White `...` Emote/Quick-Chat Button (with 6 Phrases + 8 Reaction Emotes Drawer),
+##   Pause/Trash Stone Icon, Large 6-sided Mana Crystal + 10 Faceted Mana Gems
+## - Bottom-Center 6-Card Hand (desaturated grayscale when unaffordable, lifted active card)
+## - Bottom-Right Stacked Blue Deck Pile + Resonance Status
+## - Castle Crush Heraldic Victory/Defeat Shield Overlay
 
-const ICON_SETTINGS := "res://assets/ui/icons/settings.svg"
-const ICON_MANA := "res://assets/ui/icons/mana.svg"
+const EMOTE_FILES: Array[Array] = [
+	["cheer", "res://assets/ui/reactions/cheer.webp"],
+	["cry", "res://assets/ui/reactions/cry.webp"],
+	["fire", "res://assets/ui/reactions/fire.webp"],
+	["wow", "res://assets/ui/reactions/wow.webp"],
+	["happy", "res://assets/ui/reactions/happy.webp"],
+	["respect", "res://assets/ui/reactions/respect.webp"],
+	["heart", "res://assets/ui/reactions/heart.webp"],
+	["laugh", "res://assets/ui/reactions/laugh.webp"],
+]
+
+const QUICK_PHRASES: Array[String] = [
+	"Xin chào!",
+	"Chúc may mắn!",
+	"Cảm ơn!",
+	"Ấy chà!",
+	"Đánh hay lắm!",
+	"Trận đấu hay!",
+]
 
 var controller: BattleController
 var card_drag: CardDrag
@@ -11,10 +35,10 @@ var camera_rig: CameraRig
 
 var _safe_margin: MarginContainer
 var _ghost_layer: Control
-var _top_bar: HBoxContainer
-var _bottom_bar: HBoxContainer
+var _top_bar: Control
+var _bottom_bar: Control
 var _hand_box: HBoxContainer
-var _synergy_box: VBoxContainer
+var _synergy_box: HBoxContainer
 
 var _p_core_bar: ProgressBar
 var _p_core_lbl: Label
@@ -22,22 +46,30 @@ var _e_core_bar: ProgressBar
 var _e_core_lbl: Label
 var _p_pips: Array[Panel] = []
 var _e_pips: Array[Panel] = []
+var _enemy_fan_ctrl: Control
+var _enemy_hand_count: int = 6
 var _timer_lbl: Label
 var _speed_btn: Button
 var _pause_btn: Button
 
-var _next_card: CardView
-var _mana_num_lbl: Label
-var _mana_segs: Array[ProgressBar] = []
+var _mana_big_crystal: CcManaCrystal
+var _mana_max_lbl: Label
+var _mana_gems: Array[CcManaCrystal] = []
 var _hand_cards: Array[CardView] = []
 var _pulse_btn: Button
-var _pulse_bar: ProgressBar
+var _deck_status_lbl: Label
+
+var _chat_btn: Button
+var _emote_drawer: PanelContainer
+var _mute_enemy: bool = false
+var _emote_bubble: PanelContainer
+var _emote_bubble_tw: Tween
 
 var _toast_lbl: Label
 var _toast_tw: Tween
 var _pause_overlay: ColorRect
 var _end_overlay: ColorRect
-var _end_banner_lbl: Label
+var _end_shield: CcHeraldicShield
 var _end_btns: HBoxContainer
 
 var _last_whole_mana: int = 0
@@ -54,6 +86,9 @@ func _ready() -> void:
 	var vp: Viewport = get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_apply_safe_area):
 		vp.size_changed.connect(_apply_safe_area)
+
+	if QA != null and QA.active and QA.scenario == "battle-emote":
+		call_deferred("_toggle_emote_drawer")
 
 
 func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena: ArenaBuilder) -> void:
@@ -79,6 +114,9 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 
 
 func _build_ui() -> void:
+	# 1. Flanking Castle Stone Pillars (Blue Banner Left, Red Banner Right)
+	add_child(CcSidePillars.new(0, 1, 56.0))
+
 	_safe_margin = MarginContainer.new()
 	_safe_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,8 +128,9 @@ func _build_ui() -> void:
 	_safe_margin.add_child(root_ctrl)
 
 	_build_top_bar(root_ctrl)
-	_build_synergy_column(root_ctrl)
 	_build_bottom_bar(root_ctrl)
+	_build_emote_drawer(root_ctrl)
+	_build_emote_bubble(root_ctrl)
 	_build_toast(root_ctrl)
 
 	_ghost_layer = Control.new()
@@ -104,274 +143,550 @@ func _build_ui() -> void:
 
 
 func _build_top_bar(parent: Control) -> void:
-	_top_bar = HBoxContainer.new()
-	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_top_bar.offset_bottom = 78.0
+	_top_bar = Control.new()
+	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_top_bar.offset_bottom = 96.0
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_bar.add_theme_constant_override("separation", 12)
 	parent.add_child(_top_bar)
 
-	# Left Player panel
-	var p_panel: PanelContainer = PanelContainer.new()
-	p_panel.custom_minimum_size = Vector2(280.0, 70.0)
-	_top_bar.add_child(p_panel)
-	var p_vbox: VBoxContainer = VBoxContainer.new()
-	p_vbox.add_theme_constant_override("separation", 4)
-	p_panel.add_child(p_vbox)
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_hb.offset_bottom = 68.0
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_theme_constant_override("separation", 8)
+	_top_bar.add_child(top_hb)
 
-	var p_head: HBoxContainer = HBoxContainer.new()
-	p_head.add_theme_constant_override("separation", 8)
-	p_vbox.add_child(p_head)
-	var p_tag: Label = Label.new()
-	p_tag.text = "TA"
-	p_tag.add_theme_color_override("font_color", Color("#38BDF8"))
-	if ThemeFactory.font_bold() != null:
-		p_tag.add_theme_font_override("font", ThemeFactory.font_bold())
-	p_head.add_child(p_tag)
+	# LEFT PLAYER CASTLE HUD (Crown Shield 9 + Blue HP Bar w/ centered HP + Trophy + Flag/Name + Synergies)
+	var p_vb: VBoxContainer = VBoxContainer.new()
+	p_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vb.add_theme_constant_override("separation", 2)
+	top_hb.add_child(p_vb)
+
+	var p_row1: HBoxContainer = HBoxContainer.new()
+	p_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_row1.add_theme_constant_override("separation", 6)
+	p_vb.add_child(p_row1)
+
+	var p_crown: Control = _make_crown_badge(0, 9)
+	p_row1.add_child(p_crown)
+
+	var p_bar_wrap: Control = Control.new()
+	p_bar_wrap.custom_minimum_size = Vector2(168.0, 28.0)
+	p_bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_row1.add_child(p_bar_wrap)
 
 	_p_core_bar = ProgressBar.new()
-	_p_core_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_p_core_bar.custom_minimum_size = Vector2(150.0, 22.0)
+	_p_core_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_p_core_bar.show_percentage = false
-	_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#0284C7"), Color("#38BDF8")))
-	p_head.add_child(_p_core_bar)
+	_p_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FD8"), Color("#FFFFFF")))
+	_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#2563EB"), Color("#93C5FD")))
+	p_bar_wrap.add_child(_p_core_bar)
 
 	_p_core_lbl = Label.new()
+	_p_core_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_p_core_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_p_core_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_p_core_lbl.text = "1500"
-	_p_core_lbl.add_theme_font_size_override("font_size", 15)
-	p_head.add_child(_p_core_lbl)
+	_p_core_lbl.add_theme_font_size_override("font_size", 17)
+	p_bar_wrap.add_child(_p_core_lbl)
 
-	var p_pip_row: HBoxContainer = HBoxContainer.new()
-	p_pip_row.add_theme_constant_override("separation", 6)
-	p_vbox.add_child(p_pip_row)
-	var p_tower_lbl: Label = Label.new()
-	p_tower_lbl.text = "Trụ:"
-	p_tower_lbl.add_theme_font_size_override("font_size", 13)
-	p_pip_row.add_child(p_tower_lbl)
+	var p_trophy: Label = Label.new()
+	p_trophy.text = "🏆 1280"
+	p_trophy.add_theme_font_size_override("font_size", 16)
+	p_trophy.add_theme_color_override("font_color", Color("#FEF08A"))
+	p_row1.add_child(p_trophy)
+
+	var p_row2: HBoxContainer = HBoxContainer.new()
+	p_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_row2.add_theme_constant_override("separation", 6)
+	p_vb.add_child(p_row2)
+
+	var vn_flag: Control = _make_vn_flag()
+	p_row2.add_child(vn_flag)
+
+	var p_name: Label = Label.new()
+	p_name.text = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
+	p_name.add_theme_font_size_override("font_size", 15)
+	p_row2.add_child(p_name)
+
 	for i: int in range(3):
 		var pip: Panel = Panel.new()
-		pip.custom_minimum_size = Vector2(36.0, 10.0)
+		pip.custom_minimum_size = Vector2(14.0, 8.0)
+		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pip.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#38BDF8"), Color("#E0F2FE")))
-		p_pip_row.add_child(pip)
+		p_row2.add_child(pip)
 		_p_pips.append(pip)
+
+	_synergy_box = HBoxContainer.new()
+	_synergy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_synergy_box.add_theme_constant_override("separation", 4)
+	p_vb.add_child(_synergy_box)
 
 	var sp_l: Control = Control.new()
 	sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_bar.add_child(sp_l)
+	top_hb.add_child(sp_l)
 
-	# Center Timer + Controls
-	var center_box: VBoxContainer = VBoxContainer.new()
-	center_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_box.add_theme_constant_override("separation", 4)
-	_top_bar.add_child(center_box)
+	# TOP-CENTER: Fanned Red Opponent Hand + Compact Clock & Speed Pill
+	var center_hb: HBoxContainer = HBoxContainer.new()
+	center_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_hb.add_theme_constant_override("separation", 10)
+	top_hb.add_child(center_hb)
 
-	var timer_panel: PanelContainer = PanelContainer.new()
-	timer_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#0F172AE0"), Color("#D4AF37")))
-	center_box.add_child(timer_panel)
+	_enemy_fan_ctrl = Control.new()
+	_enemy_fan_ctrl.custom_minimum_size = Vector2(118.0, 52.0)
+	_enemy_fan_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enemy_fan_ctrl.draw.connect(_draw_enemy_fan)
+	center_hb.add_child(_enemy_fan_ctrl)
+
+	var clock_vb: VBoxContainer = VBoxContainer.new()
+	clock_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	clock_vb.add_theme_constant_override("separation", 3)
+	center_hb.add_child(clock_vb)
+
 	_timer_lbl = Label.new()
 	_timer_lbl.text = "03:00"
 	_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if ThemeFactory.font_bold() != null:
-		_timer_lbl.add_theme_font_override("font", ThemeFactory.font_bold())
-	timer_panel.add_child(_timer_lbl)
+	_timer_lbl.add_theme_font_size_override("font_size", 16)
+	clock_vb.add_child(_timer_lbl)
 
-	var ctrl_row: HBoxContainer = HBoxContainer.new()
-	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctrl_row.add_theme_constant_override("separation", 8)
-	center_box.add_child(ctrl_row)
-
-	_speed_btn = Button.new()
-	_speed_btn.text = "1×"
-	_speed_btn.custom_minimum_size = Vector2(88.0, 36.0)
+	_speed_btn = CcBevelButton.new("1×", "stone", 6.0)
+	_speed_btn.custom_minimum_size = Vector2(56.0, 30.0)
+	_speed_btn.add_theme_font_size_override("font_size", 13)
 	_speed_btn.pressed.connect(_on_toggle_speed)
-	ctrl_row.add_child(_speed_btn)
-
-	_pause_btn = Button.new()
-	_pause_btn.text = "TẠM DỪNG"
-	_pause_btn.custom_minimum_size = Vector2(124.0, 36.0)
-	if ResourceLoader.exists(ICON_SETTINGS):
-		_pause_btn.icon = load(ICON_SETTINGS) as Texture2D
-		_pause_btn.expand_icon = true
-	_pause_btn.pressed.connect(_on_pause_pressed)
-	ctrl_row.add_child(_pause_btn)
+	clock_vb.add_child(_speed_btn)
 
 	var sp_r: Control = Control.new()
 	sp_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_bar.add_child(sp_r)
+	top_hb.add_child(sp_r)
 
-	# Right Enemy panel
-	var e_panel: PanelContainer = PanelContainer.new()
-	e_panel.custom_minimum_size = Vector2(280.0, 70.0)
-	_top_bar.add_child(e_panel)
-	var e_vbox: VBoxContainer = VBoxContainer.new()
-	e_vbox.add_theme_constant_override("separation", 4)
-	e_panel.add_child(e_vbox)
+	# RIGHT ENEMY CASTLE HUD (Mirrored: Trophy + Red HP Bar + Red Crown Shield 9 + AI Name)
+	var e_vb: VBoxContainer = VBoxContainer.new()
+	e_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_vb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	e_vb.add_theme_constant_override("separation", 2)
+	top_hb.add_child(e_vb)
 
-	var e_head: HBoxContainer = HBoxContainer.new()
-	e_head.add_theme_constant_override("separation", 8)
-	e_vbox.add_child(e_head)
-	_e_core_lbl = Label.new()
-	_e_core_lbl.text = "1500"
-	_e_core_lbl.add_theme_font_size_override("font_size", 15)
-	e_head.add_child(_e_core_lbl)
+	var e_row1: HBoxContainer = HBoxContainer.new()
+	e_row1.alignment = BoxContainer.ALIGNMENT_END
+	e_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_row1.add_theme_constant_override("separation", 6)
+	e_vb.add_child(e_row1)
+
+	var e_trophy: Label = Label.new()
+	e_trophy.text = "1260 🏆"
+	e_trophy.add_theme_font_size_override("font_size", 16)
+	e_trophy.add_theme_color_override("font_color", Color("#FEF08A"))
+	e_row1.add_child(e_trophy)
+
+	var e_bar_wrap: Control = Control.new()
+	e_bar_wrap.custom_minimum_size = Vector2(168.0, 28.0)
+	e_bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_row1.add_child(e_bar_wrap)
 
 	_e_core_bar = ProgressBar.new()
-	_e_core_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_e_core_bar.custom_minimum_size = Vector2(150.0, 22.0)
+	_e_core_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_e_core_bar.fill_mode = ProgressBar.FILL_END_TO_BEGIN
 	_e_core_bar.show_percentage = false
-	_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#E11D48"), Color("#FB7185")))
-	e_head.add_child(_e_core_bar)
+	_e_core_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#09070FD8"), Color("#FFFFFF")))
+	_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(Color("#DC2626"), Color("#FCA5A5")))
+	e_bar_wrap.add_child(_e_core_bar)
 
-	var e_tag: Label = Label.new()
-	e_tag.text = "ĐỊCH"
-	e_tag.add_theme_color_override("font_color", Color("#FB7185"))
-	if ThemeFactory.font_bold() != null:
-		e_tag.add_theme_font_override("font", ThemeFactory.font_bold())
-	e_head.add_child(e_tag)
+	_e_core_lbl = Label.new()
+	_e_core_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_e_core_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_e_core_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_e_core_lbl.text = "1500"
+	_e_core_lbl.add_theme_font_size_override("font_size", 17)
+	e_bar_wrap.add_child(_e_core_lbl)
 
-	var e_pip_row: HBoxContainer = HBoxContainer.new()
-	e_pip_row.alignment = BoxContainer.ALIGNMENT_END
-	e_pip_row.add_theme_constant_override("separation", 6)
-	e_vbox.add_child(e_pip_row)
+	var e_crown: Control = _make_crown_badge(1, 9)
+	e_row1.add_child(e_crown)
+
+	var e_row2: HBoxContainer = HBoxContainer.new()
+	e_row2.alignment = BoxContainer.ALIGNMENT_END
+	e_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_row2.add_theme_constant_override("separation", 6)
+	e_vb.add_child(e_row2)
+
 	for i: int in range(3):
 		var epip: Panel = Panel.new()
-		epip.custom_minimum_size = Vector2(36.0, 10.0)
-		epip.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#FB7185"), Color("#FFE4E6")))
-		e_pip_row.add_child(epip)
+		epip.custom_minimum_size = Vector2(14.0, 8.0)
+		epip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		epip.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#EF4444"), Color("#FECACA")))
+		e_row2.add_child(epip)
 		_e_pips.append(epip)
-	var e_tower_lbl: Label = Label.new()
-	e_tower_lbl.text = ":Trụ"
-	e_tower_lbl.add_theme_font_size_override("font_size", 13)
-	e_pip_row.add_child(e_tower_lbl)
 
-
-func _build_synergy_column(parent: Control) -> void:
-	_synergy_box = VBoxContainer.new()
-	_synergy_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_synergy_box.offset_top = 92.0
-	_synergy_box.offset_right = 220.0
-	_synergy_box.offset_bottom = 500.0
-	_synergy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_synergy_box.add_theme_constant_override("separation", 6)
-	parent.add_child(_synergy_box)
+	var e_name: Label = Label.new()
+	e_name.text = "Azael · AI Cao Thủ"
+	e_name.add_theme_font_size_override("font_size", 15)
+	e_row2.add_child(e_name)
 
 
 func _build_bottom_bar(parent: Control) -> void:
-	_bottom_bar = HBoxContainer.new()
-	_bottom_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_bottom_bar.offset_top = -164.0
-	_bottom_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bottom_bar = Control.new()
+	_bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_bottom_bar.offset_top = -176.0
 	_bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bottom_bar.add_theme_constant_override("separation", 10)
 	parent.add_child(_bottom_bar)
 
-	# Left column: Next Card + Mana Segments
-	var left_panel: PanelContainer = PanelContainer.new()
-	left_panel.custom_minimum_size = Vector2(182.0, 152.0)
-	_bottom_bar.add_child(left_panel)
+	var main_hb: HBoxContainer = HBoxContainer.new()
+	main_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	main_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	main_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_hb.add_theme_constant_override("separation", 10)
+	_bottom_bar.add_child(main_hb)
 
-	var left_vbox: VBoxContainer = VBoxContainer.new()
-	left_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	left_vbox.add_theme_constant_override("separation", 8)
-	left_panel.add_child(left_vbox)
+	# BOTTOM-LEFT: White Speech Bubble `...` Button + Stone Pause/Menu Button
+	var left_tools_vb: VBoxContainer = VBoxContainer.new()
+	left_tools_vb.alignment = BoxContainer.ALIGNMENT_END
+	left_tools_vb.add_theme_constant_override("separation", 8)
+	main_hb.add_child(left_tools_vb)
 
-	var top_info: HBoxContainer = HBoxContainer.new()
-	top_info.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_info.add_theme_constant_override("separation", 8)
-	left_vbox.add_child(top_info)
+	var tools_hb: HBoxContainer = HBoxContainer.new()
+	tools_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	tools_hb.add_theme_constant_override("separation", 10)
+	left_tools_vb.add_child(tools_hb)
 
-	var next_col: VBoxContainer = VBoxContainer.new()
-	next_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	next_col.add_theme_constant_override("separation", 2)
-	top_info.add_child(next_col)
-	var next_lbl: Label = Label.new()
-	next_lbl.text = "TIẾP"
-	next_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	next_lbl.add_theme_font_size_override("font_size", 12)
-	next_col.add_child(next_lbl)
-	_next_card = CardView.new()
-	next_col.add_child(_next_card)
+	_chat_btn = Button.new()
+	_chat_btn.flat = true
+	_chat_btn.custom_minimum_size = Vector2(58.0, 52.0)
+	_chat_btn.pressed.connect(_toggle_emote_drawer)
+	_chat_btn.draw.connect(func() -> void:
+		var r: Rect2 = Rect2(Vector2(4, 4), Vector2(50, 38))
+		_chat_btn.draw_rect(Rect2(r.position + Vector2(0, 3), r.size), Color(0, 0, 0, 0.5))
+		_chat_btn.draw_rect(r, Color("#F8FAFC"))
+		_chat_btn.draw_colored_polygon(PackedVector2Array([
+			Vector2(22, 42), Vector2(32, 42), Vector2(25, 50)
+		]), Color("#F8FAFC"))
+		_chat_btn.draw_rect(r, Color("#09070F"), false, 2.5)
+		for dx: float in [18.0, 29.0, 40.0]:
+			_chat_btn.draw_circle(Vector2(dx, 23.0), 3.6, Color("#09070F"))
+	)
+	tools_hb.add_child(_chat_btn)
 
-	var mana_col: VBoxContainer = VBoxContainer.new()
-	mana_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_info.add_child(mana_col)
-	var mana_title: Label = Label.new()
-	mana_title.text = "NĂNG LƯỢNG"
-	mana_title.add_theme_font_size_override("font_size", 11)
-	mana_title.add_theme_color_override("font_color", Color("#7DD3FC"))
-	mana_col.add_child(mana_title)
-	_mana_num_lbl = Label.new()
-	_mana_num_lbl.text = "4"
-	_mana_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mana_num_lbl.add_theme_font_size_override("font_size", 34)
-	_mana_num_lbl.add_theme_color_override("font_color", Color("#38BDF8"))
-	if ThemeFactory.font_bold() != null:
-		_mana_num_lbl.add_theme_font_override("font", ThemeFactory.font_bold())
-	mana_col.add_child(_mana_num_lbl)
+	_pause_btn = Button.new()
+	_pause_btn.flat = true
+	_pause_btn.custom_minimum_size = Vector2(54.0, 62.0)
+	_pause_btn.pressed.connect(_on_pause_pressed)
+	_pause_btn.draw.connect(func() -> void:
+		# Stone Castle Menu / Pause Icon matching Castle Crush stone glyph left of hand
+		var c: Vector2 = _pause_btn.size * 0.5
+		_pause_btn.draw_rect(Rect2(c.x - 19, c.y - 20, 38, 42), Color("#09070F"))
+		_pause_btn.draw_rect(Rect2(c.x - 16, c.y - 17, 32, 36), Color("#64748B"))
+		_pause_btn.draw_rect(Rect2(c.x - 20, c.y - 24, 40, 8), Color("#94A3B8"))
+		_pause_btn.draw_rect(Rect2(c.x - 8, c.y - 9, 6, 20), Color("#1E293B"))
+		_pause_btn.draw_rect(Rect2(c.x + 2, c.y - 9, 6, 20), Color("#1E293B"))
+	)
+	tools_hb.add_child(_pause_btn)
 
-	var seg_row: HBoxContainer = HBoxContainer.new()
-	seg_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	seg_row.add_theme_constant_override("separation", 2)
-	left_vbox.add_child(seg_row)
-	for i: int in range(10):
-		var seg: ProgressBar = ProgressBar.new()
-		seg.custom_minimum_size = Vector2(14.0, 14.0)
-		seg.max_value = 1.0
-		seg.value = 0.0
-		seg.show_percentage = false
-		seg_row.add_child(seg)
-		_mana_segs.append(seg)
+	# BOTTOM-CENTER: 6 Tightly-Packed Cards on Top + Large Mana Hexagon & 10 Crystal Gems Underneath!
+	var center_stack: VBoxContainer = VBoxContainer.new()
+	center_stack.alignment = BoxContainer.ALIGNMENT_END
+	center_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_stack.add_theme_constant_override("separation", 2)
+	main_hb.add_child(center_stack)
 
-	# Hand 6 CardViews
 	_hand_box = HBoxContainer.new()
+	_hand_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hand_box.add_theme_constant_override("separation", 8)
-	_bottom_bar.add_child(_hand_box)
+	_hand_box.add_theme_constant_override("separation", 5)
+	center_stack.add_child(_hand_box)
+
 	for i: int in range(6):
 		var cv: CardView = CardView.new()
+		cv.set_battle_hand_mode(true)
 		cv.visible = false
 		_hand_box.add_child(cv)
 		_hand_cards.append(cv)
 
-	# Far-right Resonance Pulse Button
-	var pulse_wrap: VBoxContainer = VBoxContainer.new()
-	pulse_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
-	pulse_wrap.add_theme_constant_override("separation", 4)
-	_bottom_bar.add_child(pulse_wrap)
+	# Mana Crystal Track Row directly beneath the 6 cards!
+	var mana_row: HBoxContainer = HBoxContainer.new()
+	mana_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	mana_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mana_row.add_theme_constant_override("separation", 4)
+	center_stack.add_child(mana_row)
+
+	_mana_big_crystal = CcManaCrystal.new(4, true)
+	_mana_big_crystal.custom_minimum_size = Vector2(46.0, 46.0)
+	_mana_big_crystal.font_px = 24
+	mana_row.add_child(_mana_big_crystal)
+
+	var track_vb: VBoxContainer = VBoxContainer.new()
+	track_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	track_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track_vb.add_theme_constant_override("separation", 0)
+	mana_row.add_child(track_vb)
+
+	_mana_max_lbl = Label.new()
+	_mana_max_lbl.text = "TỐI ĐA: 10"
+	_mana_max_lbl.add_theme_font_size_override("font_size", 11)
+	_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	track_vb.add_child(_mana_max_lbl)
+
+	var gems_hb: HBoxContainer = HBoxContainer.new()
+	gems_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gems_hb.add_theme_constant_override("separation", 3)
+	track_vb.add_child(gems_hb)
+
+	for i: int in range(10):
+		var gem: CcManaCrystal = CcManaCrystal.new(i + 1, false)
+		gem.custom_minimum_size = Vector2(22.0, 22.0)
+		gems_hb.add_child(gem)
+		_mana_gems.append(gem)
+
+	# BOTTOM-RIGHT: Stacked Blue Shield Deck Pile + "ĐẦY TAY! / CỘNG HƯỞNG!" Status
+	var deck_col: VBoxContainer = VBoxContainer.new()
+	deck_col.alignment = BoxContainer.ALIGNMENT_END
+	deck_col.add_theme_constant_override("separation", 4)
+	main_hb.add_child(deck_col)
+
+	_deck_status_lbl = Label.new()
+	_deck_status_lbl.text = "ĐẦY TAY!"
+	_deck_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_deck_status_lbl.add_theme_font_size_override("font_size", 14)
+	_deck_status_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+	deck_col.add_child(_deck_status_lbl)
 
 	_pulse_btn = Button.new()
-	_pulse_btn.text = "CỘNG\nHƯỞNG"
-	_pulse_btn.custom_minimum_size = Vector2(96.0, 96.0)
-	_pulse_btn.add_theme_font_size_override("font_size", 14)
+	_pulse_btn.flat = true
+	_pulse_btn.custom_minimum_size = Vector2(68.0, 84.0)
 	_pulse_btn.pressed.connect(_on_pulse_pressed)
-	pulse_wrap.add_child(_pulse_btn)
+	_pulse_btn.draw.connect(_draw_blue_deck_stack)
+	deck_col.add_child(_pulse_btn)
 
-	_pulse_bar = ProgressBar.new()
-	_pulse_bar.custom_minimum_size = Vector2(96.0, 14.0)
-	_pulse_bar.max_value = 100.0
-	_pulse_bar.show_percentage = false
-	pulse_wrap.add_child(_pulse_bar)
+
+func _build_emote_drawer(parent: Control) -> void:
+	# Exact Castle Crush Quick-Chat + 8 Reaction Emotes Drawer (`2aOboRH7DtebZf8ofBZlK8hYpHKWDxXWUB1m9DMW.jpg`)
+	_emote_drawer = PanelContainer.new()
+	_emote_drawer.visible = false
+	_emote_drawer.z_index = 40
+	_emote_drawer.position = Vector2(8.0, 84.0)
+	_emote_drawer.custom_minimum_size = Vector2(364.0, 492.0)
+	var d_sb: StyleBoxFlat = ThemeFactory._flat(Color(0.11, 0.10, 0.14, 0.94), Color("#09070F"), 3, 10, 14, 10)
+	_emote_drawer.add_theme_stylebox_override("panel", d_sb)
+	parent.add_child(_emote_drawer)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	_emote_drawer.add_child(vb)
+
+	# Top Mute Switch Row
+	var mute_hb: HBoxContainer = HBoxContainer.new()
+	mute_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	mute_hb.add_theme_constant_override("separation", 12)
+	vb.add_child(mute_hb)
+
+	var mute_toggle: Button = Button.new()
+	mute_toggle.text = "BẬT"
+	mute_toggle.custom_minimum_size = Vector2(68.0, 34.0)
+	mute_toggle.pressed.connect(func() -> void:
+		_mute_enemy = not _mute_enemy
+		mute_toggle.text = "TẮT" if _mute_enemy else "BẬT"
+	)
+	mute_hb.add_child(mute_toggle)
+
+	var mute_lbl: Label = Label.new()
+	mute_lbl.text = "Tắt biểu cảm đối thủ"
+	mute_lbl.add_theme_font_size_override("font_size", 16)
+	mute_hb.add_child(mute_lbl)
+
+	# Columns: Left 6 White Quick-Chat Buttons | Right 2x4 Reaction Emotes Grid
+	var body_hb: HBoxContainer = HBoxContainer.new()
+	body_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hb.add_theme_constant_override("separation", 12)
+	vb.add_child(body_hb)
+
+	var phrases_vb: VBoxContainer = VBoxContainer.new()
+	phrases_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	phrases_vb.add_theme_constant_override("separation", 8)
+	body_hb.add_child(phrases_vb)
+
+	var white_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#F1F5F9"), Color("#0F172A"), Color("#94A3B8"), 2, 6, 8, 6)
+	for phrase: String in QUICK_PHRASES:
+		var pb: Button = Button.new()
+		pb.text = phrase
+		pb.custom_minimum_size = Vector2(142.0, 48.0)
+		pb.add_theme_stylebox_override("normal", white_sb)
+		pb.add_theme_stylebox_override("hover", white_sb)
+		pb.add_theme_color_override("font_color", Color("#09070F"))
+		pb.add_theme_color_override("font_hover_color", Color("#1E293B"))
+		pb.add_theme_constant_override("outline_size", 0)
+		pb.add_theme_font_size_override("font_size", 15)
+		var msg_cap: String = phrase
+		pb.pressed.connect(func() -> void:
+			_emote_drawer.visible = false
+			_pop_emote_bubble(msg_cap, "")
+		)
+		phrases_vb.add_child(pb)
+
+	var emote_grid: GridContainer = GridContainer.new()
+	emote_grid.columns = 2
+	emote_grid.add_theme_constant_override("h_separation", 8)
+	emote_grid.add_theme_constant_override("v_separation", 8)
+	body_hb.add_child(emote_grid)
+
+	for pair: Array in EMOTE_FILES:
+		var tex_path: String = str(pair[1])
+		var eb: Button = Button.new()
+		eb.custom_minimum_size = Vector2(82.0, 72.0)
+		eb.add_theme_stylebox_override("normal", white_sb)
+		eb.add_theme_stylebox_override("hover", white_sb)
+		if ResourceLoader.exists(tex_path):
+			var tr: TextureRect = TextureRect.new()
+			tr.texture = load(tex_path) as Texture2D
+			tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			tr.offset_left = 4.0
+			tr.offset_right = -4.0
+			tr.offset_top = 4.0
+			tr.offset_bottom = -4.0
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			eb.add_child(tr)
+		var p_cap: String = tex_path
+		eb.pressed.connect(func() -> void:
+			_emote_drawer.visible = false
+			_pop_emote_bubble("", p_cap)
+		)
+		emote_grid.add_child(eb)
+
+	var close_chat: Button = Button.new()
+	close_chat.text = "••• Đóng"
+	close_chat.custom_minimum_size = Vector2(110.0, 38.0)
+	close_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	close_chat.pressed.connect(_toggle_emote_drawer)
+	vb.add_child(close_chat)
+
+
+func _build_emote_bubble(parent: Control) -> void:
+	_emote_bubble = PanelContainer.new()
+	_emote_bubble.visible = false
+	_emote_bubble.position = Vector2(96.0, 96.0)
+	_emote_bubble.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#FFFFFF"), Color("#0F172A"), Color("#CBD5E1"), 3, 14, 14, 10))
+	parent.add_child(_emote_bubble)
+
+
+func _pop_emote_bubble(txt: String, icon_path: String) -> void:
+	for ch: Node in _emote_bubble.get_children():
+		ch.queue_free()
+	if icon_path != "" and ResourceLoader.exists(icon_path):
+		var tr: TextureRect = TextureRect.new()
+		tr.texture = load(icon_path) as Texture2D
+		tr.custom_minimum_size = Vector2(68.0, 68.0)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_emote_bubble.add_child(tr)
+	else:
+		var l: Label = Label.new()
+		l.text = txt
+		l.add_theme_color_override("font_color", Color("#09070F"))
+		l.add_theme_constant_override("outline_size", 0)
+		l.add_theme_font_size_override("font_size", 18)
+		_emote_bubble.add_child(l)
+	_emote_bubble.visible = true
+	_emote_bubble.modulate.a = 1.0
+	_emote_bubble.scale = Vector2(0.3, 0.3)
+	if _emote_bubble_tw != null:
+		_emote_bubble_tw.kill()
+	_emote_bubble_tw = create_tween()
+	_emote_bubble_tw.tween_property(_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_emote_bubble_tw.tween_interval(1.6)
+	_emote_bubble_tw.tween_property(_emote_bubble, "modulate:a", 0.0, 0.35)
+	_emote_bubble_tw.tween_callback(func() -> void: _emote_bubble.visible = false)
+
+
+func _toggle_emote_drawer() -> void:
+	if _emote_drawer != null:
+		_emote_drawer.visible = not _emote_drawer.visible
+
+
+func _draw_enemy_fan() -> void:
+	var n: int = clampi(_enemy_hand_count, 1, 6)
+	var start_x: float = 16.0
+	for i: int in range(n):
+		var rx: float = start_x + float(i) * 14.0
+		var ry: float = -4.0 + absf(float(i) - float(n - 1) * 0.5) * 2.2
+		var card_r: Rect2 = Rect2(Vector2(rx, ry), Vector2(30.0, 42.0))
+		_enemy_fan_ctrl.draw_rect(Rect2(card_r.position + Vector2(0, 2), card_r.size), Color(0, 0, 0, 0.45))
+		_enemy_fan_ctrl.draw_rect(card_r, Color("#DC2626"))
+		_enemy_fan_ctrl.draw_rect(card_r.grow(-3.0), Color("#991B1B"))
+		_enemy_fan_ctrl.draw_rect(card_r, Color("#F8FAFC"), false, 1.8)
+
+
+func _draw_blue_deck_stack() -> void:
+	var sim: BattleSim = controller.sim if controller != null else null
+	var r_cap: float = 100.0
+	var r_val: float = 0.0
+	if sim != null:
+		r_cap = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
+		r_val = sim.resonance[0]
+	var ready: bool = r_val >= r_cap
+
+	for layer_i: int in [2, 1, 0]:
+		var off: Vector2 = Vector2(float(layer_i) * 3.5, float(layer_i) * 3.0)
+		var cr: Rect2 = Rect2(Vector2(6.0, 6.0) + off, Vector2(48.0, 66.0))
+		_pulse_btn.draw_rect(Rect2(cr.position + Vector2(0, 3), cr.size), Color(0, 0, 0, 0.48))
+		_pulse_btn.draw_rect(cr, Color("#FACC15") if (ready and layer_i == 0) else Color("#0284C7"))
+		_pulse_btn.draw_rect(cr.grow(-4.0), Color("#1D4ED8"))
+		# Shield crest in center of deck card back
+		var sc: Vector2 = cr.get_center()
+		_pulse_btn.draw_colored_polygon(PackedVector2Array([
+			sc + Vector2(-10, -10), sc + Vector2(10, -10),
+			sc + Vector2(8, 4), sc + Vector2(0, 13), sc + Vector2(-8, 4),
+		]), Color("#FDE047") if ready else Color("#38BDF8"))
+		_pulse_btn.draw_rect(cr, Color("#E2E8F0"), false, 1.8)
+
+
+static func _make_crown_badge(side: int, lvl: int) -> Control:
+	var ctrl: Control = Control.new()
+	ctrl.custom_minimum_size = Vector2(36.0, 34.0)
+	ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl.draw.connect(func() -> void:
+		var c: Vector2 = ctrl.size * 0.5 + Vector2(0, 2)
+		var fill_c: Color = Color("#0284C7") if side == 0 else Color("#DC2626")
+		CcDraw.draw_crown_shield(ctrl, c, 15.5, fill_c, Color("#F8FAFC"))
+		var f: Font = ThemeFactory.font_bold()
+		if f != null:
+			ctrl.draw_string_outline(f, Vector2(0.0, c.y + 6.0), str(lvl), HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 14, 4, Color("#09070F"))
+			ctrl.draw_string(f, Vector2(0.0, c.y + 6.0), str(lvl), HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 14, Color("#FFFFFF"))
+	)
+	return ctrl
+
+
+static func _make_vn_flag() -> Control:
+	var ctrl: Control = Control.new()
+	ctrl.custom_minimum_size = Vector2(26.0, 18.0)
+	ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl.draw.connect(func() -> void:
+		var r: Rect2 = Rect2(Vector2.ZERO, ctrl.size)
+		ctrl.draw_rect(r, Color("#DA251D"))
+		ctrl.draw_circle(r.get_center(), 4.2, Color("#FFFF00"))
+		ctrl.draw_rect(r, Color("#F8FAFC"), false, 1.2)
+	)
+	return ctrl
 
 
 func _build_toast(parent: Control) -> void:
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_top = 90.0
+	_toast_lbl.offset_top = 86.0
 	_toast_lbl.offset_left = -260.0
 	_toast_lbl.offset_right = 260.0
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.modulate.a = 0.0
-	_toast_lbl.add_theme_color_override("font_color", Color("#FACC15"))
-	_toast_lbl.add_theme_font_size_override("font_size", 22)
+	_toast_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	_toast_lbl.add_theme_font_size_override("font_size", 20)
 	parent.add_child(_toast_lbl)
 
 
 func _build_pause_overlay() -> void:
 	_pause_overlay = ColorRect.new()
 	_pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_overlay.color = Color(0.02, 0.04, 0.08, 0.72)
+	_pause_overlay.color = Color(0.03, 0.02, 0.07, 0.78)
 	_pause_overlay.visible = false
 	add_child(_pause_overlay)
 
@@ -380,44 +695,41 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.add_child(cc)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(400.0, 280.0)
+	panel.custom_minimum_size = Vector2(420.0, 340.0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 12)
 	panel.add_child(vb)
 
-	var title: Label = Label.new()
-	title.text = "TẠM DỪNG TRẬN ĐẤU"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	vb.add_child(title)
+	vb.add_child(CcRibbonHeader.new("TẠM DỪNG TRẬN ĐẤU", "gold"))
 
-	var resume_btn: Button = Button.new()
-	resume_btn.text = "TIẾP TỤC"
-	resume_btn.custom_minimum_size = Vector2(260.0, 56.0)
+	var resume_btn: CcBevelButton = CcBevelButton.new("TIẾP TỤC CHIẾN ĐẤU", "green", 12.0)
+	resume_btn.custom_minimum_size = Vector2(280.0, 54.0)
+	resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume_btn.pressed.connect(func() -> void: _set_paused(false))
 	vb.add_child(resume_btn)
 
-	var settings_btn: Button = Button.new()
-	settings_btn.text = "CÀI ĐẶT"
-	settings_btn.custom_minimum_size = Vector2(260.0, 56.0)
+	var settings_btn: CcBevelButton = CcBevelButton.new("CÀI ĐẶT ÂM THANH", "blue", 12.0)
+	settings_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_btn.pressed.connect(func() -> void:
 		if Router != null:
 			Router.push_overlay(str(Router.SCENES["settings"]))
 	)
 	vb.add_child(settings_btn)
 
-	var restart_btn: Button = Button.new()
-	restart_btn.text = "CHƠI LẠI"
-	restart_btn.custom_minimum_size = Vector2(260.0, 56.0)
+	var restart_btn: CcBevelButton = CcBevelButton.new("CHƠI LẠI TRẬN NÀY", "amber", 12.0)
+	restart_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	restart_btn.pressed.connect(_on_restart_pressed)
 	vb.add_child(restart_btn)
 
-	var surrender_btn: Button = Button.new()
-	surrender_btn.text = "ĐẦU HÀNG"
-	surrender_btn.custom_minimum_size = Vector2(260.0, 56.0)
+	var surrender_btn: CcBevelButton = CcBevelButton.new("ĐẦU HÀNG", "crimson", 12.0)
+	surrender_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	surrender_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	surrender_btn.pressed.connect(_on_surrender_pressed)
 	vb.add_child(surrender_btn)
 
@@ -425,7 +737,7 @@ func _build_pause_overlay() -> void:
 func _build_end_overlay() -> void:
 	_end_overlay = ColorRect.new()
 	_end_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_end_overlay.color = Color(0.02, 0.04, 0.08, 0.68)
+	_end_overlay.color = Color(0.03, 0.02, 0.07, 0.68)
 	_end_overlay.visible = false
 	add_child(_end_overlay)
 
@@ -435,15 +747,12 @@ func _build_end_overlay() -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 24)
+	vb.add_theme_constant_override("separation", 14)
 	cc.add_child(vb)
 
-	_end_banner_lbl = Label.new()
-	_end_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_banner_lbl.add_theme_font_size_override("font_size", 56)
-	if ThemeFactory.font_bold() != null:
-		_end_banner_lbl.add_theme_font_override("font", ThemeFactory.font_bold())
-	vb.add_child(_end_banner_lbl)
+	_end_shield = CcHeraldicShield.new(true, "+28")
+	_end_shield.custom_minimum_size = Vector2(480.0, 320.0)
+	vb.add_child(_end_shield)
 
 	_end_btns = HBoxContainer.new()
 	_end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -451,22 +760,16 @@ func _build_end_overlay() -> void:
 	_end_btns.visible = false
 	vb.add_child(_end_btns)
 
-	var replay_btn: Button = Button.new()
-	replay_btn.text = "ĐẤU LẠI"
-	replay_btn.custom_minimum_size = Vector2(180.0, 60.0)
-	replay_btn.pressed.connect(_on_replay_new_seed)
-	_end_btns.add_child(replay_btn)
-
-	var lobby_btn: Button = Button.new()
-	lobby_btn.text = "VỀ SẢNH"
-	lobby_btn.custom_minimum_size = Vector2(180.0, 60.0)
-	lobby_btn.pressed.connect(func() -> void:
-		if Router != null and ResourceLoader.exists(str(Router.SCENES.get("lobby", ""))):
-			Router.go("lobby")
+	var ok_btn: CcBevelButton = CcBevelButton.new("OK", "green", 16.0)
+	ok_btn.custom_minimum_size = Vector2(220.0, 74.0)
+	ok_btn.add_theme_font_size_override("font_size", 28)
+	ok_btn.pressed.connect(func() -> void:
+		if Router != null and ResourceLoader.exists(str(Router.SCENES.get("result", ""))):
+			Router.go("result")
 		else:
 			_on_replay_new_seed()
 	)
-	_end_btns.add_child(lobby_btn)
+	_end_btns.add_child(ok_btn)
 
 
 func _on_state_changed() -> void:
@@ -482,13 +785,17 @@ func _on_state_changed() -> void:
 	_e_core_bar.value = sim.cores[1]
 	_e_core_lbl.text = str(int(ceil(sim.cores[1])))
 
+	if sim.hands.size() > 1 and _enemy_hand_count != (sim.hands[1] as Array).size():
+		_enemy_hand_count = (sim.hands[1] as Array).size()
+		_enemy_fan_ctrl.queue_redraw()
+
 	for t: Dictionary in sim.towers:
 		var t_side: int = int(t.get("side", 0))
 		var t_lane: int = int(t.get("lane", 0))
 		var alive: bool = float(t.get("hp", 0.0)) > 0.0
 		var pips: Array[Panel] = _p_pips if t_side == 0 else _e_pips
 		if t_lane >= 0 and t_lane < pips.size():
-			var act_col: Color = Color("#38BDF8") if t_side == 0 else Color("#FB7185")
+			var act_col: Color = Color("#38BDF8") if t_side == 0 else Color("#EF4444")
 			pips[t_lane].add_theme_stylebox_override(
 				"panel",
 				ThemeFactory.pill(act_col if alive else Color("#334155"), Color("#E2E8F0") if alive else Color("#475569")),
@@ -502,51 +809,67 @@ func _on_state_changed() -> void:
 		_timer_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	else:
 		var ot: int = int(sim.time - overtime_at)
-		_timer_lbl.text = "ĐỘT TỬ +%ds" % ot
-		_timer_lbl.add_theme_color_override("font_color", Color("#FB7185"))
+		_timer_lbl.text = "2× MANA +%ds" % ot
+		_timer_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 
-	# Mana
+	# Mana Hexagon + 10 Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
 	var whole: int = int(floor(cur_mana))
+	var max_m: int = int(round(float(sim.rules.get("maxMana", 10))))
 	if whole > _last_whole_mana:
 		_last_whole_mana = whole
-		_mana_num_lbl.scale = Vector2(1.25, 1.25)
-		var tw: Tween = create_tween()
-		tw.tween_property(_mana_num_lbl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK)
+		_mana_big_crystal.pivot_offset = _mana_big_crystal.size * 0.5
+		_mana_big_crystal.scale = Vector2(1.22, 1.22)
+		create_tween().tween_property(_mana_big_crystal, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK)
 	elif whole < _last_whole_mana:
 		_last_whole_mana = whole
-	_mana_num_lbl.text = str(whole)
+	_mana_big_crystal.set_state(whole, whole > 0, false)
+	_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
 
-	for i: int in range(_mana_segs.size()):
-		var fill_amt: float = clampf(cur_mana - float(i), 0.0, 1.0)
-		_mana_segs[i].value = fill_amt
+	for i: int in range(_mana_gems.size()):
+		var filled: bool = i < whole
+		var charging: bool = (i == whole and cur_mana - float(whole) > 0.35)
+		_mana_gems[i].set_state(i + 1, filled, not filled and not charging)
 
-	# Hand affordability & cooldown
+	# Hand affordability (grayscale shader when unaffordable, lift first affordable card as Castle Crush cue!)
 	var cd_map: Dictionary = sim.cooldowns[0]
 	var total_cd_ref: float = float(sim.rules.get("cardCooldown", 1.8))
+	var lifted_one: bool = false
 	for cv: CardView in _hand_cards:
 		if not cv.visible:
 			continue
-		cv.set_affordable(cur_mana + 1e-8 >= float(cv.cost))
+		var ok_mana: bool = cur_mana + 1e-8 >= float(cv.cost)
 		var cd_end: float = float(cd_map.get(cv.card_id, 0.0))
-		if cd_end > sim.time:
+		var on_cd: bool = cd_end > sim.time
+		cv.set_affordable(ok_mana and not on_cd)
+		if on_cd:
 			var sp_cd: float = float((sim.gameplay.get("spells", {}) as Dictionary).get(cv.card_id, {}).get("cooldown", total_cd_ref)) if cv.is_spell else total_cd_ref
 			cv.set_cooldown(clampf((cd_end - sim.time) / maxf(0.1, sp_cd), 0.0, 1.0))
 		else:
 			cv.set_cooldown(0.0)
+		if ok_mana and not on_cd and not lifted_one and (card_drag == null or card_drag._dragging_card == null):
+			cv.set_selected_lift(true)
+			lifted_one = true
+		elif card_drag == null or card_drag._dragging_card != cv:
+			cv.set_selected_lift(false)
 
-	# Resonance Pulse
+	# Deck / Resonance status
 	var r_cap: float = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
 	var r_val: float = sim.resonance[0]
-	_pulse_bar.max_value = r_cap
-	_pulse_bar.value = r_val
-	var ready_pulse: bool = r_val >= r_cap
-	_pulse_btn.modulate = Color("#FACC15") if ready_pulse else Color(0.8, 0.85, 0.92, 0.9)
+	if r_val >= r_cap:
+		_deck_status_lbl.text = "CỘNG HƯỞNG!"
+		_deck_status_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	else:
+		var visible_cnt: int = 0
+		for cv: CardView in _hand_cards:
+			if cv.visible:
+				visible_cnt += 1
+		_deck_status_lbl.text = "ĐẦY TAY!" if visible_cnt >= 6 else ("%d%% LÕI" % int(round(r_val)))
+		_deck_status_lbl.add_theme_color_override("font_color", Color("#FCA5A5") if visible_cnt >= 6 else Color("#7DD3FC"))
+	_pulse_btn.queue_redraw()
 
-	# Refresh hand automatically if simulation consumed/redrew cards
 	_check_hand_sync()
 
-	# Synergy badges throttled to <= 4 Hz
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - _last_syn_ms >= 250:
 		_last_syn_ms = now_ms
@@ -575,19 +898,12 @@ func _refresh_hand() -> void:
 			var cid: String = str(c.get("id", ""))
 			var cuid: int = int(c.get("uid", -1))
 			_hand_cards[i].visible = true
-			_hand_cards[i].setup(cid, cuid, false)
+			_hand_cards[i].set_battle_hand_mode(true)
+			_hand_cards[i].setup(cid, cuid, false, Vector2(96.0, 122.0), true)
 			sig += "%s:%s," % [cid, str(cuid)]
 		else:
 			_hand_cards[i].visible = false
 	_hand_signature = sig
-
-	if not controller.sim.draw_decks.is_empty():
-		var dd: DrawDeck = controller.sim.draw_decks[0]
-		if not dd.pile.is_empty():
-			_next_card.visible = true
-			_next_card.setup(dd.pile[0], -1, true)
-		else:
-			_next_card.visible = false
 
 
 func _refresh_synergies() -> void:
@@ -596,29 +912,27 @@ func _refresh_synergies() -> void:
 	if controller == null or controller.sim == null:
 		return
 	var active: Array[Dictionary] = SynergySystem.active_arena_tiers(controller.sim, 0)
-	var tiers_map: Dictionary = controller.sim.arena.get("tiers", {}) as Dictionary
+	var shown: int = 0
 	for item: Dictionary in active:
+		if shown >= 3:
+			break
+		shown += 1
 		var tid: String = str(item["id"])
 		var cnt: int = int(item["count"])
-		var req: int = int(item["required"])
 		var tier: int = int(item["tier"])
 		var is_orig: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_orig else GameData.traits_roles.get(tid, {})) as Dictionary
 		var t_name: String = str(meta.get("name", tid))
 		var t_col: Color = Color(str(meta.get("color", "#CBD5E1")))
-		var t_list: Array = tiers_map.get(tid, []) as Array
-		var next_req: int = req
-		if tier < t_list.size():
-			next_req = int((t_list[tier] as Dictionary).get("required", req))
 
 		var pill_panel: PanelContainer = PanelContainer.new()
 		pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#0F172AE6"), t_col))
+		pill_panel.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120E1EE0"), t_col))
 		_synergy_box.add_child(pill_panel)
 
 		var lbl: Label = Label.new()
-		lbl.text = "%s %d/%d (%d★)" % [t_name, cnt, next_req, tier]
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.text = "%s %d (%d★)" % [t_name, cnt, tier]
+		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.add_theme_color_override("font_color", t_col)
 		pill_panel.add_child(lbl)
 
@@ -683,37 +997,35 @@ func _on_pulse_pressed() -> void:
 
 func _on_match_ended(win_side: int) -> void:
 	_end_overlay.visible = true
-	_end_banner_lbl.text = "CHIẾN THẮNG!" if win_side == 0 else "THẤT BẠI"
-	_end_banner_lbl.add_theme_color_override("font_color", Color("#FACC15") if win_side == 0 else Color("#FB7185"))
-	_end_banner_lbl.scale = Vector2(0.3, 0.3)
+	_end_shield.set_outcome(win_side == 0, "+28" if win_side == 0 else "-24")
+	_end_shield.pivot_offset = Vector2(240.0, 160.0)
+	_end_shield.scale = Vector2(1.35, 1.35)
 	var tw: Tween = create_tween()
-	tw.tween_property(_end_banner_lbl, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await get_tree().create_timer(2.5, true, false, true).timeout
+	tw.tween_property(_end_shield, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_end_btns.visible = true
+	await get_tree().create_timer(2.4, true, false, true).timeout
 	if not is_inside_tree():
 		return
 	if Router != null and ResourceLoader.exists(str(Router.SCENES.get("result", ""))):
 		Router.go("result")
-	else:
-		_end_btns.visible = true
 
 
 func _apply_safe_area() -> void:
-	var pad_l: int = 16
-	var pad_t: int = 12
-	var pad_r: int = 16
-	var pad_b: int = 12
+	var pad_l: int = 62
+	var pad_t: int = 8
+	var pad_r: int = 62
+	var pad_b: int = 8
 	if OS.has_feature("mobile"):
 		var safe: Rect2 = Rect2(DisplayServer.get_display_safe_area())
 		var win: Rect2 = Rect2(Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size()))
 		var inner: Rect2 = safe.intersection(win)
 		if win.size.x > 0.0 and win.size.y > 0.0:
 			var to_ui: Vector2 = get_viewport_rect().size / win.size
-			pad_l += int(maxf(0.0, inner.position.x - win.position.x) * to_ui.x)
+			pad_l = maxi(pad_l, int(maxf(0.0, inner.position.x - win.position.x) * to_ui.x) + 12)
 			pad_t += int(maxf(0.0, inner.position.y - win.position.y) * to_ui.y)
-			pad_r += int(maxf(0.0, win.end.x - inner.end.x) * to_ui.x)
+			pad_r = maxi(pad_r, int(maxf(0.0, win.end.x - inner.end.x) * to_ui.x) + 12)
 			pad_b += int(maxf(0.0, win.end.y - inner.end.y) * to_ui.y)
 	_safe_margin.add_theme_constant_override("margin_left", pad_l)
 	_safe_margin.add_theme_constant_override("margin_top", pad_t)
 	_safe_margin.add_theme_constant_override("margin_right", pad_r)
 	_safe_margin.add_theme_constant_override("margin_bottom", pad_b)
-

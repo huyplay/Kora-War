@@ -37,6 +37,8 @@ func _ready() -> void:
 	hud.bind(controller, card_drag, camera_rig, arena)
 	if QA != null and QA.active and QA.scenario == "battle-spell":
 		_trigger_qa_spell_preview()
+	elif QA != null and QA.active and QA.scenario == "battle-vfx":
+		_trigger_qa_vfx_showcase()
 	elif QA != null and QA.active and QA.scenario == "battle-perf":
 		_perf_last_usec = Time.get_ticks_usec()
 
@@ -171,6 +173,27 @@ func _trigger_qa_spell_preview() -> void:
 	elif not hand.is_empty():
 		controller.sim.mana[0] = 10.0
 		card_drag.debug_preview(0, Vector3(-9.0, 0.0, 0.0))
+
+
+func _trigger_qa_vfx_showcase() -> void:
+	# Deterministically fire 10 frames before QA capture so portraits are ready and all 5 3D shaders are at peak mid-explosion
+	var lead_frames: int = maxi(2, (QA.wait_frames if QA != null else 24) - 12)
+	_fire_qa_vfx_after_frames(lead_frames)
+
+
+func _fire_qa_vfx_after_frames(frames: int) -> void:
+	for _i: int in range(frames):
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if not is_inside_tree() or vfx == null:
+		return
+	vfx.hero_skill_vfx("solan", Vector3(-4.5, 0.0, LaneSpace.LANES[0]), Vector3(-1.5, 0.0, LaneSpace.LANES[0]), 0)
+	vfx.hero_skill_vfx("ezran", Vector3(-5.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0)
+	vfx.hero_skill_vfx("vesper", Vector3(0.5, 0.0, LaneSpace.LANES[1]), Vector3(3.2, 0.0, LaneSpace.LANES[1]), 0)
+	vfx.hero_skill_vfx("isolde", Vector3(4.5, 0.0, LaneSpace.LANES[2]), Vector3(-2.2, 0.0, LaneSpace.LANES[2]), 1)
+	vfx.hero_skill_vfx("kael", Vector3(-6.0, 0.0, LaneSpace.LANES[2]), Vector3(-4.0, 0.0, LaneSpace.LANES[2]), 0)
+	vfx.melee_slash(Vector3(-3.0, 0.0, LaneSpace.LANES[0]), 1.0, Color("#FACC15"), 1.85, 18.0, true)
 
 
 func _record_perf_frame() -> void:

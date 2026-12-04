@@ -1,21 +1,46 @@
 class_name VfxPool
 extends Node3D
-## Pre-allocated pooled 3D combat VFX (floating damage, projectiles, sparks, merges, spell zones).
+## Pooled 3D Shader & Particle Combat VFX for Kora War (Godot 4.7 Mobile):
+## - 3D Crescent Sword Slashes (`sword_slash.gdshader`)
+## - Arcane Ground Shockwave Runes (`shockwave_rune.gdshader`)
+## - Plasma / Solar / Frost Energy Beams (`energy_beam.gdshader`)
+## - Hexagonal Fresnel Forcefield Domes (`energy_dome.gdshader`)
+## - Swirling Elemental Vortex Pillars (`elemental_pillar.gdshader`)
+## - Bespoke Signature Skill Choreography for all 20 Heroes & 8 Spells.
 
 const FONT_BOLD_PATH := "res://assets/fonts/BeVietnamPro-Bold.ttf"
+const SH_SLASH := "res://assets/shaders/vfx/sword_slash.gdshader"
+const SH_RUNE := "res://assets/shaders/vfx/shockwave_rune.gdshader"
+const SH_BEAM := "res://assets/shaders/vfx/energy_beam.gdshader"
+const SH_DOME := "res://assets/shaders/vfx/energy_dome.gdshader"
+const SH_PILLAR := "res://assets/shaders/vfx/elemental_pillar.gdshader"
 
 var _num_pool: Array[Label3D] = []
 var _proj_pool: Array[MeshInstance3D] = []
 var _spark_pool: Array[CPUParticles3D] = []
-var _ring_pool: Array[MeshInstance3D] = []
+var _slash_pool: Array[MeshInstance3D] = []
+var _rune_pool: Array[MeshInstance3D] = []
 var _beam_pool: Array[MeshInstance3D] = []
+var _dome_pool: Array[MeshInstance3D] = []
+var _pillar_pool: Array[MeshInstance3D] = []
 var _burst_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
+
 var _bold_font: Font = null
+var _sh_slash: Shader = null
+var _sh_rune: Shader = null
+var _sh_beam: Shader = null
+var _sh_dome: Shader = null
+var _sh_pillar: Shader = null
 
 
 func _ready() -> void:
 	_bold_font = load(FONT_BOLD_PATH) as Font if ResourceLoader.exists(FONT_BOLD_PATH) else null
+	_sh_slash = load(SH_SLASH) as Shader if ResourceLoader.exists(SH_SLASH) else null
+	_sh_rune = load(SH_RUNE) as Shader if ResourceLoader.exists(SH_RUNE) else null
+	_sh_beam = load(SH_BEAM) as Shader if ResourceLoader.exists(SH_BEAM) else null
+	_sh_dome = load(SH_DOME) as Shader if ResourceLoader.exists(SH_DOME) else null
+	_sh_pillar = load(SH_PILLAR) as Shader if ResourceLoader.exists(SH_PILLAR) else null
 	_init_pools()
 
 
@@ -27,76 +52,136 @@ func _quality_mult() -> float:
 	return 1.0
 
 
+func _flash_scale() -> float:
+	if Session != null and bool(Session.get_settings().get("reduceFlash", false)):
+		return 0.58
+	return 1.0
+
+
 func _init_pools() -> void:
-	for i: int in range(36):
+	for i: int in range(38):
 		var lbl: Label3D = Label3D.new()
 		lbl.visible = false
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
-		lbl.render_priority = 20
-		lbl.outline_size = 8
-		lbl.outline_modulate = Color("#0F172A")
+		lbl.render_priority = 22
+		lbl.outline_size = 9
+		lbl.outline_modulate = Color("#09070F")
 		if _bold_font != null:
 			lbl.font = _bold_font
 		add_child(lbl)
 		_num_pool.append(lbl)
 
-	var sph: SphereMesh = SphereMesh.new()
-	sph.radius = 0.14
-	sph.height = 0.28
+	# Elongated glowing spear/bolt projectile mesh
+	var proj_cyl: CylinderMesh = CylinderMesh.new()
+	proj_cyl.top_radius = 0.04
+	proj_cyl.bottom_radius = 0.14
+	proj_cyl.height = 0.95
 	for i: int in range(32):
 		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.mesh = sph
+		mi.mesh = proj_cyl
 		mi.visible = false
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.emission_enabled = true
-		mat.emission_energy_multiplier = 2.0
-		mi.material_override = mat
+		mi.material_override = _make_beam_mat(Color("#38BDF8"), 2.8)
 		add_child(mi)
 		_proj_pool.append(mi)
 
 	for i: int in range(28):
-		var cp: CPUParticles3D = _make_burst_particles(8, 0.28, 3.2, 0.09)
+		var cp: CPUParticles3D = _make_burst_particles(10, 0.28, 3.6, 0.08)
 		add_child(cp)
 		_spark_pool.append(cp)
 
-	var torus: TorusMesh = TorusMesh.new()
-	torus.inner_radius = 0.72
-	torus.outer_radius = 0.92
-	torus.rings = 24
-	torus.ring_segments = 8
-	for i: int in range(24):
-		var rmi: MeshInstance3D = MeshInstance3D.new()
-		rmi.mesh = torus
-		rmi.visible = false
-		var rm: StandardMaterial3D = StandardMaterial3D.new()
-		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rmi.material_override = rm
-		add_child(rmi)
-		_ring_pool.append(rmi)
+	# 3D Crescent Sword Slash quads
+	var slash_pm: PlaneMesh = PlaneMesh.new()
+	slash_pm.size = Vector2(2.4, 2.4)
+	for i: int in range(28):
+		var smi: MeshInstance3D = MeshInstance3D.new()
+		smi.mesh = slash_pm
+		smi.visible = false
+		if _sh_slash != null:
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = _sh_slash
+			smi.material_override = smat
+		add_child(smi)
+		_slash_pool.append(smi)
 
+	# Ground Shockwave Arcane Rune quads
+	var rune_pm: PlaneMesh = PlaneMesh.new()
+	rune_pm.size = Vector2(2.0, 2.0)
+	for i: int in range(28):
+		var rmi: MeshInstance3D = MeshInstance3D.new()
+		rmi.mesh = rune_pm
+		rmi.visible = false
+		if _sh_rune != null:
+			var rmat: ShaderMaterial = ShaderMaterial.new()
+			rmat.shader = _sh_rune
+			rmi.material_override = rmat
+		add_child(rmi)
+		_rune_pool.append(rmi)
+
+	# Energy Laser Beams
 	var beam_cyl: CylinderMesh = CylinderMesh.new()
-	beam_cyl.top_radius = 0.08
-	beam_cyl.bottom_radius = 0.14
+	beam_cyl.top_radius = 0.16
+	beam_cyl.bottom_radius = 0.22
 	beam_cyl.height = 1.0
 	for i: int in range(24):
 		var bmi: MeshInstance3D = MeshInstance3D.new()
 		bmi.mesh = beam_cyl
 		bmi.visible = false
-		var bm: StandardMaterial3D = StandardMaterial3D.new()
-		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bm.albedo_color = Color("#FACC15")
-		bmi.material_override = bm
+		bmi.material_override = _make_beam_mat(Color("#FACC15"), 2.8)
 		add_child(bmi)
 		_beam_pool.append(bmi)
 
+	# Hexagonal Fresnel Shield Domes
+	var dome_sph: SphereMesh = SphereMesh.new()
+	dome_sph.radius = 1.0
+	dome_sph.height = 1.85
+	for i: int in range(18):
+		var dmi: MeshInstance3D = MeshInstance3D.new()
+		dmi.mesh = dome_sph
+		dmi.visible = false
+		if _sh_dome != null:
+			var dmat: ShaderMaterial = ShaderMaterial.new()
+			dmat.shader = _sh_dome
+			dmi.material_override = dmat
+		add_child(dmi)
+		_dome_pool.append(dmi)
+
+	# Elemental Vortex Pillars
+	var pil_cyl: CylinderMesh = CylinderMesh.new()
+	pil_cyl.top_radius = 0.65
+	pil_cyl.bottom_radius = 0.95
+	pil_cyl.height = 4.6
+	pil_cyl.cap_top = false
+	pil_cyl.cap_bottom = false
+	for i: int in range(18):
+		var pmi: MeshInstance3D = MeshInstance3D.new()
+		pmi.mesh = pil_cyl
+		pmi.visible = false
+		if _sh_pillar != null:
+			var pmat: ShaderMaterial = ShaderMaterial.new()
+			pmat.shader = _sh_pillar
+			pmi.material_override = pmat
+		add_child(pmi)
+		_pillar_pool.append(pmi)
+
 	for i: int in range(24):
-		var bp: CPUParticles3D = _make_burst_particles(24, 0.6, 5.5, 0.14)
+		var bp: CPUParticles3D = _make_burst_particles(24, 0.58, 5.6, 0.13)
 		add_child(bp)
 		_burst_pool.append(bp)
+
+
+func _make_beam_mat(col: Color, intens: float) -> Material:
+	if _sh_beam != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = _sh_beam
+		sm.set_shader_parameter("beam_color", col)
+		sm.set_shader_parameter("fade", 1.0)
+		sm.set_shader_parameter("intensity", intens * _flash_scale())
+		return sm
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col
+	return m
 
 
 func _make_burst_particles(count: int, lifetime: float, vel: float, size: float) -> CPUParticles3D:
@@ -107,7 +192,7 @@ func _make_burst_particles(count: int, lifetime: float, vel: float, size: float)
 	cp.amount = count
 	cp.lifetime = lifetime
 	cp.direction = Vector3(0.0, 1.0, 0.0)
-	cp.spread = 85.0
+	cp.spread = 82.0
 	cp.initial_velocity_min = vel * 0.5
 	cp.initial_velocity_max = vel
 	cp.gravity = Vector3(0.0, -7.5, 0.0)
@@ -122,49 +207,126 @@ func _make_burst_particles(count: int, lifetime: float, vel: float, size: float)
 	return cp
 
 
+func make_unit_shield_dome(radius: float, col: Color) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var sph: SphereMesh = SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 1.9
+	mi.mesh = sph
+	if _sh_dome != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = _sh_dome
+		sm.set_shader_parameter("dome_color", Color(col.r, col.g, col.b, 0.72))
+		sm.set_shader_parameter("intensity", 1.55 * _flash_scale())
+		mi.material_override = sm
+	return mi
+
+
+static func origin_color_for_hero(hero_id: String, fallback: Color = Color("#FACC15")) -> Color:
+	if GameData == null or hero_id == "":
+		return fallback
+	var h: Dictionary = GameData.get_hero(hero_id)
+	var org_id: String = str(h.get("origin", ""))
+	var org: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary
+	return Color(str(org.get("color", fallback.to_html())))
+
+
 func damage_number(pos: Vector3, value: int, kind: String = "damage") -> void:
 	if _num_pool.is_empty():
 		return
 	var lbl: Label3D = _num_pool.pop_back()
 	lbl.visible = true
 	lbl.text = ("+%d" % value) if kind == "heal" else str(value)
-	var col: Color = Color("#F8FAFC")
+	var col: Color = Color("#FFFFFF")
 	if kind == "heal":
 		col = Color("#4ADE80")
 	elif kind == "core":
-		col = Color("#FACC15")
+		col = Color("#FDE047")
 	lbl.modulate = col
 	lbl.font_size = clampi(42 + value / 12, 42, 68)
-	lbl.pixel_size = 0.0055
-	lbl.position = pos + Vector3(randf_range(-0.25, 0.25), 1.4, randf_range(-0.15, 0.15))
+	lbl.pixel_size = 0.0054
+	lbl.position = pos + Vector3(randf_range(-0.24, 0.24), 1.45, randf_range(-0.14, 0.14))
 
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y + 0.9, 0.7).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 0.95, 0.68).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.68).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
 		_num_pool.append(lbl)
 	)
 
 
+func melee_slash(
+	pos: Vector3,
+	dir_sign: float,
+	color: Color,
+	scale_mult: float = 1.0,
+	tilt_deg: float = 22.0,
+	double_cross: bool = false,
+) -> void:
+	_spawn_single_slash(pos, dir_sign, color, scale_mult, tilt_deg)
+	if double_cross:
+		_spawn_single_slash(pos + Vector3(0.0, 0.12, 0.0), dir_sign, color.lightened(0.22), scale_mult * 1.08, -tilt_deg - 16.0)
+
+
+func _spawn_single_slash(pos: Vector3, dir_sign: float, color: Color, scale_mult: float, tilt_deg: float) -> void:
+	if _slash_pool.is_empty():
+		return
+	var smi: MeshInstance3D = _slash_pool.pop_back()
+	smi.visible = true
+	smi.position = pos + Vector3(dir_sign * 0.45, 0.92, 0.0)
+	var yaw: float = 0.0 if dir_sign >= 0.0 else PI
+	smi.rotation = Vector3(deg_to_rad(tilt_deg), yaw, 0.0)
+	smi.scale = Vector3.ONE * scale_mult
+
+	var smat: ShaderMaterial = smi.material_override as ShaderMaterial
+	if smat != null:
+		smat.set_shader_parameter("slash_color", color)
+		smat.set_shader_parameter("intensity", 2.5 * _flash_scale())
+		smat.set_shader_parameter("progress", 0.05)
+		var tw: Tween = create_tween()
+		tw.tween_method(func(v: float) -> void:
+			smat.set_shader_parameter("progress", v)
+		, 0.05, 1.0, 0.25)
+		tw.tween_callback(func() -> void:
+			smi.visible = false
+			_slash_pool.append(smi)
+		)
+	else:
+		smi.visible = false
+		_slash_pool.append(smi)
+
+
 func projectile(from_pos: Vector3, to_pos: Vector3, color: Color) -> void:
+	ranged_projectile(from_pos, to_pos, "", color)
+
+
+func ranged_projectile(from_pos: Vector3, to_pos: Vector3, hero_id: String, color: Color, arc_h: float = 0.42) -> void:
 	if _proj_pool.is_empty():
 		return
 	var mi: MeshInstance3D = _proj_pool.pop_back()
 	mi.visible = true
-	var mat: StandardMaterial3D = mi.material_override as StandardMaterial3D
-	mat.albedo_color = color
-	mat.emission = color
-	mi.position = from_pos + Vector3(0.0, 0.9, 0.0)
-	var end_p: Vector3 = to_pos + Vector3(0.0, 0.85, 0.0)
-	var mid_p: Vector3 = (mi.position + end_p) * 0.5 + Vector3(0.0, 0.55, 0.0)
+	var sm: ShaderMaterial = mi.material_override as ShaderMaterial
+	if sm != null:
+		sm.set_shader_parameter("beam_color", color)
+		sm.set_shader_parameter("fade", 1.0)
+		sm.set_shader_parameter("intensity", (3.2 if hero_id == "ezran" else 2.6) * _flash_scale())
+
+	var start_p: Vector3 = from_pos + Vector3(0.0, 0.95, 0.0)
+	var end_p: Vector3 = to_pos + Vector3(0.0, 0.90, 0.0)
+	var mid_p: Vector3 = (start_p + end_p) * 0.5 + Vector3(0.0, arc_h, 0.0)
+	mi.position = start_p
+	if start_p.distance_to(end_p) > 0.2:
+		mi.look_at_from_position(start_p, end_p, Vector3.UP)
+		mi.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	mi.scale = Vector3(1.15 if hero_id in ["orin", "vesper"] else 0.85, 1.15, 1.15)
 
 	var tw: Tween = create_tween()
-	tw.tween_property(mi, "position", mid_p, 0.11).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mi, "position", end_p, 0.11).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "position", mid_p, 0.10).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "position", end_p, 0.10).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		mi.visible = false
+		mi.rotation = Vector3.ZERO
 		_proj_pool.append(mi)
 		hit_spark(to_pos, color)
 	)
@@ -174,9 +336,9 @@ func hit_spark(pos: Vector3, color: Color) -> void:
 	if _spark_pool.is_empty():
 		return
 	var cp: CPUParticles3D = _spark_pool.pop_back()
-	cp.amount = maxi(3, int(round(8.0 * _quality_mult())))
+	cp.amount = maxi(4, int(round(10.0 * _quality_mult())))
 	cp.color = color
-	cp.position = pos + Vector3(0.0, 0.85, 0.0)
+	cp.position = pos + Vector3(0.0, 0.88, 0.0)
 	cp.restart()
 	cp.emitting = true
 	get_tree().create_timer(0.32).timeout.connect(func() -> void:
@@ -186,63 +348,280 @@ func hit_spark(pos: Vector3, color: Color) -> void:
 	)
 
 
-func spawn_ring(pos: Vector3, color: Color) -> void:
-	if _ring_pool.is_empty():
+func spawn_ring(pos: Vector3, color: Color, radius: float = 1.35, duration: float = 0.45) -> void:
+	if _rune_pool.is_empty():
 		return
-	var rmi: MeshInstance3D = _ring_pool.pop_back()
+	var rmi: MeshInstance3D = _rune_pool.pop_back()
 	rmi.visible = true
-	rmi.position = Vector3(pos.x, 0.06, pos.z)
-	rmi.scale = Vector3(0.45, 0.25, 0.45)
-	var mat: StandardMaterial3D = rmi.material_override as StandardMaterial3D
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.95)
-	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(rmi, "scale", Vector3(1.8, 0.25, 1.8), 0.4).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-	tw.chain().tween_callback(func() -> void:
+	rmi.position = Vector3(pos.x, 0.055, pos.z)
+	rmi.scale = Vector3(radius, 1.0, radius)
+	var rmat: ShaderMaterial = rmi.material_override as ShaderMaterial
+	if rmat != null:
+		rmat.set_shader_parameter("rune_color", color)
+		rmat.set_shader_parameter("intensity", 2.2 * _flash_scale())
+		rmat.set_shader_parameter("progress", 0.05)
+		var tw: Tween = create_tween()
+		tw.tween_method(func(v: float) -> void:
+			rmat.set_shader_parameter("progress", v)
+		, 0.05, 1.0, duration)
+		tw.tween_callback(func() -> void:
+			rmi.visible = false
+			_rune_pool.append(rmi)
+		)
+	else:
 		rmi.visible = false
-		_ring_pool.append(rmi)
-	)
+		_rune_pool.append(rmi)
 
 
-func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
+func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: float = 1.0, duration: float = 0.55) -> void:
+	if _pillar_pool.is_empty():
+		return
+	var pmi: MeshInstance3D = _pillar_pool.pop_back()
+	pmi.visible = true
+	pmi.position = Vector3(pos.x, 2.25 * height_s, pos.z)
+	pmi.scale = Vector3(radius, height_s, radius)
+	var pmat: ShaderMaterial = pmi.material_override as ShaderMaterial
+	if pmat != null:
+		pmat.set_shader_parameter("pillar_color", color)
+		pmat.set_shader_parameter("intensity", 2.7 * _flash_scale())
+		pmat.set_shader_parameter("fade", 1.0)
+		var tw: Tween = create_tween()
+		tw.tween_method(func(v: float) -> void:
+			pmat.set_shader_parameter("fade", v)
+		, 1.0, 0.0, duration)
+		tw.tween_callback(func() -> void:
+			pmi.visible = false
+			_pillar_pool.append(pmi)
+		)
+	else:
+		pmi.visible = false
+		_pillar_pool.append(pmi)
+
+
+func spawn_dome(pos: Vector3, color: Color, radius: float = 1.35, duration: float = 0.62) -> void:
+	if _dome_pool.is_empty():
+		return
+	var dmi: MeshInstance3D = _dome_pool.pop_back()
+	dmi.visible = true
+	dmi.position = Vector3(pos.x, radius * 0.72, pos.z)
+	dmi.scale = Vector3.ONE * (radius * 0.4)
+	var dmat: ShaderMaterial = dmi.material_override as ShaderMaterial
+	if dmat != null:
+		dmat.set_shader_parameter("dome_color", color)
+		dmat.set_shader_parameter("intensity", 2.0 * _flash_scale())
+		dmat.set_shader_parameter("fade", 1.0)
+		var tw: Tween = create_tween().set_parallel(true)
+		tw.tween_property(dmi, "scale", Vector3.ONE * radius, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(v: float) -> void:
+			dmat.set_shader_parameter("fade", v)
+		, 1.0, 0.0, duration)
+		tw.chain().tween_callback(func() -> void:
+			dmi.visible = false
+			_dome_pool.append(dmi)
+		)
+	else:
+		dmi.visible = false
+		_dome_pool.append(dmi)
+
+
+func spawn_beam(from_pos: Vector3, to_pos: Vector3, color: Color, thickness: float = 1.0, duration: float = 0.36) -> void:
 	if _beam_pool.is_empty():
 		return
 	var bmi: MeshInstance3D = _beam_pool.pop_back()
 	bmi.visible = true
-	var a: Vector3 = from_pos + Vector3(0.0, 0.8, 0.0)
-	var b: Vector3 = to_pos + Vector3(0.0, 0.8, 0.0)
+	var a: Vector3 = from_pos + Vector3(0.0, 0.95, 0.0)
+	var b: Vector3 = to_pos + Vector3(0.0, 0.95, 0.0)
 	var diff: Vector3 = b - a
-	var dist: float = maxf(0.2, diff.length())
+	var dist: float = maxf(0.3, diff.length())
 	bmi.position = (a + b) * 0.5
-	if dist > 0.25:
+	if dist > 0.31:
 		bmi.look_at_from_position(bmi.position, b, Vector3.UP)
 		bmi.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-	bmi.scale = Vector3(1.0, dist, 1.0)
-	var mat: StandardMaterial3D = bmi.material_override as StandardMaterial3D
-	mat.albedo_color = Color("#FACC15")
-	var tw: Tween = create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
-	tw.tween_callback(func() -> void:
+	bmi.scale = Vector3(thickness, dist, thickness)
+	var sm: ShaderMaterial = bmi.material_override as ShaderMaterial
+	if sm != null:
+		sm.set_shader_parameter("beam_color", color)
+		sm.set_shader_parameter("intensity", 3.0 * _flash_scale())
+		sm.set_shader_parameter("fade", 1.0)
+		var tw: Tween = create_tween()
+		tw.tween_method(func(v: float) -> void:
+			sm.set_shader_parameter("fade", v)
+		, 1.0, 0.0, duration)
+		tw.tween_callback(func() -> void:
+			bmi.visible = false
+			bmi.rotation = Vector3.ZERO
+			_beam_pool.append(bmi)
+		)
+	else:
 		bmi.visible = false
-		bmi.rotation = Vector3.ZERO
 		_beam_pool.append(bmi)
-	)
+
+
+func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, side: int) -> void:
+	var dir_s: float = 1.0 if side == 0 else -1.0
+	var imp: Vector3 = target_pos if target_pos.distance_to(caster_pos) > 0.05 else (caster_pos + Vector3(dir_s * 1.8, 0.0, 0.0))
+
+	match hero_id:
+		"solan": # Phán Quyết Bình Minh — Giant descending Golden Sky-Sword + Solar Pillar!
+			_spawn_sky_sword(imp, Color("#FACC15"))
+			spawn_pillar(imp, Color("#FDE047"), 1.15, 1.25, 0.62)
+			spawn_ring(imp, Color("#FACC15"), 2.4, 0.58)
+			_trigger_burst(imp + Vector3(0, 0.8, 0), Color("#FEF08A"), 24)
+		"seren": # Thái Dương Hạ San — Blinding Solar Flare column + Stun Rune
+			spawn_pillar(imp, Color("#FEF08A"), 1.35, 1.5, 0.65)
+			spawn_ring(imp, Color("#F59E0B"), 2.5, 0.62)
+			spawn_dome(imp, Color("#FDE047"), 1.6, 0.48)
+		"aurelia": # Lăng Kính Hộ Thể — Prismatic Rainbow/Gold Beam + Barrier Dome
+			spawn_beam(caster_pos, caster_pos + Vector3(dir_s * 1.6, 0, 0), Color("#FEF08A"), 1.2, 0.42)
+			spawn_dome(caster_pos, Color("#FDE047"), 1.55, 0.72)
+			spawn_ring(caster_pos, Color("#FACC15"), 1.8, 0.5)
+		"ezran": # Cung Ánh Sáng — High-energy Mystic Shot Laser!
+			spawn_beam(caster_pos, imp, Color("#38BDF8"), 1.55, 0.38)
+			spawn_ring(imp, Color("#FDE047"), 1.5, 0.42)
+			_trigger_burst(imp + Vector3(0, 0.9, 0), Color("#7DD3FC"), 20)
+		"brann": # Rễ Cây Hồi Sinh — Emerald Nature Pulse + Healing Pillar
+			spawn_ring(caster_pos, Color("#22C55E"), 3.0, 0.68)
+			spawn_pillar(caster_pos, Color("#4ADE80"), 1.1, 0.85, 0.65)
+			_trigger_burst(caster_pos + Vector3(0, 0.8, 0), Color("#86EFAC"), 22)
+		"lyra": # Mưa Tên Băng Lâm — 5-Arrow Emerald-Frost Volley!
+			spawn_ring(caster_pos, Color("#4ADE80"), 1.3, 0.35)
+			for i: int in range(-2, 3):
+				var spread_target: Vector3 = imp + Vector3(float(i) * 0.35, 0.0, float(i) * 0.38)
+				ranged_projectile(caster_pos, spread_target, "lyra", Color("#67E8F9"), 0.85 + absf(float(i)) * 0.15)
+		"faelynn": # Phấn Hoa Mộng Mị — Swirling Magenta-Grove Dream Bloom
+			spawn_ring(imp, Color("#E879F9"), 3.0, 0.70)
+			spawn_dome(imp, Color("#4ADE80"), 1.9, 0.55)
+			_trigger_burst(imp + Vector3(0, 1.0, 0), Color("#F0ABFC"), 22)
+		"kira": # Vồ Mồi Hoang Dã — Twin Ferocious Claw X-Slash + Lifesteal Siphon
+			melee_slash(imp, dir_s, Color("#4ADE80"), 1.45, 28.0, true)
+			ranged_projectile(imp, caster_pos, "kira", Color("#22C55E"), 0.55)
+		"nyx": # Ám Sát Hư Không — Blink Void Puff + Crimson-Violet X-Dagger Slash!
+			spawn_ring(caster_pos, Color("#9333EA"), 1.2, 0.35)
+			melee_slash(imp, dir_s, Color("#E879F9"), 1.55, 34.0, true)
+			_trigger_burst(imp + Vector3(0, 0.9, 0), Color("#C084FC"), 22)
+		"vesper": # Vùng Trói Hắc Ám — Dark Abyssal Pool + Binding Vortex
+			spawn_ring(imp, Color("#A855F7"), 3.0, 0.78)
+			spawn_pillar(imp, Color("#9333EA"), 1.25, 0.9, 0.68)
+			spawn_beam(caster_pos, imp, Color("#C084FC"), 1.1, 0.35)
+		"zhar": # Đứt Gãy Hư Không — Jagged Purple Void Spikes Erupting!
+			_spawn_crystal_spikes(imp, Color("#A855F7"), 5)
+			spawn_ring(imp, Color("#C084FC"), 2.1, 0.55)
+			ranged_projectile(imp, caster_pos, "zhar", Color("#EF4444"), 0.45)
+		"vael": # Mưa Đạn Hư Không — 6 Homing Plasma Void Missiles!
+			for m_i: int in range(6):
+				var z_off: float = (float(m_i % 3) - 1.0) * 0.55
+				ranged_projectile(caster_pos + Vector3(0, 0.4, z_off * 0.5), imp + Vector3(float(m_i) * 0.2, 0, z_off), "vael", Color("#E879F9"), 1.1 + float(m_i) * 0.14)
+		"kael": # Tối Hậu Thư Băng Giá — Unbreakable Ice Dome + Glacial Fissure
+			spawn_dome(caster_pos, Color("#38BDF8"), 1.75, 0.75)
+			spawn_ring(imp, Color("#7DD3FC"), 2.5, 0.58)
+			_spawn_crystal_spikes(imp, Color("#BAE6FD"), 4)
+		"isolde": # Hầm Mộ Vĩnh Cửu — Giant Ice Obelisk + Frost Nova!
+			_spawn_crystal_spikes(imp, Color("#38BDF8"), 6)
+			spawn_dome(imp, Color("#7DD3FC"), 2.1, 0.68)
+			spawn_ring(imp, Color("#BAE6FD"), 2.6, 0.65)
+		"bjorn": # Bão Tuyết Càn Quét — Heavy Frost Cleave + Blizzard Vortex
+			melee_slash(imp, dir_s, Color("#7DD3FC"), 1.68, 14.0, false)
+			spawn_ring(imp, Color("#38BDF8"), 2.2, 0.55)
+			_trigger_burst(imp + Vector3(0, 0.9, 0), Color("#E0F2FE"), 20)
+		"mira": # Sóng Thuỷ Triều — Cascading Aqua-Emerald Healing Wave!
+			spawn_beam(caster_pos, caster_pos + Vector3(dir_s * 2.4, 0, 0), Color("#06B6D4"), 1.65, 0.48)
+			spawn_pillar(caster_pos, Color("#22D3EE"), 0.95, 0.85, 0.58)
+			spawn_ring(caster_pos, Color("#34D399"), 2.4, 0.55)
+		"raiko": # Bão Sấm Sét — Overhead Thunderbolt + Forked Chain Lightning!
+			spawn_pillar(imp, Color("#60A5FA"), 0.65, 1.8, 0.36)
+			spawn_beam(caster_pos, imp, Color("#FEF08A"), 1.25, 0.28)
+			spawn_beam(imp, imp + Vector3(dir_s * 1.6, 0.2, 0.55), Color("#38BDF8"), 0.95, 0.30)
+			spawn_ring(imp, Color("#60A5FA"), 2.4, 0.48)
+		"orin": # Hoả Dương Hiệu Triệu — Molten Forge Pillar + Magma Shockwave
+			spawn_pillar(imp, Color("#F97316"), 1.15, 1.15, 0.55)
+			spawn_ring(imp, Color("#FB923C"), 2.2, 0.52)
+			_trigger_burst(imp + Vector3(0, 1.0, 0), Color("#FDE047"), 26)
+		"zephyr": # Mắt Bão Hộ Vệ — Swirling Cyan Wind Tornado + Dual Storm Domes
+			spawn_pillar(caster_pos, Color("#67E8F9"), 1.25, 1.35, 0.68)
+			spawn_dome(caster_pos, Color("#38BDF8"), 1.65, 0.68)
+			spawn_ring(caster_pos, Color("#A5F3FC"), 2.5, 0.55)
+		"lumi": # Khúc Ca Bầu Trời — Twin Harmonic Starlight Chords!
+			spawn_ring(caster_pos, Color("#FDE047"), 2.8, 0.62)
+			spawn_ring(caster_pos, Color("#38BDF8"), 1.9, 0.48)
+			spawn_pillar(caster_pos, Color("#FEF08A"), 0.95, 0.9, 0.55)
+		_:
+			var o_col: Color = origin_color_for_hero(hero_id)
+			spawn_pillar(imp, o_col, 1.0, 1.1, 0.5)
+			spawn_ring(imp, o_col, 2.0, 0.5)
+
+
+func _spawn_sky_sword(pos: Vector3, col: Color) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.position = Vector3(pos.x, 5.2, pos.z)
+	add_child(holder)
+
+	var blade: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.32, 3.4, 0.10)
+	blade.mesh = bm
+	blade.material_override = _make_beam_mat(col, 3.4)
+	holder.add_child(blade)
+
+	var guard: MeshInstance3D = MeshInstance3D.new()
+	var gm: BoxMesh = BoxMesh.new()
+	gm.size = Vector3(1.15, 0.22, 0.22)
+	guard.mesh = gm
+	guard.position = Vector3(0.0, 1.1, 0.0)
+	guard.material_override = _make_beam_mat(Color("#FFFFFF"), 3.0)
+	holder.add_child(guard)
+
+	var tw: Tween = holder.create_tween()
+	tw.tween_property(holder, "position:y", 1.35, 0.14).set_ease(Tween.EASE_IN)
+	tw.tween_interval(0.24)
+	tw.tween_property(holder, "scale", Vector3(0.1, 1.4, 0.1), 0.18)
+	tw.tween_callback(holder.queue_free)
+
+
+func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.position = pos
+	add_child(holder)
+	var mat: Material = _make_beam_mat(col, 2.5)
+	for i: int in range(count):
+		var ang: float = float(i) * TAU / float(maxi(1, count))
+		var r: float = 0.65 if i > 0 else 0.0
+		var sp: MeshInstance3D = MeshInstance3D.new()
+		var pm: PrismMesh = PrismMesh.new()
+		pm.size = Vector3(0.45, 1.85 if i == 0 else 1.25, 0.45)
+		sp.mesh = pm
+		sp.position = Vector3(cos(ang) * r, 0.6, sin(ang) * r)
+		sp.rotation = Vector3(cos(ang) * 0.22, ang, sin(ang) * 0.22)
+		sp.material_override = mat
+		holder.add_child(sp)
+	holder.scale = Vector3(0.2, 0.1, 0.2)
+	var tw: Tween = holder.create_tween()
+	tw.tween_property(holder, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.28)
+	tw.tween_property(holder, "scale:y", 0.05, 0.18)
+	tw.tween_callback(holder.queue_free)
+
+
+func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
+	spawn_beam(from_pos, to_pos, Color("#FACC15"), 1.35, 0.45)
 
 
 func star_burst(pos: Vector3) -> void:
-	_trigger_burst(pos + Vector3(0.0, 1.0, 0.0), Color("#FACC15"), 24)
-	spawn_ring(pos, Color("#FACC15"))
+	spawn_pillar(pos, Color("#FDE047"), 1.15, 1.25, 0.58)
+	spawn_ring(pos, Color("#FACC15"), 2.0, 0.52)
+	_trigger_burst(pos + Vector3(0.0, 1.0, 0.0), Color("#FEF08A"), 26)
 
 
 func big_burst(pos: Vector3) -> void:
-	_trigger_burst(pos + Vector3(0.0, 1.4, 0.0), Color("#FB923C"), 32)
-	spawn_ring(pos, Color("#EF4444"))
+	spawn_pillar(pos, Color("#FB923C"), 1.4, 1.3, 0.55)
+	spawn_ring(pos, Color("#EF4444"), 2.5, 0.55)
+	_trigger_burst(pos + Vector3(0.0, 1.4, 0.0), Color("#FDBA74"), 32)
 
 
 func pulse_wave(lane_z: float, side: int) -> void:
 	var col: Color = Color("#38BDF8") if side == 0 else Color("#FB7185")
+	spawn_beam(Vector3(-12.0, 0.0, lane_z), Vector3(12.0, 0.0, lane_z), col, 2.2, 0.52)
 	for x_i: int in range(-10, 11, 5):
-		spawn_ring(Vector3(float(x_i), 0.0, lane_z), col)
+		spawn_ring(Vector3(float(x_i), 0.0, lane_z), col, 1.8, 0.48)
 		_trigger_burst(Vector3(float(x_i), 0.6, lane_z), col, 12)
 
 
@@ -255,7 +634,7 @@ func _trigger_burst(pos: Vector3, col: Color, base_amount: int) -> void:
 	cp.position = pos
 	cp.restart()
 	cp.emitting = true
-	get_tree().create_timer(0.68).timeout.connect(func() -> void:
+	get_tree().create_timer(0.65).timeout.connect(func() -> void:
 		if is_instance_valid(cp):
 			cp.emitting = false
 			_burst_pool.append(cp)
@@ -269,35 +648,18 @@ func spell_telegraph(zone_id: int, pos: Vector3, radius: float, color: Color, _w
 	holder.position = Vector3(pos.x, 0.05, pos.z)
 	add_child(holder)
 
-	var disc: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = 0.04
-	disc.mesh = cm
-	var dmat: StandardMaterial3D = StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.albedo_color = Color(color.r, color.g, color.b, 0.28)
-	disc.material_override = dmat
-	holder.add_child(disc)
-
-	var rim: MeshInstance3D = MeshInstance3D.new()
-	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = maxf(0.1, radius - 0.12)
-	tm.outer_radius = radius
-	rim.mesh = tm
-	rim.scale = Vector3(1.0, 0.2, 1.0)
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.albedo_color = Color(color.r, color.g, color.b, 0.9)
-	rim.material_override = rmat
-	holder.add_child(rim)
-
-	var tw: Tween = holder.create_tween().set_loops()
-	tw.tween_property(rim, "scale", Vector3(1.06, 0.2, 1.06), 0.22)
-	tw.tween_property(rim, "scale", Vector3(0.96, 0.2, 0.96), 0.22)
+	var rune_mi: MeshInstance3D = MeshInstance3D.new()
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	rune_mi.mesh = pm
+	if _sh_rune != null:
+		var rmat: ShaderMaterial = ShaderMaterial.new()
+		rmat.shader = _sh_rune
+		rmat.set_shader_parameter("rune_color", color)
+		rmat.set_shader_parameter("progress", 0.32)
+		rmat.set_shader_parameter("intensity", 2.0 * _flash_scale())
+		rune_mi.material_override = rmat
+	holder.add_child(rune_mi)
 
 	_spell_zones[zone_id] = {
 		"node": holder,
@@ -316,52 +678,34 @@ func spell_activate(zone_id: int, spell_id: String) -> void:
 	rec["activated"] = true
 	var holder: Node3D = rec["node"] as Node3D
 	var col: Color = rec["color"] as Color
+	var rad: float = float(rec.get("radius", 2.5))
 	var pos: Vector3 = holder.position
 
 	_trigger_burst(pos + Vector3(0.0, 0.5, 0.0), col, 22)
-	if spell_id == "lightning":
-		var bolt: MeshInstance3D = MeshInstance3D.new()
-		var cyl: CylinderMesh = CylinderMesh.new()
-		cyl.top_radius = 0.22
-		cyl.bottom_radius = 0.45
-		cyl.height = 9.0
-		bolt.mesh = cyl
-		bolt.position = Vector3(0.0, 4.5, 0.0)
-		var bm: StandardMaterial3D = StandardMaterial3D.new()
-		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bm.albedo_color = Color("#FEF08A")
-		bolt.material_override = bm
-		holder.add_child(bolt)
-		var tw: Tween = bolt.create_tween()
-		tw.tween_property(bm, "albedo_color:a", 0.0, 0.28)
-		tw.tween_callback(bolt.queue_free)
-	elif spell_id == "fire":
-		var flame: CPUParticles3D = _make_burst_particles(int(round(18.0 * _quality_mult())), 0.5, 3.8, 0.15)
-		flame.one_shot = false
-		flame.color = Color("#FB923C")
-		holder.add_child(flame)
-		flame.emitting = true
-	elif spell_id == "heal":
-		var hp_part: CPUParticles3D = _make_burst_particles(16, 0.7, 2.8, 0.12)
-		hp_part.color = Color("#4ADE80")
-		holder.add_child(hp_part)
-		hp_part.emitting = true
-	elif spell_id == "shield":
-		var dome: MeshInstance3D = MeshInstance3D.new()
-		var sp: SphereMesh = SphereMesh.new()
-		sp.radius = float(rec.get("radius", 2.5)) * 0.85
-		sp.height = sp.radius * 1.4
-		dome.mesh = sp
-		var dm: StandardMaterial3D = StandardMaterial3D.new()
-		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		dm.albedo_color = Color(1.0, 0.89, 0.55, 0.4)
-		dome.material_override = dm
-		holder.add_child(dome)
-		var tw: Tween = dome.create_tween()
-		tw.tween_property(dm, "albedo_color:a", 0.0, 0.45)
-		tw.tween_callback(dome.queue_free)
+	match spell_id:
+		"lightning":
+			spawn_pillar(pos, Color("#FEF08A"), 0.72, 2.1, 0.36)
+			spawn_ring(pos, Color("#60A5FA"), rad, 0.45)
+		"fire":
+			spawn_pillar(pos, Color("#F97316"), rad * 0.52, 0.95, 0.85)
+			var flame: CPUParticles3D = _make_burst_particles(int(round(18.0 * _quality_mult())), 0.5, 3.8, 0.15)
+			flame.one_shot = false
+			flame.color = Color("#FB923C")
+			holder.add_child(flame)
+			flame.emitting = true
+		"ice":
+			_spawn_crystal_spikes(pos, Color("#7DD3FC"), 6)
+			spawn_dome(pos, Color("#38BDF8"), rad * 0.8, 0.55)
+		"wind":
+			spawn_pillar(pos, Color("#A5F3FC"), rad * 0.55, 1.35, 0.55)
+		"heal":
+			spawn_pillar(pos, Color("#4ADE80"), rad * 0.48, 0.95, 0.65)
+		"shield":
+			spawn_dome(pos, Color("#FDE047"), rad * 0.85, 0.68)
+		"weaken":
+			spawn_pillar(pos, Color("#C084FC"), rad * 0.48, 0.85, 0.55)
+		"haste":
+			spawn_ring(pos, Color("#38BDF8"), rad * 1.1, 0.48)
 
 
 func spell_clear(zone_id: int) -> void:
@@ -385,4 +729,3 @@ func clear_all_spell_zones() -> void:
 		if holder != null and is_instance_valid(holder):
 			holder.queue_free()
 	_spell_zones.clear()
-

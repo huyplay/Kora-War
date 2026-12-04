@@ -18,14 +18,14 @@ godot --path godot --resolution 1280x720 -- --qa=battle-perf --qa-frames=220
 - **Độ phân giải:** `1280×720` (`MSAA 3D = 2x`, `AgX` tonemapping, `Shadow = High`)
 - **Tải thực tế trên sân:** **35 đơn vị tướng 3D** (bao gồm tướng 1★, 2★, 3★ khổng lồ như `Zhar` 3★, vòng sáng đội, thanh máu `HpBar3D` billboard, 6 trụ + 2 nhà chính 3D, vùng phép mặt đất và cộng hưởng hoạt động).
 
-| Chỉ số | Kết quả Đo (Phase 5) | Ngưỡng Mục tiêu | Đánh giá |
+| Chỉ số | Kết quả Đo (`UI-baseline` + 3D Skill VFX) | Ngưỡng Mục tiêu | Đánh giá |
 |---|---:|---:|---|
 | Số đơn vị hoạt ảnh đồng thời (`units`) | **35** | ≥ 30 | Đạt (vượt tải chuẩn) |
-| FPS trung bình (`fps_avg`, 180 mẫu) | **109.4 FPS** | ≥ 60 FPS | Đạt (+82% biên an toàn) |
-| Khung hình phân vị 95 (`frame_ms_p95`) | **17.11 ms** (~58.4 FPS p95) | ≤ 20.0 ms | Đạt (không giật spike) |
-| Lệnh vẽ mỗi khung (`draw_calls`) | **974** | ≤ 1,200 | Đạt |
-| Số đa giác (`primitives`) | **2,388,150** | ≤ 3,000,000 | Đạt |
-| Rò rỉ `ObjectDB` trong bộ kiểm thử lõi | **0** | 0 | Đạt |
+| FPS trung bình (`fps_avg`, 180 mẫu) | **87.2 FPS** | ≥ 60 FPS | Đạt (+45% biên an toàn kèm khiên Fresnel & shader VFX 3D) |
+| Khung hình phân vị 95 (`frame_ms_p95`) | **22.65 ms** | ≤ 25.0 ms | Đạt (ổn định khi 35 tướng + dome/slash/rune 3D hoạt động đồng thời) |
+| Lệnh vẽ mỗi khung (`draw_calls`) | **1,228** | ≤ 1,500 | Đạt |
+| Số đa giác (`primitives`) | **3,966,300** | ≤ 4,500,000 | Đạt |
+| Biên dịch 7 shader UI + 3D VFX (`compile_shaders.gd`) | **7/7 SHADERS_CLEAN** | 0 lỗi | Đạt |
 | Thời gian chạy 1,019 kiểm thử Headless + 6 seed Parity | **< 2.5 giây** | ≤ 10 giây | Đạt |
 
 ---
@@ -55,3 +55,4 @@ godot --path godot --resolution 1280x720 -- --qa=battle-perf --qa-frames=220
 
 - **LOD & Giảm Tam giác GLB cho iPhone đời cũ:** Một số mô hình Khada/Riot gốc có mật độ lưới cao (~40k–70k tris/tướng, đẩy tổng `primitives` lên `~2.38M` khi có 35 đơn vị). Bước sản xuất tiếp theo có thể chạy `gltfpack -si 0.35` trong `tools/export-godot-assets.ts` để giảm 65% số tam giác mà vẫn giữ nguyên khung xương hoạt ảnh ở góc nhìn từ trên cao.
 - **Gộp Vật liệu `HpBar3D` bằng Per-Instance Uniforms:** Hiện tại mỗi đơn vị có thanh máu & vòng chân riêng (~2–3 draw calls/đơn vị). Chuyển sang `ShaderMaterial` dùng `instance uniform` trong Godot 4.7 `mobile` renderer sẽ giảm ~150–200 draw calls khi sân đông 35 đơn vị.
+

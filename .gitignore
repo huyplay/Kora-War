@@ -15,3 +15,7 @@ playwright-report/
 **/obj/
 .nuget/
 .dotnet-home/
+.DS_Store
+**/.DS_Store
+UI-baseline/
+KaroWar.code-workspace

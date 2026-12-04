@@ -61,3 +61,26 @@ Vẽ vector thuần 24×24 cho HUD/Menu Kora War (CC0):
 - `ui/icons/spells/weaken.svg` (`49eb26490286599553d3cae4fb9363e3101dac813f330c92e4ba055396264988`)
 - `ui/icons/spells/wind.svg` (`b54c8603c79022417d9f4c538662749274eca3caf6c4ffc41eda7e21e7ae4953`)
 - `ui/icons/app_icon_opaque.svg` (`4855c6daa2dbe89169bed536f096b58524d8d10e19755380266ed5dd1d9cae7f`) — Biểu tượng ứng dụng 1024×1024 không kênh alpha cho App Store iOS / macOS (CC0).
+
+## 6. Biểu cảm Tương tác Nhanh (Quick-Chat Reaction Emotes)
+Sao chép từ `assets/design/reactions/webp/` thuộc kho dự án Kora War phục vụ ngăn kéo biểu cảm trong trận theo chuẩn `UI-baseline`:
+| Tên | Nguồn | Giấy phép | SHA-256 |
+|---|---|---|---|
+| `ui/reactions/cheer.webp` | `assets/design/reactions/webp/cheer.webp` (Kora War) | Tài sản dự án | `e37be91e1b0f73852fb9477f96a94a0ad2b5eb06703b97ff407b37f4ee0d2217` |
+| `ui/reactions/cry.webp` | `assets/design/reactions/webp/cry.webp` (Kora War) | Tài sản dự án | `519389dee6bea04f9e023e00a62f6417a0fa5dc60899aa3c5379024123595fa9` |
+| `ui/reactions/fire.webp` | `assets/design/reactions/webp/fire.webp` (Kora War) | Tài sản dự án | `56c0d88f718c8a16a11b33e9e88eac7aaf03a9ae56c4c326c961fb44431391eb` |
+| `ui/reactions/happy.webp` | `assets/design/reactions/webp/happy.webp` (Kora War) | Tài sản dự án | `0706379a6d0249931544441e1243dd961842e02eb07585c3a1f68d551f414e65` |
+| `ui/reactions/heart.webp` | `assets/design/reactions/webp/heart.webp` (Kora War) | Tài sản dự án | `57476873396e123831a9c8f17a04914cda327b740f52f2ba93cdad47bd79f93b` |
+| `ui/reactions/laugh.webp` | `assets/design/reactions/webp/laugh.webp` (Kora War) | Tài sản dự án | `a89786134090daf4c5dee43c028b5f61c5da0064d3e6f1abfc5ad73b59a897e1` |
+| `ui/reactions/respect.webp` | `assets/design/reactions/webp/respect.webp` (Kora War) | Tài sản dự án | `5c3a18684f8e42cb009a5e66c08705a99d1261fac5925da1387e1017091b0b` |
+| `ui/reactions/wow.webp` | `assets/design/reactions/webp/wow.webp` (Kora War) | Tài sản dự án | `e9731ae083d18d88d194b42900b2907e1115732405ffbabb66bb557e52e00dbc` |
+
+## 7. Shader Giao diện & Hiệu ứng Kỹ năng 3D (`godot/assets/shaders/`)
+Viết nội bộ cho Godot 4.7 (`Forward Mobile`, CC0-1.0, Kora War Project):
+- `shaders/ui/card_portrait.gdshader` — Khử bão hoà xám khi thiếu mana & vệt kính chéo trên thẻ bài.
+- `shaders/ui/shine_sweep.gdshader` — Ánh kim quét chéo trên viền thẻ Huyền Thoại (5 mana).
+- `shaders/vfx/sword_slash.gdshader` — Vệt chém lưỡi liềm toả sáng cộng tính (`blend_add`) cho đòn đánh cận chiến & tuyệt kỹ kiếm khí.
+- `shaders/vfx/shockwave_rune.gdshader` — Vòng cổ ngữ 8 cánh & sóng xung kích mặt đất cho kỹ năng diện rộng / phép thuật.
+- `shaders/vfx/energy_beam.gdshader` — Cột tia năng lượng / cầu vồng quang năng / hư không xuyên tuyến.
+- `shaders/vfx/energy_dome.gdshader` — Khiên cầu lục giác Fresnel bao quanh tướng đang mang lá chắn (`unit.shield > 0`).
+- `shaders/vfx/elemental_pillar.gdshader` — Cột lốc xoáy nguyên tố (Lửa, Băng, Gió, Sét, Sao Rơi, Thuỷ Triều) xoay ốc 3D.

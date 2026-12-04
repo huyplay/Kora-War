@@ -7,6 +7,7 @@ import { importAsset } from './assets';
 import { startMatch, finishMatch, buyItem, openChest, upgradeCard } from './game-service';
 import { assetServiceStatus, syncManagedAsset, readManagedAsset } from './asset-service';
 import { PvpRooms } from './pvp';
+import { MatchmakingQueue } from './matchmaking';
 
 async function body(req: IncomingMessage, limit = 1024 * 1024) {
   const parts: Buffer[] = [];
@@ -21,8 +22,18 @@ async function body(req: IncomingMessage, limit = 1024 * 1024) {
 const cookies = (req: IncomingMessage) =>
   Object.fromEntries((req.headers.cookie || '').split(';').map((s) => s.trim().split('=')));
 export function createGameServer(store: GameDatabase, staticDir = resolve('dist')) {
-  const pvp = new PvpRooms();
+  const pvp = new PvpRooms(undefined, (info) => {
+    if (info.mode === 'ranked' && info.players.length === 2) {
+      store.recordRanked(info.code, info.players[0], info.players[1], info.winner);
+    }
+  });
+  const matchmaking = new MatchmakingQueue(
+    pvp,
+    () => store.config().published,
+    (id) => store.ratingOf(id).mmr,
+  );
   const attempts = new Map<string, { count: number; until: number }>();
+  const loginAttempts = new Map<string, { count: number; until: number }>();
   return createServer(async (req, res) => {
     const send = (status: number, data: unknown) => {
       res.writeHead(status, {
@@ -181,6 +192,77 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
         return send(200, store.wallet(id));
       }
       if (path === '/api/player' && req.method === 'GET') return send(200, store.wallet(player()));
+      if (path.startsWith('/api/account/')) {
+        if (path === '/api/account/me' && req.method === 'GET') {
+          const id = store.subject(cookies(req).kw_player || '', 'player');
+          const acc = id ? store.accountOf(id) : null;
+          return send(
+            200,
+            acc && id
+              ? { loggedIn: true, username: acc.username, player: id, rating: store.ratingOf(id) }
+              : { loggedIn: false, player: id ?? null, rating: null },
+          );
+        }
+        if (path === '/api/account/logout' && req.method === 'POST') {
+          store.db.prepare('DELETE FROM sessions WHERE token=?').run(cookies(req).kw_player || '');
+          cookie('kw_player', '', 0);
+          return send(200, { ok: true });
+        }
+        if (req.method !== 'POST') return send(405, { error: 'Method không hợp lệ.' });
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (path === '/api/account/register') {
+          const currentId = store.subject(cookies(req).kw_player || '', 'player');
+          const created = store.registerAccount(input.username, input.password, currentId);
+          cookie('kw_player', created.token, 90 * 86400);
+          return send(201, {
+            loggedIn: true,
+            username: created.username,
+            player: created.player,
+            rating: store.ratingOf(created.player),
+          });
+        }
+        if (path === '/api/account/login') {
+          const key = req.socket.remoteAddress || 'local';
+          const now = Date.now();
+          const prior = loginAttempts.get(key);
+          if (prior && prior.until > now && prior.count >= 5)
+            return send(429, { error: 'Quá nhiều lần đăng nhập. Thử lại sau 1 phút.' });
+          try {
+            const auth = store.loginAccount(input.username, input.password);
+            loginAttempts.delete(key);
+            cookie('kw_player', auth.token, 90 * 86400);
+            return send(200, {
+              loggedIn: true,
+              username: auth.username,
+              player: auth.player,
+              rating: store.ratingOf(auth.player),
+            });
+          } catch (e) {
+            loginAttempts.set(key, {
+              count: prior && prior.until > now ? prior.count + 1 : 1,
+              until: now + 60000,
+            });
+            return send(401, { error: e instanceof Error ? e.message : 'Đăng nhập thất bại.' });
+          }
+        }
+        return send(404, { error: 'Không có endpoint.' });
+      }
+      if (path.startsWith('/api/ranked/')) {
+        if (path === '/api/ranked/leaderboard' && req.method === 'GET') {
+          return send(200, { entries: store.leaderboard(50) });
+        }
+        const id = player();
+        const acc = store.accountOf(id);
+        if (!acc) throw new Error('AUTH: Cần đăng nhập tài khoản để đấu xếp hạng.');
+        if (path === '/api/ranked/me' && req.method === 'GET') return send(200, store.ratingOf(id));
+        if (path === '/api/ranked/status' && req.method === 'GET') return send(200, matchmaking.status(id));
+        if (req.method !== 'POST') return send(405, { error: 'Method không hợp lệ.' });
+        const raw = await body(req, 4096);
+        const input = raw.length ? JSON.parse(raw.toString()) : {};
+        if (path === '/api/ranked/queue') return send(200, matchmaking.enqueue(id, input.spells));
+        if (path === '/api/ranked/cancel') return send(200, matchmaking.cancel(id));
+        return send(404, { error: 'Không có endpoint.' });
+      }
       if (path.startsWith('/api/pvp/')) {
         const id = player();
         if (path === '/api/pvp/current' && req.method === 'GET') return send(200, pvp.current(id));
@@ -193,6 +275,7 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
         const input = JSON.parse((await body(req, 4096)).toString());
         if (path === '/api/pvp/create') return send(201, pvp.create(id, input, store.config().published));
         if (path === '/api/pvp/join') return send(200, pvp.join(id, input.code, input));
+        if (path === '/api/pvp/draft') return send(200, pvp.draftAction(id, input.code, input));
         if (path === '/api/pvp/command') return send(200, pvp.command(id, input.code, input.command));
         if (path === '/api/pvp/reaction') return send(200, pvp.reaction(id, input.code, input.command));
         if (path === '/api/pvp/leave') return send(200, pvp.leave(id, input.code));

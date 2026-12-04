@@ -10,6 +10,7 @@ import {
   type ContentConfig,
 } from '../src/data/content';
 import { gameplayOf } from '../src/data/gameplay';
+import { RANKED_SEASON, calculateElo, rankTier } from '../src/data/ranked';
 import type { RuleModuleRecord } from '../src/data/rule-modules';
 import { composeRuleModules } from '../src/data/rule-modules';
 import { RuleModuleStore } from './rule-module-store';
@@ -33,6 +34,9 @@ export class GameDatabase {
           CREATE TABLE IF NOT EXISTS cards(player TEXT NOT NULL REFERENCES players(id), hero TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1, copies INTEGER NOT NULL DEFAULT 0 CHECK(copies>=0), PRIMARY KEY(player,hero));
           CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT NOT NULL REFERENCES players(id), request TEXT NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(player,request));
           CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, player TEXT NOT NULL REFERENCES players(id), seed INTEGER NOT NULL, deck TEXT NOT NULL, difficulty TEXT NOT NULL, content TEXT NOT NULL, levels TEXT NOT NULL, revision INTEGER NOT NULL, created INTEGER NOT NULL, result TEXT);
+          CREATE TABLE IF NOT EXISTS accounts(username TEXT PRIMARY KEY COLLATE NOCASE, player TEXT NOT NULL UNIQUE REFERENCES players(id), salt TEXT NOT NULL, hash TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+          CREATE TABLE IF NOT EXISTS ratings(player TEXT PRIMARY KEY REFERENCES players(id), season INTEGER NOT NULL, mmr INTEGER NOT NULL DEFAULT 1000, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+          CREATE TABLE IF NOT EXISTS ranked_results(room TEXT PRIMARY KEY, season INTEGER NOT NULL, p0 TEXT NOT NULL, p1 TEXT NOT NULL, winner INTEGER, delta0 INTEGER NOT NULL, delta1 INTEGER NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
           CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, detail TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS asset_sync_pending(asset TEXT PRIMARY KEY REFERENCES assets(id), attempts INTEGER NOT NULL DEFAULT 1)',
@@ -315,6 +319,144 @@ export class GameDatabase {
         .run(player, request, result.delta, result.reason, JSON.stringify(result));
       return result;
     });
+  }
+  registerAccount(username: string, password: string, existingPlayer?: string) {
+    if (typeof username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(username))
+      throw new Error('Tên tài khoản cần 3–20 ký tự chữ, số hoặc _.');
+    if (typeof password !== 'string' || password.length < 8 || password.length > 200)
+      throw new Error('Mật khẩu cần tối thiểu 8 ký tự.');
+    const created = this.transaction(() => {
+      if (this.db.prepare('SELECT username FROM accounts WHERE username=?').get(username))
+        throw new Error('Tên tài khoản đã tồn tại.');
+      let playerId = existingPlayer;
+      const validExisting =
+        !!playerId &&
+        !!this.db.prepare('SELECT id FROM players WHERE id=?').get(playerId) &&
+        !this.db.prepare('SELECT username FROM accounts WHERE player=?').get(playerId);
+      if (!validExisting) {
+        playerId = randomUUID();
+        this.db
+          .prepare('INSERT INTO players(id,gold) VALUES(?,?)')
+          .run(playerId, gameplayOf(this.config().published).collection.initialGold);
+        for (const h of defaultContent().heroes)
+          this.db.prepare('INSERT INTO cards(player,hero) VALUES(?,?)').run(playerId, h.id);
+      }
+      const salt = randomBytes(16).toString('hex');
+      const hash = scryptSync(password, salt, 64).toString('hex');
+      this.db
+        .prepare('INSERT INTO accounts(username,player,salt,hash) VALUES(?,?,?,?)')
+        .run(username, playerId!, salt, hash);
+      this.db
+        .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+        .run(playerId!, RANKED_SEASON);
+      return { username, player: playerId! };
+    });
+    return { ...created, token: this.session('player', created.player) };
+  }
+  loginAccount(username: string, password: string) {
+    if (typeof username !== 'string' || typeof password !== 'string' || password.length > 200)
+      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
+    const row = this.db
+      .prepare('SELECT username,player,salt,hash FROM accounts WHERE username=?')
+      .get(username) as { username: string; player: string; salt: string; hash: string } | undefined;
+    if (!row || !timingSafeEqual(scryptSync(password, row.salt, 64), Buffer.from(row.hash, 'hex')))
+      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
+    this.db
+      .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+      .run(row.player, RANKED_SEASON);
+    return { username: row.username, player: row.player, token: this.session('player', row.player) };
+  }
+  accountOf(player: string) {
+    return (
+      (this.db.prepare('SELECT username FROM accounts WHERE player=?').get(player) as
+        | { username: string }
+        | undefined) ?? null
+    );
+  }
+  ratingOf(player: string) {
+    const row = this.db
+      .prepare(
+        'SELECT r.player, a.username, r.season, r.mmr, r.wins, r.losses FROM ratings r LEFT JOIN accounts a ON a.player=r.player WHERE r.player=?',
+      )
+      .get(player) as
+      | { player: string; username: string | null; season: number; mmr: number; wins: number; losses: number }
+      | undefined;
+    if (row) return { ...row, tier: rankTier(row.mmr) };
+    const acc = this.accountOf(player);
+    return {
+      player,
+      username: acc?.username ?? null,
+      season: RANKED_SEASON,
+      mmr: 1000,
+      wins: 0,
+      losses: 0,
+      tier: rankTier(1000),
+    };
+  }
+  recordRanked(room: string, p0: string, p1: string, winner: 0 | 1 | null) {
+    return this.transaction(() => {
+      const existing = this.db
+        .prepare('SELECT room,season,p0,p1,winner,delta0,delta1 FROM ranked_results WHERE room=?')
+        .get(room) as
+        | {
+            room: string;
+            season: number;
+            p0: string;
+            p1: string;
+            winner: number | null;
+            delta0: number;
+            delta1: number;
+          }
+        | undefined;
+      if (existing) return existing;
+      for (const p of [p0, p1])
+        this.db.prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)').run(p, RANKED_SEASON);
+      const r0 = this.db
+        .prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?')
+        .get(p0) as { mmr: number; wins: number; losses: number };
+      const r1 = this.db
+        .prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?')
+        .get(p1) as { mmr: number; wins: number; losses: number };
+      const elo = calculateElo(r0.mmr, r1.mmr, r0.wins + r0.losses, r1.wins + r1.losses, winner);
+      this.db
+        .prepare(
+          'UPDATE ratings SET mmr=?,wins=wins+?,losses=losses+?,updated=CURRENT_TIMESTAMP WHERE player=?',
+        )
+        .run(elo.next0, winner === 0 ? 1 : 0, winner === 1 ? 1 : 0, p0);
+      this.db
+        .prepare(
+          'UPDATE ratings SET mmr=?,wins=wins+?,losses=losses+?,updated=CURRENT_TIMESTAMP WHERE player=?',
+        )
+        .run(elo.next1, winner === 1 ? 1 : 0, winner === 0 ? 1 : 0, p1);
+      this.db
+        .prepare('INSERT INTO ranked_results(room,season,p0,p1,winner,delta0,delta1) VALUES(?,?,?,?,?,?,?)')
+        .run(room, RANKED_SEASON, p0, p1, winner, elo.delta0, elo.delta1);
+      return {
+        room,
+        season: RANKED_SEASON,
+        p0,
+        p1,
+        winner,
+        delta0: elo.delta0,
+        delta1: elo.delta1,
+        next0: elo.next0,
+        next1: elo.next1,
+      };
+    });
+  }
+  leaderboard(limit = 50) {
+    const rows = this.db
+      .prepare(
+        'SELECT a.username, r.mmr, r.wins, r.losses, r.season FROM ratings r JOIN accounts a ON a.player=r.player WHERE r.season=? ORDER BY r.mmr DESC, r.wins DESC, a.username ASC LIMIT ?',
+      )
+      .all(RANKED_SEASON, limit) as {
+      username: string;
+      mmr: number;
+      wins: number;
+      losses: number;
+      season: number;
+    }[];
+    return rows.map((row, index) => ({ rank: index + 1, ...row, tier: rankTier(row.mmr) }));
   }
   close() {
     this.db.close();

@@ -7,7 +7,11 @@ import { DEFAULT_ARENA_DECK } from '../data/card-decks';
 import { gameplayOf, fitDeck, defaultArena, synergyDescription, type TraitId } from '../data/gameplay';
 import { spellCard } from '../ui/spell-card';
 import { openingHand } from '../ui/screens/opening-hand';
-import { openDraftScreen } from '../ui/screens/draft';
+import { openDraftScreen, type DraftUiController } from '../ui/screens/draft';
+import { openAccountModal, type AccountInfo } from '../ui/screens/account';
+import { openRankedModal } from '../ui/screens/ranked';
+import { rankBadge } from '../data/ranked';
+import { api } from '../services/api';
 import { SPELLS, isSpell } from '../data/spells';
 import { PvpSession, type PvpPacket } from '../services/pvp-session';
 import { pvpScreen } from '../ui/screens/pvp';
@@ -126,8 +130,52 @@ if (!gameSession.wallet) {
   const pvpButton = $<HTMLButtonElement>('#pvp-open');
   pvpButton.disabled = true;
   pvpButton.title = 'Bản demo hỗ trợ luyện tập AI';
+  const rankedButton = $<HTMLButtonElement>('#ranked-open');
+  rankedButton.disabled = true;
+  rankedButton.title = 'Bản demo hỗ trợ luyện tập AI';
+  $<HTMLButtonElement>('#account-btn').hidden = true;
   $('.home-screen').insertAdjacentHTML('beforeend', '<span class="demo-note">BẢN DEMO · LUYỆN TẬP AI</span>');
 }
+let accountInfo: AccountInfo = { loggedIn: false, player: null, rating: null };
+async function refreshAccount() {
+  if (!gameSession.wallet) return;
+  try {
+    accountInfo = await api<AccountInfo>('/api/account/me');
+    const btn = $<HTMLButtonElement>('#account-btn');
+    if (accountInfo.loggedIn && accountInfo.username && accountInfo.rating) {
+      const badge = rankBadge(accountInfo.rating.mmr);
+      btn.textContent = `${badge.icon} ${accountInfo.username} · ${accountInfo.rating.tier} (${accountInfo.rating.mmr})`;
+    } else {
+      btn.textContent = 'Đăng nhập';
+    }
+  } catch {
+    /* Optional offline fallback */
+  }
+}
+void refreshAccount();
+$('#account-btn').onclick = () =>
+  openAccountModal(accountInfo, (next) => {
+    accountInfo = next;
+    void refreshAccount();
+  });
+$('#ranked-open').onclick = () => {
+  if (pvp.restoring) {
+    toast('Đang kiểm tra phòng đang chơi…');
+    return;
+  }
+  sound.unlock();
+  openRankedModal(
+    accountInfo,
+    pvp,
+    arenaCards.filter(isSpell) as typeof spells,
+    () =>
+      openAccountModal(accountInfo, (next) => {
+        accountInfo = next;
+        void refreshAccount();
+      }),
+    toast,
+  );
+};
 const quickChat = lifetime.own(
   new QuickChat({
     send: (id) => pvp.reaction(id),
@@ -1090,8 +1138,10 @@ pvp.onConnectionChange = (connected) => {
   $('#connection-status').hidden = connected || mode !== 'battle';
   if (!connected && mode === 'battle') $('#combat-message').classList.remove('show');
 };
+let onlineDraftUi: DraftUiController | null = null;
 pvp.onClosed = () => {
   onlineStarted = false;
+  onlineDraftUi = null;
   document.body.classList.remove('online-battle');
   lobby();
 };
@@ -1100,7 +1150,37 @@ pvp.onState = (packet: PvpPacket) => {
     if (!document.querySelector('#pvp-leave')) pvpScreen(pvp, deck, spells, lobby, cardDeck);
     return;
   }
+  if (packet.draft && !packet.state) {
+    const content = packet.content ?? gameSession.content;
+    const arenaCfg = gameplayOf(content).arena ?? defaultArena();
+    if (!onlineDraftUi || !document.querySelector('#draft-pool')) {
+      onlineDraftUi = openDraftScreen({
+        heroes: HEROES,
+        portraits,
+        arena: arenaCfg,
+        title: packet.mode === 'ranked' ? 'Đấu Xếp Hạng · Ban/Pick' : 'PvP · Ban/Pick',
+        onBan: async (heroIds) => {
+          const err = await pvp.draftAction('ban', heroIds);
+          if (err) toast(err);
+        },
+        onPick: async (heroId) => {
+          const err = await pvp.draftAction('pick', undefined, heroId);
+          if (err) toast(err);
+        },
+        onCancel: () => {
+          onlineDraftUi = null;
+          lobby();
+        },
+      });
+    }
+    onlineDraftUi.update(packet.draft, packet.draftSeconds);
+    return;
+  }
   if (!packet.state || !packet.content || !packet.opponent) return;
+  if (onlineDraftUi) {
+    onlineDraftUi = null;
+    closeModal();
+  }
   if (!onlineStarted) {
     if (JSON.stringify(packet.content) !== JSON.stringify(gameSession.content)) {
       toast('Nội dung phòng khác phiên bản. Tải lại trang để đồng bộ.');
@@ -1110,23 +1190,27 @@ pvp.onState = (packet: PvpPacket) => {
     onlineStarted = true;
     quickChat.reset();
     quickChat.configure(packet.content);
+    const isArena = !!(packet.state as { arena?: boolean }).arena;
     deck = packet.loadout.deck.slice();
     spells = packet.loadout.spells.slice();
-    if (packet.loadout.cards) cardDeck = packet.loadout.cards.slice();
+    if (!isArena && packet.loadout.cards) cardDeck = packet.loadout.cards.slice();
+    const battleCards = packet.loadout.cards?.slice() ?? (isArena ? arenaCards : cardDeck);
     mode = 'battle';
     gestures.cancel();
     closeModal();
     world.reset();
-    battle = packet.loadout.cards
-      ? cycleBattle(cardDeck, packet.content, 1, cardDeck)
-      : tacticalBattle(
-          deck,
-          spells,
-          packet.content,
-          packet.seed,
-          packet.opponent.deck,
-          packet.opponent.spells,
-        );
+    battle = isArena
+      ? arenaBattle(battleCards, packet.content, 1, battleCards)
+      : packet.loadout.cards
+        ? cycleBattle(battleCards, packet.content, 1, battleCards)
+        : tacticalBattle(
+            deck,
+            spells,
+            packet.content,
+            packet.seed,
+            packet.opponent.deck,
+            packet.opponent.spells,
+          );
     battle.aiEnabled = false;
     endedShown = false;
     lastAudioEvent = 0;
@@ -1155,7 +1239,10 @@ pvp.onState = (packet: PvpPacket) => {
     countdown.textContent = `Tự giữ bài sau ${packet.openingSeconds ?? 0} giây`;
   }
   updateHud();
-  if (battle.phase === 'ended') result();
+  if (battle.phase === 'ended') {
+    void refreshAccount();
+    result();
+  }
 };
 void pvp.restore();
 let lowFrames = 0;

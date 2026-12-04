@@ -2,16 +2,20 @@ import { api, ApiError } from './api';
 import type { ContentConfig } from '../data/content';
 import type { SpellId } from '../data/spells';
 import type { OnlineState } from '../core/online-state';
+import type { DraftView } from '../core/draft';
 import type { ReactionPacket } from '../data/communication';
 export interface PvpPacket {
   code: string;
+  mode?: 'custom' | 'draft' | 'ranked';
   version: number;
   waiting: boolean;
   seed: number;
   content?: ContentConfig;
-  loadout: { deck: string[]; spells: SpellId[]; cards?: string[] };
+  loadout: { deck: string[]; spells: SpellId[]; cards?: string[]; mode?: string; ruleset?: string };
   opponent?: { deck: string[]; spells: SpellId[]; cards?: string[] };
   openingSeconds?: number;
+  draft?: DraftView;
+  draftSeconds?: number;
   state?: OnlineState;
   error?: string | null;
   reactions?: ReactionPacket[];
@@ -48,7 +52,14 @@ export class PvpSession {
     }
     this.onState(this.packet);
   }
-  async open(deck: string[], spells: SpellId[], code?: string, cards?: string[]) {
+  async open(
+    deck: string[],
+    spells: SpellId[],
+    code?: string,
+    cards?: string[],
+    mode: 'custom' | 'draft' = 'custom',
+    ruleset?: 'cycle-v1' | 'arena-v2',
+  ) {
     if (this.leaving) throw new Error('Đang rời phòng.');
     const generation = this.generation;
     const packet = await api<PvpPacket>(
@@ -59,12 +70,47 @@ export class PvpSession {
         spells,
         code,
         cards,
+        mode,
+        ruleset,
       },
       this.requests.signal,
     );
     if (generation !== this.generation) return;
     this.accept(packet);
     this.poll();
+  }
+  async attach(code: string) {
+    if (this.leaving) throw new Error('Đang rời phòng.');
+    const generation = this.generation;
+    const packet = await api<PvpPacket>(
+      `/api/pvp/state?metadata=1&code=${encodeURIComponent(code)}`,
+      'GET',
+      undefined,
+      this.requests.signal,
+    );
+    if (generation !== this.generation) return;
+    this.accept(packet);
+    this.poll();
+  }
+  async draftAction(action: 'ban' | 'pick', heroes?: string[], hero?: string) {
+    if (this.leaving) return 'Đang rời phòng.';
+    if (!this.packet || this.sending || !this.connected) return 'Đang chờ kết nối máy chủ.';
+    this.sending = true;
+    const generation = this.generation;
+    try {
+      const packet = await api<PvpPacket>(
+        '/api/pvp/draft',
+        'POST',
+        { code: this.packet.code, action, heroes, hero },
+        this.requests.signal,
+      );
+      if (generation === this.generation) this.accept(packet);
+      return packet.error || null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      if (generation === this.generation) this.sending = false;
+    }
   }
   async restore() {
     if (this.leaving) return;

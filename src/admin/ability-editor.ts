@@ -14,6 +14,7 @@ const EFFECT_TEMPLATE_LABELS: { id: string; label: string }[] = [
   { id: 'single_damage', label: '+ Sát thương mục tiêu' },
   { id: 'aoe_damage', label: '+ Nổ vùng AoE' },
   { id: 'aoe_stun', label: '+ Choáng vùng' },
+  { id: 'aoe_slow', label: '+ Làm chậm vùng' },
   { id: 'ally_heal', label: '+ Hồi máu đồng minh' },
   { id: 'ally_shield', label: '+ Khiên bảo hộ' },
 ];

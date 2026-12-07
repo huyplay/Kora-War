@@ -254,6 +254,9 @@ func sync_views(alpha: float) -> void:
 		return
 	if units_root != null:
 		_update_formation_layout(sim.step_dt)
+		var spells_d: Dictionary = sim.gameplay.get("spells", {}) as Dictionary
+		var fire_cfg: Dictionary = spells_d.get("fire", {}) as Dictionary
+		var fire_rad: float = float(fire_cfg.get("radius", 2.8))
 		var active_ids: Dictionary = {}
 		for u: Dictionary in sim.units:
 			var uid: int = int(u.get("id", 0))
@@ -264,11 +267,10 @@ func sync_views(alpha: float) -> void:
 				uv.name = "Unit_%d" % uid
 				units_root.add_child(uv)
 				uv.bind(u, vfx)
-				if not packed.is_empty():
-					uv.sync(u, alpha, sim.lanes, sim.time, packed)
+				uv.sync(u, alpha, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
 				unit_views[uid] = uv
 			else:
-				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time, packed)
+				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
 
 		for existing_id: Variant in unit_views.keys():
 			if not active_ids.has(existing_id):
@@ -450,6 +452,18 @@ func _update_formation_layout(dt: float) -> void:
 			}
 
 
+static func _spell_vfx_cfg(spell_id: String) -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.presentation()
+	var all_sv: Variant = pres.get("spellVfx", {})
+	if all_sv is Dictionary:
+		var entry: Variant = (all_sv as Dictionary).get(spell_id, {})
+		if entry is Dictionary:
+			return entry as Dictionary
+	return {}
+
+
 func _sync_spell_zones() -> void:
 	if sim == null or vfx == null:
 		return
@@ -460,6 +474,7 @@ func _sync_spell_zones() -> void:
 		var sp_id: String = str(z.get("spellId", "wind"))
 		var z_side: int = int(z.get("side", 0))
 		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(sp_id, {}) as Dictionary
+		var svfx: Dictionary = _spell_vfx_cfg(sp_id)
 		var col: Color = Color(str(sp_cfg.get("color", "#38BDF8")))
 		var z_lane: int = clampi(int(z.get("lane", 1)), 0, sim.lanes.size() - 1)
 		var pos: Vector3 = Vector3(float(z.get("x", 0.0)), 0.0, sim.lanes[z_lane])
@@ -472,13 +487,15 @@ func _sync_spell_zones() -> void:
 				"color": col,
 				"pos": pos,
 			}
-			var warn_t: float = clampf(float(sp_cfg.get("warning", 0.4)), 0.18, 0.55)
+			var warn_t: float = clampf(float(sp_cfg.get("warning", 0.4)), 0.18, 0.85)
 			vfx.spell_telegraph(zid, pos, float(sp_cfg.get("radius", 2.5)), col, warn_t, sp_id, z_side)
 			var sp_name: String = str(sp_cfg.get("name", sp_id.capitalize()))
-			vfx.skill_callout(pos, sp_name, z_side, 3.15, true)
-			if sp_id != "fire":
+			vfx.skill_callout(pos, sp_name, z_side, 3.15, true, sp_id, col)
+			var use_arc: bool = bool(svfx.get("launchArc", sp_id != "fire"))
+			if use_arc:
+				var arc_apex: float = float(svfx.get("arcApex", 2.65))
 				var castle_pos: Vector3 = Vector3(-13.5 if z_side == 0 else 13.5, 4.4, pos.z)
-				vfx.spell_launch_arc(castle_pos, pos + Vector3(0.0, 0.25, 0.0), sp_id, warn_t, col)
+				vfx.spell_launch_arc(castle_pos, pos + Vector3(0.0, 0.25, 0.0), sp_id, warn_t, col, arc_apex)
 
 	for zid_var: Variant in _tracked_spell_zones.keys():
 		var zid: int = int(zid_var)
@@ -491,8 +508,21 @@ func _sync_spell_zones() -> void:
 				var sp_col: Color = rec.get("color", Color("#38BDF8")) as Color
 				var z_pos: Vector3 = rec.get("pos", Vector3.ZERO) as Vector3
 				spell_impacted.emit(sp_id, sp_col, z_side)
-				if camera_rig != null and (sp_id == "fire" or sp_id == "lightning"):
-					camera_rig.punch_in(z_pos, 0.955, 0.18)
+				if camera_rig != null:
+					var svfx_act: Dictionary = _spell_vfx_cfg(sp_id)
+					var def_punch: float = 0.955 if (sp_id == "fire" or sp_id == "lightning") else 0.0
+					var p_var: Variant = svfx_act.get("cameraPunch", def_punch)
+					var dip_ratio: float = 1.0
+					if p_var is bool:
+						dip_ratio = 0.955 if (p_var as bool) else 1.0
+					else:
+						var p_f: float = float(p_var)
+						if p_f >= 0.75 and p_f < 0.999:
+							dip_ratio = p_f
+						elif p_f > 0.001 and p_f < 0.35:
+							dip_ratio = 1.0 - p_f
+					if dip_ratio < 0.999:
+						camera_rig.punch_in(z_pos, dip_ratio, 0.18)
 				_apply_spell_impact_juice(sp_id)
 				_play_spell_impact_sfx(sp_id)
 		if not live_zones.has(zid) and bool(rec.get("activated", false)):
@@ -550,20 +580,27 @@ func _apply_spell_impact_juice(spell_id: String) -> void:
 		var s: Dictionary = Session.get_settings()
 		shake_s = float(s.get("shakeStrength", 1.0))
 		red_flash = bool(s.get("reduceFlash", false))
-	var trauma_amt: float = 0.0
-	var hit_stop_dur: float = 0.0
+	var def_trauma: float = 0.0
+	var def_hit_stop: float = 0.0
 	match spell_id:
 		"lightning":
-			trauma_amt = 0.48
-			hit_stop_dur = 0.06
+			def_trauma = 0.48
+			def_hit_stop = 0.06
 		"fire":
-			trauma_amt = 0.44
-			hit_stop_dur = 0.05
+			def_trauma = 0.44
+			def_hit_stop = 0.05
 		"ice":
-			trauma_amt = 0.26
-			hit_stop_dur = 0.03
-		"wind":
-			trauma_amt = 0.15
+			def_trauma = 0.26
+			def_hit_stop = 0.03
+		"wind", "weaken":
+			def_trauma = 0.16
+		"shield":
+			def_trauma = 0.14
+		"heal", "haste":
+			def_trauma = 0.10
+	var svfx: Dictionary = _spell_vfx_cfg(spell_id)
+	var trauma_amt: float = float(svfx.get("trauma", def_trauma))
+	var hit_stop_dur: float = float(svfx.get("hitStopSec", def_hit_stop))
 	if camera_rig != null and trauma_amt > 0.0 and shake_s > 0.01:
 		camera_rig.add_trauma(trauma_amt)
 	if hit_stop_dur > 0.0 and shake_s > 0.05 and not red_flash:
@@ -577,19 +614,25 @@ func _play_spell_impact_sfx(spell_id: String) -> void:
 	if now_ms - _last_spell_sfx_msec < 90:
 		return
 	_last_spell_sfx_msec = now_ms
+	var svfx: Dictionary = _spell_vfx_cfg(spell_id)
+	var def_sfx_db: float = -2.5 if (spell_id == "fire" or spell_id == "lightning") else -3.5
+	var def_duck_db: float = -5.0 if (spell_id == "fire" or spell_id == "lightning") else 0.0
+	var sfx_db: float = float(svfx.get("sfxDb", def_sfx_db))
+	var duck_db: float = float(svfx.get("duckDb", def_duck_db))
 	match spell_id:
 		"fire", "lightning":
-			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -2.5)
-			AudioBus.play_archetype_sfx("core_hit", 0.05, -5.0)
-			AudioBus.duck_bgm(-5.0, 0.25)
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, sfx_db)
+			AudioBus.play_archetype_sfx("core_hit", 0.05, sfx_db - 2.5)
 		"ice", "wind", "weaken":
-			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, -3.5)
-			AudioBus.play_archetype_sfx("mage", 0.06, -5.0)
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, sfx_db)
+			AudioBus.play_archetype_sfx("mage", 0.06, sfx_db - 1.5)
 		"heal", "shield", "haste":
-			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -3.5)
-			AudioBus.play_archetype_sfx("support", 0.05, -5.0)
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, sfx_db)
+			AudioBus.play_archetype_sfx("support", 0.05, sfx_db - 1.5)
 		_:
-			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, -3.5)
+			AudioBus.play_sfx(SFX_SKILL_SPELL, 0.06, sfx_db)
+	if duck_db < -0.1:
+		AudioBus.duck_bgm(duck_db, 0.25)
 
 
 func command_play_card(uid: int, world: Vector3) -> String:
@@ -910,6 +953,8 @@ func preview_card(uid: int, world: Vector3) -> Dictionary:
 					"structure": "core",
 				})
 
+		if arena != null:
+			arena.set_preview_spell_context(cid, 0)
 		return {
 			"valid": err == "",
 			"lane": lane,

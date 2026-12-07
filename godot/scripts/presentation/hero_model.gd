@@ -4,6 +4,7 @@ extends Node3D
 
 const HERO_SCALE: float = 0.75
 const STAR_SCALES: Array[float] = [1.0, 1.15, 1.32]
+const SH_STATUS_OVERLAY := "res://assets/shaders/vfx/unit_status_overlay.gdshader"
 
 var hero_id: String = ""
 var side: int = 0
@@ -15,6 +16,7 @@ var _base_resolved_height: float = 1.65
 var unresolved_clips: Array[String] = []
 
 static var _enemy_core_shader: Shader = null
+static var _status_overlay_shader: Shader = null
 static var _contact_shadow_tex: Texture2D = null
 static var _contact_shadow_mat: StandardMaterial3D = null
 
@@ -31,6 +33,11 @@ var _crown_base_y: float = 1.65
 var _head_skel: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _flash_tw: Tween = null
+var _cached_meshes: Array[MeshInstance3D] = []
+var _status_overlay_mat: ShaderMaterial = null
+var _status_kind: int = 0
+var _flash_weight: float = 0.0
+var _overlay_attached: bool = false
 var _clips_map: Dictionary = {}
 var _loop_state: String = "idle"
 var _current_state: String = ""
@@ -70,6 +77,19 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 	if not loaded_real_glb:
 		_build_procedural_fallback()
 
+	_cached_meshes.clear()
+	_collect_meshes(_pivot, _cached_meshes)
+
+	var st_sh: Shader = _get_status_overlay_shader()
+	if st_sh != null:
+		_status_overlay_mat = ShaderMaterial.new()
+		_status_overlay_mat.shader = st_sh
+		_status_overlay_mat.set_shader_parameter("status_kind", _status_kind)
+		_status_overlay_mat.set_shader_parameter("flash_weight", 0.0)
+	_flash_weight = 0.0
+	_overlay_attached = false
+	_sync_overlay_attachment()
+
 	var star_scales: Array[float] = star_scales_cfg()
 	var star_mult: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)]
 	resolved_height = bind_height * HERO_SCALE * model_scale_mult() * star_mult
@@ -93,10 +113,30 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 		_build_star_crown()
 
 
+static func _get_status_overlay_shader() -> Shader:
+	if _status_overlay_shader == null and ResourceLoader.exists(SH_STATUS_OVERLAY):
+		_status_overlay_shader = load(SH_STATUS_OVERLAY) as Shader
+	return _status_overlay_shader
+
+
 static func clear_cached_shaders() -> void:
 	_enemy_core_shader = null
+	_status_overlay_shader = null
 	_contact_shadow_tex = null
 	_contact_shadow_mat = null
+
+
+static func refresh_shared_materials() -> void:
+	if _contact_shadow_mat != null:
+		var alpha_cfg: float = 0.42
+		if GameData != null:
+			var pres: Dictionary = GameData.presentation()
+			var juice_var: Variant = pres.get("juice", {})
+			if juice_var is Dictionary:
+				alpha_cfg = clampf(float((juice_var as Dictionary).get("contactShadowAlpha", 0.42)), 0.0, 1.0)
+		_contact_shadow_mat.albedo_color = Color(1.0, 1.0, 1.0, alpha_cfg)
+	if _status_overlay_shader == null and ResourceLoader.exists(SH_STATUS_OVERLAY):
+		_status_overlay_shader = load(SH_STATUS_OVERLAY) as Shader
 
 
 static func star_scales_cfg() -> Array[float]:
@@ -366,13 +406,13 @@ func _find_head_bone() -> void:
 
 func _compute_target_crown_y() -> float:
 	var scale_mult: float = boss_visual_scale() if is_boss_unit else 1.0
-	var hover_off: float = 0.30 * scale_mult
+	var hover_off: float = 0.24 * scale_mult
 	if _head_skel != null and is_instance_valid(_head_skel) and _head_bone_idx >= 0 and is_inside_tree():
 		var head_world: Vector3 = _head_skel.global_transform * _head_skel.get_bone_global_pose(_head_bone_idx).origin
 		var head_local: Vector3 = global_transform.affine_inverse() * head_world
 		if head_local.y > 0.1:
 			return head_local.y + hover_off
-	return resolved_height * 0.78 + 0.14
+	return resolved_height * 0.78 + 0.12
 
 
 func _update_crown_base_y() -> void:
@@ -389,68 +429,70 @@ func _build_star_crown() -> void:
 	add_child(_crown_piv)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color("#FEF08A")
+	gold_mat.albedo_color = Color("#FACC15")
 	gold_mat.emission_enabled = true
-	gold_mat.emission = Color("#FACC15")
-	gold_mat.emission_energy_multiplier = 2.5
-	gold_mat.metallic = 0.72
+	gold_mat.emission = Color("#F59E0B")
+	gold_mat.emission_energy_multiplier = 1.65
+	gold_mat.metallic = 0.78
 	gold_mat.roughness = 0.16
 
-	var rim_mat: StandardMaterial3D = StandardMaterial3D.new()
-	rim_mat.albedo_color = Color("#FDE047")
-	rim_mat.emission_enabled = true
-	rim_mat.emission = Color("#F59E0B")
-	rim_mat.emission_energy_multiplier = 1.9
-	rim_mat.metallic = 0.6
-	rim_mat.roughness = 0.22
+	var jewel_mat: StandardMaterial3D = StandardMaterial3D.new()
+	jewel_mat.albedo_color = Color("#FEF9C3")
+	jewel_mat.emission_enabled = true
+	jewel_mat.emission = Color("#38BDF8") if side == 0 else Color("#FB7185")
+	jewel_mat.emission_energy_multiplier = 2.1
+	jewel_mat.metallic = 0.35
+	jewel_mat.roughness = 0.14
 
 	var ring_piv: Node3D = Node3D.new()
 	ring_piv.name = "CrownHaloRing"
 	_crown_piv.add_child(ring_piv)
 
+	# Sleek sculpted golden circlet halo
 	var halo: MeshInstance3D = MeshInstance3D.new()
 	var halo_tm: TorusMesh = TorusMesh.new()
-	halo_tm.inner_radius = 0.27
-	halo_tm.outer_radius = 0.32
+	halo_tm.inner_radius = 0.215
+	halo_tm.outer_radius = 0.242
 	halo_tm.rings = 24
-	halo_tm.ring_segments = 6
+	halo_tm.ring_segments = 8
 	halo.mesh = halo_tm
-	halo.scale = Vector3(1.0, 0.22, 1.0)
-	halo.material_override = rim_mat
+	halo.scale = Vector3(1.0, 0.16, 1.0)
+	halo.material_override = gold_mat
 	ring_piv.add_child(halo)
 
-	var stud_mesh: SphereMesh = SphereMesh.new()
-	stud_mesh.radial_segments = 4
-	stud_mesh.rings = 2
-	stud_mesh.radius = 0.042
-	stud_mesh.height = 0.095
-	for si: int in range(4):
-		var sang: float = float(si) * (TAU / 4.0) + PI * 0.25
-		var stud: MeshInstance3D = MeshInstance3D.new()
-		stud.mesh = stud_mesh
-		stud.position = Vector3(cos(sang) * 0.31, 0.01, sin(sang) * 0.31)
-		stud.rotation = Vector3(0.0, -sang, 0.25)
-		stud.material_override = rim_mat
-		ring_piv.add_child(stud)
-
-	# Regal 3-prism crown arc facing front (+Z): center sovereign prism +0.08m higher & 1.22x larger
-	var gem_mesh: SphereMesh = SphereMesh.new()
-	gem_mesh.radial_segments = 4
-	gem_mesh.rings = 2
-	gem_mesh.radius = 0.085
-	gem_mesh.height = 0.22
-	var arc_angles: Array[float] = [-0.66, 0.0, 0.66]
+	# 5 slender upward-swept sculpted royal crown spires along front coronet arc
+	var arc_angles: Array[float] = [-1.04, -0.52, 0.0, 0.52, 1.04]
+	var spire_heights: Array[float] = [0.12, 0.17, 0.23, 0.17, 0.12]
 	for ai: int in range(arc_angles.size()):
 		var theta: float = arc_angles[ai]
-		var is_center: bool = (ai == 1)
-		var gem: MeshInstance3D = MeshInstance3D.new()
-		gem.mesh = gem_mesh
-		var arc_r: float = 0.29
-		gem.position = Vector3(sin(theta) * arc_r, 0.10 if is_center else 0.02, cos(theta) * arc_r)
-		gem.rotation = Vector3(0.16, theta * 0.45, -sin(theta) * 0.34)
-		gem.scale = Vector3.ONE * (1.22 if is_center else 1.0)
-		gem.material_override = gold_mat
-		_crown_piv.add_child(gem)
+		var sh: float = spire_heights[ai]
+		var is_center: bool = (ai == 2)
+		var spire_cm: CylinderMesh = CylinderMesh.new()
+		spire_cm.radial_segments = 4
+		spire_cm.bottom_radius = 0.036 if is_center else 0.028
+		spire_cm.top_radius = 0.003
+		spire_cm.height = sh
+
+		var spire: MeshInstance3D = MeshInstance3D.new()
+		spire.mesh = spire_cm
+		var arc_r: float = 0.23
+		spire.position = Vector3(sin(theta) * arc_r, sh * 0.48, cos(theta) * arc_r)
+		var flare: float = 0.22
+		spire.rotation = Vector3(cos(theta) * flare, theta, -sin(theta) * flare)
+		spire.material_override = gold_mat
+		_crown_piv.add_child(spire)
+
+		if is_center:
+			var star_tip: MeshInstance3D = MeshInstance3D.new()
+			var st_sm: SphereMesh = SphereMesh.new()
+			st_sm.radial_segments = 4
+			st_sm.rings = 2
+			st_sm.radius = 0.030
+			st_sm.height = 0.068
+			star_tip.mesh = st_sm
+			star_tip.position = Vector3(0.0, sh + 0.02, arc_r + 0.045)
+			star_tip.material_override = jewel_mat
+			_crown_piv.add_child(star_tip)
 
 
 func _build_feet_rune_ring() -> void:
@@ -499,12 +541,40 @@ func _build_feet_rune_ring() -> void:
 	add_child(feet_rune_ring)
 
 
+func set_status_kind(kind: int) -> void:
+	var clamped: int = clampi(kind, 0, 4)
+	if clamped == _status_kind:
+		return
+	_status_kind = clamped
+	if _status_overlay_mat != null:
+		_status_overlay_mat.set_shader_parameter("status_kind", _status_kind)
+	_sync_overlay_attachment()
+
+
+func _set_flash_weight(w: float) -> void:
+	_flash_weight = clampf(w, 0.0, 1.0)
+	if _status_overlay_mat != null:
+		_status_overlay_mat.set_shader_parameter("flash_weight", _flash_weight)
+	_sync_overlay_attachment()
+
+
+func _sync_overlay_attachment() -> void:
+	var should_attach: bool = (_status_kind != 0 or _flash_weight > 0.001) and _status_overlay_mat != null
+	if should_attach == _overlay_attached:
+		return
+	_overlay_attached = should_attach
+	var mat_to_set: Material = _status_overlay_mat if should_attach else null
+	for mi: MeshInstance3D in _cached_meshes:
+		if is_instance_valid(mi):
+			mi.material_overlay = mat_to_set
+
+
 func flash_rim(col: Color = Color("#FFFFFF"), duration: float = 0.16) -> void:
 	if _pivot == null or not is_instance_valid(_pivot) or not is_inside_tree():
 		return
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(_pivot, meshes)
-	if meshes.is_empty():
+	if _cached_meshes.is_empty():
+		_collect_meshes(_pivot, _cached_meshes)
+	if _cached_meshes.is_empty():
 		return
 	if _flash_tw != null and _flash_tw.is_valid():
 		_flash_tw.kill()
@@ -512,23 +582,29 @@ func flash_rim(col: Color = Color("#FFFFFF"), duration: float = 0.16) -> void:
 	var reduce_flash: bool = false
 	if Session != null:
 		reduce_flash = bool(Session.get_settings().get("reduceFlash", false))
-	var max_alpha: float = 0.28 if reduce_flash else 0.52
+	var peak_weight: float = 0.48 if reduce_flash else 0.92
+	var dur: float = maxf(0.04, duration)
+
+	if _status_overlay_mat != null:
+		var use_col: Color = col.lerp(Color("#FEF3C7"), 0.25) if col.is_equal_approx(Color.WHITE) else col
+		_status_overlay_mat.set_shader_parameter("flash_color", use_col)
+		_set_flash_weight(peak_weight)
+		_flash_tw = create_tween()
+		_flash_tw.tween_method(_set_flash_weight, peak_weight, 0.0, dur).set_ease(Tween.EASE_OUT)
+		return
 
 	var fmat: StandardMaterial3D = StandardMaterial3D.new()
 	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	fmat.albedo_color = Color(col.r, col.g, col.b, max_alpha)
-
-	for mi: MeshInstance3D in meshes:
+	fmat.albedo_color = Color(col.r, col.g, col.b, peak_weight * 0.55)
+	for mi: MeshInstance3D in _cached_meshes:
 		if is_instance_valid(mi):
 			mi.material_overlay = fmat
-
-	var dur: float = maxf(0.04, duration)
 	_flash_tw = create_tween()
 	_flash_tw.tween_property(fmat, "albedo_color:a", 0.0, dur).set_ease(Tween.EASE_OUT)
 	_flash_tw.tween_callback(func() -> void:
-		for mi: MeshInstance3D in meshes:
+		for mi: MeshInstance3D in _cached_meshes:
 			if is_instance_valid(mi) and mi.material_overlay == fmat:
 				mi.material_overlay = null
 	)
@@ -619,8 +695,9 @@ func _apply_facing(p_side: int, yaw_deg: float) -> void:
 func _normalize_pivot_bounds(target_height: float) -> void:
 	var combined: AABB = AABB()
 	var has_bounds: bool = false
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(_pivot, meshes)
+	var meshes: Array[MeshInstance3D] = _cached_meshes
+	if meshes.is_empty():
+		_collect_meshes(_pivot, meshes)
 	for mi: MeshInstance3D in meshes:
 		if mi.mesh == null:
 			continue
@@ -736,6 +813,10 @@ func _clear_children() -> void:
 	if _flash_tw != null and _flash_tw.is_valid():
 		_flash_tw.kill()
 	_flash_tw = null
+	_cached_meshes.clear()
+	_status_overlay_mat = null
+	_flash_weight = 0.0
+	_overlay_attached = false
 	for ch: Node in get_children():
 		ch.queue_free()
 	_ring_mesh = null

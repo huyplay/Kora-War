@@ -8,13 +8,13 @@ const MAP_COORDS: Array[Vector2] = [
 	Vector2(0.29, 0.17),
 	Vector2(0.47, 0.31),
 	Vector2(0.66, 0.17),
-	Vector2(0.86, 0.28),
+	Vector2(0.83, 0.29),
 	# Chapter 2: Void Fortress (right -> left -> Final Boss 10)
 	Vector2(0.85, 0.67),
 	Vector2(0.66, 0.79),
 	Vector2(0.48, 0.64),
 	Vector2(0.30, 0.79),
-	Vector2(0.13, 0.66),
+	Vector2(0.14, 0.72),
 ]
 
 var _stages: Array[Dictionary] = []
@@ -97,6 +97,8 @@ func _ready() -> void:
 
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.connect(_on_portrait_ready)
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 
 	_build_ui()
 	_refresh_all()
@@ -109,6 +111,22 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.disconnect(_on_portrait_ready)
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	if Session != null:
+		_stages = Session.get_campaign_stages()
+		_progress = Session.campaign_progress()
+	_selected_idx = clampi(_selected_idx, 0, maxi(0, _stages.size() - 1))
+	if _map_canvas != null and is_instance_valid(_map_canvas):
+		for ch: Node in _map_canvas.get_children():
+			ch.queue_free()
+		_portrait_watchers.clear()
+		_build_map_nodes()
+		_layout_map_nodes()
+	_refresh_all()
 
 
 func _process(delta: float) -> void:
@@ -615,6 +633,14 @@ func _draw_map_canvas() -> void:
 		_map_canvas.draw_circle(Vector2(vx, vy), 5.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.22))
 		_map_canvas.draw_circle(Vector2(vx, vy), 2.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.80))
 
+	# Major Boss Landmark Silhouettes behind Stage 5 (World-Tree) and Stage 10 (Void Citadel)
+	if MAP_COORDS.size() >= 5:
+		var p_stage5: Vector2 = Vector2(MAP_COORDS[4].x * s.x, MAP_COORDS[4].y * s.y)
+		_draw_world_tree_landmark(p_stage5, s, split_y, t_anim)
+	if MAP_COORDS.size() >= 10:
+		var p_stage10: Vector2 = Vector2(MAP_COORDS[9].x * s.x, MAP_COORDS[9].y * s.y)
+		_draw_void_citadel_landmark(p_stage10, s, split_y, t_anim)
+
 	# Undulating 16-segment arcane mist wave divider between Chapters
 	var wave_pts: PackedVector2Array = PackedVector2Array()
 	for w_i: int in range(17):
@@ -625,10 +651,16 @@ func _draw_map_canvas() -> void:
 	_map_canvas.draw_polyline(wave_pts, Color(0.66, 0.33, 0.97, 0.24), 5.0, true)
 	_map_canvas.draw_polyline(wave_pts, Color(0.98, 0.88, 0.45, 0.46), 1.8, true)
 
+	var camp_cfg: Dictionary = (GameData.meta().get("campaign", {}) as Dictionary) if GameData != null else {}
+	var raw_ch_titles: Variant = camp_cfg.get("chapterTitles", ["CHƯƠNG 1 · RỪNG THÌ THẦM", "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG"])
+	var ch_titles_arr: Array = (raw_ch_titles as Array) if raw_ch_titles is Array else []
+	var ch1_title: String = str(ch_titles_arr[0]) if (ch_titles_arr.size() > 0 and str(ch_titles_arr[0]).strip_edges() != "") else "CHƯƠNG 1 · RỪNG THÌ THẦM"
+	var ch2_title: String = str(ch_titles_arr[1]) if (ch_titles_arr.size() > 1 and str(ch_titles_arr[1]).strip_edges() != "") else "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG"
+
 	var f_bold: Font = ThemeFactory.font_bold()
 	if f_bold != null:
-		_draw_chapter_tag(Vector2(16.0, 12.0), "CHƯƠNG 1 · RỪNG THÌ THẦM", Color("#22C55E"), f_bold)
-		_draw_chapter_tag(Vector2(16.0, split_y + 12.0), "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG", Color("#A855F7"), f_bold)
+		_draw_chapter_tag(Vector2(16.0, 12.0), ch1_title, Color("#22C55E"), f_bold)
+		_draw_chapter_tag(Vector2(16.0, split_y + 12.0), ch2_title, Color("#A855F7"), f_bold)
 
 	var unlocked: int = int(_progress.get("unlocked", 1))
 	for i: int in range(MAP_COORDS.size() - 1):
@@ -663,13 +695,180 @@ func _draw_map_canvas() -> void:
 				_map_canvas.draw_circle(op, 3.2, Color("#FEF9C3"))
 
 
+func _draw_world_tree_landmark(c: Vector2, canvas_sz: Vector2, split_y: float, t_anim: float) -> void:
+	# Ancient Glowing World-Tree Canopy & Gnarled Roots Silhouette behind Stage 5 Boss
+	var sway: float = sin(t_anim * 1.1) * 2.2
+	var emerald_rim: Color = Color("#34D399")
+	var gold_rim: Color = Color("#FDE047")
+	_map_canvas.draw_circle(c + Vector2(0.0, -12.0), 98.0, Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.14))
+	_map_canvas.draw_circle(c + Vector2(0.0, -16.0), 70.0, Color(gold_rim.r, gold_rim.g, gold_rim.b, 0.14))
+
+	# Spreading gnarled roots anchoring into Whispering Forest ridge
+	var root_max_y: float = minf(split_y - 6.0, c.y + 70.0)
+	var right_root_lim: float = minf(74.0, canvas_sz.x - c.x - 8.0)
+	var root_offsets: Array[Vector2] = [
+		Vector2(-74.0, root_max_y - c.y - 6.0),
+		Vector2(-46.0, root_max_y - c.y),
+		Vector2(0.0, root_max_y - c.y + 3.0),
+		Vector2(minf(46.0, right_root_lim * 0.68), root_max_y - c.y),
+		Vector2(right_root_lim, root_max_y - c.y - 6.0),
+	]
+	for ri: int in range(root_offsets.size()):
+		var tip: Vector2 = c + root_offsets[ri]
+		var base_l: Vector2 = c + Vector2(-20.0 + float(ri) * 7.0, 18.0)
+		var base_r: Vector2 = base_l + Vector2(13.0, 0.0)
+		var mid_bend: Vector2 = (base_l + tip) * 0.5 + Vector2((float(ri) - 2.0) * 6.5, 6.0)
+		var r_poly: PackedVector2Array = PackedVector2Array([base_l, mid_bend + Vector2(-4.0, 0.0), tip, mid_bend + Vector2(5.0, 0.0), base_r])
+		CcDraw.draw_grad_poly(_map_canvas, r_poly, Color("#113A2B"), Color("#061711"))
+		_map_canvas.draw_polyline(PackedVector2Array([base_l + Vector2(5.0, 2.0), mid_bend, tip]), Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.62), 1.8, true)
+
+	# Monumental ancient heartwood trunk & sweeping upper boughs (±72px)
+	var right_lim: float = minf(72.0, canvas_sz.x - c.x - 10.0)
+	var trunk_pts: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-34.0, 34.0),
+		c + Vector2(-24.0, -8.0),
+		c + Vector2(-72.0, -40.0),
+		c + Vector2(-58.0, -50.0),
+		c + Vector2(-16.0, -24.0),
+		c + Vector2(-11.0, -58.0),
+		c + Vector2(11.0, -58.0),
+		c + Vector2(16.0, -24.0),
+		c + Vector2(right_lim * 0.80, -50.0),
+		c + Vector2(right_lim, -40.0),
+		c + Vector2(24.0, -8.0),
+		c + Vector2(34.0, 34.0),
+	])
+	CcDraw.draw_grad_poly(_map_canvas, trunk_pts, Color("#1A4A37"), Color("#081D15"))
+	_map_canvas.draw_polyline(CcDraw.close_polyline(trunk_pts), Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.58), 1.8, true)
+
+	# Layered bioluminescent World-Tree foliage canopy crowns (±72px)
+	var crowns: Array[Array] = [
+		[Vector2(-72.0 + sway * 0.6, -32.0), 29.0],
+		[Vector2(right_lim + sway * 0.6, -32.0), 28.0],
+		[Vector2(-44.0 + sway * 0.8, -58.0), 33.0],
+		[Vector2(minf(44.0, right_lim * 0.66) + sway * 0.8, -58.0), 33.0],
+		[Vector2(sway, -74.0), 40.0],
+	]
+	for cr_item: Array in crowns:
+		var cc_pos: Vector2 = c + (cr_item[0] as Vector2)
+		var cr_r: float = float(cr_item[1])
+		cc_pos.y = maxf(cr_r * 0.86 + 6.0, cc_pos.y)
+		var leaf_pts: PackedVector2Array = PackedVector2Array()
+		for li: int in range(14):
+			var lang: float = float(li) * (TAU / 14.0)
+			var scallop: float = 1.0 + 0.10 * sin(float(li) * 3.0)
+			var lp: Vector2 = cc_pos + Vector2(cos(lang) * 1.18, sin(lang) * 0.84) * (cr_r * scallop)
+			lp.x = minf(canvas_sz.x - 6.0, lp.x)
+			leaf_pts.append(lp)
+		CcDraw.draw_grad_poly(_map_canvas, leaf_pts, Color("#1E6F50"), Color("#09281D"))
+		_map_canvas.draw_polyline(CcDraw.close_polyline(leaf_pts), Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.44), 1.4, true)
+		_map_canvas.draw_arc(cc_pos, cr_r * 0.96, PI * 1.08, PI * 1.92, 18, Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.82), 2.5, true)
+		_map_canvas.draw_arc(cc_pos + Vector2(0.0, -1.5), cr_r * 0.88, PI * 1.16, PI * 1.84, 14, Color(gold_rim.r, gold_rim.g, gold_rim.b, 0.56), 1.5, true)
+
+	# Hanging bioluminescent emerald/gold spirit-lantern wisps around widened canopy
+	var wisp_xs: Array[float] = [-70.0, -48.0, 48.0, 68.0]
+	for wi: int in range(wisp_xs.size()):
+		var wx: float = minf(wisp_xs[wi], canvas_sz.x - c.x - 10.0)
+		var w_top: Vector2 = c + Vector2(wx, -24.0 - float(wi % 2) * 16.0)
+		var w_tip: Vector2 = w_top + Vector2(sway * 0.5, 20.0)
+		_map_canvas.draw_line(w_top, w_tip, Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.62), 1.4, true)
+		_map_canvas.draw_circle(w_tip, 6.6, Color(emerald_rim.r, emerald_rim.g, emerald_rim.b, 0.30))
+		_map_canvas.draw_circle(w_tip, 4.2, Color(gold_rim.r, gold_rim.g, gold_rim.b, 0.52))
+		_map_canvas.draw_circle(w_tip, 2.2, gold_rim)
+
+
+func _draw_void_citadel_landmark(c: Vector2, canvas_sz: Vector2, split_y: float, t_anim: float) -> void:
+	# Shattered Obsidian Void Citadel Twin Spires (±66px) & Portal Arch (62px) behind Stage 10 Final Boss
+	var min_landmark_y: float = split_y + 56.0
+	var bob: float = sin(t_anim * 1.6) * 2.6
+	var aura_cy: float = maxf(c.y, min_landmark_y + 62.0)
+	_map_canvas.draw_circle(Vector2(c.x, aura_cy), 92.0, Color(0.58, 0.18, 0.92, 0.14))
+	_map_canvas.draw_circle(Vector2(c.x, aura_cy), 66.0, Color(0.94, 0.22, 0.46, 0.12))
+
+	# Jagged shattered obsidian dais & abyssal crags below Boss 10
+	var max_dais_y: float = canvas_sz.y - 6.0
+	var dais_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(maxf(8.0, c.x - 84.0), minf(max_dais_y, c.y + 38.0)),
+		Vector2(maxf(12.0, c.x - 58.0), minf(max_dais_y, c.y + 24.0)),
+		Vector2(c.x + 58.0, minf(max_dais_y, c.y + 24.0)),
+		Vector2(c.x + 84.0, minf(max_dais_y, c.y + 38.0)),
+		Vector2(c.x + 62.0, minf(max_dais_y, c.y + 62.0)),
+		Vector2(c.x + 24.0, minf(max_dais_y, c.y + 52.0)),
+		Vector2(c.x, minf(max_dais_y, c.y + 70.0)),
+		Vector2(maxf(12.0, c.x - 24.0), minf(max_dais_y, c.y + 52.0)),
+		Vector2(maxf(10.0, c.x - 62.0), minf(max_dais_y, c.y + 62.0)),
+	])
+	CcDraw.draw_grad_poly(_map_canvas, dais_pts, Color("#21113A"), Color("#07030E"))
+	_map_canvas.draw_polyline(CcDraw.close_polyline(dais_pts), Color(0.80, 0.42, 0.99, 0.46), 1.6, true)
+
+	# Gothic Void Portal Arch (radius 62px framing outside the 88x108 Boss medallion) & Swirling Abyssal Rift Core
+	var arch_r: float = 62.0
+	var arch_c: Vector2 = Vector2(c.x, maxf(c.y + 2.0, min_landmark_y + arch_r + 6.0))
+	_map_canvas.draw_arc(arch_c, arch_r, PI * 0.92, TAU + PI * 0.08, 32, Color("#0B0516"), 11.0, true)
+	_map_canvas.draw_arc(arch_c, arch_r, PI * 0.94, TAU + PI * 0.06, 32, Color(0.84, 0.44, 0.99, 0.68), 2.6, true)
+	_map_canvas.draw_arc(arch_c, 54.0, PI * 0.98, TAU + PI * 0.02, 28, Color(0.96, 0.36, 0.60, 0.54), 2.0, true)
+	for ki: int in range(5):
+		var kang: float = PI * (1.12 + float(ki) * 0.19)
+		var kdir: Vector2 = Vector2(cos(kang), sin(kang))
+		var kp: Vector2 = arch_c + kdir * (arch_r + 4.0)
+		var kperp: Vector2 = Vector2(-kdir.y, kdir.x)
+		var p_a: Vector2 = kp - kdir * 5.0 + kperp * 4.0
+		var p_b: Vector2 = kp + kdir * 8.0
+		var p_c: Vector2 = kp - kdir * 5.0 - kperp * 4.0
+		p_a.y = maxf(min_landmark_y, p_a.y)
+		p_b.y = maxf(min_landmark_y, p_b.y)
+		p_c.y = maxf(min_landmark_y, p_c.y)
+		_map_canvas.draw_colored_polygon(PackedVector2Array([p_a, p_b, p_c]), Color("#3B1A63"))
+		_map_canvas.draw_polyline(PackedVector2Array([p_a, p_b, p_c]), Color(0.88, 0.54, 0.99, 0.62), 1.3, true)
+
+	# Twin Shattered Obsidian Spires flanking Left & Right of Stage 10 (±66px, clamped to y >= split_y + 56.0)
+	var spire_top_y: float = maxf(min_landmark_y, c.y - 66.0)
+	for side_s: float in [-1.0, 1.0]:
+		var sx: float = maxf(18.0, c.x + side_s * 66.0)
+		var mid_y1: float = maxf(spire_top_y + 24.0, c.y - 18.0)
+		var mid_y2: float = maxf(spire_top_y + 32.0, c.y - 8.0)
+		var spire_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(sx - 13.0, minf(max_dais_y, c.y + 38.0)),
+			Vector2(sx - 9.0, mid_y2),
+			Vector2(sx - 14.0, mid_y1),
+			Vector2(sx - 5.0, spire_top_y + 12.0),
+			Vector2(sx + side_s * 2.0, spire_top_y),
+			Vector2(sx + 7.0, spire_top_y + 16.0),
+			Vector2(sx + 14.0, mid_y1 + 2.0),
+			Vector2(sx + 10.0, mid_y2 + 2.0),
+			Vector2(sx + 13.0, minf(max_dais_y, c.y + 38.0)),
+		])
+		CcDraw.draw_grad_poly(_map_canvas, spire_pts, Color("#311654"), Color("#080411"))
+		_map_canvas.draw_polyline(CcDraw.close_polyline(spire_pts), Color(0.82, 0.46, 0.99, 0.62), 1.6, true)
+		# Glowing Void Rune Slit along each spire
+		_map_canvas.draw_line(
+			Vector2(sx, spire_top_y + 16.0),
+			Vector2(sx, c.y + 20.0),
+			Color(0.94, 0.44, 0.99, 0.80),
+			2.2,
+			true,
+		)
+		# Floating shattered crystal shard hovering beside spire crown (clamped so top tip >= split_y + 56.0)
+		var shard_cy: float = maxf(min_landmark_y + 7.0, spire_top_y + 8.0 + bob * side_s)
+		var shard_c: Vector2 = Vector2(maxf(8.0, sx + side_s * 11.0), shard_cy)
+		var shard_pts: PackedVector2Array = PackedVector2Array([
+			shard_c + Vector2(0.0, -7.0),
+			shard_c + Vector2(4.2, 0.0),
+			shard_c + Vector2(0.0, 7.0),
+			shard_c + Vector2(-4.2, 0.0),
+		])
+		CcDraw.draw_grad_poly(_map_canvas, shard_pts, Color("#FAE8FF"), Color("#A855F7"))
+
+
 func _draw_chapter_tag(pos: Vector2, title: String, accent: Color, f_bold: Font) -> void:
-	var r: Rect2 = Rect2(pos, Vector2(268.0, 28.0))
+	var text_w: float = f_bold.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var box_w: float = maxf(268.0, text_w + 28.0)
+	var r: Rect2 = Rect2(pos, Vector2(box_w, 28.0))
 	var pts: PackedVector2Array = CcDraw.chamfer_poly(r, 7.0)
 	_map_canvas.draw_colored_polygon(pts, Color("#0C0916D8"))
 	_map_canvas.draw_polyline(CcDraw.close_polyline(pts), accent, 1.8, true)
-	_map_canvas.draw_string_outline(f_bold, pos + Vector2(12.0, 19.0), title, HORIZONTAL_ALIGNMENT_LEFT, 248.0, 12, 4, Color("#09070F"))
-	_map_canvas.draw_string(f_bold, pos + Vector2(12.0, 19.0), title, HORIZONTAL_ALIGNMENT_LEFT, 248.0, 12, accent.lightened(0.32))
+	_map_canvas.draw_string_outline(f_bold, pos + Vector2(12.0, 19.0), title, HORIZONTAL_ALIGNMENT_LEFT, box_w - 20.0, 12, 4, Color("#09070F"))
+	_map_canvas.draw_string(f_bold, pos + Vector2(12.0, 19.0), title, HORIZONTAL_ALIGNMENT_LEFT, box_w - 20.0, 12, accent.lightened(0.32))
 
 
 func _draw_stage_node(ctrl: Control, idx: int) -> void:
@@ -1248,14 +1447,19 @@ func _open_daily_modal() -> void:
 func _register_portrait_watch(hid: String, tr: TextureRect) -> void:
 	if not _portrait_watchers.has(hid):
 		_portrait_watchers[hid] = []
-	(_portrait_watchers[hid] as Array).append(tr)
+	(_portrait_watchers[hid] as Array).append(weakref(tr))
 
 
 func _on_portrait_ready(hid: String, tex: Texture2D) -> void:
 	if _det_portrait_id == hid and is_instance_valid(_det_portrait):
 		_det_portrait.texture = tex
 	if _portrait_watchers.has(hid):
-		for tr_v: Variant in (_portrait_watchers[hid] as Array):
-			var tr: TextureRect = tr_v as TextureRect
-			if tr != null and is_instance_valid(tr):
-				tr.texture = tex
+		var alive: Array = []
+		for wr_v: Variant in (_portrait_watchers[hid] as Array):
+			var wr: WeakRef = wr_v as WeakRef
+			if wr != null:
+				var tr: TextureRect = wr.get_ref() as TextureRect
+				if tr != null and is_instance_valid(tr):
+					tr.texture = tex
+					alive.append(wr)
+		_portrait_watchers[hid] = alive

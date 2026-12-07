@@ -30,10 +30,13 @@ var _ready_chest_btn: CcBevelButton
 var _quests_btn: CcBevelButton
 var _campaign_btn: CcBevelButton
 var _dock_event_btn: CcBevelButton
+var _clan_tab: CcBevelButton = null
 var _event_tab: CcBevelButton
+var _lobby_hub_container: Control = null
 var _store_plaque: CcBevelButton
 var _store_deals_rib: CcRibbonHeader = null
 var _open_chest_visual: Control = null
+var _chest_halo_visuals: Array[Control] = []
 var _crest_rune_ring: Node3D = null
 var _modal_layer: Control
 var _fx_overlay: Control
@@ -124,6 +127,9 @@ func _process(delta: float) -> void:
 		btn_quick.scale = Vector2(pulse, pulse)
 	if _open_chest_visual != null and is_instance_valid(_open_chest_visual):
 		_open_chest_visual.queue_redraw()
+	for h_ctrl: Control in _chest_halo_visuals:
+		if h_ctrl != null and is_instance_valid(h_ctrl):
+			h_ctrl.queue_redraw()
 
 	if QA == null or not QA.active:
 		if not _showcase_models.is_empty():
@@ -138,9 +144,29 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if Session != null:
+		if Session.deck_changed.is_connected(_refresh_data):
+			Session.deck_changed.disconnect(_refresh_data)
+		if Session.settings_changed.is_connected(_on_settings_changed):
+			Session.settings_changed.disconnect(_on_settings_changed)
+		if Session.stats_changed.is_connected(_refresh_data):
+			Session.stats_changed.disconnect(_refresh_data)
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
 	HeroModel.clear_cached_shaders()
 	if Session != null and (QA == null or not QA.active):
 		Session.save_to_disk()
+
+
+static func _gameplay_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("gameplay"):
+		var gp_m: Variant = GameData.call("gameplay")
+		if gp_m is Dictionary:
+			return gp_m as Dictionary
+	var gp_v: Variant = GameData.content.get("gameplay", null)
+	return (gp_v as Dictionary) if gp_v is Dictionary else {}
 
 
 func _pres_env_cfg() -> Dictionary:
@@ -730,6 +756,7 @@ func _build_ui() -> void:
 
 	# Main safe area between side pillars and below header
 	var body: MarginContainer = MarginContainer.new()
+	_lobby_hub_container = body
 	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_theme_constant_override("margin_left", 94)
@@ -935,7 +962,8 @@ func _build_ui() -> void:
 	var deck_plaque: CcBevelButton = CcBevelButton.new("BỘ BÀI & LÒ RÈN", "magenta", 16.0)
 	deck_plaque.draw_emblem_kind = "deck_anvil"
 	deck_plaque.emblem_align = "top"
-	deck_plaque.set_badge("20", Color("#16A34A"))
+	var hero_cnt_badge: String = str(GameData.heroes_by_id.size()) if GameData != null else "20"
+	deck_plaque.set_badge(hero_cnt_badge, Color("#16A34A"))
 	deck_plaque.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	deck_plaque.custom_minimum_size = Vector2(226.0, 96.0)
 	deck_plaque.add_theme_font_size_override("font_size", 16)
@@ -953,6 +981,7 @@ func _build_ui() -> void:
 	clan_tab.offset_bottom = 42.0
 	clan_tab.pressed.connect(_open_clan_drawer)
 	root_ui.add_child(clan_tab)
+	_clan_tab = clan_tab
 
 	var event_tab: CcBevelButton = CcBevelButton.new("<", "purple", 6.0)
 	event_tab.set_badge("!", Color("#DC2626"))
@@ -1094,10 +1123,13 @@ func _refresh_data() -> void:
 		_ready_chest_btn.configure("green")
 		_ready_chest_btn.set_sparkle(true)
 		_ready_chest_btn.queue_redraw()
+	if btn_deck is CcBevelButton and GameData != null:
+		(btn_deck as CcBevelButton).set_badge(str(GameData.heroes_by_id.size()), Color("#16A34A"))
 	_refresh_chest_slots()
 
 
-func _on_content_reloaded(_rev: int) -> void:
+func _on_content_reloaded(_rev: int = -1) -> void:
+	_clear_modals()
 	_setup_env()
 	_build_3d_stage()
 	_refresh_data()
@@ -1108,8 +1140,20 @@ func _clear_modals() -> void:
 	_timed_chest_modal_slot = -1
 	_timed_chest_speedup_btn = null
 	_store_deals_rib = null
-	for ch: Node in _modal_layer.get_children():
-		ch.queue_free()
+	_open_chest_visual = null
+	_chest_halo_visuals.clear()
+	for hm: HeroModel in _showcase_models:
+		if is_instance_valid(hm):
+			hm.visible = true
+	if _lobby_hub_container != null:
+		_lobby_hub_container.visible = true
+	if _clan_tab != null:
+		_clan_tab.visible = true
+	if _event_tab != null:
+		_event_tab.visible = true
+	if _modal_layer != null:
+		for ch: Node in _modal_layer.get_children():
+			ch.queue_free()
 
 
 func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480.0)) -> VBoxContainer:
@@ -1150,16 +1194,104 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 	return vb
 
 
+func _draw_chest_sanctum_vignette(vig: Control) -> void:
+	var s: Vector2 = vig.size
+	if s.x <= 2.0 or s.y <= 2.0:
+		return
+	var c: Vector2 = Vector2(s.x * 0.5, s.y * 0.48)
+	var rx_max: float = s.x * 0.74
+	var ry_max: float = s.y * 0.74
+	var rings: int = 10
+	var segs: int = 36
+	var col_center: Color = Color(0.05, 0.03, 0.11, 0.30)
+	var col_edge: Color = Color(0.03, 0.02, 0.08, 0.86)
+	for r_i: int in range(rings):
+		var t0: float = float(r_i) / float(rings)
+		var t1: float = float(r_i + 1) / float(rings)
+		var u0: float = smoothstep(0.0, 1.0, t0)
+		var u1: float = smoothstep(0.0, 1.0, t1)
+		var c0: Color = col_center.lerp(col_edge, u0)
+		var c1: Color = col_center.lerp(col_edge, u1)
+		for s_i: int in range(segs):
+			var a0: float = float(s_i) * TAU / float(segs)
+			var a1: float = float(s_i + 1) * TAU / float(segs)
+			var dir0: Vector2 = Vector2(cos(a0) * rx_max, sin(a0) * ry_max)
+			var dir1: Vector2 = Vector2(cos(a1) * rx_max, sin(a1) * ry_max)
+			if r_i == 0:
+				vig.draw_polygon(
+					PackedVector2Array([c, c + dir0 * t1, c + dir1 * t1]),
+					PackedColorArray([c0, c1, c1]),
+				)
+			else:
+				vig.draw_polygon(
+					PackedVector2Array([c + dir0 * t0, c + dir0 * t1, c + dir1 * t1, c + dir1 * t0]),
+					PackedColorArray([c0, c1, c1, c0]),
+				)
+
+
+func _draw_rarity_god_rays(ctrl: Control, halo_col: Color, radius: float, phase_off: float = 0.0) -> void:
+	var c: Vector2 = ctrl.size * 0.5
+	ctrl.draw_circle(c, radius * 1.10, Color(halo_col.r, halo_col.g, halo_col.b, 0.16))
+	ctrl.draw_circle(c, radius * 0.84, Color(halo_col.r, halo_col.g, halo_col.b, 0.30))
+
+	var rot: float = _time_acc * 0.65 + phase_off
+	var core_col: Color = halo_col.lightened(0.35)
+	for beam_i: int in range(12):
+		var is_primary: bool = (beam_i % 2 == 0)
+		var ang: float = rot + float(beam_i) * (TAU / 12.0)
+		var half_w: float = 0.084 if is_primary else 0.056
+		var r_in: float = radius * 0.16
+		var r_out: float = radius * (1.30 if is_primary else 1.08)
+		var in_col: Color = Color(core_col.r, core_col.g, core_col.b, 0.44 if is_primary else 0.28)
+		var out_col: Color = Color(halo_col.r, halo_col.g, halo_col.b, 0.0)
+		var p_in_l: Vector2 = c + Vector2(cos(ang - half_w * 0.45), sin(ang - half_w * 0.45)) * r_in
+		var p_in_r: Vector2 = c + Vector2(cos(ang + half_w * 0.45), sin(ang + half_w * 0.45)) * r_in
+		var p_out_r: Vector2 = c + Vector2(cos(ang + half_w), sin(ang + half_w)) * r_out
+		var p_out_l: Vector2 = c + Vector2(cos(ang - half_w), sin(ang - half_w)) * r_out
+		ctrl.draw_polygon(
+			PackedVector2Array([p_in_l, p_in_r, p_out_r, p_out_l]),
+			PackedColorArray([in_col, in_col, out_col, out_col]),
+		)
+
+	var spark_base: Color = halo_col.lightened(0.55)
+	for sp_i: int in range(8):
+		var sp_ang: float = -rot * 0.78 + float(sp_i) * (TAU / 8.0) + 0.24
+		var twk: float = 0.58 + 0.42 * sin(_time_acc * 4.4 + float(sp_i) * 1.65 + phase_off)
+		var orbit_r: float = radius * (0.96 + 0.14 * float(sp_i % 2))
+		var sc: Vector2 = c + Vector2(cos(sp_ang), sin(sp_ang)) * orbit_r
+		var dy: float = 7.2 * twk
+		var dx: float = 4.0 * twk
+		var diamond: PackedVector2Array = PackedVector2Array([
+			sc + Vector2(0.0, -dy),
+			sc + Vector2(dx, 0.0),
+			sc + Vector2(0.0, dy),
+			sc + Vector2(-dx, 0.0),
+		])
+		ctrl.draw_colored_polygon(diamond, Color(spark_base.r, spark_base.g, spark_base.b, 0.86 * twk))
+		ctrl.draw_circle(sc, 1.6 * twk, Color(1.0, 1.0, 1.0, 0.92 * twk))
+
+
 func _open_chest_reward(reset_slot_idx: int = -1) -> void:
-	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal (`2aOboRH7DkinKEU0tGNJCUOvvOd4xarqmueX6xkG.jpg`)!
+	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal over Live 3D Torchlit Sanctum!
 	_clear_modals()
+	for hm: HeroModel in _showcase_models:
+		if is_instance_valid(hm):
+			hm.visible = false
+	if _lobby_hub_container != null:
+		_lobby_hub_container.visible = false
+	if _clan_tab != null:
+		_clan_tab.visible = false
+	if _event_tab != null:
+		_event_tab.visible = false
 	if AudioBus != null:
 		AudioBus.duck_bgm(-6.5, 0.48)
 		AudioBus.play_archetype_sfx("chest_rumble", 0.03, -4.0)
 		AudioBus.play_archetype_sfx("chest_burst", 0.02, -3.0)
-	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.11, 0.94)
+	var dim: Control = Control.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.clip_contents = true
+	dim.draw.connect(func() -> void: _draw_chest_sanctum_vignette(dim))
 	_modal_layer.add_child(dim)
 
 	var stage_ctrl: Control = Control.new()
@@ -1296,6 +1428,7 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 
 	var render_step: Array[Callable] = [Callable()]
 	render_step[0] = func(animate: bool) -> void:
+		_chest_halo_visuals.clear()
 		for ch: Node in upper_stage.get_children():
 			ch.queue_free()
 		var s_idx: int = cur_step[0]
@@ -1338,16 +1471,27 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 				plbl.add_theme_font_size_override("font_size", 16)
 				plbl.add_theme_color_override("font_color", pcol.lightened(0.25))
 				item_vb.add_child(plbl)
+				var sum_halo: Control = Control.new()
+				sum_halo.custom_minimum_size = Vector2(138.0, 180.0)
+				sum_halo.pivot_offset = Vector2(69.0, 90.0)
+				var pcol_cap: Color = pcol
+				var phase_cap: float = float(i_all) * 0.85
+				sum_halo.draw.connect(func() -> void:
+					_draw_rarity_god_rays(sum_halo, pcol_cap, 82.0, phase_cap)
+				)
+				item_vb.add_child(sum_halo)
+				_chest_halo_visuals.append(sum_halo)
 				var pcv: CardView = CardView.new()
-				item_vb.add_child(pcv)
+				pcv.position = Vector2(5.0, 4.0)
+				sum_halo.add_child(pcv)
 				pcv.setup(pid, -1, false, Vector2(128.0, 172.0))
 				pcv.set_marker("count:%d" % copy_bonuses[i_all])
+				pcv.set_showcase_foil(true)
 				if animate:
-					pcv.pivot_offset = Vector2(64.0, 86.0)
-					pcv.scale = Vector2(0.08, 0.90)
-					var stw: Tween = pcv.create_tween()
+					sum_halo.scale = Vector2(0.08, 0.90)
+					var stw: Tween = sum_halo.create_tween()
 					stw.tween_interval(float(i_all) * 0.06)
-					stw.tween_property(pcv, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					stw.tween_property(sum_halo, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			return
 
 		var rem: int = pool_ids.size() - 1 - s_idx
@@ -1418,15 +1562,17 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		card_halo.custom_minimum_size = Vector2(166.0, 206.0)
 		card_halo.pivot_offset = Vector2(83.0, 103.0)
 		card_halo.draw.connect(func() -> void:
-			card_halo.draw_circle(card_halo.size * 0.5, 104.0, Color(halo_col.r, halo_col.g, halo_col.b, 0.32))
+			_draw_rarity_god_rays(card_halo, halo_col, 104.0, float(s_idx) * 0.7)
 		)
 		rev_vb.add_child(card_halo)
+		_chest_halo_visuals.append(card_halo)
 
 		var cv: CardView = CardView.new()
 		cv.position = Vector2(9.0, 4.0)
 		card_halo.add_child(cv)
 		cv.setup(reward_id, -1, false, Vector2(148.0, 196.0))
 		cv.set_marker("count:%d" % copy_bonuses[s_idx])
+		cv.set_showcase_foil(true)
 
 		if animate:
 			card_halo.scale = Vector2(0.06, 0.94)
@@ -1440,8 +1586,10 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 
 
 func _open_store_modal() -> void:
-	# Matches UI-baseline Store ("Piggy Bank" glowing cyan vault + 3 Silver-Gold Deal Pillars)
-	var vb: VBoxContainer = _make_modal_shell("CỬA HÀNG & ƯU ĐÃI TRONG NGÀY", Vector2(920.0, 540.0))
+	# Matches UI-baseline Store ("Piggy Bank" glowing cyan vault + 3 Silver-Gold Deal Pillars + Live Store Items Row)
+	var store_items: Array = GameData.items() if GameData != null else []
+	var has_store_items: bool = not store_items.is_empty()
+	var vb: VBoxContainer = _make_modal_shell("CỬA HÀNG & ƯU ĐÃI TRONG NGÀY", Vector2(940.0, 584.0) if has_store_items else Vector2(920.0, 540.0))
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hb.add_theme_constant_override("separation", 18)
@@ -1614,14 +1762,14 @@ func _open_store_modal() -> void:
 		svb.add_child(cv_wrap)
 		var cv: CardView = CardView.new()
 		cv_wrap.add_child(cv)
-		cv.setup(hid, -1, false, Vector2(118.0, 154.0), true)
+		cv.setup(hid, -1, false, Vector2(96.0, 124.0) if has_store_items else Vector2(118.0, 154.0), true)
 		cv.set_marker("count:%d" % deal_copies)
 
 		var price_label: String = "%s VÀNG" % CcHeaderBar._format_num(price_gold)
 		var buy_b: CcBevelButton = CcBevelButton.new(price_label, "amber", 8.0)
-		buy_b.custom_minimum_size = Vector2(142.0, 42.0)
+		buy_b.custom_minimum_size = Vector2(136.0, 34.0) if has_store_items else Vector2(142.0, 42.0)
 		buy_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		buy_b.add_theme_font_size_override("font_size", 15)
+		buy_b.add_theme_font_size_override("font_size", 14 if has_store_items else 15)
 		var cap_id: String = hid
 		var cap_price: int = price_gold
 		var cap_xp: int = deal_xp
@@ -1631,6 +1779,8 @@ func _open_store_modal() -> void:
 				Session.add_card_copies({ cap_id: cap_copies })
 				if AudioBus != null:
 					AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
+				if _header != null:
+					_header.refresh_from_session()
 				buy_b.text = "ĐÃ MUA ✓"
 				buy_b.configure("green")
 				buy_b.disabled = true
@@ -1638,6 +1788,99 @@ func _open_store_modal() -> void:
 				buy_b.text = "THIẾU VÀNG"
 		)
 		svb.add_child(buy_b)
+
+	if has_store_items:
+		var items_hdr_rib: CcRibbonHeader = CcRibbonHeader.new("📦 GÓI VẬT PHẨM CỬA HÀNG", "gold")
+		items_hdr_rib.custom_minimum_size = Vector2(0.0, 28.0)
+		deals_vb.add_child(items_hdr_rib)
+
+		var items_scroll: ScrollContainer = ScrollContainer.new()
+		items_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		items_scroll.custom_minimum_size = Vector2(0.0, 174.0)
+		deals_vb.add_child(items_scroll)
+
+		var items_row: HBoxContainer = HBoxContainer.new()
+		items_row.add_theme_constant_override("separation", 10)
+		items_scroll.add_child(items_row)
+
+		var item_card_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#2D2546"), Color("#D4AF37"), Color("#151024"), 2, 8, 8, 6)
+		for it_var: Variant in store_items:
+			if not (it_var is Dictionary):
+				continue
+			var it_dict: Dictionary = (it_var as Dictionary).duplicate(true)
+			var it_hid: String = str(it_dict.get("heroId", "")).strip_edges()
+			var it_price: int = maxi(0, int(it_dict.get("price", it_dict.get("goldCost", 40))))
+			var it_copies: int = maxi(1, int(it_dict.get("copies", 2)))
+			var it_xp: int = maxi(0, int(it_dict.get("xpGain", it_copies * 15)))
+			var it_hero_d: Dictionary = GameData.get_hero(it_hid) if (GameData != null and it_hid != "") else {}
+			var it_name: String = str(it_dict.get("name", it_hero_d.get("name", it_hid if it_hid != "" else "Vật Phẩm"))).strip_edges()
+
+			var it_panel: PanelContainer = PanelContainer.new()
+			it_panel.custom_minimum_size = Vector2(126.0, 160.0)
+			it_panel.add_theme_stylebox_override("panel", item_card_sb)
+			items_row.add_child(it_panel)
+
+			var it_vb: VBoxContainer = VBoxContainer.new()
+			it_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			it_vb.add_theme_constant_override("separation", 3)
+			it_panel.add_child(it_vb)
+
+			var it_nm_l: Label = Label.new()
+			it_nm_l.text = it_name
+			it_nm_l.clip_text = true
+			it_nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			it_nm_l.add_theme_font_size_override("font_size", 12)
+			it_nm_l.add_theme_color_override("font_color", Color("#FEF08A"))
+			it_vb.add_child(it_nm_l)
+
+			var it_sub_l: Label = Label.new()
+			it_sub_l.text = "×%d · +%d XP" % [it_copies, it_xp]
+			it_sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			it_sub_l.add_theme_font_size_override("font_size", 10)
+			it_sub_l.add_theme_color_override("font_color", Color("#BAE6FD"))
+			it_vb.add_child(it_sub_l)
+
+			var it_art_wrap: CenterContainer = CenterContainer.new()
+			it_vb.add_child(it_art_wrap)
+			if it_hid != "" and ((GameData != null and GameData.heroes_by_id.has(it_hid)) or DrawDeck.is_spell_id(it_hid)):
+				var it_cv: CardView = CardView.new()
+				it_art_wrap.add_child(it_cv)
+				it_cv.setup(it_hid, -1, true, Vector2(62.0, 78.0), true)
+				it_cv.set_marker("count:%d" % it_copies)
+			else:
+				var chest_ic: Control = Control.new()
+				chest_ic.custom_minimum_size = Vector2(62.0, 78.0)
+				chest_ic.draw.connect(func() -> void:
+					CcDraw.draw_emblem(chest_ic, Rect2(Vector2(6.0, 10.0), Vector2(50.0, 56.0)), "treasure_pile")
+				)
+				it_art_wrap.add_child(chest_ic)
+
+			var it_btn: CcBevelButton = CcBevelButton.new("%s VÀNG" % CcHeaderBar._format_num(it_price), "amber", 6.0)
+			it_btn.custom_minimum_size = Vector2(108.0, 28.0)
+			it_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			it_btn.add_theme_font_size_override("font_size", 12)
+			var cap_item_dict: Dictionary = it_dict
+			it_btn.pressed.connect(func() -> void:
+				var buy_origin: Vector2 = it_btn.global_position + it_btn.size * 0.5
+				var buy_res: Dictionary = Session.buy_store_item(cap_item_dict) if Session != null else {}
+				if not buy_res.is_empty():
+					if AudioBus != null:
+						AudioBus.play_sfx("res://assets/audio/sfx/merge.wav", 0.04, -3.0)
+					UiFx.spawn_shockwave_sparks(_fx_overlay, buy_origin, Color("#FACC15"), 14)
+					UiFx.spawn_currency_burst(_fx_overlay, buy_origin, _header, 0, 0, 2)
+					if _header != null:
+						_header.refresh_from_session()
+					it_btn.text = "ĐÃ MUA ✓"
+					it_btn.configure("green")
+					it_btn.disabled = true
+				else:
+					if AudioBus != null:
+						AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+					UiFx.shake_control(it_btn, 5.0, 0.20)
+					it_btn.text = "THIẾU VÀNG"
+			)
+			it_vb.add_child(it_btn)
 
 
 func _open_event_drawer() -> void:
@@ -1862,14 +2105,14 @@ func _open_clan_drawer() -> void:
 		"requestCooldownSec": 14400, "cooldownRemainingSec": 0, "canRequest": true, "messages": [],
 	}
 
-	# Clan Top Header: [i] Viet Nam No.1 [Xin Thẻ]
+	# Clan Top Header: [i] Viet Nam No.1 [X] + Clan Card Request & Donate Row
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 10)
 	vb.add_child(top_hb)
 
 	var info_b: CcBevelButton = CcBevelButton.new("i", "blue", 8.0)
-	info_b.custom_minimum_size = Vector2(46.0, 48.0)
-	info_b.add_theme_font_size_override("font_size", 24)
+	info_b.custom_minimum_size = Vector2(44.0, 44.0)
+	info_b.add_theme_font_size_override("font_size", 22)
 	top_hb.add_child(info_b)
 
 	var cname: Label = Label.new()
@@ -1879,12 +2122,23 @@ func _open_clan_drawer() -> void:
 	cname.add_theme_font_size_override("font_size", 21)
 	cname.add_theme_color_override("font_color", Color("#FEF08A"))
 	top_hb.add_child(cname)
-
-	var req_b: CcBevelButton = CcBevelButton.new("Xin Thẻ\nBang Hội", "green", 8.0)
-	req_b.custom_minimum_size = Vector2(118.0, 48.0)
-	req_b.add_theme_font_size_override("font_size", 13)
-	top_hb.add_child(req_b)
 	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
+
+	var clan_act_hb: HBoxContainer = HBoxContainer.new()
+	clan_act_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(clan_act_hb)
+
+	var req_b: CcBevelButton = CcBevelButton.new("Xin Thẻ Bang Hội", "green", 8.0)
+	req_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	req_b.custom_minimum_size = Vector2(180.0, 44.0)
+	req_b.add_theme_font_size_override("font_size", 13)
+	clan_act_hb.add_child(req_b)
+
+	var donate_b: CcBevelButton = CcBevelButton.new("🤝 QUYÊN GÓP (+Vàng/XP)", "amber", 8.0)
+	donate_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	donate_b.custom_minimum_size = Vector2(210.0, 44.0)
+	donate_b.add_theme_font_size_override("font_size", 13)
+	clan_act_hb.add_child(donate_b)
 
 	# Toggleable Clan Info Banner
 	var info_banner: PanelContainer = PanelContainer.new()
@@ -1943,12 +2197,19 @@ func _open_clan_drawer() -> void:
 	refresh_clan_ui[0] = func() -> void:
 		var cst: Dictionary = Session.get_clan_state() if Session != null else cst_init
 		if bool(cst.get("canRequest", true)):
-			req_b.text = "Xin Thẻ\nBang Hội"
+			req_b.text = "Xin Thẻ Bang Hội"
 			req_b.configure("green")
 		else:
-			req_b.text = "CHỜ\n%s" % _format_hms(int(cst.get("cooldownRemainingSec", 0)))
+			req_b.text = "CHỜ %s" % _format_hms(int(cst.get("cooldownRemainingSec", 0)))
 			req_b.configure("silver")
 		req_b.queue_redraw()
+		if bool(cst.get("canDonate", true)):
+			donate_b.text = "🤝 QUYÊN GÓP (+Vàng/XP)"
+			donate_b.configure("amber")
+		else:
+			donate_b.text = "🤝 CHỜ %s" % _format_hms(int(cst.get("donateCooldownRemainingSec", 0)))
+			donate_b.configure("silver")
+		donate_b.queue_redraw()
 		for ch_f: Node in feed_vb.get_children():
 			ch_f.queue_free()
 		var entries: Array = cst.get("messages", []) as Array
@@ -1991,12 +2252,36 @@ func _open_clan_drawer() -> void:
 					AudioBus.play_archetype_sfx("quest_claim", 0.03, -3.0)
 				UiFx.spawn_shockwave_sparks(_fx_overlay, req_origin, Color("#4ADE80"), 18)
 				UiFx.spawn_currency_burst(_fx_overlay, req_origin, _header, 0, 0, 3)
+				if _header != null:
+					_header.refresh_from_session()
 				refresh_clan_ui[0].call()
 				return
 		if AudioBus != null:
 			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
 		UiFx.shake_control(req_b, 5.0, 0.20)
 		refresh_clan_ui[0].call()
+	)
+
+	donate_b.pressed.connect(func() -> void:
+		var don_origin: Vector2 = donate_b.global_position + donate_b.size * 0.5
+		if Session != null:
+			var don_res: Dictionary = Session.donate_clan_card()
+			if not don_res.is_empty():
+				if AudioBus != null:
+					AudioBus.play_archetype_sfx("quest_claim", 0.03, -3.0)
+				UiFx.spawn_shockwave_sparks(_fx_overlay, don_origin, Color("#FACC15"), 18)
+				UiFx.spawn_currency_burst(_fx_overlay, don_origin, _header, 6, 0, 2)
+				if _header != null:
+					_header.refresh_from_session()
+				refresh_clan_ui[0].call()
+				return
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
+		UiFx.shake_control(donate_b, 5.0, 0.20)
+		var rem_cd: int = int((Session.get_clan_state() if Session != null else {}).get("donateCooldownRemainingSec", 0))
+		donate_b.text = "🤝 CHỜ %s" % _format_hms(rem_cd)
+		donate_b.configure("silver")
+		donate_b.queue_redraw()
 	)
 
 	var submit_chat: Callable = func() -> void:
@@ -2224,15 +2509,16 @@ func _open_codex_modal() -> void:
 		["mage", "Pháp Sư · Thuật Sư", "%s Khuếch đại Sát thương Kỹ năng & giảm hồi chiêu. Nổ diện rộng xoá sổ đội hình địch." % _codex_tier_prefix("mage", "(2)/(4)/(6)")],
 		["support", "Hỗ Trợ · Dẫn Linh", "%s Hồi máu định kỳ & tạo Khiên năng lượng bảo kê chủ lực sống sót qua bão lửa." % _codex_tier_prefix("support", "(2)/(4)/(6)")],
 	]
-	var roles_meta_map: Dictionary = GameData.traits_roles if GameData != null else {}
+	var roles_meta_map: Dictionary = GameData.roles_by_id if GameData != null else {}
 	for rd: Array in role_descs:
 		var r_key: String = str(rd[0])
 		var r_meta: Dictionary = roles_meta_map.get(r_key, {}) as Dictionary
-		var r_col: Color = Color(str(r_meta.get("color", ""))) if str(r_meta.get("color", "")) != "" else CcIcons.role_color(r_key)
-		var r_title: String = str(r_meta.get("name", "")) if str(r_meta.get("name", "")) != "" else str(rd[1])
-		if str(r_meta.get("icon", "")) != "":
-			r_title = "%s %s" % [str(r_meta["icon"]), r_title]
-		var r_eff: String = str(r_meta.get("effect", "")) if str(r_meta.get("effect", "")) != "" else str(rd[2])
+		var r_hex: String = str(r_meta.get("colorHex", "")).strip_edges()
+		if r_hex == "" and r_meta.get("color", null) is String:
+			r_hex = str(r_meta["color"]).strip_edges()
+		var r_col: Color = Color(r_hex) if r_hex.begins_with("#") else CcIcons.role_color(r_key)
+		var r_title: String = _format_codex_trait_title(r_meta, str(rd[1]))
+		var r_eff: String = _format_codex_trait_summary(r_key, r_meta, str(rd[2]))
 		var rp: PanelContainer = PanelContainer.new()
 		rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		rp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), r_col, 2, 8, 8, 6))
@@ -2276,15 +2562,16 @@ func _open_codex_modal() -> void:
 		["frost", "Băng Thệ (Frost)", "%s Đòn đánh phủ sương làm chậm tốc độ di chuyển & đóng băng kẻ địch." % _codex_tier_prefix("frost", "(2)/(4)/(6)"), "#38BDF8"],
 		["storm", "Lôi Đình (Storm)", "%s Tích tụ điện quang tăng mạnh Tốc chạy, Tốc đánh & giật sét lan." % _codex_tier_prefix("storm", "(2)/(4)/(6)"), "#F97316"],
 	]
-	var origins_meta_map: Dictionary = GameData.traits_origins if GameData != null else {}
+	var origins_meta_map: Dictionary = GameData.origins_by_id if GameData != null else {}
 	for od: Array in orig_descs:
 		var o_key: String = str(od[0])
 		var o_meta: Dictionary = origins_meta_map.get(o_key, {}) as Dictionary
-		var o_col: Color = Color(str(o_meta.get("color", od[3])))
-		var o_title: String = str(o_meta.get("name", "")) if str(o_meta.get("name", "")) != "" else str(od[1])
-		if str(o_meta.get("icon", "")) != "":
-			o_title = "%s %s" % [str(o_meta["icon"]), o_title]
-		var o_eff: String = str(o_meta.get("effect", "")) if str(o_meta.get("effect", "")) != "" else str(od[2])
+		var o_hex: String = str(o_meta.get("colorHex", "")).strip_edges()
+		if o_hex == "" and o_meta.get("color", null) is String:
+			o_hex = str(o_meta["color"]).strip_edges()
+		var o_col: Color = Color(o_hex if o_hex.begins_with("#") else str(od[3]))
+		var o_title: String = _format_codex_trait_title(o_meta, str(od[1]))
+		var o_eff: String = _format_codex_trait_summary(o_key, o_meta, str(od[2]))
 		var op: PanelContainer = PanelContainer.new()
 		op.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		op.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), o_col, 2, 8, 8, 6))
@@ -2310,12 +2597,65 @@ func _open_codex_modal() -> void:
 		otvb.add_child(ob_l)
 
 
+static func _format_codex_trait_title(meta_d: Dictionary, fallback_title: String) -> String:
+	var t_name: String = str(meta_d.get("name", "")).strip_edges()
+	var t_title: String = str(meta_d.get("title", "")).strip_edges()
+	var chosen: String = fallback_title
+	if t_title != "" and t_name != "" and not t_title.contains(t_name):
+		chosen = "%s · %s" % [t_name, t_title]
+	elif t_title != "":
+		chosen = t_title
+	elif t_name != "":
+		chosen = t_name
+	var t_icon: String = str(meta_d.get("icon", "")).strip_edges()
+	if t_icon != "" and not chosen.begins_with(t_icon):
+		chosen = "%s %s" % [t_icon, chosen]
+	return chosen
+
+
+func _format_codex_trait_summary(tid: String, meta_d: Dictionary, fallback_desc: String) -> String:
+	var raw_sum: String = str(meta_d.get("summary", meta_d.get("effect", ""))).strip_edges()
+	if raw_sum == "":
+		return fallback_desc
+	var slash_tiers: String = _codex_tier_slash(tid)
+	if slash_tiers == "":
+		return raw_sum
+	if raw_sum.begins_with("Mốc ") and raw_sum.contains(":"):
+		var colon_idx: int = raw_sum.find(":")
+		return "Mốc %s:%s" % [slash_tiers, raw_sum.substr(colon_idx + 1)]
+	var paren_tiers: String = _codex_tier_prefix(tid, "")
+	if not raw_sum.contains(slash_tiers) and (paren_tiers == "" or not raw_sum.contains(paren_tiers)):
+		return "%s %s" % [paren_tiers if paren_tiers != "" else ("Mốc %s:" % slash_tiers), raw_sum]
+	return raw_sum
+
+
+func _codex_tier_slash(tid: String) -> String:
+	if GameData == null:
+		return ""
+	var gp: Dictionary = _gameplay_cfg()
+	var arena_var: Variant = gp.get("arena", {})
+	var arena_cfg: Dictionary = (arena_var as Dictionary) if arena_var is Dictionary else {}
+	var tiers_var: Variant = arena_cfg.get("tiers", {})
+	var tiers_map: Dictionary = (tiers_var as Dictionary) if tiers_var is Dictionary else {}
+	var arr_v: Variant = tiers_map.get(tid, null)
+	if arr_v is Array and not (arr_v as Array).is_empty():
+		var parts: PackedStringArray = PackedStringArray()
+		for item_v: Variant in (arr_v as Array):
+			if item_v is Dictionary:
+				parts.append(str(int((item_v as Dictionary).get("required", 2))))
+		if not parts.is_empty():
+			return "/".join(parts)
+	return ""
+
+
 func _codex_tier_prefix(tid: String, fallback: String) -> String:
 	if GameData == null:
 		return fallback
-	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
-	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
-	var tiers_map: Dictionary = arena_cfg.get("tiers", {}) as Dictionary
+	var gp: Dictionary = _gameplay_cfg()
+	var arena_var: Variant = gp.get("arena", {})
+	var arena_cfg: Dictionary = (arena_var as Dictionary) if arena_var is Dictionary else {}
+	var tiers_var: Variant = arena_cfg.get("tiers", {})
+	var tiers_map: Dictionary = (tiers_var as Dictionary) if tiers_var is Dictionary else {}
 	var arr_v: Variant = tiers_map.get(tid, null)
 	if arr_v is Array and not (arr_v as Array).is_empty():
 		var parts: PackedStringArray = PackedStringArray()
@@ -3121,7 +3461,12 @@ func _open_timed_chest_modal(slot_idx: int) -> void:
 	info_vb.add_child(preview_p)
 
 	var prev_lbl: Label = Label.new()
-	var open_rwd_p: Dictionary = (Session.get_chests_config().get("openReward", {}) as Dictionary) if Session != null else {}
+	var chests_cfg: Dictionary = Session.get_chests_config() if Session != null else {}
+	var tier_rwds_var: Variant = chests_cfg.get("tierRewards", {})
+	var tier_rwds: Dictionary = (tier_rwds_var as Dictionary) if tier_rwds_var is Dictionary else {}
+	var fb_open_var: Variant = chests_cfg.get("openReward", {})
+	var raw_tier_var: Variant = tier_rwds.get(tier_k, fb_open_var)
+	var open_rwd_p: Dictionary = (raw_tier_var as Dictionary) if raw_tier_var is Dictionary else ((fb_open_var as Dictionary) if fb_open_var is Dictionary else {})
 	prev_lbl.text = "Phần thưởng dự kiến:\n• +%d Vàng · +%d Ngọc · +%d XP\n• 3 Thẻ Tướng từ Bộ Bài Hiện Tại" % [
 		int(open_rwd_p.get("gold", 120)),
 		int(open_rwd_p.get("gems", 15)),

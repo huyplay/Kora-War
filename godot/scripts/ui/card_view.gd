@@ -37,6 +37,7 @@ var _affordable: bool = true
 var _affordable_initialized: bool = false
 var _selected_lift: bool = false
 var _rarity_tier: int = 1 # 1=Common, 2=Rare, 3=Epic, 4=Legendary
+var _showcase_foil: bool = false
 var _unlock_pop_tw: Tween = null
 var _swap_lift_tw: Tween = null
 
@@ -50,6 +51,11 @@ var _press_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.connect(_on_portrait_ready)
+
+
+func _exit_tree() -> void:
+	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
+		Portraits.portrait_ready.disconnect(_on_portrait_ready)
 
 
 func setup(
@@ -84,6 +90,7 @@ func setup(
 	_affordable = true
 	_affordable_initialized = false
 	_selected_lift = false
+	_showcase_foil = false
 
 	var display_name: String = card_id
 	var trait_col: Color = Color("#CBD5E1")
@@ -324,6 +331,13 @@ func set_battle_hand_mode(on: bool) -> void:
 	battle_hand_mode = on
 
 
+func set_showcase_foil(on: bool) -> void:
+	if _showcase_foil == on:
+		return
+	_showcase_foil = on
+	_apply_shine_state()
+
+
 func set_selected_lift(on: bool) -> void:
 	if _selected_lift == on:
 		return
@@ -496,7 +510,9 @@ func set_marker(kind: String) -> void:
 	elif kind.begins_with("count:"):
 		# Castle Crush Storm-Elemental 3D Copy Progress Bar with Protruding Upgrade Arrow!
 		var n_val: int = int(kind.substr(6))
-		var max_c: int = 1 if is_spell else 3
+		var gp_cfg: Dictionary = (GameData.call("gameplay") as Dictionary) if (GameData != null and GameData.has_method("gameplay")) else ((GameData.content.get("gameplay", {}) as Dictionary) if GameData != null else {})
+		var arena_cfg: Dictionary = gp_cfg.get("arena", {}) as Dictionary
+		var max_c: int = maxi(1, int(arena_cfg.get("spellCopies", 1)) if is_spell else int(arena_cfg.get("heroCopies", 3)))
 		var bar_ctrl: Control = Control.new()
 		bar_ctrl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		var name_h: float = 0.0 if _name_bg == null else (17.0 if is_mini else 24.0)
@@ -683,6 +699,11 @@ func _apply_shine_state() -> void:
 		shine_col.a = 0.44
 		holo_val = clampf(maxf(0.32, card_holo * 0.60), 0.0, 1.0)
 		spd_val = clampf(card_speed * 1.25, 0.45, 3.0)
+	elif _showcase_foil:
+		active = true
+		shine_col = Color(1.0, 0.95, 0.72, 0.48) if _rarity_tier >= 3 else Color(0.86, 0.95, 1.0, 0.42)
+		holo_val = maxf(0.54, card_holo)
+		spd_val = clampf(card_speed * 1.18, 0.38, 3.0)
 	elif _rarity_tier >= 4 and not is_mini:
 		active = true
 		shine_col = Color(1.0, 0.95, 0.72, 0.44)

@@ -1,6 +1,14 @@
 import type { ContentConfig } from '../data/content';
-import { metaOf, type BossPhaseDef, type RewardBundle } from '../data/meta';
+import { defaultArena, gameplayOf } from '../data/gameplay';
+import {
+  ORIGIN_IDS,
+  ROLE_IDS,
+  metaOf,
+  type BossPhaseDef,
+  type RewardBundle,
+} from '../data/meta';
 import type { RuleModuleStatus } from '../data/rule-modules';
+import { ORIGINS, ROLES } from '../data/traits';
 import { deckCardsEditor } from './deck-editor';
 import { ruleModulesManifest, selectField } from './gameplay-editor';
 import { esc, input, resetButton } from './html';
@@ -34,6 +42,43 @@ const QUEST_STATS: Record<string, string> = {
   sandboxTested: 'Thử nghiệm Sandbox (sandboxTested)',
 };
 
+export const QUEST_ICON_GROUPS: Record<string, string> = {
+  stat: 'Chỉ số chiến đấu (stat)',
+  role: 'Hệ / Vai trò (role)',
+  origin: 'Tộc / Nguyên tố (origin)',
+};
+
+export const QUEST_ICON_KEYS_BY_GROUP: Record<string, Record<string, string>> = {
+  stat: {
+    sword: '⚔ Kiếm chiến (sword)',
+    star: '★ Ngôi sao (star)',
+    heart: '♥ Sinh lực (heart)',
+    bow: '➶ Cung tên (bow)',
+    boot: '🥾 Giày tốc hành (boot)',
+    cooldown: '⏱ Đồng hồ hồi chiêu (cooldown)',
+  },
+  role: {
+    vanguard: '⚔ Tiên Phong (vanguard)',
+    ranger: '➶ Du Hiệp (ranger)',
+    mage: '✦ Thuật Sư (mage)',
+    guardian: '⬡ Hộ Vệ (guardian)',
+    support: '✧ Dẫn Linh (support)',
+  },
+  origin: {
+    dawn: '☀ Bình Minh (dawn)',
+    grove: '❧ Lâm Linh (grove)',
+    void: '◈ Hư Không (void)',
+    frost: '❄ Băng Thệ (frost)',
+    storm: 'ϟ Lôi Đình (storm)',
+  },
+};
+
+export const ALL_QUEST_ICON_KEYS: Record<string, string> = {
+  ...QUEST_ICON_KEYS_BY_GROUP.stat,
+  ...QUEST_ICON_KEYS_BY_GROUP.role,
+  ...QUEST_ICON_KEYS_BY_GROUP.origin,
+};
+
 const EVENT_ICON_KEYS: Record<string, string> = {
   silver: 'Rương Bạc (silver)',
   gold: 'Rương Vàng (gold)',
@@ -43,6 +88,29 @@ const EVENT_ICON_KEYS: Record<string, string> = {
   card_gold: 'Thẻ Vàng (card_gold)',
   card_epic: 'Thẻ Sử Thi (card_epic)',
 };
+
+/** Formats seconds into human-readable Vietnamese duration hint (e.g. `7200` -> `2h 00p`). */
+export function formatDurationHint(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  const total = Math.round(seconds);
+  if (total >= 3600) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const rem = total % 60;
+    const mm = String(m).padStart(2, '0');
+    return rem > 0 ? `${h}h ${mm}p ${rem}s` : `${h}h ${mm}p`;
+  }
+  if (total >= 60) {
+    const m = Math.floor(total / 60);
+    const rem = total % 60;
+    return rem > 0 ? `${m}p ${String(rem).padStart(2, '0')}s` : `${m}p`;
+  }
+  return `${total}s`;
+}
+
+function secondsInput(path: string, label: string, value: number, extra = '') {
+  return `<label>${esc(label)}<input data-path="${esc(path)}" type="number" value="${esc(value)}" step="any" ${extra}><small class="muted duration-hint" data-duration-for="${esc(path)}">≈ ${esc(formatDurationHint(value))}</small></label>`;
+}
 
 const check = (path: string, label: string, value: boolean) =>
   `<label class="checkbox"><input type="checkbox" data-bool="${esc(path)}" ${value ? 'checked' : ''}>${esc(label)}</label>`;
@@ -55,14 +123,19 @@ function phaseFields(prefix: string, phase: BossPhaseDef) {
   return `<div class="form-grid rules-grid">${input(`${prefix}.atHpRatio`, 'Ngưỡng HP kích hoạt (0–1)', phase.atHpRatio)}${selectField(`${prefix}.kind`, 'Loại phase', phase.kind, PHASE_KINDS)}${input(`${prefix}.label`, 'Nhãn hiển thị', phase.label, 'text')}</div>`;
 }
 
-/** Renders the full Meta & Campaign studio editor for `content.meta`. */
+/** Renders the full Meta & Campaign studio editor for `content.meta` (v5). */
 export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): string {
   const m = metaOf(c);
+  const g = gameplayOf(c);
+  const starsCfg = g.arena?.stars ?? defaultArena().stars;
+  const heroById = new Map(c.heroes.map((h) => [h.id, h]));
   const heroOptions = Object.fromEntries(c.heroes.map((h) => [h.id, `${h.name} (${h.id})`]));
+  const nm = m.campaign.nightmare;
 
-  return `<article class="panel gameplay-intro"><div class="section-title"><div><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2></div>${resetButton('meta')}</div><p>Chỉnh toàn bộ hồ sơ khởi đầu, cấp Thành chính, bậc xếp hạng, BXH bot, hướng dẫn tân thủ, phần thưởng trận đấu, rương báu, kho tinh hoa, bang hội, sự kiện tuần, bản tin, lò rèn, bộ bài mẫu, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-starter">Hồ sơ khởi đầu</a><a href="#meta-castle">Thành chính</a><a href="#meta-ranks">Xếp hạng</a><a href="#meta-leaderboard">AI & BXH</a><a href="#meta-tutorial">Hướng dẫn</a><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-vault">Kho Tinh Hoa</a><a href="#meta-clan">Bang hội</a><a href="#meta-events">Sự kiện</a><a href="#meta-news">Bản tin</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
+  return `<article class="panel gameplay-intro"><div class="section-title"><div><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2></div>${resetButton('meta')}</div><p>Chỉnh toàn bộ hồ sơ khởi đầu, cấp Thành chính, bậc xếp hạng, BXH bot, hướng dẫn tân thủ, phần thưởng trận đấu, rương báu, kho tinh hoa, bang hội, sự kiện tuần, bản tin, lò rèn, bộ bài mẫu, bộ bài Arena mặc định, 5 Tộc & 5 Hệ, văn bản UI/Mulligan, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-starter">Hồ sơ khởi đầu</a><a href="#meta-castle">Thành chính</a><a href="#meta-ranks">Xếp hạng</a><a href="#meta-leaderboard">AI & BXH</a><a href="#meta-tutorial">Hướng dẫn</a><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-vault">Kho Tinh Hoa</a><a href="#meta-clan">Bang hội</a><a href="#meta-events">Sự kiện</a><a href="#meta-news">Bản tin</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-arena-decks">Deck Arena</a><a href="#meta-traits">5 Tộc & 5 Hệ</a><a href="#meta-copy">Văn bản UI</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
   ${ruleModulesManifest(modules)}
-  <article class="panel" id="meta-starter"><h3>Hồ sơ khởi đầu người chơi mới</h3>
+  <article class="panel" id="meta-starter">
+    <div class="section-title"><h3>Hồ sơ khởi đầu người chơi mới</h3>${resetButton('meta:starter', '↺ Mặc định hồ sơ')}</div>
     <p class="muted">Tài nguyên và điểm xếp hạng mặc định khi khởi tạo hồ sơ người chơi mới.</p>
     <div class="form-grid rules-grid">
       ${input('meta.starterProfile.gold', 'Vàng khởi đầu (gold)', m.starterProfile.gold)}
@@ -120,12 +193,12 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
   </article>
   <article class="panel" id="meta-chests"><div class="section-title"><h3>Rương báu & tăng tốc mở khoá</h3>${resetButton('meta:chests', '↺ Mặc định rương')}</div>
     <div class="form-grid rules-grid">
-      ${[0, 1, 2].map((i) => input(`meta.chests.initialUnlockSeconds.${i}`, `Mở khoá ban đầu Ô ${i + 1} (s)`, m.chests.initialUnlockSeconds[i])).join('')}
-      ${[0, 1, 2].map((i) => input(`meta.chests.resetUnlockSeconds.${i}`, `Mở khoá reset Ô ${i + 1} (s)`, m.chests.resetUnlockSeconds[i])).join('')}
+      ${[0, 1, 2].map((i) => secondsInput(`meta.chests.initialUnlockSeconds.${i}`, `Mở khoá ban đầu Ô ${i + 1} (s)`, m.chests.initialUnlockSeconds[i])).join('')}
+      ${[0, 1, 2].map((i) => secondsInput(`meta.chests.resetUnlockSeconds.${i}`, `Mở khoá reset Ô ${i + 1} (s)`, m.chests.resetUnlockSeconds[i])).join('')}
       ${input('meta.chests.readyOpenGems', 'Gem mở rương sẵn sàng', m.chests.readyOpenGems)}
       ${input('meta.chests.victoryCrowns', 'Số vương miện mở Rương Thắng', m.chests.victoryCrowns, 'number', 'min="1" max="50"')}
       ${[0, 1, 2].map((i) => input(`meta.chests.cardBonusCopies.${i}`, `Bản sao thưởng Ô thẻ ${i + 1}`, m.chests.cardBonusCopies[i], 'number', 'min="1" max="100"')).join('')}
-      ${input('meta.chests.speedup.secondsPerGem', 'Giây giảm mỗi Gem', m.chests.speedup.secondsPerGem)}
+      ${secondsInput('meta.chests.speedup.secondsPerGem', 'Giây giảm mỗi Gem', m.chests.speedup.secondsPerGem)}
       ${input('meta.chests.speedup.minGems', 'Gem tăng tốc tối thiểu', m.chests.speedup.minGems)}
       ${input('meta.chests.speedup.maxGems', 'Gem tăng tốc tối đa', m.chests.speedup.maxGems)}
     </div>
@@ -174,7 +247,7 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
       ${input('meta.clan.memberCount', 'Số thành viên hiện tại', m.clan.memberCount, 'number', 'min="1" max="100"')}
       ${input('meta.clan.maxMembers', 'Thành viên tối đa', m.clan.maxMembers, 'number', 'min="1" max="100"')}
       ${input('meta.clan.minRankPoints', 'Điểm xếp hạng tối thiểu', m.clan.minRankPoints)}
-      ${input('meta.clan.requestCooldownSec', 'Hồi xin thẻ (s)', m.clan.requestCooldownSec, 'number', 'min="60" max="86400"')}
+      ${secondsInput('meta.clan.requestCooldownSec', 'Hồi xin thẻ (s)', m.clan.requestCooldownSec, 'min="60" max="86400"')}
       ${input('meta.clan.requestCardCopies', 'Số mảnh mỗi lần xin', m.clan.requestCardCopies, 'number', 'min="1" max="50"')}
       ${input('meta.clan.requestXpBonus', 'XP thưởng khi xin thẻ', m.clan.requestXpBonus)}
       ${input('meta.clan.donateGoldReward', 'Vàng thưởng khi hiến tặng', m.clan.donateGoldReward)}
@@ -212,14 +285,15 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
       .join('')}
   </article>
   <article class="panel" id="meta-news">
-    <div class="section-title"><h3>Bản tin cập nhật (${m.news.length} / 12)</h3><button type="button" data-meta-news-add ${m.news.length >= 12 ? 'disabled' : ''}>+ Thêm bản tin</button></div>
+    <div class="section-title"><h3>Bản tin cập nhật (${m.news.length} / 12)</h3><div class="effect-actions">${resetButton('meta:news', '↺ Mặc định bản tin')}<button type="button" data-meta-news-add ${m.news.length >= 12 ? 'disabled' : ''}>+ Thêm bản tin</button></div></div>
     ${m.news
       .map(
         (item, i) => `<div class="effect-editor"><div class="section-title"><strong>Tin ${i + 1} · ${esc(item.title)}</strong><button type="button" data-meta-news-remove="${i}" ${m.news.length <= 1 ? 'disabled' : ''}>Xoá</button></div>${input(`meta.news.${i}.title`, 'Tiêu đề', item.title, 'text')}<label>Nội dung<textarea data-path="meta.news.${i}.body" rows="2">${esc(item.body)}</textarea></label></div>`,
       )
       .join('')}
   </article>
-  <article class="panel" id="meta-forge"><h3>Lò rèn (Forge)</h3>
+  <article class="panel" id="meta-forge">
+    <div class="section-title"><h3>Lò rèn (Forge)</h3>${resetButton('meta:forge', '↺ Mặc định lò rèn')}</div>
     <div class="form-grid rules-grid">
       ${input('meta.forge.maxLevel', 'Cấp thẻ tối đa', m.forge.maxLevel)}
       ${input('meta.forge.levelStatGrowth', 'Tăng chỉ số mỗi cấp', m.forge.levelStatGrowth)}
@@ -236,7 +310,7 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
       .join('')}
   </article>
   <article class="panel" id="meta-presets">
-    <div class="section-title"><h3>Bộ bài mẫu (Deck Presets)</h3><button type="button" data-meta-preset-add ${m.deckPresets.length >= 10 ? 'disabled' : ''}>+ Thêm bộ bài mẫu</button></div>
+    <div class="section-title"><h3>Bộ bài mẫu (Deck Presets)</h3><div class="effect-actions">${resetButton('meta:presets', '↺ Mặc định bộ bài mẫu')}<button type="button" data-meta-preset-add ${m.deckPresets.length >= 10 ? 'disabled' : ''}>+ Thêm bộ bài mẫu</button></div></div>
     ${m.deckPresets
       .map(
         (preset, i) => `<details class="config-card" open>
@@ -253,11 +327,79 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
       )
       .join('')}
   </article>
+  <article class="panel" id="meta-arena-decks">
+    <div class="section-title">
+      <div><h3>Bộ Bài Arena Mặc Định — Người Chơi & AI</h3><p class="muted">Hai bộ bài 14 lá mặc định khi khởi tạo hồ sơ mới hoặc khi đối đầu AI trong Đấu Trường Arena (tối đa 3 bản sao tướng, 1 bản sao phép).</p></div>
+      ${resetButton('meta:arenaDecks', '↺ Mặc định Deck Arena')}
+    </div>
+    <div class="columns">
+      ${deckCardsEditor('meta.arenaDecks.defaultPlayerDeck', 'Deck Arena mặc định — Người chơi (defaultPlayerDeck)', m.arenaDecks.defaultPlayerDeck, c, true)}
+      ${deckCardsEditor('meta.arenaDecks.defaultEnemyDeck', 'Deck Arena mặc định — AI / Kẻ địch (defaultEnemyDeck)', m.arenaDecks.defaultEnemyDeck, c, true)}
+    </div>
+  </article>
+  <article class="panel" id="meta-traits">
+    <div class="section-title">
+      <div><h3>5 Tộc & 5 Hệ (Tên, Danh hiệu, Mô tả & Màu sắc)</h3><p class="muted">Hiển thị đồng bộ trên Tooltip thẻ bài, Sảnh Bộ Sưu Tập, Lò Rèn, Cấm Chọn và HUD Liên kết Tộc/Hệ trong Godot.</p></div>
+      ${resetButton('meta:traits', '↺ Mặc định Tộc/Hệ')}
+    </div>
+    <h4>5 Tộc Nguyên Tố (Origins)</h4>
+    <div class="trait-edit-grid">
+      ${ORIGIN_IDS.map((oid) => {
+        const td = m.traits.origins[oid];
+        return `<div class="effect-editor">
+          <div class="section-title"><strong><span style="color:${esc(td.color)}">${esc(ORIGINS[oid].icon)}</span> ${esc(td.name)}</strong><code>${esc(oid)}</code></div>
+          <div class="form-grid">
+            ${input(`meta.traits.origins.${oid}.name`, 'Tên Tộc (tối đa 32 ký tự)', td.name, 'text', 'maxlength="32"')}
+            ${input(`meta.traits.origins.${oid}.title`, 'Danh hiệu (tối đa 48 ký tự)', td.title, 'text', 'maxlength="48"')}
+            ${input(`meta.traits.origins.${oid}.color`, 'Màu nhận diện (#RRGGBB)', td.color, 'color')}
+            ${input(`meta.traits.origins.${oid}.summary`, 'Tóm tắt hiệu ứng (tối đa 160 ký tự)', td.summary, 'text', 'maxlength="160"')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    <h4>5 Hệ Vai Trò Chiến Đấu (Roles)</h4>
+    <div class="trait-edit-grid">
+      ${ROLE_IDS.map((rid) => {
+        const td = m.traits.roles[rid];
+        return `<div class="effect-editor">
+          <div class="section-title"><strong><span style="color:${esc(td.color)}">${esc(ROLES[rid].icon)}</span> ${esc(td.name)}</strong><code>${esc(rid)}</code></div>
+          <div class="form-grid">
+            ${input(`meta.traits.roles.${rid}.name`, 'Tên Hệ (tối đa 32 ký tự)', td.name, 'text', 'maxlength="32"')}
+            ${input(`meta.traits.roles.${rid}.title`, 'Danh hiệu (tối đa 48 ký tự)', td.title, 'text', 'maxlength="48"')}
+            ${input(`meta.traits.roles.${rid}.color`, 'Màu nhận diện (#RRGGBB)', td.color, 'color')}
+            ${input(`meta.traits.roles.${rid}.summary`, 'Tóm tắt hiệu ứng (tối đa 160 ký tự)', td.summary, 'text', 'maxlength="160"')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </article>
+  <article class="panel" id="meta-copy">
+    <div class="section-title">
+      <div><h3>Văn Bản Giao Diện, Mulligan & Băng Rôn Trận Đấu</h3><p class="muted">Tên chiến tướng mặc định, lời dẫn màn đổi bài khởi đầu trận và băng rôn thông báo cao trào trong trận.</p></div>
+      ${resetButton('meta:copy', '↺ Mặc định văn bản')}
+    </div>
+    <div class="form-grid rules-grid">
+      ${input('meta.copy.playerDefaultName', 'Tên người chơi mặc định (≤24)', m.copy.playerDefaultName, 'text', 'maxlength="24"')}
+      ${input('meta.copy.mulliganTitle', 'Tiêu đề màn Mulligan (≤48)', m.copy.mulliganTitle, 'text', 'maxlength="48"')}
+      ${input('meta.copy.mulliganBanner', 'Băng rôn Mulligan (≤64)', m.copy.mulliganBanner, 'text', 'maxlength="64"')}
+      ${input('meta.copy.mulliganReadyCta', 'Nút Xuất Trận (≤36)', m.copy.mulliganReadyCta, 'text', 'maxlength="36"')}
+      ${input('meta.copy.doubleManaBanner', 'Băng rôn Mana ×2 (≤48)', m.copy.doubleManaBanner, 'text', 'maxlength="48"')}
+      ${input('meta.copy.overtimeBanner', 'Băng rôn Quá Tải Lõi (≤64)', m.copy.overtimeBanner, 'text', 'maxlength="64"')}
+    </div>
+    ${input('meta.copy.mulliganHint', 'Gợi ý thao tác màn Mulligan (≤120)', m.copy.mulliganHint, 'text', 'maxlength="120"')}
+  </article>
   <article class="panel" id="meta-quests">
-    <div class="section-title"><h3>Nhiệm vụ & Thành tựu (${m.quests.length})</h3><button type="button" data-meta-quest-add ${m.quests.length >= 50 ? 'disabled' : ''}>+ Thêm nhiệm vụ</button></div>
+    <div class="section-title"><h3>Nhiệm vụ & Thành tựu (${m.quests.length})</h3><div class="effect-actions">${resetButton('meta:quests', '↺ Mặc định nhiệm vụ')}<button type="button" data-meta-quest-add ${m.quests.length >= 50 ? 'disabled' : ''}>+ Thêm nhiệm vụ</button></div></div>
     ${m.quests
-      .map(
-        (q, i) => `<details class="config-card">
+      .map((q, i) => {
+        const groupOptions = Object.hasOwn(QUEST_ICON_GROUPS, q.iconGroup)
+          ? QUEST_ICON_GROUPS
+          : { ...QUEST_ICON_GROUPS, [q.iconGroup]: `${q.iconGroup} (tùy chỉnh)` };
+        const baseKeys = QUEST_ICON_KEYS_BY_GROUP[q.iconGroup] ?? ALL_QUEST_ICON_KEYS;
+        const keyOptions = Object.hasOwn(baseKeys, q.iconKey)
+          ? baseKeys
+          : { ...baseKeys, [q.iconKey]: `${q.iconKey} (tùy chỉnh)` };
+        return `<details class="config-card">
           <summary>${esc(q.title)} · <code>${esc(q.id)}</code> · ${esc(q.category)} (${q.target})</summary>
           <div class="form-grid rules-grid">
             ${input(`meta.quests.${i}.id`, 'ID nhiệm vụ', q.id, 'text')}
@@ -266,22 +408,73 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
             ${input(`meta.quests.${i}.title`, 'Tiêu đề', q.title, 'text')}
             ${input(`meta.quests.${i}.desc`, 'Mô tả', q.desc, 'text')}
             ${input(`meta.quests.${i}.target`, 'Mục tiêu', q.target)}
-            ${input(`meta.quests.${i}.iconGroup`, 'Nhóm icon', q.iconGroup, 'text')}
-            ${input(`meta.quests.${i}.iconKey`, 'Mã icon', q.iconKey, 'text')}
+            ${selectField(`meta.quests.${i}.iconGroup`, 'Nhóm icon Godot', q.iconGroup, groupOptions)}
+            ${selectField(`meta.quests.${i}.iconKey`, 'Mã icon Godot', q.iconKey, keyOptions)}
             ${rewardsGrid(`meta.quests.${i}`, q)}
           </div>
           <div class="inline-actions"><button type="button" data-meta-quest-remove="${i}" ${m.quests.length <= 1 ? 'disabled' : ''}>Xoá nhiệm vụ</button></div>
-        </details>`,
-      )
+        </details>`;
+      })
       .join('')}
   </article>
   <article class="panel" id="meta-campaign"><div class="section-title"><h3>Chiến dịch · 10 ải cố định</h3>${resetButton('meta:campaign', '↺ Mặc định chiến dịch')}</div>
     <div class="meta-banner"><strong>Lưu ý:</strong> 10 ải gắn cố định với bản đồ 10 node trong client Godot, nên chỉnh sửa tại chỗ không thêm/xoá ải.</div>
+    <div class="form-grid">
+      ${input('meta.campaign.chapterTitles.0', 'Tiêu đề Chương 1 (Ải 1–5, ≤60)', m.campaign.chapterTitles[0], 'text', 'maxlength="60"')}
+      ${input('meta.campaign.chapterTitles.1', 'Tiêu đề Chương 2 (Ải 6–10, ≤60)', m.campaign.chapterTitles[1], 'text', 'maxlength="60"')}
+    </div>
     <div class="form-grid rules-grid">
       ${input('meta.campaign.starThresholds.0', 'Ngưỡng 2★ (tỷ lệ máu lõi còn lại)', m.campaign.starThresholds[0])}
       ${input('meta.campaign.starThresholds.1', 'Ngưỡng 3★ (tỷ lệ máu lõi còn lại)', m.campaign.starThresholds[1])}
       ${input('meta.campaign.repeatRewardRatio', 'Tỷ lệ thưởng khi đánh lại (0–1)', m.campaign.repeatRewardRatio)}
     </div>
+    <details class="config-card" id="campaign-power-summary" open>
+      <summary>📈 Tổng Quan Sức Mạnh Boss & Phần Thưởng Ải 1–10 (Thường vs Ác Mộng)</summary>
+      <div class="module-table-scroll">
+        <table class="campaign-summary-table">
+          <thead>
+            <tr>
+              <th>Ải</th>
+              <th>Boss</th>
+              <th>Thường (HP× / ATK×)</th>
+              <th>Ác Mộng (HP× / ATK×)</th>
+              <th>Thưởng Thường</th>
+              <th>Thưởng Ác Mộng</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${m.campaign.stages
+              .map((s) => {
+                const bh = heroById.get(s.bossHero);
+                const normStarHp = starsCfg.health[Math.max(0, Math.min(2, s.bossStar - 1))] ?? 1;
+                const normStarAtk = starsCfg.attack[Math.max(0, Math.min(2, s.bossStar - 1))] ?? 1;
+                const nmStarHp = starsCfg.health[Math.max(0, Math.min(2, nm.bossStar - 1))] ?? 1;
+                const nmStarAtk = starsCfg.attack[Math.max(0, Math.min(2, nm.bossStar - 1))] ?? 1;
+                const nmHpMult = s.bossHpMult * nm.bossHpMult;
+                const nmAtkMult = s.bossAtkMult * nm.bossAtkMult;
+                const normStatsNote = bh
+                  ? `≈ ${Math.round(bh.hp * normStarHp * s.bossHpMult)} HP / ${Math.round(bh.attack * normStarAtk * s.bossAtkMult)} ATK`
+                  : '';
+                const nmStatsNote = bh
+                  ? `≈ ${Math.round(bh.hp * nmStarHp * nmHpMult)} HP / ${Math.round(bh.attack * nmStarAtk * nmAtkMult)} ATK`
+                  : '';
+                const nmGold = Math.round(s.rewards.gold * nm.rewardMult.gold);
+                const nmGems = Math.round(s.rewards.gems * nm.rewardMult.gems);
+                const nmXp = Math.round(s.rewards.xp * nm.rewardMult.xp);
+                return `<tr>
+                  <td><b>Ải ${s.index + 1} · ${esc(s.name)}</b><small>${esc(s.id)}${s.isMajorBoss ? ' · 👑 Major Boss' : ''}</small></td>
+                  <td><b>${esc(s.bossName)}</b><small>${esc(bh?.name ?? s.bossHero)}</small></td>
+                  <td><b>${s.bossStar}★ · ×${s.bossHpMult.toFixed(2)} HP / ×${s.bossAtkMult.toFixed(2)} ATK</b>${normStatsNote ? `<small>${esc(normStatsNote)}</small>` : ''}</td>
+                  <td><b class="nm-power">${nm.bossStar}★ · ×${nmHpMult.toFixed(2)} HP / ×${nmAtkMult.toFixed(2)} ATK</b>${nmStatsNote ? `<small>${esc(nmStatsNote)}</small>` : ''}</td>
+                  <td>${s.rewards.gold} Vàng · ${s.rewards.gems} Gem · ${s.rewards.xp} XP</td>
+                  <td><b>${nmGold} Vàng · ${nmGems} Gem · ${nmXp} XP</b></td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </details>
     ${m.campaign.stages
       .map(
         (s, i) => `<details class="config-card">

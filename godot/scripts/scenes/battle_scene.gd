@@ -99,6 +99,11 @@ func _on_content_reloaded(_revision: int = -1) -> void:
 	_setup_environment()
 	if camera_rig != null:
 		camera_rig.apply_config()
+	if arena != null:
+		arena.apply_config()
+	HeroModel.refresh_shared_materials()
+	if hud != null and hud.has_method("refresh_from_config"):
+		hud.call("refresh_from_config")
 
 
 func _setup_environment() -> void:
@@ -350,6 +355,7 @@ func _apply_qa_spell_preview_at(uid: int, target_world: Vector3) -> void:
 			res.get("color", Color("#38BDF8")) as Color,
 			bool(res.get("valid", false)),
 			res.get("targets", []) as Array,
+			str(res.get("spell_id", "")),
 		)
 	if hud != null and hud.has_method("qa_show_spell_preview_summary") and camera_rig != null and camera_rig.cam != null:
 		hud.call("qa_show_spell_preview_summary", res, camera_rig.cam.unproject_position(target_world + Vector3(0.0, 3.1, 0.0)))
@@ -464,6 +470,9 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 	if sim == null:
 		return
 
+	if scen != "battle-x2":
+		sim.ai_enabled = false
+
 	if scen == "battle-spells":
 		for _st: int in range(60):
 			if sim.phase != "playing":
@@ -473,27 +482,31 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller._consume_events()
 			controller._sync_spell_zones()
 		# Enemy targets across all 3 lanes including lane-1 tower vicinity (x=9.0)
-		controller.sandbox_spawn_hero(1, "solan", 2, 0, 1.8)
-		controller.sandbox_spawn_hero(1, "lyra", 1, 0, 3.0)
-		controller.sandbox_spawn_hero(1, "brann", 2, 1, 6.8)
-		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 7.6)
-		controller.sandbox_spawn_hero(1, "kael", 2, 2, 1.5)
-		controller.sandbox_spawn_hero(1, "seren", 2, 2, 2.6)
+		controller.sandbox_spawn_hero(1, "solan", 2, 0, 2.3)
+		controller.sandbox_spawn_hero(1, "lyra", 2, 0, 3.2)
+		controller.sandbox_spawn_hero(1, "brann", 2, 1, 8.2)
+		controller.sandbox_spawn_hero(1, "kael", 2, 1, 8.9)
+		controller.sandbox_spawn_hero(1, "kael", 2, 2, 1.9)
+		controller.sandbox_spawn_hero(1, "seren", 2, 2, 2.8)
 		# Ally frontliners
-		controller.sandbox_spawn_hero(0, "solan", 2, 0, -1.2)
-		controller.sandbox_spawn_hero(0, "ezran", 2, 2, -1.5)
+		controller.sandbox_spawn_hero(0, "solan", 2, 0, 0.0)
+		controller.sandbox_spawn_hero(0, "bjorn", 2, 1, 5.4)
+		controller.sandbox_spawn_hero(0, "ezran", 2, 2, -1.6)
+		for u_sp0: Dictionary in sim.units:
+			u_sp0["skillCd"] = 99.0
 		# Cast Fire (lane 0), Lightning (lane 1 overlapping enemy tower at x=9.0), Ice (lane 2)
 		controller.sandbox_cast_spell(0, "fire", 0, 2.2)
 		controller.sandbox_cast_spell(0, "lightning", 1, 8.0)
 		controller.sandbox_cast_spell(0, "ice", 2, 2.0)
-		# Step 14 ticks (0.70s): past ice (0.40s), lightning (0.65s), and right on fire impact (0.70s)
-		for _sp_t: int in range(14):
+		# Step 15 ticks (0.75s): past ice (0.40s), lightning (0.65s), and fire activation (0.70s)
+		for _sp_t: int in range(15):
 			if sim.phase != "playing":
 				break
 			sim.step()
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
+		battle_paused = true
 		controller.sync_views(1.0)
 	elif scen == "battle-spells-support":
 		for _st2: int in range(40):
@@ -503,19 +516,22 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
-		var u1: int = controller.sandbox_spawn_hero(0, "solan", 3, 1, -2.2)
-		var u2: int = controller.sandbox_spawn_hero(0, "seren", 3, 1, -3.4)
-		var u3: int = controller.sandbox_spawn_hero(0, "brann", 3, 1, -1.0)
-		controller.sandbox_spawn_hero(1, "nyx", 2, 1, 2.5)
-		controller.sandbox_spawn_hero(1, "vesper", 2, 0, 2.0)
+		# Lane 0: allied frontline cluster for Shield Bastion (x = -2.4)
+		controller.sandbox_spawn_hero(0, "solan", 3, 0, -2.1)
+		controller.sandbox_spawn_hero(0, "kael", 3, 0, -3.1)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 0, 2.4)
+		# Lane 2: wounded allies for Heal Sanctuary (x = -2.0)
+		var h1: int = controller.sandbox_spawn_hero(0, "brann", 3, 2, -1.6)
+		var h2: int = controller.sandbox_spawn_hero(0, "seren", 3, 2, -2.8)
+		var h3: int = controller.sandbox_spawn_hero(0, "mira", 2, 2, -2.2)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 2, 2.8)
 		for u_s: Dictionary in sim.units:
+			u_s["skillCd"] = 99.0
 			var uid_s: int = int(u_s.get("id", -1))
-			if uid_s == u1 or uid_s == u2 or uid_s == u3:
-				u_s["hp"] = float(u_s.get("maxHp", 100.0)) * 0.55
-			if uid_s == u1 or uid_s == u3:
-				u_s["skillCd"] = 0.05
-		controller.sandbox_cast_spell(0, "heal", 1, -2.2)
-		controller.sandbox_cast_spell(0, "shield", 1, -2.2)
+			if uid_s == h1 or uid_s == h2 or uid_s == h3:
+				u_s["hp"] = float(u_s.get("maxHp", 100.0)) * 0.48
+		controller.sandbox_cast_spell(0, "shield", 0, -2.4)
+		controller.sandbox_cast_spell(0, "heal", 2, -2.0)
 		# Step 7 ticks (0.35s): past shield (0.25s) and heal (0.30s)
 		for _sp_t2: int in range(7):
 			if sim.phase != "playing":
@@ -524,6 +540,7 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
+		battle_paused = true
 		controller.sync_views(1.0)
 	elif scen == "battle-spells-tactical":
 		for _st_t: int in range(40):
@@ -533,16 +550,18 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
-		# Lane 0 (wind): sweeping crescent wall; Lane 1 (haste): forward chevrons; Lane 2 (weaken): crossed curse chains
+		# Lane 0 (wind): emerald tornado; Lane 1 (haste): 3 speed-gate arches; Lane 2 (weaken): abyssal totem & chains
 		controller.sandbox_spawn_hero(0, "solan", 2, 0, -1.8)
-		controller.sandbox_spawn_hero(1, "nyx", 2, 0, 1.4)
-		controller.sandbox_spawn_hero(1, "lyra", 1, 0, 2.5)
-		controller.sandbox_spawn_hero(0, "ezran", 2, 1, -3.2)
-		controller.sandbox_spawn_hero(0, "kira", 2, 1, -2.0)
-		controller.sandbox_spawn_hero(1, "brann", 2, 1, 3.0)
+		controller.sandbox_spawn_hero(1, "nyx", 2, 0, 1.8)
+		controller.sandbox_spawn_hero(1, "lyra", 2, 0, 2.8)
+		controller.sandbox_spawn_hero(0, "ezran", 2, 1, -3.6)
+		controller.sandbox_spawn_hero(0, "kira", 2, 1, -2.5)
+		controller.sandbox_spawn_hero(1, "brann", 2, 1, 3.2)
 		controller.sandbox_spawn_hero(0, "kael", 2, 2, -1.6)
-		controller.sandbox_spawn_hero(1, "brann", 2, 2, 2.0)
-		controller.sandbox_spawn_hero(1, "vesper", 2, 2, 3.1)
+		controller.sandbox_spawn_hero(1, "brann", 2, 2, 2.4)
+		controller.sandbox_spawn_hero(1, "vesper", 2, 2, 3.4)
+		for u_tac: Dictionary in sim.units:
+			u_tac["skillCd"] = 99.0
 		# Cast weaken first (0.40s warning), step 3 ticks (0.15s), then cast wind & haste (0.25s warning)
 		# and step 6 ticks (0.30s) so all 3 spells activate right around peak impact!
 		controller.sandbox_cast_spell(0, "weaken", 2, 2.4)
@@ -562,6 +581,7 @@ func _setup_qa_v14_showcase(scen: String) -> void:
 			controller.track_tick_telemetry()
 			controller._consume_events()
 			controller._sync_spell_zones()
+		battle_paused = true
 		controller.sync_views(1.0)
 	elif scen == "battle-spell-preview":
 		for _st3: int in range(40):

@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { GameDatabase } from '../server/database';
 import { createGameServer } from '../server/http';
+import { DEFAULT_ARENA_DECK, ENEMY_ARENA_DECK } from '../src/data/card-decks';
 import { defaultContent, upgradeContent, validateContent, type ContentConfig } from '../src/data/content';
 import { buildGodotContentPayload } from '../src/data/godot-export';
+import { normalizeMeta, ORIGIN_IDS, ROLE_IDS } from '../src/data/meta';
 import { migrateRuleModule, RULE_MODULES } from '../src/data/rule-modules';
 
 test('meta config validation enforces 10 stages, valid arena decks, quests, bossHero, phases, and daily modifier IDs', () => {
@@ -117,6 +119,76 @@ test('meta config validation enforces 10 stages, valid arena decks, quests, boss
     (c) => {
       (c.meta!.tutorial.steps as string[]).pop();
     },
+    (c) => {
+      c.meta!.arenaDecks.defaultPlayerDeck = ['solan'];
+    },
+    (c) => {
+      c.meta!.arenaDecks.defaultEnemyDeck = [
+        'nyx',
+        'nyx',
+        'nyx',
+        'nyx',
+        ...c.meta!.arenaDecks.defaultEnemyDeck.slice(4),
+      ];
+    },
+    (c) => {
+      c.meta!.arenaDecks.defaultPlayerDeck = [
+        ...c.meta!.arenaDecks.defaultPlayerDeck.slice(0, 12),
+        'wind',
+        'wind',
+      ];
+    },
+    (c) => {
+      c.meta!.traits.origins.dawn.name = '';
+    },
+    (c) => {
+      c.meta!.traits.origins.dawn.name = 'x'.repeat(33);
+    },
+    (c) => {
+      c.meta!.traits.origins.void.title = 'x'.repeat(49);
+    },
+    (c) => {
+      c.meta!.traits.origins.frost.summary = 'x'.repeat(161);
+    },
+    (c) => {
+      c.meta!.traits.origins.storm.color = 'yellow';
+    },
+    (c) => {
+      c.meta!.traits.roles.vanguard.color = '#12345';
+    },
+    (c) => {
+      delete (c.meta!.traits.roles as Record<string, unknown>).support;
+    },
+    (c) => {
+      c.meta!.campaign.chapterTitles = ['CHƯƠNG 1'] as unknown as [string, string];
+    },
+    (c) => {
+      c.meta!.campaign.chapterTitles[0] = '   ';
+    },
+    (c) => {
+      c.meta!.campaign.chapterTitles[1] = 'X'.repeat(61);
+    },
+    (c) => {
+      c.meta!.copy.playerDefaultName = 'X'.repeat(25);
+    },
+    (c) => {
+      c.meta!.copy.mulliganTitle = '';
+    },
+    (c) => {
+      c.meta!.copy.mulliganBanner = 'X'.repeat(65);
+    },
+    (c) => {
+      c.meta!.copy.mulliganHint = 'X'.repeat(121);
+    },
+    (c) => {
+      c.meta!.copy.mulliganReadyCta = 'X'.repeat(37);
+    },
+    (c) => {
+      c.meta!.copy.doubleManaBanner = 'X'.repeat(49);
+    },
+    (c) => {
+      c.meta!.copy.overtimeBanner = 'X'.repeat(65);
+    },
   ];
 
   for (const mutate of mutations) {
@@ -176,7 +248,7 @@ test('SQLite startup non-destructively migrates existing DB missing meta module 
   assert.deepEqual(packet.content.meta, defaultContent().meta);
 });
 
-test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v17/v18/v20 defaults', (t) => {
+test('meta v1/v2/v3/v4 -> v5 migrations preserve custom fields while backfilling v17..v21 defaults', (t) => {
   const v16Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
   delete v16Meta.starterProfile;
   delete v16Meta.castleLevel;
@@ -188,6 +260,10 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   delete v16Meta.aiOpponentName;
   delete v16Meta.leaderboardBots;
   delete v16Meta.tutorial;
+  delete v16Meta.arenaDecks;
+  delete v16Meta.traits;
+  delete v16Meta.copy;
+  delete (v16Meta.campaign as Record<string, unknown>).chapterTitles;
   const v16Chests = v16Meta.chests as Record<string, unknown>;
   delete v16Chests.victoryCrowns;
   delete v16Chests.cardBonusCopies;
@@ -197,7 +273,7 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   ((v16Meta.campaign as { stages: { name: string }[] }).stages[0]).name = 'Custom Stage 1';
 
   const migrated = migrateRuleModule({ id: 'meta', schemaVersion: 1, data: v16Meta });
-  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.schemaVersion, 5);
   const m = migrated.data as NonNullable<ContentConfig['meta']>;
   assert.equal(m.matchRewards.win.gold, 175);
   assert.equal(m.campaign.stages[0].name, 'Custom Stage 1');
@@ -218,8 +294,15 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   assert.equal(m.vault.title, 'Kho Tinh Hoa');
   assert.equal(m.clan.defaultName, 'Viet Nam No.1');
   assert.equal(m.news.length, 3);
+  assert.deepEqual(m.arenaDecks.defaultPlayerDeck, DEFAULT_ARENA_DECK);
+  assert.deepEqual(m.arenaDecks.defaultEnemyDeck, ENEMY_ARENA_DECK);
+  assert.deepEqual(m.campaign.chapterTitles, [
+    'CHƯƠNG 1 · RỪNG THÌ THẦM',
+    'CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG',
+  ]);
+  assert.equal(m.copy.playerDefaultName, 'Chiến Tướng');
 
-  // v2 -> v4 migration preserves custom v17 events/rankTiers/starterProfile
+  // v2 -> v5 migration preserves custom v17 events/rankTiers/starterProfile
   const v17Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
   delete v17Meta.vault;
   delete v17Meta.clan;
@@ -227,6 +310,10 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   delete v17Meta.aiOpponentName;
   delete v17Meta.leaderboardBots;
   delete v17Meta.tutorial;
+  delete v17Meta.arenaDecks;
+  delete v17Meta.traits;
+  delete v17Meta.copy;
+  delete (v17Meta.campaign as Record<string, unknown>).chapterTitles;
   delete (v17Meta.chests as Record<string, unknown>).tierRewards;
   ((v17Meta.forge as { dailyDeals: Record<string, unknown>[] }).dailyDeals).forEach((d) => delete d.copies);
   const v17Events = v17Meta.events as Record<string, unknown>;
@@ -242,7 +329,7 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   ((v17Meta.starterProfile as Record<string, number>)).gold = 9000;
 
   const migratedV2 = migrateRuleModule({ id: 'meta', schemaVersion: 2, data: v17Meta });
-  assert.equal(migratedV2.schemaVersion, 4);
+  assert.equal(migratedV2.schemaVersion, 5);
   const m2 = migratedV2.data as NonNullable<ContentConfig['meta']>;
   assert.equal(m2.starterProfile.gold, 9000);
   assert.equal(m2.events.title, 'Custom Weekly Event');
@@ -256,58 +343,128 @@ test('meta v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v1
   assert.equal(m2.chests.tierRewards.magic.gold, 420);
   assert.equal(m2.tutorial.reward.gold, 200);
 
-  // v3 -> v4 migration preserves custom v18 vault/clan/news while backfilling v20 fields
+  // v3 -> v5 migration preserves custom v18 vault/clan/news while backfilling v20/v21 fields
   const v18Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
   delete v18Meta.aiOpponentName;
   delete v18Meta.leaderboardBots;
   delete v18Meta.tutorial;
+  delete v18Meta.arenaDecks;
+  delete v18Meta.traits;
+  delete v18Meta.copy;
+  delete (v18Meta.campaign as Record<string, unknown>).chapterTitles;
   delete (v18Meta.chests as Record<string, unknown>).tierRewards;
   ((v18Meta.forge as { dailyDeals: Record<string, unknown>[] }).dailyDeals).forEach((d) => delete d.copies);
   ((v18Meta.vault as Record<string, unknown>)).title = 'Kho Riêng';
   ((v18Meta.clan as Record<string, unknown>)).tag = 'VIP';
 
   const migratedV3 = migrateRuleModule({ id: 'meta', schemaVersion: 3, data: v18Meta });
-  assert.equal(migratedV3.schemaVersion, 4);
+  assert.equal(migratedV3.schemaVersion, 5);
   const m3 = migratedV3.data as NonNullable<ContentConfig['meta']>;
   assert.equal(m3.vault.title, 'Kho Riêng');
   assert.equal(m3.clan.tag, 'VIP');
   assert.equal(m3.leaderboardBots[0].name, 'DragonKing VN');
   assert.equal(m3.tutorial.enabled, true);
 
-  // Also test DB startup migration from schemaVersion 3 meta row
-  const dir = mkdtempSync(join(tmpdir(), 'kora-meta-v4-'));
+  // v4 -> v5 migration preserves custom v20 tutorial/aiOpponentName/campaign stages while backfilling v21 keys
+  const v20Meta = structuredClone(defaultContent().meta!) as unknown as Record<string, unknown>;
+  delete v20Meta.arenaDecks;
+  delete v20Meta.traits;
+  delete v20Meta.copy;
+  delete (v20Meta.campaign as Record<string, unknown>).chapterTitles;
+  v20Meta.aiOpponentName = 'Vesper · Trùm Cuối';
+  ((v20Meta.campaign as { stages: { name: string }[] }).stages[9]).name = 'Đỉnh Tinh Vân Tối Thượng';
+
+  const migratedV4 = migrateRuleModule({ id: 'meta', schemaVersion: 4, data: v20Meta });
+  assert.equal(migratedV4.schemaVersion, 5);
+  const m4 = migratedV4.data as NonNullable<ContentConfig['meta']>;
+  assert.equal(m4.aiOpponentName, 'Vesper · Trùm Cuối');
+  assert.equal(m4.campaign.stages[9].name, 'Đỉnh Tinh Vân Tối Thượng');
+  assert.deepEqual(m4.campaign.chapterTitles, [
+    'CHƯƠNG 1 · RỪNG THÌ THẦM',
+    'CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG',
+  ]);
+  assert.deepEqual(Object.keys(m4.traits.origins), [...ORIGIN_IDS]);
+  assert.deepEqual(Object.keys(m4.traits.roles), [...ROLE_IDS]);
+  assert.equal(m4.copy.mulliganReadyCta, 'XUẤT TRẬN NGAY!');
+
+  // Partial normalizeMeta preserves overridden subkeys
+  const norm = normalizeMeta({
+    traits: { origins: { dawn: { name: 'Thái Dương', color: '#FACC15' } } },
+    copy: { doubleManaBanner: '⚡ MANA NHÂN ĐÔI!' },
+  });
+  assert.equal(norm.traits.origins.dawn.name, 'Thái Dương');
+  assert.equal(norm.traits.origins.dawn.color, '#FACC15');
+  assert.equal(norm.traits.origins.void.name, 'Hư Không');
+  assert.equal(norm.copy.doubleManaBanner, '⚡ MANA NHÂN ĐÔI!');
+  assert.equal(norm.copy.overtimeBanner, '🔥 QUÁ TẢI LÕI AETHER!');
+
+  // Also test DB startup migration from schemaVersion 4 meta row
+  const dir = mkdtempSync(join(tmpdir(), 'kora-meta-v5-'));
   let db = new GameDatabase(dir, 'test-password');
   t.after(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const v18Content = defaultContent();
-  (v18Content as unknown as { meta: unknown }).meta = v18Meta;
-  const v18Json = JSON.stringify(v18Content);
-  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(v18Json, v18Json);
+  const v20Content = defaultContent();
+  (v20Content as unknown as { meta: unknown }).meta = v20Meta;
+  const v20Json = JSON.stringify(v20Content);
+  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(v20Json, v20Json);
   db.db
-    .prepare("UPDATE rule_modules SET schema_version=3, payload=? WHERE module_id='meta'")
-    .run(JSON.stringify(v18Meta));
+    .prepare("UPDATE rule_modules SET schema_version=4, payload=? WHERE module_id='meta'")
+    .run(JSON.stringify(v20Meta));
   db.close();
 
   db = new GameDatabase(dir, 'test-password');
   const pubMeta = db.config().published.meta!;
-  assert.equal(pubMeta.vault.title, 'Kho Riêng');
-  assert.equal(pubMeta.clan.tag, 'VIP');
-  assert.equal(pubMeta.chests.tierRewards.gold.gems, 25);
-  assert.deepEqual(
-    pubMeta.forge.dailyDeals.map((d) => d.copies),
-    [1, 2, 3],
-  );
-  assert.equal(pubMeta.aiOpponentName, 'Azael · AI Cao Thủ');
-  assert.equal(pubMeta.leaderboardBots.length, 5);
-  assert.equal(pubMeta.tutorial.steps.length, 4);
-  assert.equal(db.ruleModules.read('published').find((mod) => mod.id === 'meta')!.schemaVersion, 4);
+  assert.equal(pubMeta.aiOpponentName, 'Vesper · Trùm Cuối');
+  assert.equal(pubMeta.campaign.stages[9].name, 'Đỉnh Tinh Vân Tối Thượng');
+  assert.deepEqual(pubMeta.arenaDecks.defaultPlayerDeck, DEFAULT_ARENA_DECK);
+  assert.deepEqual(pubMeta.campaign.chapterTitles, [
+    'CHƯƠNG 1 · RỪNG THÌ THẦM',
+    'CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG',
+  ]);
+  assert.equal(pubMeta.copy.mulliganTitle, 'CHUẨN BỊ XUẤT TRẬN');
+  assert.equal(db.ruleModules.read('published').find((mod) => mod.id === 'meta')!.schemaVersion, 5);
 });
 
-test('buildGodotContentPayload matches exported godot/data/content.json identically', () => {
+test('buildGodotContentPayload matches exported godot/data/content.json identically and reflects meta.arenaDecks & meta.traits', () => {
   const raw = readFileSync(resolve('godot/data/content.json'), 'utf8');
   const parsed = JSON.parse(raw) as Record<string, unknown>;
   const built = JSON.parse(JSON.stringify(buildGodotContentPayload(defaultContent()))) as Record<string, unknown>;
   assert.deepEqual(parsed, built);
+
+  const custom = defaultContent();
+  const altPlayerDeck = custom.meta!.deckPresets[1].cards.slice();
+  const altEnemyDeck = custom.meta!.deckPresets[2].cards.slice();
+  custom.meta!.arenaDecks.defaultPlayerDeck = altPlayerDeck;
+  custom.meta!.arenaDecks.defaultEnemyDeck = altEnemyDeck;
+  custom.meta!.traits.origins.dawn = {
+    name: 'Thái Dương',
+    title: 'Thái Dương · Rạng Đông',
+    summary: 'Hào quang Thái Dương bảo hộ toàn quân.',
+    color: '#F59E0B',
+  };
+  custom.meta!.traits.roles.vanguard = {
+    name: 'Xung Phong',
+    title: 'Đột Kích · Xung Phong',
+    summary: 'Tăng mạnh tốc độ áp sát mục tiêu.',
+    color: '#EF4444',
+  };
+  validateContent(custom);
+
+  const payload = buildGodotContentPayload(custom);
+  assert.deepEqual(payload.decks.defaultArenaDeck, altPlayerDeck);
+  assert.deepEqual(payload.decks.enemyArenaDeck, altEnemyDeck);
+  assert.deepEqual(payload.decks.defaultArena, altPlayerDeck);
+  assert.deepEqual(payload.decks.enemyArena, altEnemyDeck);
+  assert.equal(payload.traits.origins.dawn.id, 'dawn');
+  assert.equal(payload.traits.origins.dawn.name, 'Thái Dương');
+  assert.equal(payload.traits.origins.dawn.title, 'Thái Dương · Rạng Đông');
+  assert.equal(payload.traits.origins.dawn.summary, 'Hào quang Thái Dương bảo hộ toàn quân.');
+  assert.equal(payload.traits.origins.dawn.color, 0xf59e0b);
+  assert.equal(payload.traits.origins.dawn.colorHex, '#F59E0B');
+  assert.equal(payload.traits.roles.vanguard.id, 'vanguard');
+  assert.equal(payload.traits.roles.vanguard.name, 'Xung Phong');
+  assert.equal(payload.traits.roles.vanguard.color, 0xef4444);
+  assert.equal(payload.traits.roles.vanguard.colorHex, '#EF4444');
 });

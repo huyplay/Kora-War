@@ -2,9 +2,12 @@ extends Control
 ## UI-baseline Castle Crush Ban/Pick Snake Draft vs AI with Side Pillars, Bronze Header,
 ## Hexagonal Timer Crystal, Stone Team Racks, and Octagonal Bevel CTAs.
 
+const SHADER_PORTRAIT := "res://assets/shaders/ui/card_portrait.gdshader"
+
 var rng: Prng
 var draft: DraftState
 
+var _bans_per_side: int = 2
 var _selected_bans: Array[String] = []
 var _time_left: float = 20.0
 var _ai_pending: bool = false
@@ -14,6 +17,8 @@ var _online_current_side: int = -1
 var _online_submitting: bool = false
 
 var _header: CcHeaderBar
+var _ally_ribbon: CcRibbonHeader
+var _enemy_ribbon: CcRibbonHeader
 var _phase_ribbon: CcRibbonHeader
 var _timer_crystal: CcManaCrystal
 var _action_btn: CcBevelButton
@@ -28,6 +33,7 @@ var _turn_track_ctrl: Control
 var _grid: GridContainer
 var _hero_views: Dictionary = {}
 var _slot_icons: Dictionary = {}
+var _portrait_shader: Shader = null
 var _tooltip: CardTooltip
 var _toast_lbl: Label
 var _toast_tw: Tween
@@ -35,14 +41,19 @@ var _toast_tw: Tween
 
 func _ready() -> void:
 	theme = ThemeFactory.build()
+	if ResourceLoader.exists(SHADER_PORTRAIT):
+		_portrait_shader = load(SHADER_PORTRAIT) as Shader
 	var seed_val: int = Session.match_seed if Session != null else 2026
 	if QA != null and QA.active:
 		seed_val = 2026
 	rng = Prng.new(seed_val)
 	draft = DraftState.new(GameData.content, rng.next_float)
+	_bans_per_side = _max_bans_per_side()
 	_is_online_draft = (PvpClient != null and PvpClient.is_room_active() and str(PvpClient.packet.get("mode", "")) == "draft" and (QA == null or not QA.active))
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_slot_portrait_ready):
 		Portraits.portrait_ready.connect(_on_slot_portrait_ready)
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 
 	_build_ui()
 	if _is_online_draft:
@@ -53,18 +64,21 @@ func _ready() -> void:
 		return
 
 	if QA != null and QA.active:
-		if QA.scenario == "draft-ban":
+		var qa_bans: int = _max_bans_per_side()
+		if QA.scenario == "draft-ban" and qa_bans > 0:
 			var sorted_h: Array = GameData.heroes_list.duplicate()
 			sorted_h = StableSort.sort_cmp(sorted_h, func(a: Dictionary, b: Dictionary) -> float:
 				return float(b.get("cost", 0)) - float(a.get("cost", 0))
 			)
-			if sorted_h.size() >= 2:
-				_selected_bans = [str((sorted_h[0] as Dictionary)["id"]), str((sorted_h[1] as Dictionary)["id"])]
+			_selected_bans.clear()
+			for bi: int in range(mini(qa_bans, sorted_h.size())):
+				_selected_bans.append(str((sorted_h[bi] as Dictionary)["id"]))
 		elif QA.scenario == "draft-pick":
-			var b0: Array[String] = DraftState.ai_draft_bans(GameData.content, 2, rng.next_float)
-			var b1: Array[String] = DraftState.ai_draft_bans(GameData.content, 2, rng.next_float)
-			draft.submit_bans(0, b0)
-			draft.submit_bans(1, b1)
+			if draft.phase == "ban":
+				var b0: Array[String] = DraftState.ai_draft_bans(GameData.content, qa_bans, rng.next_float)
+				var b1: Array[String] = DraftState.ai_draft_bans(GameData.content, qa_bans, rng.next_float)
+				draft.submit_bans(0, b0)
+				draft.submit_bans(1, b1)
 			while draft.phase == "pick" and draft.turn < 4:
 				var side: int = draft.current_side()
 				draft.pick(side, DraftState.ai_draft_choice(draft, side, GameData.content, rng.next_float))
@@ -114,19 +128,7 @@ func _build_ui() -> void:
 	var bg: Control = Control.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.draw.connect(func() -> void:
-		var s: Vector2 = bg.size
-		CcDraw.draw_grad_poly(
-			bg,
-			PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), s, Vector2(0.0, s.y)]),
-			Color("#1B142C"),
-			Color("#0C0915"),
-		)
-		# Subtle royal war-council arcane rune rings in background
-		var c: Vector2 = s * 0.5 + Vector2(0.0, 22.0)
-		bg.draw_arc(c, 250.0, 0.0, TAU, 64, Color(0.98, 0.80, 0.22, 0.06), 2.0, true)
-		bg.draw_arc(c, 330.0, 0.0, TAU, 64, Color(0.38, 0.65, 0.98, 0.05), 1.5, true)
-	)
+	bg.draw.connect(_draw_war_table_bg.bind(bg))
 	add_child(bg)
 
 	add_child(CcSidePillars.new(0, 1, 58.0))
@@ -191,6 +193,7 @@ func _build_ui() -> void:
 	ally_vb.add_theme_constant_override("separation", 4)
 	ally_panel.add_child(ally_vb)
 	var a_rib: CcRibbonHeader = CcRibbonHeader.new("🛡 ĐỘI TA", "gold")
+	_ally_ribbon = a_rib
 	a_rib.custom_minimum_size = Vector2(160.0, 28.0)
 	ally_vb.add_child(a_rib)
 
@@ -235,17 +238,25 @@ func _build_ui() -> void:
 
 	var grid_wrap: CenterContainer = CenterContainer.new()
 	grid_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid_wrap)
+
+	var grid_pad: MarginContainer = MarginContainer.new()
+	grid_pad.add_theme_constant_override("margin_left", 6)
+	grid_pad.add_theme_constant_override("margin_right", 6)
+	grid_pad.add_theme_constant_override("margin_top", 8)
+	grid_pad.add_theme_constant_override("margin_bottom", 4)
+	grid_wrap.add_child(grid_pad)
 
 	_grid = GridContainer.new()
 	_grid.columns = 5
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 8)
-	grid_wrap.add_child(_grid)
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.add_theme_constant_override("v_separation", 6)
+	grid_pad.add_child(_grid)
 
 	scroll.resized.connect(func() -> void:
 		if scroll.size.x > 200.0:
-			_grid.columns = clampi(int(floor((scroll.size.x - 16.0) / 116.0)), 5, 7)
+			_grid.columns = clampi(int(floor((scroll.size.x - 16.0) / 146.0)), 5, 7)
 	)
 
 	var hero_idx: int = 0
@@ -254,8 +265,8 @@ func _build_ui() -> void:
 		var hid: String = str(h.get("id", ""))
 		var cv: CardView = CardView.new()
 		_grid.add_child(cv)
-		cv.setup(hid, -1, false, Vector2(106.0, 138.0))
-		cv.pivot_offset = Vector2(53.0, 69.0)
+		cv.setup(hid, -1, false, Vector2(102.0, 120.0))
+		cv.pivot_offset = Vector2(51.0, 60.0)
 		cv.set_interactive(true)
 		cv.tapped.connect(_on_hero_tapped)
 		cv.long_pressed.connect(func(c: CardView) -> void:
@@ -281,6 +292,7 @@ func _build_ui() -> void:
 	enemy_vb.add_theme_constant_override("separation", 4)
 	enemy_panel.add_child(enemy_vb)
 	var e_rib: CcRibbonHeader = CcRibbonHeader.new("⚔ ĐỘI ĐỊCH", "crimson")
+	_enemy_ribbon = e_rib
 	e_rib.custom_minimum_size = Vector2(160.0, 28.0)
 	enemy_vb.add_child(e_rib)
 
@@ -336,6 +348,79 @@ func _build_ui() -> void:
 func _exit_tree() -> void:
 	if PvpClient != null and PvpClient.room_updated.is_connected(_on_online_draft_packet):
 		PvpClient.room_updated.disconnect(_on_online_draft_packet)
+	if Portraits != null and Portraits.portrait_ready.is_connected(_on_slot_portrait_ready):
+		Portraits.portrait_ready.disconnect(_on_slot_portrait_ready)
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	if GameData != null and draft != null:
+		draft.content = GameData.content
+		draft.gameplay = GameData.content.get("gameplay", {}) as Dictionary
+		draft.arena = draft.gameplay.get("arena", {}) as Dictionary
+	_bans_per_side = _max_bans_per_side()
+	while _selected_bans.size() > _bans_per_side:
+		_selected_bans.pop_back()
+	if _header != null:
+		_header.refresh_from_session("ĐẤU TRƯỜNG CẤM & CHỌN")
+	for hid_var: Variant in _hero_views.keys():
+		var hid: String = str(hid_var)
+		var cv: CardView = _hero_views[hid] as CardView
+		if cv != null and is_instance_valid(cv):
+			cv.setup(hid, -1, false, Vector2(102.0, 120.0))
+			cv.pivot_offset = Vector2(51.0, 60.0)
+			cv.set_interactive(true)
+	_refresh_ui()
+
+
+func _draw_war_table_bg(bg: Control) -> void:
+	var s: Vector2 = bg.size
+	if s.x <= 4.0 or s.y <= 4.0:
+		return
+	CcDraw.draw_grad_poly(
+		bg,
+		PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), s, Vector2(0.0, s.y)]),
+		Color("#19122A"),
+		Color("#0A0813"),
+	)
+
+	# Sapphire-left vs Crimson-right Heraldic Radial Glows framing Ally & Enemy Racks
+	var left_c: Vector2 = Vector2(s.x * 0.13, s.y * 0.53)
+	var right_c: Vector2 = Vector2(s.x * 0.87, s.y * 0.53)
+	var herald_radii: Array[float] = [360.0, 255.0, 165.0, 90.0]
+	var herald_alphas: Array[float] = [0.045, 0.07, 0.095, 0.12]
+	for gi: int in range(herald_radii.size()):
+		var rad_g: float = herald_radii[gi]
+		var a_g: float = herald_alphas[gi]
+		bg.draw_circle(left_c, rad_g, Color(0.10, 0.52, 0.96, a_g))
+		bg.draw_circle(right_c, rad_g, Color(0.92, 0.15, 0.24, a_g))
+
+	# Tactical Arcane War-Table Compass Rings & Astrolabe Crosshairs
+	var c: Vector2 = s * 0.5 + Vector2(0.0, 22.0)
+	bg.draw_line(c + Vector2(-340.0, 0.0), c + Vector2(340.0, 0.0), Color(0.98, 0.80, 0.25, 0.045), 1.2, true)
+	bg.draw_line(c + Vector2(0.0, -245.0), c + Vector2(0.0, 245.0), Color(0.98, 0.80, 0.25, 0.045), 1.2, true)
+	bg.draw_arc(c, 195.0, 0.0, TAU, 64, Color(0.98, 0.80, 0.24, 0.075), 1.8, true)
+	bg.draw_arc(c, 265.0, 0.0, TAU, 64, Color(0.22, 0.74, 0.97, 0.065), 1.6, true)
+	bg.draw_arc(c, 335.0, PI * 0.55, PI * 1.45, 48, Color(0.22, 0.74, 0.97, 0.08), 2.0, true)
+	bg.draw_arc(c, 335.0, -PI * 0.45, PI * 0.45, 48, Color(0.94, 0.24, 0.30, 0.08), 2.0, true)
+
+	for ti: int in range(24):
+		var ang: float = float(ti) * (TAU / 24.0)
+		var dir: Vector2 = Vector2(cos(ang), sin(ang))
+		var is_cardinal: bool = (ti % 6 == 0)
+		var r0: float = 250.0 if is_cardinal else 257.0
+		var tick_col: Color = Color(0.99, 0.84, 0.34, 0.12 if is_cardinal else 0.06)
+		bg.draw_line(c + dir * r0, c + dir * 265.0, tick_col, 2.0 if is_cardinal else 1.1, true)
+		if is_cardinal:
+			var tip: Vector2 = c + dir * 204.0
+			var perp: Vector2 = Vector2(-dir.y, dir.x)
+			bg.draw_colored_polygon(PackedVector2Array([
+				tip + dir * 7.0,
+				tip + perp * 4.5,
+				tip - dir * 5.0,
+				tip - perp * 4.5,
+			]), Color(0.99, 0.82, 0.30, 0.11))
 
 
 func _effective_current_side() -> int:
@@ -465,7 +550,7 @@ func lock_bans() -> void:
 	)
 	draft.submit_bans(0, _selected_bans)
 	draft.submit_bans(1, ai_bans)
-	if (QA == null or not QA.active) and DisplayServer.get_name() != "headless":
+	if (QA == null or not QA.active) and DisplayServer.get_name() != "headless" and _max_bans_per_side() > 0:
 		UiFx.shake_control(_ally_bans_hb, 6.0, 0.22)
 		UiFx.shake_control(_enemy_bans_hb, 6.0, 0.22)
 	_reset_phase_timer()
@@ -476,7 +561,7 @@ func lock_bans() -> void:
 func quick_finish() -> void:
 	if draft.phase == "ban":
 		var max_b: int = _max_bans_per_side()
-		if _selected_bans.is_empty():
+		if max_b > 0 and _selected_bans.is_empty():
 			_selected_bans = DraftState.ai_draft_bans(GameData.content, max_b, rng.next_float)
 		lock_bans()
 	while draft.phase == "pick":
@@ -615,15 +700,21 @@ func _draw_snake_turn_track() -> void:
 func _fill_ban_badges(hb: HBoxContainer, bans: Array) -> void:
 	for ch: Node in hb.get_children():
 		ch.queue_free()
+	var ban_slots: int = _max_bans_per_side()
+	if ban_slots <= 0:
+		hb.visible = false
+		return
+	hb.visible = true
+	hb.add_theme_constant_override("separation", 3 if ban_slots >= 5 else (4 if ban_slots == 4 else 6))
+	var slot_px: float = 22.0 if ban_slots >= 5 else (26.0 if ban_slots == 4 else 30.0)
 	var ban_lbl: Label = Label.new()
-	ban_lbl.text = "Cấm:"
-	ban_lbl.add_theme_font_size_override("font_size", 11)
+	ban_lbl.text = "✕:" if ban_slots >= 5 else "Cấm:"
+	ban_lbl.add_theme_font_size_override("font_size", 10 if ban_slots >= 5 else 11)
 	ban_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
 	hb.add_child(ban_lbl)
-	var ban_slots: int = clampi(_max_bans_per_side(), 1, 5)
 	for i: int in range(ban_slots):
 		var slot: PanelContainer = PanelContainer.new()
-		slot.custom_minimum_size = Vector2(32.0, 32.0)
+		slot.custom_minimum_size = Vector2(slot_px, slot_px)
 		slot.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#1A1020"), Color("#EF4444") if i < bans.size() else Color("#475569"), 2, 5, 2, 2))
 		hb.add_child(slot)
 		if i < bans.size():
@@ -634,14 +725,14 @@ func _fill_ban_badges(hb: HBoxContainer, bans: Array) -> void:
 			tr.modulate = Color(0.85, 0.55, 0.55, 0.90)
 			if Portraits != null:
 				tr.texture = Portraits.get_portrait(hid)
-			_slot_icons["ban_%s_%d" % [hid, hb.get_instance_id()]] = tr
+			_slot_icons["ban_%s_%d" % [hid, hb.get_instance_id()]] = weakref(tr)
 			slot.add_child(tr)
 			var x_ov: Control = Control.new()
 			x_ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			x_ov.draw.connect(func() -> void:
 				var sz: Vector2 = x_ov.size
-				x_ov.draw_line(Vector2(3.0, 3.0), sz - Vector2(3.0, 3.0), Color("#EF4444"), 2.4, true)
-				x_ov.draw_line(Vector2(sz.x - 3.0, 3.0), Vector2(3.0, sz.y - 3.0), Color("#EF4444"), 2.4, true)
+				x_ov.draw_line(Vector2(3.0, 3.0), sz - Vector2(3.0, 3.0), Color("#EF4444"), 2.2, true)
+				x_ov.draw_line(Vector2(sz.x - 3.0, 3.0), Vector2(3.0, sz.y - 3.0), Color("#EF4444"), 2.2, true)
 			)
 			slot.add_child(x_ov)
 		else:
@@ -649,7 +740,7 @@ func _fill_ban_badges(hb: HBoxContainer, bans: Array) -> void:
 			dash.text = "✕"
 			dash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			dash.add_theme_font_size_override("font_size", 12)
+			dash.add_theme_font_size_override("font_size", 10 if ban_slots >= 5 else 12)
 			dash.add_theme_color_override("font_color", Color("#64748B"))
 			slot.add_child(dash)
 
@@ -698,9 +789,10 @@ func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
 
 func _max_bans_per_side() -> int:
 	if draft == null:
-		return 2
+		return _bans_per_side
 	var dc: Dictionary = draft.arena.get("draft", {}) as Dictionary
-	return maxi(1, int(dc.get("bans", dc.get("bansPerSide", 2))))
+	_bans_per_side = clampi(int(dc.get("bans", dc.get("bansPerSide", 2))), 0, 6)
+	return _bans_per_side
 
 
 func _fill_side_slots(box: VBoxContainer, picks: Array, side_idx: int) -> void:
@@ -734,9 +826,18 @@ func _fill_side_slots(box: VBoxContainer, picks: Array, side_idx: int) -> void:
 			icon.custom_minimum_size = Vector2(36.0, 38.0)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			if _portrait_shader != null:
+				var orig_meta: Dictionary = (GameData.traits_origins.get(orig_id, {}) as Dictionary) if GameData != null else {}
+				var aura_col: Color = Color(str(orig_meta.get("color", "#38BDF8")))
+				var p_mat: ShaderMaterial = ShaderMaterial.new()
+				p_mat.shader = _portrait_shader
+				p_mat.set_shader_parameter("desaturate", 0.0)
+				p_mat.set_shader_parameter("sheen_strength", 0.24)
+				p_mat.set_shader_parameter("aura_color", aura_col)
+				icon.material = p_mat
 			if Portraits != null:
 				icon.texture = Portraits.get_portrait(hid)
-			_slot_icons["%s_%d" % [hid, side_idx]] = icon
+			_slot_icons["%s_%d" % [hid, side_idx]] = weakref(icon)
 			hb.add_child(icon)
 
 			var info_vb: VBoxContainer = VBoxContainer.new()
@@ -802,6 +903,8 @@ func _on_slot_portrait_ready(hid: String, tex: Texture2D) -> void:
 	for k_var: Variant in _slot_icons.keys():
 		var k: String = str(k_var)
 		if k == hid or k.begins_with(hid + "_") or k.begins_with("ban_" + hid + "_"):
-			var ic: TextureRect = _slot_icons[k_var] as TextureRect
-			if ic != null and is_instance_valid(ic):
-				ic.texture = tex
+			var wr: WeakRef = _slot_icons[k_var] as WeakRef
+			if wr != null:
+				var ic: TextureRect = wr.get_ref() as TextureRect
+				if ic != null and is_instance_valid(ic):
+					ic.texture = tex

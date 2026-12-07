@@ -3,6 +3,8 @@ extends Control
 ## Intentionally omits class_name so preload() works without --import cache refresh.
 
 const SPARK_COUNT := 16
+const SHADER_PORTRAIT := "res://assets/shaders/ui/card_portrait.gdshader"
+const SHADER_SHINE := "res://assets/shaders/ui/shine_sweep.gdshader"
 
 var _player_name: String = "Chiến Tướng"
 var _player_rank: String = "Cao Thủ I"
@@ -33,6 +35,8 @@ func _ready() -> void:
 	z_index = 90
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.connect(_on_portrait_ready)
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 	if not _built:
 		_build_visuals()
 
@@ -40,6 +44,17 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.disconnect(_on_portrait_ready)
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = 0) -> void:
+	if not _built:
+		return
+	if Session == null or Session.campaign_stage < 0:
+		if PvpClient == null or not PvpClient.is_room_active():
+			_enemy_name = str(GameData.meta().get("aiOpponentName", "Azael · AI Cao Thủ")) if GameData != null else "Azael · AI Cao Thủ"
+	_rebuild_visuals()
 
 
 func setup(
@@ -356,14 +371,20 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 	hero_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(hero_row)
 
+	var sh_portrait: Shader = load(SHADER_PORTRAIT) as Shader if ResourceLoader.exists(SHADER_PORTRAIT) else null
+	var sh_shine: Shader = load(SHADER_SHINE) as Shader if ResourceLoader.exists(SHADER_SHINE) else null
+
 	var heroes: Array[String] = _player_heroes if is_left else _enemy_heroes
 	for idx: int in range(mini(3, heroes.size())):
 		var hid: String = heroes[idx]
 		var h_cfg: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 		var h_name: String = str(h_cfg.get("name", hid))
 		var h_role: String = str(h_cfg.get("role", "vanguard"))
+		var h_origin: String = str(h_cfg.get("origin", "dawn"))
 		var h_cost: int = int(h_cfg.get("cost", 3))
 		var r_col: Color = CardView.border_for_rarity(CardView.rarity_for_cost(h_cost))
+		var org_dict: Dictionary = (GameData.traits_origins.get(h_origin, {}) as Dictionary) if GameData != null else {}
+		var aura_col: Color = Color(str(org_dict.get("color", "#38BDF8" if is_left else "#EF4444")))
 
 		var frame: PanelContainer = PanelContainer.new()
 		frame.custom_minimum_size = Vector2(128.0, 174.0)
@@ -381,12 +402,31 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if sh_portrait != null:
+			var p_mat: ShaderMaterial = ShaderMaterial.new()
+			p_mat.shader = sh_portrait
+			p_mat.set_shader_parameter("desaturate", 0.0)
+			p_mat.set_shader_parameter("sheen_strength", 0.24)
+			p_mat.set_shader_parameter("aura_color", aura_col)
+			tex_rect.material = p_mat
 		if Portraits != null:
 			tex_rect.texture = Portraits.get_portrait(hid)
 		fvb.add_child(tex_rect)
 
+		if h_cost >= 4 and sh_shine != null:
+			var shine_overlay: ColorRect = ColorRect.new()
+			shine_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var s_mat: ShaderMaterial = ShaderMaterial.new()
+			s_mat.shader = sh_shine
+			var s_col: Color = Color(1.0, 0.95, 0.72, 0.44) if h_cost >= 5 else Color(0.94, 0.82, 1.0, 0.36)
+			s_mat.set_shader_parameter("shine_color", s_col)
+			s_mat.set_shader_parameter("holo_strength", 0.42)
+			s_mat.set_shader_parameter("sweep_speed", 0.52)
+			shine_overlay.material = s_mat
+			frame.add_child(shine_overlay)
+
 		var rect_key: String = "%s_%d_%s" % [hid, idx, "L" if is_left else "R"]
-		_portrait_rects[rect_key] = [hid, tex_rect]
+		_portrait_rects[rect_key] = [hid, weakref(tex_rect)]
 
 		var cap_hb: HBoxContainer = HBoxContainer.new()
 		cap_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -526,7 +566,8 @@ func _on_portrait_ready(hid: String, tex: Texture2D) -> void:
 	for k_var: Variant in _portrait_rects.keys():
 		var pair: Array = _portrait_rects[k_var] as Array
 		if pair.size() == 2 and str(pair[0]) == hid:
-			var tr: TextureRect = pair[1] as TextureRect
+			var tr_ref: WeakRef = pair[1] as WeakRef
+			var tr: TextureRect = (tr_ref.get_ref() as TextureRect) if tr_ref != null else null
 			if tr != null and is_instance_valid(tr):
 				tr.texture = tex
 

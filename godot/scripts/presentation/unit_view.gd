@@ -4,6 +4,9 @@ extends Node3D
 ## (Guardian Đỡ Đòn, Vanguard Cận Chiến, Ranger Đánh Xa, Mage Pháp Sư, Support Hỗ Trợ),
 ## live Skill Charge Bar, Freeze/Stun/Haste 3D status visuals, and Shield Dome.
 
+const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
+static var _ice_crystal_shader: Shader = null
+
 var unit_id: int = 0
 var hero_id: String = ""
 var role_id: String = "vanguard"
@@ -18,7 +21,8 @@ var vfx: VfxPool = null
 var _shield_dome: MeshInstance3D = null
 var _bastion_ring: MeshInstance3D = null
 var _cc_prism: MeshInstance3D = null
-var _ice_block: MeshInstance3D = null
+var _ice_block: Node3D = null
+var _was_frozen: bool = false
 var _haste_ring: MeshInstance3D = null
 var _boss_aura_ring: MeshInstance3D = null
 var _boss_marker: Node3D = null
@@ -88,23 +92,9 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	_cc_prism.material_override = cc_mat
 	add_child(_cc_prism)
 
-	# Translucent faceted cyan Ice Block encasing Frozen units
-	_ice_block = MeshInstance3D.new()
-	var ibm: BoxMesh = BoxMesh.new()
-	ibm.size = Vector3(1.05, model.resolved_height * 1.12, 1.05)
-	_ice_block.mesh = ibm
-	_ice_block.position = Vector3(0.0, model.resolved_height * 0.56, 0.0)
-	_ice_block.rotation_degrees = Vector3(0.0, 22.0, 0.0)
+	# 3 angled faceted glacier shards using crystal_shard.gdshader around frozen unit's waist/base
+	_ice_block = _build_frozen_glacier_shards()
 	_ice_block.visible = false
-	var ice_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ice_mat.albedo_color = Color(0.45, 0.88, 1.0, 0.44)
-	ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ice_mat.emission_enabled = true
-	ice_mat.emission = Color("#38BDF8")
-	ice_mat.emission_energy_multiplier = 0.85
-	ice_mat.roughness = 0.12
-	ice_mat.metallic = 0.1
-	_ice_block.material_override = ice_mat
 	add_child(_ice_block)
 
 	# Golden Haste Wind Ring
@@ -197,7 +187,70 @@ static func z_jitter(id_val: int) -> float:
 	return float(((id_val * 37) % 7) - 3) * 0.18
 
 
-func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float = -1.0, packed: Dictionary = {}) -> void:
+func _build_frozen_glacier_shards() -> Node3D:
+	var cluster: Node3D = Node3D.new()
+	cluster.name = "FrozenGlacierShards"
+	if _ice_crystal_shader == null and ResourceLoader.exists(SH_CRYSTAL_SHARD):
+		_ice_crystal_shader = load(SH_CRYSTAL_SHARD) as Shader
+
+	var ice_mat: Material = null
+	if _ice_crystal_shader != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = _ice_crystal_shader
+		sm.set_shader_parameter("crystal_color", Color("#0369A1"))
+		sm.set_shader_parameter("fresnel_power", 2.0)
+		sm.set_shader_parameter("glow_strength", 1.7)
+		ice_mat = sm
+	else:
+		var fb: StandardMaterial3D = StandardMaterial3D.new()
+		fb.albedo_color = Color("#0284C7")
+		fb.emission_enabled = true
+		fb.emission = Color("#38BDF8")
+		fb.emission_energy_multiplier = 1.4
+		fb.roughness = 0.14
+		ice_mat = fb
+
+	var shard_heights: Array[float] = [1.18, 0.96, 1.08]
+	for i: int in range(3):
+		var ang: float = float(i) * (TAU / 3.0) + 0.35
+		var sh_h: float = shard_heights[i] * clampf(model.resolved_height / 1.65, 0.8, 1.4)
+		var shard_piv: Node3D = Node3D.new()
+		var r_off: float = 0.34
+		shard_piv.position = Vector3(cos(ang) * r_off, 0.0, sin(ang) * r_off)
+		var tilt: float = deg_to_rad(23.0)
+		shard_piv.rotation = Vector3(sin(ang) * tilt, -ang, -cos(ang) * tilt)
+		cluster.add_child(shard_piv)
+
+		var shaft: MeshInstance3D = MeshInstance3D.new()
+		var scm: CylinderMesh = CylinderMesh.new()
+		scm.radial_segments = 6
+		scm.bottom_radius = 0.22
+		scm.top_radius = 0.12
+		scm.height = sh_h * 0.68
+		shaft.mesh = scm
+		shaft.position = Vector3(0.0, sh_h * 0.34, 0.0)
+		shaft.material_override = ice_mat
+		shard_piv.add_child(shaft)
+
+		var tip: MeshInstance3D = MeshInstance3D.new()
+		var pm: PrismMesh = PrismMesh.new()
+		pm.size = Vector3(0.24, sh_h * 0.38, 0.22)
+		tip.mesh = pm
+		tip.position = Vector3(0.0, sh_h * 0.68 + sh_h * 0.18, 0.0)
+		tip.material_override = ice_mat
+		shard_piv.add_child(tip)
+	return cluster
+
+
+func sync(
+	unit: Dictionary,
+	alpha: float,
+	lanes: Array[float],
+	sim_time: float = -1.0,
+	packed: Dictionary = {},
+	spell_zones: Array = [],
+	fire_radius: float = 2.8,
+) -> void:
 	if _dying:
 		return
 	var prev_x: float = float(unit.get("previousX", unit.get("x", 0.0)))
@@ -250,12 +303,55 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float =
 
 	var st: String = str(unit.get("state", "move"))
 	var is_frozen: bool = (sim_time >= 0.0 and float(unit.get("frozenUntil", 0.0)) > sim_time)
+	var is_stunned: bool = (not is_frozen) and (st == "stunned" or (sim_time >= 0.0 and float(unit.get("stunUntil", 0.0)) > sim_time))
+	var is_weakened: bool = (sim_time >= 0.0 and float(unit.get("weakenUntil", 0.0)) > sim_time)
+	var is_hasted: bool = (
+		sim_time >= 0.0
+		and float(unit.get("hasteFactor", 1.0)) > 1.05
+		and float(unit.get("hasteUntil", 0.0)) > sim_time
+	)
+	var is_burning: bool = false
+	if sim_time >= 0.0 and not spell_zones.is_empty():
+		for z_var: Variant in spell_zones:
+			if not (z_var is Dictionary):
+				continue
+			var z: Dictionary = z_var as Dictionary
+			if str(z.get("spellId", "")) != "fire" or int(z.get("side", -1)) == side:
+				continue
+			if int(z.get("lane", -1)) != lane_idx:
+				continue
+			if sim_time + 1e-8 >= float(z.get("starts", 0.0)) and sim_time <= float(z.get("ends", 0.0)):
+				if absf(cur_x - float(z.get("x", 0.0))) <= fire_radius:
+					is_burning = true
+					break
+
 	if _ice_block != null:
 		_ice_block.visible = is_frozen
+		if is_frozen and not _was_frozen and is_inside_tree():
+			var base_s: float = HeroModel.boss_visual_scale() if is_boss else 1.0
+			_ice_block.scale = Vector3(0.4, 0.15, 0.4) * base_s
+			create_tween().tween_property(_ice_block, "scale", Vector3.ONE * base_s, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_was_frozen = is_frozen
+
 	if _cc_prism != null:
-		_cc_prism.visible = (st == "stunned" and not is_frozen)
+		_cc_prism.visible = is_stunned
 	if _haste_ring != null:
-		_haste_ring.visible = float(unit.get("hasteFactor", 1.0)) > 1.05 and float(unit.get("hasteUntil", 0.0)) > _last_attack_at
+		_haste_ring.visible = is_hasted
+
+	if model != null:
+		var st_kind: int = 0
+		if is_frozen:
+			st_kind = 1
+		elif is_burning:
+			st_kind = 2
+		elif is_weakened:
+			st_kind = 3
+		elif is_hasted:
+			st_kind = 4
+		model.set_status_kind(st_kind)
+
+	if hp_bar != null:
+		hp_bar.update_statuses(is_frozen, is_stunned, is_burning, is_weakened, is_hasted, cur_sh > 1.0)
 
 	if _last_hp > 0.0 and cur_hp < _last_hp - 0.5:
 		if model != null:
@@ -428,7 +524,7 @@ func _apply_boss_visuals() -> void:
 		_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
 		_cc_prism.scale = Vector3.ONE * boss_scale
 	if _ice_block != null:
-		_ice_block.position = Vector3(0.0, model.resolved_height * 0.56, 0.0)
+		_ice_block.position = Vector3.ZERO
 		_ice_block.scale = Vector3.ONE * boss_scale
 
 	if _boss_aura_ring == null:

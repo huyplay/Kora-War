@@ -79,11 +79,21 @@ export class GameDatabase {
       existing.published.meta.leaderboardBots === undefined ||
       existing.draft.meta.tutorial === undefined ||
       existing.published.meta.tutorial === undefined ||
+      existing.draft.meta.arenaDecks === undefined ||
+      existing.published.meta.arenaDecks === undefined ||
+      existing.draft.meta.traits === undefined ||
+      existing.published.meta.traits === undefined ||
+      existing.draft.meta.copy === undefined ||
+      existing.published.meta.copy === undefined ||
+      existing.draft.meta.campaign?.chapterTitles === undefined ||
+      existing.published.meta.campaign?.chapterTitles === undefined ||
       (existing.draft.presentation &&
         (!existing.draft.presentation.environment ||
           !existing.draft.presentation.camera ||
           !existing.draft.presentation.juice ||
           !existing.draft.presentation.campaign ||
+          !existing.draft.presentation.spellVfx ||
+          !existing.draft.presentation.combatUi ||
           existing.draft.presentation.environment.cliffBasaltColor === undefined ||
           existing.draft.presentation.juice.towerHaloSpeed === undefined)) ||
       (existing.published.presentation &&
@@ -91,6 +101,8 @@ export class GameDatabase {
           !existing.published.presentation.camera ||
           !existing.published.presentation.juice ||
           !existing.published.presentation.campaign ||
+          !existing.published.presentation.spellVfx ||
+          !existing.published.presentation.combatUi ||
           existing.published.presentation.environment.cliffBasaltColor === undefined ||
           existing.published.presentation.juice.towerHaloSpeed === undefined)) ||
       (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||

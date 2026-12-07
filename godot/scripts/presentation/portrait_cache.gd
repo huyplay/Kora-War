@@ -6,18 +6,46 @@ signal portrait_ready(hero_id: String, tex: Texture2D)
 const WIDTH: int = 256
 const HEIGHT: int = 320
 
+const HERO_PORTRAIT_OVERRIDES: Dictionary = {
+	"orin": {
+		"yaw": -0.08,
+		"cy_offset_h": -0.03,
+		"cx_offset": 0.04,
+		"dist_mult": 1.74,
+	},
+	"kael": {
+		"yaw": -0.20,
+		"cy_offset_h": -0.01,
+		"cx_offset": 0.05,
+		"dist_mult": 1.04,
+	},
+}
+
 var _cache: Dictionary = {}
 var _queue: Array[String] = []
 var _baking: bool = false
 var _exiting: bool = false
+var _generation: int = 0
+
+
+func _ready() -> void:
+	if GameData != null and GameData.has_signal("content_reloaded") and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	clear_all()
 
 
 func _exit_tree() -> void:
 	_exiting = true
+	if GameData != null and GameData.has_signal("content_reloaded") and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
 	clear_all()
 
 
 func clear_all() -> void:
+	_generation += 1
 	_queue.clear()
 	_cache.clear()
 	var clear_conns: Array = portrait_ready.get_connections()
@@ -92,6 +120,7 @@ func _emit_portrait_ready_safe(hid: String, tex: Texture2D) -> void:
 
 func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 	var out: Dictionary = {}
+	var gen: int = _generation
 	var jobs: Array[Dictionary] = []
 	for hero_id: String in hero_ids:
 		var vp: SubViewport = SubViewport.new()
@@ -130,11 +159,13 @@ func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 		model.setup(hero_id, 0, 1)
 		if model._ring_mesh != null:
 			model._ring_mesh.visible = false
+		_hide_portrait_recall_props(model)
 		model.play_state("idle")
-		# Slight 3/4 heroic angle toward portrait camera
+		var ov_cfg: Dictionary = HERO_PORTRAIT_OVERRIDES.get(hero_id, {}) as Dictionary
+		# Slight 3/4 heroic angle toward portrait camera (with per-hero framing overrides)
 		if model.has_node("FacingPivot"):
 			var fp: Node3D = model.get_node("FacingPivot") as Node3D
-			fp.rotation.y = 0.28
+			fp.rotation.y = float(ov_cfg.get("yaw", 0.28))
 
 		var h: float = maxf(1.2, model.resolved_height)
 		var rim_col: Color = Color("#E9D5FF")
@@ -145,9 +176,9 @@ func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 			var org_cfg: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary
 			if not org_cfg.is_empty():
 				rim_col = Color(str(org_cfg.get("color", "#E9D5FF")))
-			var pres_cfg: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+			var pres_cfg: Dictionary = GameData.presentation()
 			var juice_cfg: Dictionary = pres_cfg.get("juice", {}) as Dictionary
-			rim_energy = float(juice_cfg.get("portraitRimIntensity", 3.2))
+			rim_energy = float(juice_cfg.get("portraitRimStrength", juice_cfg.get("portraitRimIntensity", 3.2)))
 		var rim_light: OmniLight3D = OmniLight3D.new()
 		rim_light.position = Vector3(-0.35, h * 0.88, -1.55)
 		rim_light.light_color = rim_col
@@ -165,44 +196,50 @@ func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 		jobs.append({ "id": hero_id, "vp": vp, "model": model, "cam": cam, "h": h })
 
 	await get_tree().process_frame
-	if _exiting or not is_inside_tree():
+	if _exiting or not is_inside_tree() or gen != _generation:
 		for job: Dictionary in jobs:
-			var vp_f: SubViewport = job["vp"] as SubViewport
-			if is_instance_valid(vp_f):
-				vp_f.free()
+			var vp_f: Variant = job.get("vp", null)
+			if vp_f != null and is_instance_valid(vp_f):
+				(vp_f as SubViewport).free()
 		return out
 
 	for job: Dictionary in jobs:
 		var hid: String = str(job["id"])
+		var vp_chk: Variant = job.get("vp", null)
+		if vp_chk == null or not is_instance_valid(vp_chk):
+			continue
 		var model: HeroModel = job["model"] as HeroModel
 		var cam: Camera3D = job["cam"] as Camera3D
 		var h: float = float(job["h"])
+		var ov: Dictionary = HERO_PORTRAIT_OVERRIDES.get(hid, {}) as Dictionary
 		var posed: Dictionary = _measure_posed_bounds(model, h, hid)
-		var cx: float = float(posed.get("cx", 0.0))
-		var cy: float = float(posed.get("cy", h * 0.64))
+		var cx: float = float(posed.get("cx", 0.0)) + float(ov.get("cx_offset", 0.0))
+		var cy: float = float(posed.get("cy", h * 0.64)) + h * float(ov.get("cy_offset_h", 0.0))
 		var cz: float = float(posed.get("cz", 0.0))
-		var dist: float = float(posed.get("dist", 1.75))
-		cam.look_at_from_position(Vector3(cx, cy + h * 0.03, cz + dist), Vector3(cx, cy, cz), Vector3.UP)
+		var dist: float = float(posed.get("dist", 1.75)) * float(ov.get("dist_mult", 1.0))
+		var cam_x_off: float = float(ov.get("cam_x_offset", 0.0))
+		cam.look_at_from_position(Vector3(cx + cam_x_off, cy + h * 0.03, cz + dist), Vector3(cx, cy, cz), Vector3.UP)
 
 	await get_tree().process_frame
-	if _exiting or not is_inside_tree():
+	if _exiting or not is_inside_tree() or gen != _generation:
 		for job: Dictionary in jobs:
-			var vp_f2: SubViewport = job["vp"] as SubViewport
-			if is_instance_valid(vp_f2):
-				vp_f2.free()
+			var vp_f2: Variant = job.get("vp", null)
+			if vp_f2 != null and is_instance_valid(vp_f2):
+				(vp_f2 as SubViewport).free()
 		return out
 	await get_tree().process_frame
-	if _exiting or not is_inside_tree():
+	if _exiting or not is_inside_tree() or gen != _generation:
 		for job: Dictionary in jobs:
-			var vp_f3: SubViewport = job["vp"] as SubViewport
-			if is_instance_valid(vp_f3):
-				vp_f3.free()
+			var vp_f3: Variant = job.get("vp", null)
+			if vp_f3 != null and is_instance_valid(vp_f3):
+				(vp_f3 as SubViewport).free()
 		return out
 
 	for job: Dictionary in jobs:
 		var hid: String = str(job["id"])
-		var vp: SubViewport = job["vp"] as SubViewport
-		if is_instance_valid(vp):
+		var vp_v: Variant = job.get("vp", null)
+		if vp_v != null and is_instance_valid(vp_v):
+			var vp: SubViewport = vp_v as SubViewport
 			var vtex: ViewportTexture = vp.get_texture()
 			if vtex != null:
 				var img: Image = vtex.get_image()
@@ -210,6 +247,22 @@ func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 					out[hid] = ImageTexture.create_from_image(img)
 			vp.free()
 	return out
+
+
+static func _hide_portrait_recall_props(model: HeroModel) -> void:
+	var empty_mat: StandardMaterial3D = StandardMaterial3D.new()
+	empty_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	empty_mat.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	var meshes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+	for n: Node in meshes:
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var surf_cnt: int = mi.mesh.get_surface_count()
+		for s_idx: int in range(surf_cnt):
+			var mat: Material = mi.mesh.surface_get_material(s_idx)
+			if mat != null and mat.resource_name.to_lower().contains("poro"):
+				mi.set_surface_override_material(s_idx, empty_mat)
 
 
 static func _measure_posed_bounds(model: HeroModel, fallback_h: float, _hero_id: String = "") -> Dictionary:

@@ -18,10 +18,15 @@ var _confirmed: bool = false
 var _max_swap: int = 2
 
 var _card_views: Array[CardView] = []
+var _header_bar: CcHeaderBar
+var _banner_ribbon: CcRibbonHeader
+var _hint_lbl: Label
 var _timer_lbl: Label
 var _timer_crystal: CcManaCrystal
 var _swap_count_lbl: Label
 var _avg_mana_lbl: Label
+var _hand_curve_ctrl: Control
+var _hand_mana_buckets: Array[int] = [0, 0, 0, 0]
 var _confirm_btn: CcBevelButton
 var _tooltip: CardTooltip
 var _toast_lbl: Label
@@ -77,6 +82,31 @@ func _exit_tree() -> void:
 
 func _on_content_reloaded(_revision: int = -1) -> void:
 	_setup_env()
+	_refresh_copy_labels()
+
+
+func _copy_cfg() -> Dictionary:
+	if GameData != null:
+		return GameData.meta().get("copy", {}) as Dictionary
+	return {}
+
+
+func _refresh_copy_labels() -> void:
+	var copy_cfg: Dictionary = _copy_cfg()
+	var title_txt: String = str(copy_cfg.get("mulliganTitle", "CHUẨN BỊ XUẤT TRẬN"))
+	var banner_txt: String = str(copy_cfg.get("mulliganBanner", "CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU"))
+	var hint_txt: String = str(copy_cfg.get("mulliganHint", "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"))
+	var cta_txt: String = str(copy_cfg.get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
+	if _header_bar != null:
+		_header_bar.refresh_from_session(title_txt)
+	if _banner_ribbon != null:
+		_banner_ribbon.title_text = banner_txt
+		_banner_ribbon.queue_redraw()
+	if _hint_lbl != null:
+		_hint_lbl.text = hint_txt
+	if _confirm_btn != null and not _confirmed:
+		_confirm_btn.text = cta_txt
+		_confirm_btn.queue_redraw()
 
 
 func _setup_env() -> void:
@@ -177,15 +207,24 @@ func _sync_hand_from_pvp(st: Dictionary) -> void:
 
 func _build_ui() -> void:
 	root_ui.theme = ThemeFactory.build()
-	var dim: ColorRect = ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color("#0D091ABF")
-	root_ui.add_child(dim)
+	var copy_cfg: Dictionary = (GameData.meta().get("copy", {}) as Dictionary) if GameData != null else {}
+	var title_txt: String = str(copy_cfg.get("mulliganTitle", "CHUẨN BỊ XUẤT TRẬN"))
+	var banner_txt: String = str(copy_cfg.get("mulliganBanner", "CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU"))
+	var hint_txt: String = str(copy_cfg.get("mulliganHint", "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"))
+	var cta_txt: String = str(copy_cfg.get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
+
+	var vignette: Control = Control.new()
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vignette.clip_contents = true
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.draw.connect(_draw_spotlight_vignette.bind(vignette))
+	root_ui.add_child(vignette)
 
 	root_ui.add_child(CcSidePillars.new(0, 1, 58.0))
 
-	var hdr: CcHeaderBar = CcHeaderBar.new(true, "CHUẨN BỊ XUẤT TRẬN")
-	hdr.refresh_from_session("CHUẨN BỊ XUẤT TRẬN")
+	var hdr: CcHeaderBar = CcHeaderBar.new(true, title_txt)
+	_header_bar = hdr
+	hdr.refresh_from_session(title_txt)
 	hdr.left_pressed.connect(func() -> void:
 		if PvpClient == null or not PvpClient.is_room_active():
 			if Session != null:
@@ -201,7 +240,9 @@ func _build_ui() -> void:
 
 	var modal: PanelContainer = PanelContainer.new()
 	modal.custom_minimum_size = Vector2(948.0, 526.0)
-	modal.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	var modal_sb: StyleBoxFlat = ThemeFactory.violet_modal_style()
+	modal_sb.bg_color = Color("#2A2142DF")
+	modal.add_theme_stylebox_override("panel", modal_sb)
 	cc.add_child(modal)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -233,7 +274,8 @@ func _build_ui() -> void:
 	_swap_count_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	swap_pill.add_child(_swap_count_lbl)
 
-	var rib: CcRibbonHeader = CcRibbonHeader.new("CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU", "gold")
+	var rib: CcRibbonHeader = CcRibbonHeader.new(banner_txt, "gold")
+	_banner_ribbon = rib
 	rib.custom_minimum_size = Vector2(476.0, 42.0)
 	top_hb.add_child(rib)
 
@@ -254,7 +296,8 @@ func _build_ui() -> void:
 	timer_hb.add_child(_timer_lbl)
 
 	var sub: Label = Label.new()
-	sub.text = "Chạm thẻ chi phí cao để đổi tối đa %d lá · Giữ lì thẻ để xem chi tiết Kỹ năng" % _max_swap
+	_hint_lbl = sub
+	sub.text = hint_txt
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color("#E2E8F0"))
 	sub.add_theme_font_size_override("font_size", 15)
@@ -341,7 +384,7 @@ func _build_ui() -> void:
 		rl.add_theme_color_override("font_color", tag_col.lightened(0.28))
 		rp_hb.add_child(rl)
 
-	# Footer Row: Average Mana Curve + Emerald Battle CTA
+	# Footer Row: Average Mana + Compact 4-Bar Opening Hand Mana Curve Badge + Emerald Battle CTA
 	var foot_hb: HBoxContainer = HBoxContainer.new()
 	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot_hb.add_theme_constant_override("separation", 22)
@@ -351,13 +394,27 @@ func _build_ui() -> void:
 	mana_info_p.add_theme_stylebox_override("panel", ThemeFactory.stat_row_style())
 	mana_info_p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot_hb.add_child(mana_info_p)
+
+	var mana_info_hb: HBoxContainer = HBoxContainer.new()
+	mana_info_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mana_info_hb.add_theme_constant_override("separation", 10)
+	mana_info_p.add_child(mana_info_hb)
+
 	_avg_mana_lbl = Label.new()
 	_avg_mana_lbl.add_theme_font_size_override("font_size", 15)
 	_avg_mana_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
-	mana_info_p.add_child(_avg_mana_lbl)
+	mana_info_hb.add_child(_avg_mana_lbl)
+
+	_hand_curve_ctrl = Control.new()
+	_hand_curve_ctrl.custom_minimum_size = Vector2(96.0, 32.0)
+	_hand_curve_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hand_curve_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_curve_ctrl.draw.connect(_draw_hand_mana_curve)
+	mana_info_hb.add_child(_hand_curve_ctrl)
+
 	_update_avg_mana_label()
 
-	_confirm_btn = CcBevelButton.new("XUẤT TRẬN NGAY!", "green", 18.0)
+	_confirm_btn = CcBevelButton.new(cta_txt, "green", 18.0)
 	_confirm_btn.set_sparkle(true)
 	_confirm_btn.custom_minimum_size = Vector2(310.0, 72.0)
 	_confirm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -416,22 +473,113 @@ func _refresh_cards() -> void:
 	_update_avg_mana_label()
 
 
+func _draw_spotlight_vignette(ctrl: Control) -> void:
+	var s: Vector2 = ctrl.size
+	if s.x <= 4.0 or s.y <= 4.0:
+		return
+	var c: Vector2 = s * 0.5
+	var rx: float = s.x * 0.52
+	var ry: float = s.y * 0.52
+	var rings: Array[float] = [0.0, 0.22, 0.44, 0.66, 0.85, 1.0, 1.48]
+	var sectors: int = 32
+	for ri: int in range(rings.size() - 1):
+		var u0: float = rings[ri]
+		var u1: float = rings[ri + 1]
+		var t0: float = clampf(u0, 0.0, 1.0)
+		var t1: float = clampf(u1, 0.0, 1.0)
+		var a0: float = lerpf(0.24, 0.80, t0 * t0 * (3.0 - 2.0 * t0))
+		var a1: float = lerpf(0.24, 0.80, t1 * t1 * (3.0 - 2.0 * t1))
+		var col0: Color = Color(0.05, 0.035, 0.10, a0)
+		var col1: Color = Color(0.05, 0.035, 0.10, a1)
+		for si: int in range(sectors):
+			var ang0: float = float(si) * (TAU / float(sectors))
+			var ang1: float = float(si + 1) * (TAU / float(sectors))
+			var d0: Vector2 = Vector2(cos(ang0) * rx, sin(ang0) * ry)
+			var d1: Vector2 = Vector2(cos(ang1) * rx, sin(ang1) * ry)
+			if ri == 0:
+				ctrl.draw_polygon(
+					PackedVector2Array([c, c + d0 * u1, c + d1 * u1]),
+					PackedColorArray([col0, col1, col1]),
+				)
+			else:
+				ctrl.draw_polygon(
+					PackedVector2Array([c + d0 * u0, c + d1 * u0, c + d1 * u1, c + d0 * u1]),
+					PackedColorArray([col0, col0, col1, col1]),
+				)
+
+
+func _draw_hand_mana_curve() -> void:
+	if _hand_curve_ctrl == null:
+		return
+	var sz: Vector2 = _hand_curve_ctrl.size
+	if sz.x < 24.0 or sz.y < 18.0:
+		return
+	var box_pts: PackedVector2Array = CcDraw.chamfer_poly(Rect2(Vector2.ZERO, sz), 5.0)
+	CcDraw.draw_grad_poly(_hand_curve_ctrl, box_pts, Color("#132136F0"), Color("#0A101EF2"))
+	_hand_curve_ctrl.draw_polyline(CcDraw.close_polyline(box_pts), Color("#38BDF8"), 1.3, true)
+
+	var max_b: int = 1
+	for b_v: int in _hand_mana_buckets:
+		max_b = maxi(max_b, b_v)
+	var labels: Array[String] = ["1-2", "3", "4", "5+"]
+	var pad_x: float = 4.0
+	var col_w: float = (sz.x - pad_x * 2.0) / 4.0
+	var bar_bot: float = sz.y - 10.5
+	var bar_max_h: float = maxf(4.0, bar_bot - 10.0)
+	var f: Font = ThemeFactory.font_bold()
+
+	for i: int in range(4):
+		var v: int = _hand_mana_buckets[i]
+		var col_x: float = pad_x + float(i) * col_w
+		var bw: float = maxf(6.0, col_w - 6.0)
+		var bx: float = col_x + (col_w - bw) * 0.5
+		var bh: float = maxf(2.5, bar_max_h * (float(v) / float(max_b))) if v > 0 else 2.0
+		var by: float = bar_bot - bh
+		var br: Rect2 = Rect2(bx, by, bw, bh)
+		if v > 0:
+			CcDraw.draw_grad_poly(
+				_hand_curve_ctrl,
+				PackedVector2Array([br.position, Vector2(br.end.x, br.position.y), br.end, Vector2(br.position.x, br.end.y)]),
+				Color("#FDE047"),
+				Color("#06B6D4"),
+			)
+			_hand_curve_ctrl.draw_rect(br, Color("#7DD3FC"), false, 1.0)
+		else:
+			_hand_curve_ctrl.draw_rect(br, Color("#334155"))
+		if f != null:
+			if v > 0:
+				_hand_curve_ctrl.draw_string_outline(f, Vector2(col_x, 9.0), str(v), HORIZONTAL_ALIGNMENT_CENTER, col_w, 8, 2, Color("#09070F"))
+				_hand_curve_ctrl.draw_string(f, Vector2(col_x, 9.0), str(v), HORIZONTAL_ALIGNMENT_CENTER, col_w, 8, Color("#FEF08A"))
+			_hand_curve_ctrl.draw_string(f, Vector2(col_x, sz.y - 2.0), labels[i], HORIZONTAL_ALIGNMENT_CENTER, col_w, 8, Color("#BAE6FD") if v > 0 else Color("#64748B"))
+
+
 func _update_avg_mana_label() -> void:
 	if _avg_mana_lbl == null:
 		return
 	var total: float = 0.0
 	var count: int = 0
 	var has_swaps: bool = not selected_uids.is_empty()
+	_hand_mana_buckets = [0, 0, 0, 0]
 	for cv: CardView in _card_views:
 		if has_swaps and selected_uids.has(cv.card_uid):
 			continue
 		total += float(cv.cost)
 		count += 1
+		if cv.cost <= 2:
+			_hand_mana_buckets[0] += 1
+		elif cv.cost == 3:
+			_hand_mana_buckets[1] += 1
+		elif cv.cost == 4:
+			_hand_mana_buckets[2] += 1
+		else:
+			_hand_mana_buckets[3] += 1
 	var avg: float = (total / float(count)) if count > 0 else 0.0
 	if has_swaps:
 		_avg_mana_lbl.text = "⚡ Mana giữ lại: %.1f" % avg
 	else:
 		_avg_mana_lbl.text = "⚡ Mana trung bình: %.1f" % avg
+	if _hand_curve_ctrl != null:
+		_hand_curve_ctrl.queue_redraw()
 
 
 func confirm() -> String:
@@ -493,7 +641,7 @@ func _submit_pvp_mulligan() -> void:
 		return
 	if err != "":
 		_confirmed = false
-		_confirm_btn.text = "XUẤT TRẬN NGAY!"
+		_confirm_btn.text = str(_copy_cfg().get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
 		_show_toast(err)
 		return
 	if AudioBus != null:

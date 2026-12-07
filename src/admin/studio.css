@@ -1427,3 +1427,260 @@ button.diff-has-changes {
   border-color: var(--gold);
   background: #d9b77816;
 }
+
+/* v21 Studio Enhancements: Deck Stacks & Synergies, Pacing SVG, Spell Calculator, Draft Turn Chips, 1★/2★/3★ Strip & 5×5 Matrix */
+.spell-vfx-icon {
+  font-size: 15px;
+  margin-right: 4px;
+}
+.deck-overview-bar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: #0e1824;
+  border: 1px solid #ffffff12;
+}
+.deck-stacks,
+.deck-synergies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.deck-stack-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: #162436;
+  border: 1px solid #38bdf833;
+}
+.deck-stack-pill.is-spell {
+  border-color: #c084fc44;
+  background: #231834;
+}
+.deck-stack-pill i {
+  font-style: normal;
+  font-size: 11px;
+}
+.deck-stack-pill em.stack-mult {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--gold);
+}
+.synergy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--syn-color, var(--gold));
+  border: 1px solid color-mix(in srgb, var(--syn-color, var(--gold)) 45%, transparent);
+  background: color-mix(in srgb, var(--syn-color, var(--gold)) 14%, #0f1925);
+}
+details.muted-details {
+  padding: 8px 0 4px;
+  border-bottom: 0;
+}
+details.muted-details > summary {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.pacing-preset-bar {
+  margin-bottom: 12px;
+}
+.pacing-chart-card {
+  margin: 12px 0 16px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #0e1824;
+  border: 1px solid #38bdf82e;
+}
+.pacing-svg-chart {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  height: auto;
+}
+.pacing-readout-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.pacing-readout-pill {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #132030;
+  border: 1px solid #ffffff12;
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+}
+.pacing-readout-pill b {
+  color: #38bdf8;
+}
+.pacing-readout-pill small {
+  color: var(--gold);
+  font-size: 10px;
+}
+.spell-calc-badge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: #0e1a28;
+  border: 1px solid #d9b77838;
+  font-size: 11px;
+}
+.spell-calc-badge .calc-title {
+  color: var(--gold);
+}
+.spell-calc-badge .struct-chip {
+  color: #9be3dc;
+}
+.opt-color-field {
+  display: grid;
+  grid-template-columns: 1fr 40px 38px;
+  gap: 6px;
+  align-items: center;
+}
+.opt-color-input {
+  height: 38px;
+  padding: 3px;
+  cursor: pointer;
+}
+.color-pick-btn {
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.draft-order-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.draft-turn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.draft-turn-chip span {
+  opacity: 0.75;
+  font-size: 10px;
+}
+.draft-turn-chip.team-blue {
+  background: #1d4ed82b;
+  border-color: #38bdf877;
+  color: #bae6fd;
+}
+.draft-turn-chip.team-red {
+  background: #b91c1c2b;
+  border-color: #fb718577;
+  color: #fecdd3;
+}
+.hero-star-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.hero-star-pill {
+  padding: 8px;
+  border-radius: 8px;
+  background: #0e1824;
+  border: 1px solid #ffffff14;
+  text-align: center;
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
+.hero-star-pill b {
+  color: var(--gold);
+  font-size: 12px;
+}
+.hero-star-pill.star-3 {
+  border-color: #facc1566;
+  background: #facc1512;
+}
+.hero-star-pill small {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+.synergy-matrix-table th,
+.synergy-matrix-table td {
+  padding: 10px;
+  vertical-align: top;
+}
+.matrix-count-badge,
+.matrix-cell-count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  text-align: center;
+  background: #ffffff12;
+  color: #cbd5e1;
+}
+.matrix-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.matrix-hero-chip {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border-radius: 999px;
+  background: #172636;
+}
+.matrix-hero-chip.active {
+  border-color: var(--gold);
+  background: #d9b77824;
+  color: #f4dfb4;
+}
+.matrix-hero-chip small {
+  display: inline;
+  margin-left: 3px;
+  color: #38bdf8;
+}
+.trait-edit-grid,
+.reaction-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.campaign-summary-table .nm-power {
+  color: #fca5a5;
+}
+.duration-hint {
+  margin-top: -4px;
+  font-size: 10.5px;
+  color: #9be3dc;
+}
+@media (max-width: 760px) {
+  .pacing-readout-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .trait-edit-grid,
+  .reaction-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}

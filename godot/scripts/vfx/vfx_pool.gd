@@ -14,6 +14,11 @@ const SH_RUNE := "res://assets/shaders/vfx/shockwave_rune.gdshader"
 const SH_BEAM := "res://assets/shaders/vfx/energy_beam.gdshader"
 const SH_DOME := "res://assets/shaders/vfx/energy_dome.gdshader"
 const SH_PILLAR := "res://assets/shaders/vfx/elemental_pillar.gdshader"
+const SH_TORNADO := "res://assets/shaders/vfx/wind_tornado.gdshader"
+const SH_CRATER := "res://assets/shaders/vfx/molten_crater.gdshader"
+const SH_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
+const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
+const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
 
 var _num_pool: Array[Label3D] = []
 var _proj_pool: Array[MeshInstance3D] = []
@@ -29,6 +34,7 @@ var _soul_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
 var _transient_spell_fx: Array[Node3D] = []
 var _active_callouts: Array[Dictionary] = []
+var _hero_callout_last_ms: Dictionary = {}
 var _active_tweens: Array[Tween] = []
 
 var _bold_font: Font = null
@@ -37,6 +43,11 @@ var _sh_rune: Shader = null
 var _sh_beam: Shader = null
 var _sh_dome: Shader = null
 var _sh_pillar: Shader = null
+var _sh_tornado: Shader = null
+var _sh_crater: Shader = null
+var _sh_reticle: Shader = null
+var _sh_crystal: Shader = null
+var _sh_torch: Shader = null
 
 
 func _ready() -> void:
@@ -46,6 +57,11 @@ func _ready() -> void:
 	_sh_beam = load(SH_BEAM) as Shader if ResourceLoader.exists(SH_BEAM) else null
 	_sh_dome = load(SH_DOME) as Shader if ResourceLoader.exists(SH_DOME) else null
 	_sh_pillar = load(SH_PILLAR) as Shader if ResourceLoader.exists(SH_PILLAR) else null
+	_sh_tornado = load(SH_TORNADO) as Shader if ResourceLoader.exists(SH_TORNADO) else null
+	_sh_crater = load(SH_CRATER) as Shader if ResourceLoader.exists(SH_CRATER) else null
+	_sh_reticle = load(SH_RETICLE) as Shader if ResourceLoader.exists(SH_RETICLE) else null
+	_sh_crystal = load(SH_CRYSTAL_SHARD) as Shader if ResourceLoader.exists(SH_CRYSTAL_SHARD) else null
+	_sh_torch = load(SH_TORCH_FLAME) as Shader if ResourceLoader.exists(SH_TORCH_FLAME) else null
 	_init_pools()
 
 
@@ -55,11 +71,32 @@ func _vfx_cfg() -> Dictionary:
 	return GameData.content.get("vfx", {}) as Dictionary
 
 
-func _juice_cfg() -> Dictionary:
+func _presentation_cfg() -> Dictionary:
 	if GameData == null:
 		return {}
-	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
-	return pres.get("juice", {}) as Dictionary
+	return GameData.presentation()
+
+
+func _juice_cfg() -> Dictionary:
+	var pres: Dictionary = _presentation_cfg()
+	var j: Variant = pres.get("juice", {})
+	return j as Dictionary if j is Dictionary else {}
+
+
+func _combat_ui_cfg() -> Dictionary:
+	var pres: Dictionary = _presentation_cfg()
+	var cui: Variant = pres.get("combatUi", {})
+	return cui as Dictionary if cui is Dictionary else {}
+
+
+func _spell_vfx_cfg(spell_id: String) -> Dictionary:
+	var pres: Dictionary = _presentation_cfg()
+	var all_sv: Variant = pres.get("spellVfx", {})
+	if all_sv is Dictionary:
+		var entry: Variant = (all_sv as Dictionary).get(spell_id, {})
+		if entry is Dictionary:
+			return entry as Dictionary
+	return {}
 
 
 func _track_tween(tw: Tween) -> Tween:
@@ -89,6 +126,7 @@ func _exit_tree() -> void:
 			fx.free()
 	_transient_spell_fx.clear()
 	_active_callouts.clear()
+	_hero_callout_last_ms.clear()
 
 
 func _quality_mult() -> float:
@@ -327,8 +365,10 @@ func make_unit_shield_dome(radius: float, col: Color) -> MeshInstance3D:
 	if _sh_dome != null:
 		var sm: ShaderMaterial = ShaderMaterial.new()
 		sm.shader = _sh_dome
-		sm.set_shader_parameter("dome_color", Color(col.r, col.g, col.b, 0.72))
-		sm.set_shader_parameter("intensity", 1.55 * _flash_scale())
+		sm.set_shader_parameter("dome_color", Color(col.r, col.g, col.b, 0.78))
+		sm.set_shader_parameter("base_glow", 0.02)
+		sm.set_shader_parameter("rim_power", 3.4)
+		sm.set_shader_parameter("intensity", 1.22 * _flash_scale())
 		mi.material_override = sm
 	return mi
 
@@ -461,32 +501,82 @@ func tower_cannon_shot(muzzle_pos: Vector3, to_pos: Vector3, side: int) -> void:
 	)
 
 
-func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float = 3.25, is_spell: bool = false) -> void:
+func skill_callout(
+	pos: Vector3,
+	skill_name: String,
+	side: int,
+	y_offset: float = 3.25,
+	is_spell: bool = false,
+	hero_key: String = "",
+	spell_color: Color = Color(-1.0, 0.0, 0.0, 0.0),
+) -> void:
 	if skill_name == "" or _num_pool.is_empty():
 		return
-	var lbl: Label3D = _num_pool.pop_back()
-	lbl.visible = true
-	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
-	lbl.text = ("[PHÉP] %s!" % skill_name.to_upper()) if is_spell else ("★ %s!" % skill_name.to_upper())
-	lbl.outline_size = 11
-	lbl.render_priority = 55
-	lbl.outline_render_priority = 54
-	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
-	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
-	lbl.font_size = 46
-	lbl.pixel_size = 0.0052
 
 	var now_ms: int = Time.get_ticks_msec()
 	var kept_callouts: Array[Dictionary] = []
+	var active_hero_pills: int = 0
 	for c_rec: Dictionary in _active_callouts:
+		var rec_is_spell: bool = bool(c_rec.get("is_spell", false))
+		var rec_lbl: Label3D = c_rec.get("lbl", null) as Label3D
+		var max_age: int = 1350 if rec_is_spell else 1250
 		var age_ms: int = now_ms - int(c_rec.get("time_ms", 0))
-		if age_ms <= 850:
+		var still_vis: bool = (rec_lbl != null and is_instance_valid(rec_lbl) and rec_lbl.visible)
+		if still_vis and age_ms <= max_age:
+			c_rec["pos"] = rec_lbl.position
 			kept_callouts.append(c_rec)
+			if not rec_is_spell:
+				active_hero_pills += 1
 
-	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
-	var my_half_w: float = maxf(110.0, (pill_w + 0.12) * 48.0)
+	if not is_spell:
+		var cui: Dictionary = _combat_ui_cfg()
+		var hero_max: int = maxi(1, int(cui.get("heroCalloutMax", 4)))
+		var hero_cd_ms: int = maxi(0, int(round(float(cui.get("heroCalloutCooldownSec", 2.2)) * 1000.0)))
+		if active_hero_pills >= hero_max:
+			_active_callouts = kept_callouts
+			return
+		var cd_key: String = "%d:%s" % [side, hero_key if hero_key != "" else skill_name]
+		var prev_ms: int = int(_hero_callout_last_ms.get(cd_key, -999999))
+		if now_ms - prev_ms < hero_cd_ms:
+			_active_callouts = kept_callouts
+			return
+		_hero_callout_last_ms[cd_key] = now_ms
 
-	var base_y: float = pos.y + y_offset
+	var lbl: Label3D = _num_pool.pop_back()
+	lbl.visible = true
+	var border_col: Color = Color("#FACC15") if side == 0 else Color("#EF4444")
+	var col: Color = Color("#FEF08A") if side == 0 else Color("#FCA5A5")
+	if is_spell:
+		if spell_color.r >= 0.0:
+			border_col = spell_color
+			col = spell_color.lerp(Color("#FFFBEB"), 0.52)
+		lbl.text = "✦ [PHÉP] %s ✦" % skill_name.to_upper()
+		lbl.font_size = 50
+		lbl.pixel_size = 0.0054
+		lbl.outline_size = 12
+		lbl.render_priority = 59
+		lbl.outline_render_priority = 58
+	else:
+		lbl.text = "★ %s!" % skill_name.to_upper()
+		lbl.font_size = 44
+		lbl.pixel_size = 0.0050
+		lbl.outline_size = 10
+		lbl.render_priority = 55
+		lbl.outline_render_priority = 54
+	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
+	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
+
+	var pill_w: float = (
+		clampf(float(lbl.text.length()) * 0.172 + 0.64, 2.2, 5.2)
+		if is_spell
+		else clampf(float(lbl.text.length()) * 0.155 + 0.50, 1.7, 4.2)
+	)
+	var pill_h: float = 0.52 if is_spell else 0.42
+	var my_half_w: float = maxf(138.0 if is_spell else 112.0, (pill_w + 0.16) * 50.0)
+	var my_half_h: float = 23.0 if is_spell else 18.0
+
+	var eff_y_off: float = (maxf(y_offset, 3.52) + 0.28) if is_spell else y_offset
+	var base_y: float = pos.y + eff_y_off
 	var cand_x: float = pos.x
 	var cand_y: float = base_y
 	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
@@ -494,19 +584,27 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		var vp_sz: Vector2 = get_viewport().get_visible_rect().size
 		var offsets: Array[Vector2] = [
 			Vector2(0.0, 0.0),
-			Vector2(0.0, 0.62),
-			Vector2(0.0, 1.24),
-			Vector2(0.0, -0.62),
-			Vector2(0.0, -1.24),
-			Vector2(-3.9, 0.0),
-			Vector2(3.9, 0.0),
-			Vector2(-3.9, 0.62),
-			Vector2(3.9, 0.62),
-			Vector2(-3.9, -0.62),
-			Vector2(3.9, -0.62),
-			Vector2(0.0, 1.86),
-			Vector2(-3.9, -1.24),
-			Vector2(3.9, -1.24),
+			Vector2(0.0, 0.86),
+			Vector2(0.0, 1.72),
+			Vector2(0.0, -0.86),
+			Vector2(0.0, -1.72),
+			Vector2(-4.6, 0.0),
+			Vector2(4.6, 0.0),
+			Vector2(-4.6, 0.86),
+			Vector2(4.6, 0.86),
+			Vector2(-4.6, -0.86),
+			Vector2(4.6, -0.86),
+			Vector2(0.0, 2.55),
+			Vector2(-4.6, 1.72),
+			Vector2(4.6, 1.72),
+			Vector2(-4.6, -1.72),
+			Vector2(4.6, -1.72),
+			Vector2(-8.4, 0.0),
+			Vector2(8.4, 0.0),
+			Vector2(-8.4, 0.86),
+			Vector2(8.4, 0.86),
+			Vector2(-8.4, -0.86),
+			Vector2(8.4, -0.86),
 		]
 		var found_clear: bool = false
 		var best_score: float = -INF
@@ -516,24 +614,26 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 			var cx: float = pos.x + off.x
 			var cy: float = maxf(1.2, base_y + off.y)
 			var sp: Vector2 = cam.unproject_position(Vector3(cx, cy, pos.z))
-			var in_bounds: bool = sp.y >= 108.0 and sp.x >= my_half_w + 14.0 and sp.x <= vp_sz.x - my_half_w - 14.0
+			var in_bounds: bool = sp.y >= 106.0 and sp.y <= vp_sz.y - 165.0 and sp.x >= my_half_w + 14.0 and sp.x <= vp_sz.x - my_half_w - 14.0
 			var overlaps: bool = false
 			var min_clear: float = 9999.0
 			for c_rec2: Dictionary in kept_callouts:
 				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
-				var op: Vector2 = cam.unproject_position(cp)
-				var other_half_w: float = float(c_rec2.get("half_w_px", 110.0))
-				var dx_gap: float = absf(sp.x - op.x) - (my_half_w + other_half_w + 14.0)
-				var dy_gap: float = absf(sp.y - op.y) - 36.0
-				if dx_gap < 0.0 and dy_gap < 0.0:
-					overlaps = true
-				min_clear = minf(min_clear, maxf(dx_gap, dy_gap))
+				var other_half_w: float = float(c_rec2.get("half_w_px", 114.0))
+				var other_half_h: float = float(c_rec2.get("half_h_px", 20.0))
+				for look_y: float in [0.0, 0.22]:
+					var op: Vector2 = cam.unproject_position(cp + Vector3(0.0, look_y, 0.0))
+					var dx_gap: float = absf(sp.x - op.x) - (my_half_w + other_half_w + 14.0)
+					var dy_gap: float = absf(sp.y - op.y) - (my_half_h + other_half_h + 10.0)
+					if dx_gap < 0.0 and dy_gap < 0.0:
+						overlaps = true
+					min_clear = minf(min_clear, maxf(dx_gap, dy_gap))
 			if in_bounds and not overlaps:
 				cand_x = cx
 				cand_y = cy
 				found_clear = true
 				break
-			if sp.y >= 108.0:
+			if sp.y >= 106.0 and sp.y <= vp_sz.y - 165.0:
 				var edge_pen: float = minf(sp.x - (my_half_w + 14.0), (vp_sz.x - my_half_w - 14.0) - sp.x)
 				var score: float = min_clear + minf(0.0, edge_pen)
 				if score > best_score:
@@ -549,21 +649,32 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 			var overlaps: bool = false
 			for c_rec2: Dictionary in kept_callouts:
 				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
-				if absf(cp.x - cand_x) < 4.2 and absf(cp.z - pos.z) < 2.6 and absf(cp.y - cand_y) < 0.72:
+				if absf(cp.x - cand_x) < 4.4 and absf(cp.z - pos.z) < 2.6 and (absf(cp.y - cand_y) < 0.82 or absf((cp.y + 0.22) - cand_y) < 0.82):
 					overlaps = true
 					break
 			if not overlaps:
 				break
 			stack_idx += 1
-			cand_y += 0.74
+			cand_y += 0.84
 			if stack_idx >= 2:
-				cand_x = pos.x + (0.35 if stack_idx % 2 == 0 else -0.35)
+				cand_x = pos.x + (0.42 if stack_idx % 2 == 0 else -0.42)
 
-	kept_callouts.append({ "pos": Vector3(cand_x, cand_y, pos.z), "time_ms": now_ms, "half_w_px": my_half_w })
+	kept_callouts.append({
+		"lbl": lbl,
+		"pos": Vector3(cand_x, cand_y, pos.z),
+		"time_ms": now_ms,
+		"half_w_px": my_half_w,
+		"half_h_px": my_half_h,
+		"is_spell": is_spell,
+	})
 	_active_callouts = kept_callouts
 
 	lbl.position = Vector3(cand_x, cand_y, pos.z)
-	lbl.scale = Vector3.ONE * 0.55
+	lbl.scale = Vector3.ONE * (0.48 if is_spell else 0.55)
+
+	var pill_prio: int = 57 if is_spell else 53
+	var border_prio: int = 56 if is_spell else 52
+	var pill_bg_col: Color = Color(0.05, 0.035, 0.09, 0.98) if is_spell else Color(0.035, 0.027, 0.06, 0.96)
 
 	var pill: MeshInstance3D = lbl.get_node_or_null("PillBg") as MeshInstance3D
 	if pill == null:
@@ -580,19 +691,18 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		pmat.billboard_keep_scale = true
 		pmat.no_depth_test = true
-		pmat.render_priority = 53
-		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.98)
+		pmat.render_priority = pill_prio
+		pmat.albedo_color = pill_bg_col
 		pill.material_override = pmat
 		lbl.add_child(pill)
-	(pill.mesh as QuadMesh).size = Vector2(pill_w, 0.44)
+	(pill.mesh as QuadMesh).size = Vector2(pill_w, pill_h)
 	pill.visible = true
 	var pill_mat: StandardMaterial3D = pill.material_override as StandardMaterial3D
 	if pill_mat != null:
-		pill_mat.render_priority = 53
+		pill_mat.render_priority = pill_prio
 		pill_mat.no_depth_test = true
-		pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.98)
+		pill_mat.albedo_color = pill_bg_col
 
-	var border_col: Color = Color("#FACC15") if side == 0 else Color("#EF4444")
 	var border: MeshInstance3D = lbl.get_node_or_null("BorderBg") as MeshInstance3D
 	if border == null:
 		border = MeshInstance3D.new()
@@ -608,33 +718,34 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		bmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		bmat.billboard_keep_scale = true
 		bmat.no_depth_test = true
-		bmat.render_priority = 52
-		bmat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95)
+		bmat.render_priority = border_prio
+		bmat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.96)
 		border.material_override = bmat
 		lbl.add_child(border)
-	(border.mesh as QuadMesh).size = Vector2(pill_w + 0.08, 0.52)
+	(border.mesh as QuadMesh).size = Vector2(pill_w + (0.13 if is_spell else 0.08), pill_h + (0.11 if is_spell else 0.08))
 	border.visible = true
 	var border_mat: StandardMaterial3D = border.material_override as StandardMaterial3D
 	if border_mat != null:
-		border_mat.render_priority = 52
+		border_mat.render_priority = border_prio
 		border_mat.no_depth_test = true
-		border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95)
+		border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.96)
 
 	var sync_alpha: Callable = func(a: float) -> void:
 		lbl.modulate = Color(col.r, col.g, col.b, a)
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 		if pill_mat != null:
-			pill_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.98 * a)
+			pill_mat.albedo_color = Color(pill_bg_col.r, pill_bg_col.g, pill_bg_col.b, pill_bg_col.a * a)
 		if border_mat != null:
-			border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.95 * a)
+			border_mat.albedo_color = Color(border_col.r, border_col.g, border_col.b, 0.96 * a)
 
-	var tw_alpha: Tween = create_tween()
-	tw_alpha.tween_interval(0.95)
+	var hold_t: float = 1.12 if is_spell else 0.92
+	var tw_alpha: Tween = _track_tween(create_tween())
+	tw_alpha.tween_interval(hold_t)
 	tw_alpha.tween_method(sync_alpha, 1.0, 0.0, 0.25).set_ease(Tween.EASE_IN)
 
-	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(lbl, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 1.20).set_ease(Tween.EASE_OUT)
+	var tw: Tween = _track_tween(create_tween().set_parallel(true))
+	tw.tween_property(lbl, "scale", Vector3.ONE * (1.06 if is_spell else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y + (0.95 if is_spell else 0.82), hold_t + 0.25).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func() -> void:
 		lbl.visible = false
 		lbl.scale = Vector3.ONE
@@ -775,7 +886,7 @@ func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: fl
 	var pmat: ShaderMaterial = pmi.material_override as ShaderMaterial
 	if pmat != null:
 		pmat.set_shader_parameter("pillar_color", color)
-		pmat.set_shader_parameter("intensity", 2.7 * _flash_scale() * intensity_mult)
+		pmat.set_shader_parameter("intensity", 1.08 * _flash_scale() * intensity_mult)
 		pmat.set_shader_parameter("fade", 1.0)
 		var tw: Tween = create_tween()
 		tw.tween_method(func(v: float) -> void:
@@ -799,8 +910,10 @@ func spawn_dome(pos: Vector3, color: Color, radius: float = 1.35, duration: floa
 	dmi.scale = Vector3.ONE * (radius * 0.4)
 	var dmat: ShaderMaterial = dmi.material_override as ShaderMaterial
 	if dmat != null:
-		dmat.set_shader_parameter("dome_color", color)
-		dmat.set_shader_parameter("intensity", 2.0 * _flash_scale() * intensity_mult)
+		dmat.set_shader_parameter("dome_color", Color(color.r, color.g, color.b, 0.82))
+		dmat.set_shader_parameter("base_glow", 0.02)
+		dmat.set_shader_parameter("rim_power", 3.4)
+		dmat.set_shader_parameter("intensity", 1.25 * _flash_scale() * intensity_mult)
 		dmat.set_shader_parameter("fade", 1.0)
 		var tw: Tween = create_tween().set_parallel(true)
 		tw.tween_property(dmi, "scale", Vector3.ONE * radius, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -857,7 +970,7 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 	if resolved_lbl == "" and GameData != null:
 		resolved_lbl = str(GameData.get_hero(hero_id).get("ability", ""))
 	if resolved_lbl != "":
-		skill_callout(caster_pos, resolved_lbl, side, callout_y)
+		skill_callout(caster_pos, resolved_lbl, side, callout_y, false, hero_id)
 
 	match hero_id:
 		"solan": # Phán Quyết Bình Minh — Giant descending Golden Sky-Sword + Solar Pillar!
@@ -1327,16 +1440,23 @@ func spell_launch_arc(
 	spell_id: String,
 	duration: float = 0.35,
 	color: Color = Color(-1.0, 0.0, 0.0, 0.0),
+	arc_apex: float = -1.0,
 ) -> void:
+	var svfx: Dictionary = _spell_vfx_cfg(spell_id)
+	if not bool(svfx.get("launchArc", spell_id != "fire")):
+		return
 	var col: Color = color if color.r >= 0.0 else _default_spell_color(spell_id)
-	var use_dur: float = clampf(duration, 0.18, 0.55)
+	var use_dur: float = clampf(duration, 0.18, 0.75)
+	var apex: float = arc_apex if arc_apex > 0.0 else float(svfx.get("arcApex", 2.65))
+	var sv_scale: float = clampf(float(svfx.get("scale", 1.0)), 0.5, 2.2)
 	var flash_m: float = _flash_scale()
 
-	spawn_ring(from_pos, col, 0.95, 0.28)
+	spawn_ring(from_pos, col, 0.95 * sv_scale, 0.28)
 
 	var bolt: Node3D = Node3D.new()
 	bolt.name = "SpellLaunchArc"
 	bolt.position = from_pos
+	bolt.scale = Vector3.ONE * sv_scale
 	add_child(bolt)
 	_register_transient_spell_fx(bolt)
 
@@ -1346,10 +1466,10 @@ func spell_launch_arc(
 	sm.height = 0.48
 	orb.mesh = sm
 	var omat: StandardMaterial3D = StandardMaterial3D.new()
-	omat.albedo_color = col.lerp(Color.WHITE, 0.42)
+	omat.albedo_color = col.lerp(Color.WHITE, 0.32)
 	omat.emission_enabled = true
 	omat.emission = col
-	omat.emission_energy_multiplier = 3.2 * flash_m
+	omat.emission_energy_multiplier = 2.4 * flash_m
 	orb.material_override = omat
 	bolt.add_child(orb)
 
@@ -1361,7 +1481,7 @@ func spell_launch_arc(
 	var hmat: StandardMaterial3D = StandardMaterial3D.new()
 	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hmat.albedo_color = Color(col.r, col.g, col.b, 0.45 * flash_m)
+	hmat.albedo_color = Color(col.r, col.g, col.b, 0.40 * flash_m)
 	halo.material_override = hmat
 	bolt.add_child(halo)
 
@@ -1373,7 +1493,7 @@ func spell_launch_arc(
 	tail_mi.mesh = tcm
 	tail_mi.rotation_degrees.z = 90.0
 	tail_mi.position = Vector3(-0.45 if to_pos.x >= from_pos.x else 0.45, 0.0, 0.0)
-	tail_mi.material_override = _make_beam_mat(col, 2.8 * flash_m)
+	tail_mi.material_override = _make_beam_mat(col, 2.4 * flash_m)
 	bolt.add_child(tail_mi)
 
 	var trail_p: CPUParticles3D = _make_burst_particles(14, 0.22, 1.8, 0.14)
@@ -1388,7 +1508,7 @@ func spell_launch_arc(
 		if not is_instance_valid(bolt):
 			return
 		var p: Vector3 = from_pos.lerp(to_pos, t)
-		p.y += sin(t * PI) * 2.65
+		p.y += sin(t * PI) * apex
 		var prev_p: Vector3 = bolt.position
 		bolt.position = p
 		var delta_v: Vector3 = p - prev_p
@@ -1415,6 +1535,11 @@ func spell_telegraph(
 ) -> void:
 	if _spell_zones.has(zone_id):
 		return
+	var svfx: Dictionary = _spell_vfx_cfg(spell_id)
+	var sv_scale: float = clampf(float(svfx.get("scale", 1.0)), 0.5, 2.2)
+	var eff_rad: float = radius * sv_scale
+	var dir_x: float = 1.0 if side == 0 else -1.0
+
 	var holder: Node3D = Node3D.new()
 	holder.position = Vector3(pos.x, 0.05, pos.z)
 	add_child(holder)
@@ -1423,134 +1548,212 @@ func spell_telegraph(
 
 	var rune_mi: MeshInstance3D = MeshInstance3D.new()
 	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	pm.size = Vector2(eff_rad * 2.0, eff_rad * 2.0)
 	rune_mi.mesh = pm
-	if _sh_rune != null:
+	if _sh_rune != null and spell_id != "weaken":
 		var rmat: ShaderMaterial = ShaderMaterial.new()
 		rmat.shader = _sh_rune
 		rmat.set_shader_parameter("rune_color", color)
 		rmat.set_shader_parameter("progress", 0.15)
-		rmat.set_shader_parameter("intensity", 2.0 * _flash_scale())
+		rmat.set_shader_parameter("intensity", (1.25 if spell_id in ["shield", "heal", "ice"] else 1.75) * _flash_scale())
 		rune_mi.material_override = rmat
 		var rtw: Tween = holder.create_tween()
 		rtw.tween_method(func(v: float) -> void:
 			rmat.set_shader_parameter("progress", v)
 		, 0.15, 0.85, use_warn)
-	holder.add_child(rune_mi)
+		holder.add_child(rune_mi)
+	else:
+		rune_mi.visible = false
+		holder.add_child(rune_mi)
 
-	# Pulsing target reticle ring expanding toward perimeter
+	# Bespoke per-spell telegraph container
 	var reticle: Node3D = Node3D.new()
 	reticle.name = "TelegraphReticle"
 	holder.add_child(reticle)
 
 	var ring_mi: MeshInstance3D = MeshInstance3D.new()
 	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = radius * 0.86
-	tm.outer_radius = radius * 0.96
+	tm.inner_radius = eff_rad * 0.88
+	tm.outer_radius = eff_rad * 0.98
 	tm.rings = 24
 	tm.ring_segments = 6
 	ring_mi.mesh = tm
-	ring_mi.scale = Vector3(0.25, 0.16, 0.25)
+	ring_mi.scale = Vector3(0.28, 0.15, 0.28)
 	var ring_mat: StandardMaterial3D = StandardMaterial3D.new()
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.85)
+	ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.84)
 	ring_mi.material_override = ring_mat
 	reticle.add_child(ring_mi)
-	reticle.create_tween().tween_property(ring_mi, "scale", Vector3(1.0, 0.16, 1.0), use_warn).set_ease(Tween.EASE_OUT)
-
-	# High falling-object preview reticle above target
-	var high_ring: MeshInstance3D = MeshInstance3D.new()
-	var htm: TorusMesh = TorusMesh.new()
-	htm.inner_radius = 0.55
-	htm.outer_radius = 0.72
-	htm.rings = 18
-	htm.ring_segments = 6
-	high_ring.mesh = htm
-	high_ring.scale = Vector3(1.0, 0.2, 1.0)
-	high_ring.position = Vector3(0.0, 3.2, 0.0)
-	high_ring.material_override = ring_mat
-	reticle.add_child(high_ring)
-	reticle.create_tween().tween_property(high_ring, "position:y", 0.35, use_warn).set_ease(Tween.EASE_IN)
+	reticle.create_tween().tween_property(ring_mi, "scale", Vector3(1.0, 0.15, 1.0), use_warn).set_ease(Tween.EASE_OUT)
 
 	var meteor_node: Node3D = null
-	if spell_id == "fire":
-		meteor_node = Node3D.new()
-		meteor_node.name = "FireMeteor"
-		var dir_x: float = 1.0 if side == 0 else -1.0
-		var m_start: Vector3 = Vector3(-dir_x * 6.5, 9.5, 0.0)
-		meteor_node.position = m_start
-		holder.add_child(meteor_node)
-
-		var core_mi: MeshInstance3D = MeshInstance3D.new()
-		var sm: SphereMesh = SphereMesh.new()
-		sm.radius = 0.58
-		sm.height = 1.16
-		core_mi.mesh = sm
-		var cmat: StandardMaterial3D = StandardMaterial3D.new()
-		cmat.albedo_color = Color("#FEF08A")
-		cmat.emission_enabled = true
-		cmat.emission = Color("#F97316")
-		cmat.emission_energy_multiplier = 3.2 * _flash_scale()
-		core_mi.material_override = cmat
-		meteor_node.add_child(core_mi)
-
-		var tail_p: CPUParticles3D = _make_burst_particles(18, 0.36, 2.2, 0.20)
-		tail_p.one_shot = false
-		tail_p.color = Color("#FB923C")
-		tail_p.gravity = Vector3(0.0, 1.8, 0.0)
-		meteor_node.add_child(tail_p)
-		tail_p.emitting = true
-
-		meteor_node.create_tween().tween_property(meteor_node, "position", Vector3(0.0, 0.45, 0.0), use_warn).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-
 	var storm_node: Node3D = null
-	if spell_id == "lightning":
-		storm_node = Node3D.new()
-		storm_node.name = "StormCloudTelegraph"
-		storm_node.position = Vector3(0.0, 4.35, 0.0)
-		storm_node.scale = Vector3(0.35, 0.35, 0.35)
-		holder.add_child(storm_node)
 
-		var sc_mat: StandardMaterial3D = StandardMaterial3D.new()
-		sc_mat.albedo_color = Color(0.075, 0.098, 0.155, 0.88)
-		sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sc_mat.emission_enabled = true
-		sc_mat.emission = Color("#1E293B")
-		sc_mat.emission_energy_multiplier = 0.5
-		sc_mat.roughness = 0.92
-		var cloud_offsets: Array[Vector3] = [
-			Vector3(0.0, 0.0, 0.0),
-			Vector3(-0.56, -0.05, 0.22),
-			Vector3(0.56, -0.05, -0.18),
-			Vector3(0.20, 0.20, 0.26),
-			Vector3(-0.26, 0.16, -0.26),
-		]
-		for coff: Vector3 in cloud_offsets:
-			var cpuff: MeshInstance3D = MeshInstance3D.new()
-			var csm: SphereMesh = SphereMesh.new()
-			csm.radius = 0.52
-			csm.height = 0.72
-			cpuff.mesh = csm
-			cpuff.position = coff
-			cpuff.material_override = sc_mat
-			storm_node.add_child(cpuff)
+	match spell_id:
+		"wind":
+			# Spinning emerald dust ring + 6 inward wind suction lines
+			var spin_piv: Node3D = Node3D.new()
+			reticle.add_child(spin_piv)
+			var s_mat: StandardMaterial3D = StandardMaterial3D.new()
+			s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			s_mat.albedo_color = Color(0.20, 0.83, 0.60, 0.82)
+			var line_bm: BoxMesh = BoxMesh.new()
+			line_bm.size = Vector3(eff_rad * 0.55, 0.03, 0.09)
+			for wi: int in range(6):
+				var wang: float = float(wi) * TAU / 6.0
+				var streak: MeshInstance3D = MeshInstance3D.new()
+				streak.mesh = line_bm
+				streak.position = Vector3(cos(wang) * eff_rad * 0.85, 0.03, sin(wang) * eff_rad * 0.85)
+				streak.rotation.y = -wang + 0.32
+				streak.material_override = s_mat
+				spin_piv.add_child(streak)
+				var stw: Tween = spin_piv.create_tween()
+				stw.tween_property(streak, "position", Vector3(cos(wang) * 0.22, 0.06, sin(wang) * 0.22), use_warn).set_ease(Tween.EASE_IN)
+			reticle.create_tween().tween_property(spin_piv, "rotation:y", TAU * 0.85, use_warn)
 
-		var spark_mat: Material = _make_beam_mat(Color("#FEF08A"), 3.0 * _flash_scale())
-		var spark_bm: BoxMesh = BoxMesh.new()
-		spark_bm.size = Vector3(0.09, 0.85, 0.09)
-		for si: int in range(3):
-			var arc: MeshInstance3D = MeshInstance3D.new()
-			arc.mesh = spark_bm
-			arc.position = Vector3(float(si - 1) * 0.48, -0.45, (0.20 if si % 2 == 0 else -0.20))
-			arc.rotation_degrees = Vector3(12.0, 0.0, 26.0 * (-1.0 if si % 2 == 0 else 1.0))
-			arc.material_override = spark_mat
-			storm_node.add_child(arc)
-			var atw: Tween = storm_node.create_tween().set_loops(3)
-			atw.tween_property(arc, "scale", Vector3(1.2, 1.35, 1.2), 0.08)
-			atw.tween_property(arc, "scale", Vector3(0.4, 0.35, 0.4), 0.08)
+		"fire":
+			# Darkening thermal bullseye decal on stone + Sky-falling Jagged 3D Flaming Meteor Boulder (y=11.0 -> 0.4)
+			var bull_mi: MeshInstance3D = MeshInstance3D.new()
+			var bpm: CylinderMesh = CylinderMesh.new()
+			bpm.top_radius = eff_rad * 0.90
+			bpm.bottom_radius = eff_rad * 0.94
+			bpm.height = 0.02
+			bull_mi.mesh = bpm
+			bull_mi.position = Vector3(0.0, -0.025, 0.0)
+			var bmat: StandardMaterial3D = StandardMaterial3D.new()
+			bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bmat.albedo_color = Color(0.09, 0.04, 0.03, 0.22)
+			bull_mi.material_override = bmat
+			reticle.add_child(bull_mi)
+			reticle.create_tween().tween_property(bmat, "albedo_color:a", 0.80, use_warn)
 
-		storm_node.create_tween().tween_property(storm_node, "scale", Vector3.ONE, use_warn).set_ease(Tween.EASE_OUT)
+			meteor_node = _build_flaming_meteor_boulder(sv_scale)
+			meteor_node.name = "FireMeteor"
+			meteor_node.position = Vector3(-dir_x * 5.4, 11.0, 0.0)
+			holder.add_child(meteor_node)
+			var mtw: Tween = meteor_node.create_tween().set_parallel(true)
+			mtw.tween_property(meteor_node, "position", Vector3(0.0, 0.40, 0.0), use_warn).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			mtw.tween_property(meteor_node, "rotation", Vector3(3.4, 2.2, -4.2 * dir_x), use_warn)
+
+		"lightning":
+			# Dark anvil thunderhead at y=4.8m with electric-violet rim + ground electric static arcs
+			storm_node = _build_anvil_thunderhead(4.8)
+			holder.add_child(storm_node)
+			storm_node.create_tween().tween_property(storm_node, "scale", Vector3.ONE * sv_scale, use_warn * 0.65).set_ease(Tween.EASE_OUT)
+
+			var static_mat: StandardMaterial3D = StandardMaterial3D.new()
+			static_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			static_mat.albedo_color = Color("#FEF08A")
+			var arc_bm: BoxMesh = BoxMesh.new()
+			arc_bm.size = Vector3(0.55, 0.035, 0.055)
+			for si: int in range(6):
+				var sang: float = float(si) * TAU / 6.0
+				var g_arc: MeshInstance3D = MeshInstance3D.new()
+				g_arc.mesh = arc_bm
+				g_arc.position = Vector3(cos(sang) * eff_rad * 0.52, 0.03, sin(sang) * eff_rad * 0.52)
+				g_arc.rotation.y = -sang + (0.45 if si % 2 == 0 else -0.45)
+				g_arc.material_override = static_mat
+				reticle.add_child(g_arc)
+				var gtw: Tween = reticle.create_tween().set_loops(4)
+				gtw.tween_property(g_arc, "scale", Vector3(1.35, 1.0, 1.4), 0.06)
+				gtw.tween_property(g_arc, "scale", Vector3(0.35, 1.0, 0.4), 0.06)
+
+		"ice":
+			# Expanding hexagonal hoarfrost rime sheet
+			var hex_sheet: MeshInstance3D = MeshInstance3D.new()
+			var hcm: CylinderMesh = CylinderMesh.new()
+			hcm.radial_segments = 6
+			hcm.top_radius = eff_rad * 0.94
+			hcm.bottom_radius = eff_rad * 0.96
+			hcm.height = 0.022
+			hex_sheet.mesh = hcm
+			hex_sheet.scale = Vector3(0.22, 1.0, 0.22)
+			var hmat: StandardMaterial3D = StandardMaterial3D.new()
+			hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			hmat.albedo_color = Color(0.02, 0.42, 0.68, 0.46)
+			hex_sheet.material_override = hmat
+			reticle.add_child(hex_sheet)
+			reticle.create_tween().tween_property(hex_sheet, "scale", Vector3.ONE, use_warn).set_ease(Tween.EASE_OUT)
+
+		"heal":
+			# Golden-emerald sanctuary rosette on ground
+			var ros_mat: StandardMaterial3D = StandardMaterial3D.new()
+			ros_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			ros_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ros_mat.albedo_color = Color(0.98, 0.85, 0.28, 0.76)
+			var petal_bm: BoxMesh = BoxMesh.new()
+			petal_bm.size = Vector3(eff_rad * 1.45, 0.025, 0.18)
+			for ri: int in range(2):
+				var arm: MeshInstance3D = MeshInstance3D.new()
+				arm.mesh = petal_bm
+				arm.rotation.y = float(ri) * PI * 0.5
+				arm.material_override = ros_mat
+				reticle.add_child(arm)
+
+		"shield":
+			# Interlocking golden honeycomb tiles on ground
+			var tile_mat: StandardMaterial3D = StandardMaterial3D.new()
+			tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			tile_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			tile_mat.albedo_color = Color(0.96, 0.74, 0.10, 0.54)
+			var tile_cm: CylinderMesh = CylinderMesh.new()
+			tile_cm.radial_segments = 6
+			tile_cm.top_radius = eff_rad * 0.28
+			tile_cm.bottom_radius = eff_rad * 0.28
+			tile_cm.height = 0.024
+			for ti: int in range(7):
+				var tile: MeshInstance3D = MeshInstance3D.new()
+				tile.mesh = tile_cm
+				if ti > 0:
+					var tang: float = float(ti - 1) * TAU / 6.0
+					tile.position = Vector3(cos(tang) * eff_rad * 0.52, 0.01, sin(tang) * eff_rad * 0.52)
+				tile.scale = Vector3(0.15, 1.0, 0.15)
+				tile.material_override = tile_mat
+				reticle.add_child(tile)
+				reticle.create_tween().tween_property(tile, "scale", Vector3.ONE, use_warn * 0.85).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+		"weaken":
+			# Dark Subtractive Abyssal Miasma Pool (#1B0530 alpha 0.76 darkening the stone)
+			var miasma: MeshInstance3D = MeshInstance3D.new()
+			var mcm: CylinderMesh = CylinderMesh.new()
+			mcm.radial_segments = 24
+			mcm.top_radius = eff_rad * 0.94
+			mcm.bottom_radius = eff_rad * 0.98
+			mcm.height = 0.024
+			miasma.mesh = mcm
+			miasma.position = Vector3(0.0, -0.02, 0.0)
+			miasma.scale = Vector3(0.32, 1.0, 0.32)
+			var mmat: StandardMaterial3D = StandardMaterial3D.new()
+			mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mmat.albedo_color = Color(0.106, 0.020, 0.188, 0.76) # #1B0530
+			miasma.material_override = mmat
+			reticle.add_child(miasma)
+			reticle.create_tween().tween_property(miasma, "scale", Vector3.ONE, use_warn).set_ease(Tween.EASE_OUT)
+
+		"haste":
+			# Luminous tailwind runway unfurling along the lane
+			var runway: MeshInstance3D = MeshInstance3D.new()
+			var rw_pm: PlaneMesh = PlaneMesh.new()
+			rw_pm.size = Vector2(eff_rad * 2.1, 2.45)
+			runway.mesh = rw_pm
+			runway.scale = Vector3(0.15, 1.0, 1.0)
+			if _sh_reticle != null:
+				var rw_sm: ShaderMaterial = ShaderMaterial.new()
+				rw_sm.shader = _sh_reticle
+				rw_sm.set_shader_parameter("reticle_mode", 0)
+				rw_sm.set_shader_parameter("reticle_color", Color(0.22, 0.74, 0.97, 0.58))
+				rw_sm.set_shader_parameter("rect_size", Vector2(eff_rad * 2.1, 2.45))
+				rw_sm.set_shader_parameter("dir_sign", dir_x)
+				runway.material_override = rw_sm
+			else:
+				runway.material_override = ring_mat
+			reticle.add_child(runway)
+			reticle.create_tween().tween_property(runway, "scale:x", 1.0, use_warn).set_ease(Tween.EASE_OUT)
 
 	_spell_zones[zone_id] = {
 		"node": holder,
@@ -1560,10 +1763,120 @@ func spell_telegraph(
 		"storm_cloud": storm_node,
 		"activated": false,
 		"color": color,
-		"radius": radius,
+		"radius": eff_rad,
 		"spell_id": spell_id,
 		"side": side,
 	}
+
+
+func _build_flaming_meteor_boulder(sv_scale: float) -> Node3D:
+	var root: Node3D = Node3D.new()
+	root.scale = Vector3.ONE * sv_scale
+
+	# Low-poly rocky magma core sphere
+	var core_mi: MeshInstance3D = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radial_segments = 8
+	sm.rings = 5
+	sm.radius = 0.60
+	sm.height = 1.18
+	core_mi.mesh = sm
+	var cmat: StandardMaterial3D = StandardMaterial3D.new()
+	cmat.albedo_color = Color("#7C2D12")
+	cmat.emission_enabled = true
+	cmat.emission = Color("#F97316")
+	cmat.emission_energy_multiplier = 2.4 * _flash_scale()
+	cmat.roughness = 0.78
+	core_mi.material_override = cmat
+	root.add_child(core_mi)
+
+	# 5 protruding dark obsidian crags
+	var crag_mat: StandardMaterial3D = StandardMaterial3D.new()
+	crag_mat.albedo_color = Color("#160A08")
+	crag_mat.emission_enabled = true
+	crag_mat.emission = Color("#EA580C")
+	crag_mat.emission_energy_multiplier = 0.45
+	crag_mat.roughness = 0.90
+	var crag_dirs: Array[Vector3] = [
+		Vector3(0.46, 0.20, 0.14),
+		Vector3(-0.42, 0.28, -0.22),
+		Vector3(0.12, -0.44, 0.34),
+		Vector3(-0.24, -0.32, -0.38),
+		Vector3(0.28, 0.42, -0.26),
+	]
+	var crag_pm: PrismMesh = PrismMesh.new()
+	crag_pm.size = Vector3(0.46, 0.56, 0.42)
+	for ci: int in range(crag_dirs.size()):
+		var dir_v: Vector3 = crag_dirs[ci].normalized()
+		var crag: MeshInstance3D = MeshInstance3D.new()
+		crag.mesh = crag_pm
+		crag.position = dir_v * 0.46
+		crag.rotation = Vector3(dir_v.z * 1.4, float(ci) * 1.25, -dir_v.x * 1.4)
+		crag.material_override = crag_mat
+		root.add_child(crag)
+
+	# Torch-flame shader wake trailing behind the falling boulder
+	var flame_wake: Node3D = ArenaBuilder.make_torch_flame_node(Color("#FB923C"), 1.35, _quality_mult() > 0.6, 5)
+	flame_wake.position = Vector3(0.0, 0.35, 0.0)
+	root.add_child(flame_wake)
+
+	return root
+
+
+func _build_anvil_thunderhead(height_y: float) -> Node3D:
+	var storm_node: Node3D = Node3D.new()
+	storm_node.name = "StormCloudTelegraph"
+	storm_node.position = Vector3(0.0, height_y, 0.0)
+	storm_node.scale = Vector3(0.35, 0.35, 0.35)
+
+	var sc_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sc_mat.albedo_color = Color(0.075, 0.086, 0.15, 0.96) # #131626 dark storm-slate
+	sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sc_mat.emission_enabled = true
+	sc_mat.emission = Color("#312E81")
+	sc_mat.emission_energy_multiplier = 0.14
+	sc_mat.roughness = 0.72
+	sc_mat.metallic = 0.08
+	var cloud_specs: Array[Array] = [
+		[Vector3(0.0, 0.02, 0.0), 0.74, 0.64],
+		[Vector3(-0.76, -0.04, 0.22), 0.58, 0.52],
+		[Vector3(0.76, -0.04, -0.20), 0.58, 0.52],
+		[Vector3(0.32, 0.26, 0.28), 0.62, 0.56],
+		[Vector3(-0.34, 0.24, -0.26), 0.60, 0.54],
+		[Vector3(0.0, 0.36, 0.0), 0.88, 0.44], # Faceted anvil crown
+	]
+	for spec: Array in cloud_specs:
+		var cpuff: MeshInstance3D = MeshInstance3D.new()
+		var csm: SphereMesh = SphereMesh.new()
+		csm.radial_segments = 10
+		csm.rings = 6
+		csm.radius = float(spec[1])
+		csm.height = float(spec[2])
+		cpuff.mesh = csm
+		cpuff.position = spec[0] as Vector3
+		cpuff.material_override = sc_mat
+		storm_node.add_child(cpuff)
+
+	# Glowing electric-cyan/violet underbelly core where the bolt erupts downward
+	var strobe_mi: MeshInstance3D = MeshInstance3D.new()
+	var st_sm: SphereMesh = SphereMesh.new()
+	st_sm.radial_segments = 8
+	st_sm.rings = 5
+	st_sm.radius = 0.38
+	st_sm.height = 0.28
+	strobe_mi.mesh = st_sm
+	strobe_mi.position = Vector3(0.0, -0.24, 0.0)
+	var st_mat: StandardMaterial3D = StandardMaterial3D.new()
+	st_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	st_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	st_mat.albedo_color = Color(0.45, 0.82, 1.0, 0.86)
+	strobe_mi.material_override = st_mat
+	storm_node.add_child(strobe_mi)
+	var ftw: Tween = storm_node.create_tween().set_loops(5)
+	ftw.tween_property(st_mat, "albedo_color", Color(0.92, 0.96, 1.0, 0.94), 0.05)
+	ftw.tween_property(st_mat, "albedo_color", Color(0.48, 0.36, 0.98, 0.34), 0.07)
+
+	return storm_node
 
 
 func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
@@ -1576,7 +1889,7 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 	var holder: Node3D = rec["node"] as Node3D
 	var col: Color = rec["color"] as Color
 	var rad: float = float(rec.get("radius", 2.5))
-	var pos: Vector3 = holder.position
+	var pos: Vector3 = Vector3(holder.position.x, 0.0, holder.position.z)
 	var eff_side: int = side if side >= 0 else int(rec.get("side", 0))
 	var dir_x: float = 1.0 if eff_side == 0 else -1.0
 	var dm: float = 2.4 if (QA != null and QA.active) else 1.0
@@ -1585,6 +1898,9 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 	var ret: Node3D = rec.get("reticle", null) as Node3D
 	if ret != null and is_instance_valid(ret):
 		ret.visible = false
+	var rune_n: MeshInstance3D = rec.get("rune_mi", null) as MeshInstance3D
+	if rune_n != null and is_instance_valid(rune_n):
+		rune_n.visible = false
 	var met: Node3D = rec.get("meteor", null) as Node3D
 	if met != null and is_instance_valid(met):
 		met.visible = false
@@ -1592,277 +1908,728 @@ func spell_activate(zone_id: int, spell_id: String, side: int = -1) -> bool:
 	if st_cloud != null and is_instance_valid(st_cloud):
 		st_cloud.visible = false
 
-	_trigger_burst(pos + Vector3(0.0, 0.5, 0.0), col, 22)
+	_trigger_burst(pos + Vector3(0.0, 0.5, 0.0), col, 20)
 	match spell_id:
 		"fire":
-			big_burst(pos)
-			spawn_pillar(pos, Color("#F97316"), rad * 0.54, 1.15, 0.85 * dm)
-			spawn_ring(pos, Color("#FB923C"), rad * 1.18, 0.58 * dm)
-
-			# Scorch crater decal + crackling fire ring left inside holder until spell_clear
-			var scorch: MeshInstance3D = MeshInstance3D.new()
-			var scm: CylinderMesh = CylinderMesh.new()
-			scm.top_radius = rad * 0.88
-			scm.bottom_radius = rad * 0.94
-			scm.height = 0.03
-			scorch.mesh = scm
-			scorch.position = Vector3(0.0, -0.02, 0.0)
-			var smat: StandardMaterial3D = StandardMaterial3D.new()
-			smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			smat.albedo_color = Color(0.10, 0.07, 0.06, 0.84)
-			scorch.material_override = smat
-			holder.add_child(scorch)
-
-			var ember_ring: MeshInstance3D = MeshInstance3D.new()
-			var etm: TorusMesh = TorusMesh.new()
-			etm.inner_radius = rad * 0.72
-			etm.outer_radius = rad * 0.92
-			ember_ring.mesh = etm
-			ember_ring.scale = Vector3(1.0, 0.16, 1.0)
-			var emat: StandardMaterial3D = StandardMaterial3D.new()
-			emat.albedo_color = Color("#EA580C")
-			emat.emission_enabled = true
-			emat.emission = Color("#F97316")
-			emat.emission_energy_multiplier = 2.4 * flash_m
-			ember_ring.material_override = emat
-			holder.add_child(ember_ring)
-
-			var flame: CPUParticles3D = _make_burst_particles(int(round(20.0 * _quality_mult())), 0.52, 4.0, 0.16)
-			flame.one_shot = false
-			flame.color = Color("#FB923C")
-			holder.add_child(flame)
-			flame.emitting = true
+			_activate_fire_crater(holder, pos, rad, dm, flash_m)
 		"lightning":
 			_spawn_lightning_strike(pos, rad, dm, flash_m)
 		"ice":
-			spawn_ring(pos, Color("#38BDF8"), rad * 1.15, 0.65 * dm)
-			spawn_dome(pos, Color("#7DD3FC"), rad * 0.82, 0.58 * dm)
-			_spawn_crystal_spikes(pos, Color("#7DD3FC"), 7, 0.62 * dm)
-			_spawn_crystal_spikes(pos + Vector3(0.55, 0.0, -0.4), Color("#BAE6FD"), 5, 0.56 * dm)
-			_trigger_burst(pos + Vector3(0.0, 0.75, 0.0), Color("#E0F2FE"), 26)
+			_spawn_ice_glacier_cluster(pos, rad, dm)
 		"wind":
 			_spawn_wind_tornado(pos, dir_x, rad, dm)
 		"heal":
-			spawn_pillar(pos, Color("#22C55E"), rad * 0.50, 1.22, 0.75 * dm, 0.58)
-			spawn_pillar(pos, Color("#FDE047"), rad * 0.24, 1.30, 0.65 * dm, 0.50)
-			spawn_ring(pos, Color("#86EFAC"), rad * 1.08, 0.62 * dm)
-			_spawn_heal_crosses(pos, rad, dm)
+			_spawn_heal_sanctuary(pos, rad, eff_side, dm)
 		"shield":
-			spawn_dome(pos, Color("#FACC15"), rad * 0.90, 0.72 * dm, 0.55)
-			spawn_ring(pos, Color("#FACC15"), rad * 1.12, 0.55 * dm)
-			_spawn_shield_bubbles(pos, rad, dm)
+			_spawn_shield_bastion(pos, rad, dm)
 		"weaken":
-			spawn_ring(pos, Color("#9333EA"), rad * 1.10, 0.70 * dm)
-			spawn_pillar(pos, Color("#7E22CE"), rad * 0.45, 0.95, 0.58 * dm)
-			_spawn_weaken_chains(pos, rad, dm)
+			_spawn_weaken_abyss(pos, rad, dm)
 		"haste":
-			spawn_dome(pos, Color("#38BDF8"), rad * 0.85, 0.55 * dm, 0.22)
-			spawn_ring(pos, Color("#38BDF8"), rad * 1.15, 0.55 * dm)
-			spawn_ring(pos, Color("#A5F3FC"), rad * 0.75, 0.46 * dm)
-			_spawn_haste_streaks(pos, dir_x, rad, dm)
+			_spawn_haste_portals(pos, dir_x, rad, dm)
 	return true
 
 
-func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float) -> void:
-	# Compact dark translucent thundercloud cluster overhead at y ~ 4.4m
-	var cloud: Node3D = Node3D.new()
-	cloud.position = pos + Vector3(0.0, 4.4, 0.0)
-	add_child(cloud)
-	_register_transient_spell_fx(cloud)
-	var cmat: StandardMaterial3D = StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.118, 0.161, 0.231, 0.84)
-	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cmat.emission_enabled = true
-	cmat.emission = Color("#334155")
-	cmat.emission_energy_multiplier = 0.6
-	cmat.roughness = 0.9
-	var offsets: Array[Vector3] = [
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(-0.52, -0.06, 0.18),
-		Vector3(0.52, -0.06, -0.15),
-		Vector3(0.18, 0.18, 0.24),
-		Vector3(-0.24, 0.14, -0.24),
-	]
-	for off: Vector3 in offsets:
-		var puff: MeshInstance3D = MeshInstance3D.new()
-		var sm: SphereMesh = SphereMesh.new()
-		sm.radius = 0.48
-		sm.height = 0.68
-		puff.mesh = sm
-		puff.position = off
-		puff.material_override = cmat
-		cloud.add_child(puff)
-	var ctw: Tween = cloud.create_tween()
-	ctw.tween_interval(0.55 * dm)
-	ctw.tween_property(cloud, "scale", Vector3(0.2, 0.2, 0.2), 0.25 * dm)
-	ctw.tween_callback(func() -> void:
-		_cleanup_transient_spell_fx(cloud)
-	)
+func _activate_fire_crater(holder: Node3D, pos: Vector3, rad: float, dm: float, flash_m: float) -> void:
+	# Brief low magma burst (NO tall duplicate spawn_pillar!) + 6 parabolic flying molten rock chunks
+	spawn_pillar(pos, Color("#EA580C"), rad * 0.42, 0.25, 0.24, 0.85)
+	spawn_ring(pos, Color("#EF4444"), rad * 0.74, 0.38 * dm)
+	spawn_ring(pos, Color("#FB923C"), rad * 1.15, 0.56 * dm)
+	_trigger_burst(pos + Vector3(0.0, 0.48, 0.0), Color("#F97316"), 28)
+	_spawn_molten_rock_chunks(pos, rad, dm)
 
-	# 3 jagged electric golden-cyan lightning bolts slamming down
-	for bi: int in range(-1, 2):
-		var target_off: Vector3 = Vector3(float(bi) * 0.60, 0.0, float(bi) * 0.28)
-		var p_top: Vector3 = pos + target_off + Vector3(float(bi) * 0.16, 4.2, 0.0)
-		var p_mid1: Vector3 = pos + target_off + Vector3(0.36 * (1.0 if bi % 2 == 0 else -1.0), 2.8, 0.20)
-		var p_mid2: Vector3 = pos + target_off + Vector3(-0.32 * (1.0 if bi % 2 == 0 else -1.0), 1.4, -0.20)
-		var p_bot: Vector3 = pos + target_off
-		var b_col: Color = Color("#FEF08A") if bi == 0 else Color("#38BDF8")
-		var thick: float = 0.85 if bi == 0 else 0.55
-		spawn_beam(p_top, p_mid1, b_col, thick, 0.52 * dm)
-		spawn_beam(p_mid1, p_mid2, b_col, thick, 0.52 * dm)
-		spawn_beam(p_mid2, p_bot, b_col, thick, 0.52 * dm)
+	# Persistent 3.0s DoT: molten_crater.gdshader cracked lava fissure disc (rad * 2.0)
+	var crater: MeshInstance3D = MeshInstance3D.new()
+	crater.name = "MoltenCraterDisc"
+	var cpm: PlaneMesh = PlaneMesh.new()
+	cpm.size = Vector2(rad * 2.0, rad * 2.0)
+	crater.mesh = cpm
+	crater.position = Vector3(0.0, -0.022, 0.0) # World y ~ 0.028 flush on stone deck
+	if _sh_crater != null:
+		var csm: ShaderMaterial = ShaderMaterial.new()
+		csm.shader = _sh_crater
+		csm.set_shader_parameter("crust_color", Color(0.086, 0.039, 0.031, 0.95)) # #160A08
+		csm.set_shader_parameter("lava_color", Color("#F97316"))
+		csm.set_shader_parameter("core_color", Color("#FDE047"))
+		csm.set_shader_parameter("intensity", 1.35 * flash_m)
+		crater.material_override = csm
+	else:
+		var fb: StandardMaterial3D = StandardMaterial3D.new()
+		fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fb.albedo_color = Color(0.12, 0.05, 0.04, 0.88)
+		crater.material_override = fb
+	holder.add_child(crater)
 
-	spawn_pillar(pos, Color("#FEF08A"), 0.72, 2.0, 0.36 * dm * flash_m)
-	spawn_ring(pos, Color("#60A5FA"), rad * 1.15, 0.50 * dm)
-	_trigger_burst(pos + Vector3(0.0, 0.65, 0.0), Color("#FEF08A"), 28)
+	# 6 perimeter ArenaBuilder.make_torch_flame_node fire tongues burning until spell_clear()
+	var with_em: bool = _quality_mult() > 0.6
+	for fi: int in range(6):
+		var fang: float = float(fi) * TAU / 6.0 + 0.26
+		var fr: float = rad * 0.76
+		var tongue: Node3D = ArenaBuilder.make_torch_flame_node(
+			Color("#FB923C") if fi % 2 == 0 else Color("#F97316"),
+			0.80,
+			with_em,
+			3,
+		)
+		tongue.position = Vector3(cos(fang) * fr, -0.02, sin(fang) * fr)
+		holder.add_child(tongue)
 
 
-func _spawn_wind_tornado(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
-	# Full-lane sweeping curved crescent wind-wall (~2.5m wide across Z) + trailing gust ribbons
-	var wall: Node3D = Node3D.new()
-	wall.position = pos - Vector3(dir_x * 1.15, 0.0, 0.0)
-	add_child(wall)
-	_register_transient_spell_fx(wall)
+func _spawn_molten_rock_chunks(pos: Vector3, rad: float, dm: float) -> void:
+	var rock_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rock_mat.albedo_color = Color("#1C0D0A")
+	rock_mat.emission_enabled = true
+	rock_mat.emission = Color("#F97316")
+	rock_mat.emission_energy_multiplier = 1.65 * _flash_scale()
+	rock_mat.roughness = 0.86
 
-	var flash_m: float = _flash_scale()
-	var wmat: StandardMaterial3D = StandardMaterial3D.new()
-	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wmat.albedo_color = Color(0.38, 0.96, 0.78, 0.56)
+	var pm: PrismMesh = PrismMesh.new()
+	pm.size = Vector3(0.36, 0.34, 0.32)
+	for i: int in range(6):
+		var chunk: MeshInstance3D = MeshInstance3D.new()
+		chunk.mesh = pm
+		chunk.material_override = rock_mat
+		var start_p: Vector3 = pos + Vector3(randf_range(-0.25, 0.25), 0.35, randf_range(-0.25, 0.25))
+		chunk.position = start_p
+		add_child(chunk)
+		_register_transient_spell_fx(chunk)
 
-	var edge_mat: StandardMaterial3D = StandardMaterial3D.new()
-	edge_mat.albedo_color = Color("#A7F3D0")
-	edge_mat.emission_enabled = true
-	edge_mat.emission = Color("#34D399")
-	edge_mat.emission_energy_multiplier = 2.2 * flash_m
-	edge_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var ang: float = float(i) * TAU / 6.0 + randf_range(-0.22, 0.22)
+		var dist: float = rad * randf_range(0.68, 1.18)
+		var end_p: Vector3 = Vector3(pos.x + cos(ang) * dist, 0.14, pos.z + sin(ang) * dist)
+		var arc_h: float = randf_range(1.6, 2.7)
+		var dur: float = 0.56 * minf(dm, 1.5)
+		var rot_end: Vector3 = Vector3(randf_range(-7.0, 7.0), randf_range(-7.0, 7.0), randf_range(-7.0, 7.0))
 
-	var blade_bm: BoxMesh = BoxMesh.new()
-	blade_bm.size = Vector3(0.24, 2.25, 0.52)
-	var crest_bm: BoxMesh = BoxMesh.new()
-	crest_bm.size = Vector3(0.14, 2.40, 0.44)
-	for bi: int in range(7):
-		var frac: float = (float(bi) / 6.0) * 2.0 - 1.0 # -1.0 .. +1.0 across ~2.5m lane width
-		var z_off: float = frac * 1.25
-		var curve_x: float = dir_x * (1.0 - frac * frac) * 0.72
-		var blade: MeshInstance3D = MeshInstance3D.new()
-		blade.mesh = blade_bm
-		blade.position = Vector3(curve_x, 1.12, z_off)
-		blade.rotation.y = -dir_x * frac * 0.55
-		blade.rotation.z = -dir_x * 0.22
-		blade.material_override = wmat
-		wall.add_child(blade)
-
-		var crest: MeshInstance3D = MeshInstance3D.new()
-		crest.mesh = crest_bm
-		crest.position = Vector3(curve_x + dir_x * 0.14, 1.18, z_off)
-		crest.rotation.y = -dir_x * frac * 0.55
-		crest.rotation.z = -dir_x * 0.26
-		crest.material_override = edge_mat
-		wall.add_child(crest)
-
-	# Trailing translucent horizontal gust ribbons
-	var rib_bm: BoxMesh = BoxMesh.new()
-	rib_bm.size = Vector3(1.85, 0.10, 0.28)
-	for ri: int in range(4):
-		var rfrac: float = (float(ri) / 3.0) * 2.0 - 1.0
-		var rib: MeshInstance3D = MeshInstance3D.new()
-		rib.mesh = rib_bm
-		rib.position = Vector3(-dir_x * (0.65 + float(ri % 2) * 0.35), 0.45 + float(ri) * 0.42, rfrac * 1.05)
-		rib.material_override = edge_mat
-		wall.add_child(rib)
-
-	spawn_ring(pos, Color("#34D399"), rad, 0.55 * dm)
-	_trigger_burst(pos + Vector3(0.0, 1.0, 0.0), Color("#6EE7B7"), 24)
-
-	var sweep_dur: float = 0.64 * dm
-	var tw: Tween = wall.create_tween().set_parallel(true)
-	tw.tween_property(wall, "position:x", pos.x + dir_x * 3.4, sweep_dur).set_ease(Tween.EASE_OUT)
-	tw.tween_property(wall, "scale", Vector3(1.22, 1.08, 1.12), sweep_dur * 0.65)
-	tw.chain().tween_property(wall, "scale", Vector3(0.25, 1.15, 0.15), 0.16 * dm)
-	tw.chain().tween_callback(func() -> void:
-		_cleanup_transient_spell_fx(wall)
-	)
-
-
-func _spawn_heal_crosses(pos: Vector3, rad: float, dm: float) -> void:
-	var cross_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cross_mat.albedo_color = Color("#86EFAC")
-	cross_mat.emission_enabled = true
-	cross_mat.emission = Color("#4ADE80")
-	cross_mat.emission_energy_multiplier = 2.4
-	var v_bm: BoxMesh = BoxMesh.new()
-	v_bm.size = Vector3(0.10, 0.34, 0.06)
-	var h_bm: BoxMesh = BoxMesh.new()
-	h_bm.size = Vector3(0.34, 0.10, 0.06)
-	for i: int in range(8):
-		var ang: float = float(i) * TAU / 8.0
-		var r: float = randf_range(0.3, rad * 0.72)
-		var cr: Node3D = Node3D.new()
-		cr.position = pos + Vector3(cos(ang) * r, randf_range(0.4, 1.1), sin(ang) * r)
-		add_child(cr)
-		_register_transient_spell_fx(cr)
-		var vm: MeshInstance3D = MeshInstance3D.new()
-		vm.mesh = v_bm
-		vm.material_override = cross_mat
-		cr.add_child(vm)
-		var hm: MeshInstance3D = MeshInstance3D.new()
-		hm.mesh = h_bm
-		hm.material_override = cross_mat
-		cr.add_child(hm)
-		var dur: float = 0.76 * dm
-		var tw: Tween = cr.create_tween().set_parallel(true)
-		tw.tween_property(cr, "position:y", cr.position.y + 1.85, dur).set_ease(Tween.EASE_OUT)
-		tw.tween_property(cr, "rotation:y", PI * 1.5, dur)
-		tw.tween_property(cr, "scale", Vector3(0.2, 0.2, 0.2), dur * 0.4).set_delay(dur * 0.6)
+		var tw: Tween = chunk.create_tween().set_parallel(true)
+		tw.tween_property(chunk, "position:x", end_p.x, dur).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "position:z", end_p.z, dur).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(u: float) -> void:
+			if is_instance_valid(chunk):
+				chunk.position.y = lerpf(start_p.y, end_p.y, u) + 4.0 * arc_h * u * (1.0 - u)
+		, 0.0, 1.0, dur)
+		tw.tween_property(chunk, "rotation", rot_end, dur)
+		tw.chain().tween_interval(0.35 * dm)
+		tw.chain().tween_property(chunk, "scale", Vector3.ZERO, 0.22)
 		tw.chain().tween_callback(func() -> void:
-			_cleanup_transient_spell_fx(cr)
+			_cleanup_transient_spell_fx(chunk)
 		)
 
 
-func _spawn_shield_bubbles(pos: Vector3, rad: float, dm: float) -> void:
-	# Orbiting beveled golden hexagonal Aegis plates around a radiant sanctuary ring
+func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float) -> void:
+	var strike_root: Node3D = Node3D.new()
+	strike_root.name = "LightningStrike3D"
+	strike_root.position = pos
+	add_child(strike_root)
+	_register_transient_spell_fx(strike_root)
+
+	# Overhead dark anvil thunderhead at y = 4.8m framed cleanly below the top HUD
+	var cloud: Node3D = _build_anvil_thunderhead(4.8)
+	cloud.scale = Vector3.ONE * 1.18
+	strike_root.add_child(cloud)
+
+	# Bold 0.09m white-gold inner core + 0.21m electric-blue/violet outer sheath
+	var core_mat: StandardMaterial3D = StandardMaterial3D.new()
+	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core_mat.albedo_color = Color("#FEF9C3")
+
+	var sheath_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sheath_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sheath_mat.albedo_color = Color(0.24, 0.72, 0.98, 0.76)
+
+	var bolt_holder: Node3D = Node3D.new()
+	strike_root.add_child(bolt_holder)
+
+	# Sharp zig-zag trunk segments descending through the y = 4.8m thunderhead down to y = 0.0m
+	var trunk_pts: Array[Vector3] = [
+		Vector3(0.18, 6.2, -0.10),
+		Vector3(-0.34, 4.9, 0.14),
+		Vector3(0.46, 3.8, -0.18),
+		Vector3(-0.44, 2.75, 0.20),
+		Vector3(0.48, 1.72, -0.15),
+		Vector3(-0.36, 0.82, 0.12),
+		Vector3(0.0, 0.0, 0.0),
+	]
+	for si: int in range(trunk_pts.size() - 1):
+		_add_lightning_segment(bolt_holder, trunk_pts[si], trunk_pts[si + 1], 0.09, 0.21, core_mat, sheath_mat)
+
+	# 4 Diagonal Branching Forks splitting off trunk joints (all confined neatly within crater radius)
+	var fk_lim: float = rad * 0.82
+	var forks: Array[Array] = [
+		[trunk_pts[1], trunk_pts[1] + Vector3(0.82, -1.05, 0.36), Vector3(minf(fk_lim, 1.35), 2.55, 0.56)],
+		[trunk_pts[2], trunk_pts[2] + Vector3(-0.86, -1.05, -0.38), Vector3(maxf(-fk_lim, -1.32), 1.65, -0.54)],
+		[trunk_pts[3], trunk_pts[3] + Vector3(0.78, -1.02, -0.34), Vector3(minf(fk_lim, 1.24), 0.78, -0.48)],
+		[trunk_pts[4], trunk_pts[4] + Vector3(-0.72, -0.92, 0.36), Vector3(-rad * 0.66, 0.04, rad * 0.40)],
+	]
+	for fk: Array in forks:
+		_add_lightning_segment(bolt_holder, fk[0] as Vector3, fk[1] as Vector3, 0.046, 0.105, core_mat, sheath_mat)
+		_add_lightning_segment(bolt_holder, fk[1] as Vector3, fk[2] as Vector3, 0.032, 0.076, core_mat, sheath_mat)
+
+	# Glowing ground crack ring + scorched fulgurite radial arcs hugging the crater neatly (length <= rad * 0.92)
+	var scorch_mi: MeshInstance3D = MeshInstance3D.new()
+	var scm: CylinderMesh = CylinderMesh.new()
+	scm.top_radius = rad * 0.84
+	scm.bottom_radius = rad * 0.90
+	scm.height = 0.022
+	scorch_mi.mesh = scm
+	scorch_mi.position = Vector3(0.0, 0.02, 0.0)
+	var sc_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sc_mat.albedo_color = Color(0.06, 0.08, 0.15, 0.82)
+	scorch_mi.material_override = sc_mat
+	strike_root.add_child(scorch_mi)
+
+	var arc_mid_r: float = rad * 0.44
+	var arc_end_r: float = rad * 0.85 # Caps stay <= rad * 0.90 <= rad * 0.92
+	for gi: int in range(6):
+		var gang: float = float(gi) * TAU / 6.0 + 0.18
+		var p_mid: Vector3 = Vector3(cos(gang + 0.16) * arc_mid_r, 0.035, sin(gang + 0.16) * arc_mid_r)
+		var p_end: Vector3 = Vector3(cos(gang - 0.10) * arc_end_r, 0.035, sin(gang - 0.10) * arc_end_r)
+		_add_lightning_segment(bolt_holder, Vector3(0.0, 0.04, 0.0), p_mid, 0.034, 0.076, core_mat, sheath_mat)
+		_add_lightning_segment(bolt_holder, p_mid, p_end, 0.022, 0.052, core_mat, sheath_mat)
+
+	# Brief sky/sun energy flash (!reduceFlash)
+	var reduce_flash: bool = Session != null and bool(Session.get_settings().get("reduceFlash", false))
+	if not reduce_flash:
+		var flash_light: OmniLight3D = OmniLight3D.new()
+		flash_light.position = Vector3(0.0, 2.1, 0.0)
+		flash_light.omni_range = 24.0
+		flash_light.light_color = Color("#DDD6FE")
+		flash_light.light_energy = 3.2 * flash_m
+		strike_root.add_child(flash_light)
+		var ltw: Tween = strike_root.create_tween()
+		ltw.tween_property(flash_light, "light_energy", 0.9, 0.05)
+		ltw.tween_property(flash_light, "light_energy", 2.8 * flash_m, 0.04)
+		ltw.tween_property(flash_light, "light_energy", 0.0, 0.16)
+
+	spawn_ring(pos, Color("#38BDF8"), rad * 0.96, 0.52 * dm)
+	spawn_ring(pos, Color("#FEF08A"), rad * 0.62, 0.38 * dm)
+	_trigger_burst(pos + Vector3(0.0, 0.55, 0.0), Color("#FEF08A"), 24)
+
+	# Double-strobe flash choreography
+	bolt_holder.scale = Vector3(1.18, 1.0, 1.18)
+	var stw: Tween = strike_root.create_tween()
+	stw.tween_property(bolt_holder, "scale", Vector3(0.56, 1.0, 0.56), 0.045)
+	stw.tween_property(bolt_holder, "scale", Vector3(1.24, 1.0, 1.24), 0.04)
+	stw.tween_interval(0.26 * dm)
+	stw.tween_property(bolt_holder, "scale", Vector3(0.05, 1.0, 0.05), 0.22 * dm)
+	stw.parallel().tween_property(cloud, "scale", Vector3(0.18, 0.18, 0.18), 0.24 * dm)
+	stw.parallel().tween_property(sc_mat, "albedo_color:a", 0.0, 0.24 * dm)
+	stw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(strike_root)
+	)
+
+
+func _add_lightning_segment(
+	parent: Node3D,
+	a: Vector3,
+	b: Vector3,
+	core_r: float,
+	sheath_r: float,
+	core_mat: Material,
+	sheath_mat: Material,
+) -> void:
+	var diff: Vector3 = b - a
+	var seg_len: float = diff.length()
+	if seg_len < 0.02:
+		return
+	var mid: Vector3 = (a + b) * 0.5
+
+	var seg_piv: Node3D = Node3D.new()
+	parent.add_child(seg_piv)
+	var z_axis: Vector3 = (a - b).normalized()
+	var up_axis: Vector3 = Vector3.FORWARD if absf(z_axis.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	var x_axis: Vector3 = up_axis.cross(z_axis).normalized()
+	var y_axis: Vector3 = z_axis.cross(x_axis).normalized()
+	seg_piv.transform = Transform3D(Basis(x_axis, y_axis, z_axis), mid)
+	seg_piv.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+
+	var core_mi: MeshInstance3D = MeshInstance3D.new()
+	var c_cyl: CylinderMesh = CylinderMesh.new()
+	c_cyl.radial_segments = 6
+	c_cyl.top_radius = core_r
+	c_cyl.bottom_radius = core_r
+	c_cyl.height = seg_len + core_r
+	core_mi.mesh = c_cyl
+	core_mi.material_override = core_mat
+	seg_piv.add_child(core_mi)
+
+	var sheath_mi: MeshInstance3D = MeshInstance3D.new()
+	var s_cyl: CylinderMesh = CylinderMesh.new()
+	s_cyl.radial_segments = 6
+	s_cyl.top_radius = sheath_r
+	s_cyl.bottom_radius = sheath_r
+	s_cyl.height = seg_len + sheath_r * 0.6
+	sheath_mi.mesh = s_cyl
+	sheath_mi.material_override = sheath_mat
+	seg_piv.add_child(sheath_mi)
+
+
+func _make_ice_crystal_mat(sapphire_col: Color = Color("#0369A1"), glow_s: float = 1.72) -> Material:
+	if _sh_crystal != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = _sh_crystal
+		sm.set_shader_parameter("crystal_color", sapphire_col)
+		sm.set_shader_parameter("fresnel_power", 1.95)
+		sm.set_shader_parameter("glow_strength", glow_s * _flash_scale())
+		return sm
+	var fb: StandardMaterial3D = StandardMaterial3D.new()
+	fb.albedo_color = sapphire_col
+	fb.emission_enabled = true
+	fb.emission = Color("#38BDF8")
+	fb.emission_energy_multiplier = 1.4
+	fb.roughness = 0.15
+	fb.metallic = 0.22
+	return fb
+
+
+func _build_hex_spire_node(height_m: float, base_r: float, mat: Material) -> Node3D:
+	var spire: Node3D = Node3D.new()
+	var shaft_h: float = height_m * 0.72
+	var tip_h: float = height_m * 0.28
+
+	var shaft: MeshInstance3D = MeshInstance3D.new()
+	var scm: CylinderMesh = CylinderMesh.new()
+	scm.radial_segments = 6
+	scm.bottom_radius = base_r
+	scm.top_radius = base_r * 0.58
+	scm.height = shaft_h
+	shaft.mesh = scm
+	shaft.position = Vector3(0.0, shaft_h * 0.5, 0.0)
+	shaft.material_override = mat
+	spire.add_child(shaft)
+
+	var tip: MeshInstance3D = MeshInstance3D.new()
+	var tcm: CylinderMesh = CylinderMesh.new()
+	tcm.radial_segments = 6
+	tcm.bottom_radius = base_r * 0.58
+	tcm.top_radius = 0.0
+	tcm.height = tip_h
+	tip.mesh = tcm
+	tip.position = Vector3(0.0, shaft_h + tip_h * 0.5, 0.0)
+	tip.material_override = mat
+	spire.add_child(tip)
+	return spire
+
+
+func _spawn_ice_glacier_cluster(pos: Vector3, rad: float, dm: float) -> void:
+	# Faceted 3D Glacier Cluster (NO spawn_dome!): 1 central 3.0m hexagonal ice obelisk + 8 outward-angled 1.5m-2.1m perimeter spires
+	spawn_ring(pos, Color("#0284C7"), rad * 1.12, 0.62 * dm)
+
+	var glacier: Node3D = Node3D.new()
+	glacier.name = "IceGlacierCluster"
+	glacier.position = pos
+	add_child(glacier)
+	_register_transient_spell_fx(glacier)
+
+	var deep_ice_mat: Material = _make_ice_crystal_mat(Color("#0369A1"), 1.75)
+	var mid_ice_mat: Material = _make_ice_crystal_mat(Color("#0284C7"), 1.65)
+
+	# Central 3.0m hexagonal ice obelisk
+	var central_obelisk: Node3D = _build_hex_spire_node(3.0, 0.50, deep_ice_mat)
+	central_obelisk.rotation_degrees.y = 15.0
+	glacier.add_child(central_obelisk)
+
+	# 8 outward-angled 1.5m-2.1m perimeter crystal spires
+	for i: int in range(8):
+		var ang: float = float(i) * TAU / 8.0 + 0.16
+		var spire_h: float = 2.08 if (i % 2 == 0) else 1.56
+		var spire_r: float = rad * (0.58 if i % 2 == 0 else 0.44)
+		var base_w: float = 0.32 if (i % 2 == 0) else 0.25
+		var spire: Node3D = _build_hex_spire_node(spire_h, base_w, deep_ice_mat if i % 2 == 0 else mid_ice_mat)
+		spire.position = Vector3(cos(ang) * spire_r, -0.05, sin(ang) * spire_r)
+		var tilt: float = deg_to_rad(25.0 if i % 2 == 0 else 19.0)
+		spire.rotation = Vector3(sin(ang) * tilt, -ang, -cos(ang) * tilt)
+		glacier.add_child(spire)
+
+	# Shattering frost shards flying outward
+	var shard_pm: PrismMesh = PrismMesh.new()
+	shard_pm.size = Vector3(0.24, 0.36, 0.20)
+	for si: int in range(8):
+		var sang: float = float(si) * TAU / 8.0 + 0.38
+		var sh: MeshInstance3D = MeshInstance3D.new()
+		sh.mesh = shard_pm
+		sh.material_override = mid_ice_mat
+		var s0: Vector3 = pos + Vector3(cos(sang) * 0.35, 0.75, sin(sang) * 0.35)
+		var s1: Vector3 = pos + Vector3(cos(sang) * rad * 1.05, 0.12, sin(sang) * rad * 1.05)
+		sh.position = s0
+		add_child(sh)
+		_register_transient_spell_fx(sh)
+		var s_dur: float = 0.48 * minf(dm, 1.5)
+		var stw: Tween = sh.create_tween().set_parallel(true)
+		stw.tween_property(sh, "position:x", s1.x, s_dur).set_ease(Tween.EASE_OUT)
+		stw.tween_property(sh, "position:z", s1.z, s_dur).set_ease(Tween.EASE_OUT)
+		stw.tween_method(func(u: float) -> void:
+			if is_instance_valid(sh):
+				sh.position.y = lerpf(s0.y, s1.y, u) + 4.0 * 1.15 * u * (1.0 - u)
+		, 0.0, 1.0, s_dur)
+		stw.tween_property(sh, "rotation", Vector3(5.0, sang, -4.0), s_dur)
+		stw.chain().tween_property(sh, "scale", Vector3.ZERO, 0.18)
+		stw.chain().tween_callback(func() -> void:
+			_cleanup_transient_spell_fx(sh)
+		)
+
+	_trigger_burst(pos + Vector3(0.0, 0.9, 0.0), Color("#38BDF8"), 22)
+
+	glacier.scale = Vector3(0.24, 0.08, 0.24)
+	var tw: Tween = glacier.create_tween()
+	tw.tween_property(glacier, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.56 * dm)
+	tw.tween_property(glacier, "scale", Vector3(1.08, 0.04, 1.08), 0.20 * dm).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(glacier)
+	)
+
+
+func _spawn_wind_tornado(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
+	# True 3D Swirling Tornado Funnel: 3 nested tapered open CylinderMesh cones tilted 14 deg forward + 10 orbiting debris/leaf shards + lane wake
+	var tornado_root: Node3D = Node3D.new()
+	tornado_root.name = "WindTornado3D"
+	tornado_root.position = pos - Vector3(dir_x * 0.95, 0.0, 0.0)
+	add_child(tornado_root)
+	_register_transient_spell_fx(tornado_root)
+
+	# Lane wind-shear ground wake strip
+	var wake_mi: MeshInstance3D = MeshInstance3D.new()
+	var wake_pm: PlaneMesh = PlaneMesh.new()
+	wake_pm.size = Vector2(rad * 2.35, 2.55)
+	wake_mi.mesh = wake_pm
+	wake_mi.position = Vector3(dir_x * 0.35, 0.035, 0.0)
+	if _sh_reticle != null:
+		var w_sm: ShaderMaterial = ShaderMaterial.new()
+		w_sm.shader = _sh_reticle
+		w_sm.set_shader_parameter("reticle_mode", 0)
+		w_sm.set_shader_parameter("reticle_color", Color(0.16, 0.78, 0.56, 0.52))
+		w_sm.set_shader_parameter("rect_size", Vector2(rad * 2.35, 2.55))
+		w_sm.set_shader_parameter("dir_sign", dir_x)
+		wake_mi.material_override = w_sm
+	tornado_root.add_child(wake_mi)
+
+	var funnel_piv: Node3D = Node3D.new()
+	funnel_piv.rotation_degrees.z = -14.0 * dir_x
+	tornado_root.add_child(funnel_piv)
+
+	# 2 nested tapered open CylinderMesh cones with semi-transparent emerald helical bands (no AGX whiteout)
+	var cone_scales: Array[float] = [1.0, 0.64]
+	var cone_speeds: Array[float] = [11.5, 16.0]
+	var cone_alphas: Array[float] = [0.42, 0.54]
+	var cone_mats: Array[ShaderMaterial] = []
+	for ci: int in range(2):
+		var sf: float = cone_scales[ci]
+		var cyl: CylinderMesh = CylinderMesh.new()
+		cyl.radial_segments = 24
+		cyl.rings = 4
+		cyl.top_radius = 1.72 * sf
+		cyl.bottom_radius = 0.42 * sf
+		cyl.height = 4.6
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+
+		var cone_mi: MeshInstance3D = MeshInstance3D.new()
+		cone_mi.mesh = cyl
+		cone_mi.position = Vector3(0.0, 2.25, 0.0)
+		if _sh_tornado != null:
+			var tmat: ShaderMaterial = ShaderMaterial.new()
+			tmat.shader = _sh_tornado
+			tmat.set_shader_parameter("wind_color", Color(0.063, 0.725, 0.506, cone_alphas[ci]))
+			tmat.set_shader_parameter("core_color", Color("#03221A"))
+			tmat.set_shader_parameter("rim_color", Color("#34D399"))
+			tmat.set_shader_parameter("twist", 10.5 + float(ci) * 3.5)
+			tmat.set_shader_parameter("speed", cone_speeds[ci])
+			tmat.set_shader_parameter("intensity", 0.95 * _flash_scale())
+			cone_mi.material_override = tmat
+			cone_mats.append(tmat)
+		funnel_piv.add_child(cone_mi)
+
+	# 10 orbiting 3D debris/leaf shards spiralling upward around the funnel
+	var debris_piv: Node3D = Node3D.new()
+	funnel_piv.add_child(debris_piv)
+
+	var leaf_mat: StandardMaterial3D = StandardMaterial3D.new()
+	leaf_mat.albedo_color = Color("#10B981")
+	leaf_mat.emission_enabled = true
+	leaf_mat.emission = Color("#34D399")
+	leaf_mat.emission_energy_multiplier = 1.35
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var rock_debris_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rock_debris_mat.albedo_color = Color("#334155")
+	rock_debris_mat.roughness = 0.85
+
+	var leaf_pm: PrismMesh = PrismMesh.new()
+	leaf_pm.size = Vector3(0.30, 0.14, 0.06)
+	var chip_bm: BoxMesh = BoxMesh.new()
+	chip_bm.size = Vector3(0.20, 0.15, 0.18)
+
+	for di: int in range(10):
+		var frac_h: float = float(di) / 9.0
+		var y_h: float = lerpf(0.38, 4.35, frac_h)
+		var orbit_r: float = lerpf(0.56, 1.92, frac_h)
+		var dang: float = float(di) * (TAU / 10.0) * 1.7
+		var shard: MeshInstance3D = MeshInstance3D.new()
+		var is_leaf: bool = (di % 3 != 0)
+		shard.mesh = leaf_pm if is_leaf else chip_bm
+		shard.material_override = leaf_mat if is_leaf else rock_debris_mat
+		shard.position = Vector3(cos(dang) * orbit_r, y_h, sin(dang) * orbit_r)
+		shard.rotation = Vector3(0.45 * float(di % 3), -dang, 0.65)
+		debris_piv.add_child(shard)
+
+	spawn_ring(pos, Color("#10B981"), rad * 1.05, 0.55 * dm)
+	_trigger_burst(pos + Vector3(0.0, 0.9, 0.0), Color("#34D399"), 22)
+
+	var sweep_dur: float = 0.72 * dm
+	tornado_root.scale = Vector3(0.35, 0.45, 0.35)
+	var tw: Tween = tornado_root.create_tween().set_parallel(true)
+	tw.tween_property(tornado_root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tornado_root, "position:x", pos.x + dir_x * 3.3, sweep_dur).set_ease(Tween.EASE_OUT)
+	tw.tween_property(debris_piv, "rotation:y", TAU * 2.4, sweep_dur)
+	tw.tween_property(debris_piv, "position:y", 0.45, sweep_dur)
+	tw.tween_method(func(f: float) -> void:
+		for tm_i: ShaderMaterial in cone_mats:
+			if tm_i != null:
+				tm_i.set_shader_parameter("fade", f)
+	, 1.0, 0.0, 0.24 * dm).set_delay(sweep_dur - 0.18 * dm)
+	tw.chain().tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(tornado_root)
+	)
+
+
+func _spawn_heal_sanctuary(pos: Vector3, rad: float, eff_side: int, dm: float) -> void:
+	# 6 discrete perimeter Volumetric Cathedral Light Shafts (y=0..4.2m, r=0.20m around rad*0.72 so they stay below top HUD & leave heroes clear!)
+	spawn_ring(pos, Color("#22C55E"), rad * 1.08, 0.65 * dm)
+
+	var sanc_root: Node3D = Node3D.new()
+	sanc_root.name = "HealSanctuary3D"
+	sanc_root.position = pos
+	add_child(sanc_root)
+	_register_transient_spell_fx(sanc_root)
+
+	var shaft_cyl: CylinderMesh = CylinderMesh.new()
+	shaft_cyl.radial_segments = 14
+	shaft_cyl.top_radius = 0.15
+	shaft_cyl.bottom_radius = 0.21
+	shaft_cyl.height = 4.2
+	shaft_cyl.cap_top = false
+	shaft_cyl.cap_bottom = false
+
+	var shaft_mat: Material = null
+	var shaft_sm: ShaderMaterial = null
+	if _sh_tornado != null:
+		shaft_sm = ShaderMaterial.new()
+		shaft_sm.shader = _sh_tornado
+		shaft_sm.set_shader_parameter("wind_color", Color(0.063, 0.725, 0.506, 0.46))
+		shaft_sm.set_shader_parameter("core_color", Color("#03221A"))
+		shaft_sm.set_shader_parameter("rim_color", Color("#34D399"))
+		shaft_sm.set_shader_parameter("twist", 2.0)
+		shaft_sm.set_shader_parameter("speed", 3.5)
+		shaft_sm.set_shader_parameter("intensity", 0.95 * _flash_scale())
+		shaft_mat = shaft_sm
+	else:
+		var s_fb: StandardMaterial3D = StandardMaterial3D.new()
+		s_fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s_fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		s_fb.albedo_color = Color(0.30, 0.90, 0.55, 0.36)
+		shaft_mat = s_fb
+
+	for si: int in range(6):
+		var sang: float = float(si) * TAU / 6.0 + 0.25
+		var sr: float = rad * 0.72
+		var shaft_mi: MeshInstance3D = MeshInstance3D.new()
+		shaft_mi.mesh = shaft_cyl
+		shaft_mi.position = Vector3(cos(sang) * sr, 2.1, sin(sang) * sr)
+		shaft_mi.material_override = shaft_mat
+		sanc_root.add_child(shaft_mi)
+
+	# 8 bold 0.64m beveled emerald & gold-rimmed 3D Sanctuary Crosses (blend_mix shaded!) spiralling upward
+	var gold_rim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_rim_mat.albedo_color = Color("#FACC15")
+	gold_rim_mat.emission_enabled = true
+	gold_rim_mat.emission = Color("#F59E0B")
+	gold_rim_mat.emission_energy_multiplier = 1.15
+	gold_rim_mat.metallic = 0.68
+	gold_rim_mat.roughness = 0.22
+
+	var emerald_mat: StandardMaterial3D = StandardMaterial3D.new()
+	emerald_mat.albedo_color = Color("#10B981")
+	emerald_mat.emission_enabled = true
+	emerald_mat.emission = Color("#34D399")
+	emerald_mat.emission_energy_multiplier = 1.25
+	emerald_mat.roughness = 0.24
+
+	var gold_v_bm: BoxMesh = BoxMesh.new()
+	gold_v_bm.size = Vector3(0.22, 0.66, 0.07)
+	var gold_h_bm: BoxMesh = BoxMesh.new()
+	gold_h_bm.size = Vector3(0.66, 0.22, 0.07)
+	var em_v_bm: BoxMesh = BoxMesh.new()
+	em_v_bm.size = Vector3(0.15, 0.58, 0.11)
+	var em_h_bm: BoxMesh = BoxMesh.new()
+	em_h_bm.size = Vector3(0.58, 0.15, 0.11)
+
+	var cross_dur: float = 0.82 * dm
+	for ci: int in range(8):
+		var cang0: float = float(ci) * TAU / 8.0
+		var cr_rad: float = rad * (0.46 if ci % 2 == 0 else 0.66)
+		var y0: float = 0.42 + float(ci % 3) * 0.28
+		var cr: Node3D = Node3D.new()
+		cr.position = Vector3(cos(cang0) * cr_rad, y0, sin(cang0) * cr_rad)
+		sanc_root.add_child(cr)
+
+		for mesh_pair: Array in [[gold_v_bm, gold_rim_mat], [gold_h_bm, gold_rim_mat], [em_v_bm, emerald_mat], [em_h_bm, emerald_mat]]:
+			var part: MeshInstance3D = MeshInstance3D.new()
+			part.mesh = mesh_pair[0] as Mesh
+			part.material_override = mesh_pair[1] as Material
+			cr.add_child(part)
+
+		var ctw: Tween = cr.create_tween().set_parallel(true)
+		ctw.tween_method(func(u: float) -> void:
+			if is_instance_valid(cr):
+				var cur_a: float = cang0 + u * 1.65
+				cr.position = Vector3(cos(cur_a) * cr_rad, y0 + u * 2.05, sin(cur_a) * cr_rad)
+				cr.rotation.y = -cur_a + PI * 0.5
+		, 0.0, 1.0, cross_dur).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(cr, "scale", Vector3(0.15, 0.15, 0.15), cross_dur * 0.32).set_delay(cross_dur * 0.68)
+
+	# Rising emerald aura rings on healed units (and center sanctuary ring)
+	var aura_mat: StandardMaterial3D = StandardMaterial3D.new()
+	aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aura_mat.albedo_color = Color(0.20, 0.90, 0.55, 0.80)
+
+	var aura_positions: Array[Vector3] = []
+	var units_node: Node = get_parent().get_node_or_null("Units") if get_parent() != null else null
+	if units_node != null:
+		for uch: Node in units_node.get_children():
+			if uch is Node3D and int(uch.get("side")) == eff_side:
+				var upos: Vector3 = (uch as Node3D).position
+				if Vector2(upos.x - pos.x, upos.z - pos.z).length() <= rad + 0.65:
+					aura_positions.append(Vector3(upos.x - pos.x, 0.12, upos.z - pos.z))
+	if aura_positions.is_empty():
+		aura_positions.append(Vector3(0.0, 0.12, 0.0))
+
+	var unit_tm: TorusMesh = TorusMesh.new()
+	unit_tm.inner_radius = 0.64
+	unit_tm.outer_radius = 0.76
+	unit_tm.rings = 20
+	unit_tm.ring_segments = 6
+	for apos: Vector3 in aura_positions:
+		var aring: MeshInstance3D = MeshInstance3D.new()
+		aring.mesh = unit_tm
+		aring.position = apos
+		aring.scale = Vector3(1.0, 0.18, 1.0)
+		aring.material_override = aura_mat
+		sanc_root.add_child(aring)
+		var atw: Tween = aring.create_tween().set_parallel(true)
+		atw.tween_property(aring, "position:y", 1.72, 0.68 * dm).set_ease(Tween.EASE_OUT)
+		atw.tween_property(aring, "scale", Vector3(0.55, 0.12, 0.55), 0.68 * dm)
+
+	var stw: Tween = sanc_root.create_tween()
+	stw.tween_interval(0.62 * dm)
+	if shaft_sm != null:
+		stw.tween_method(func(f: float) -> void:
+			shaft_sm.set_shader_parameter("fade", f)
+		, 1.0, 0.0, 0.24 * dm)
+	else:
+		stw.tween_interval(0.24 * dm)
+	stw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(sanc_root)
+	)
+
+
+func _spawn_shield_bastion(pos: Vector3, rad: float, dm: float) -> void:
+	# Crisp Hexagonal Tessellated Forcefield Bastion Dome (blend_mix energy_dome.gdshader) + Giant Descending 3D Royal Aegis Shield Crest + 6 orbiting plates
+	spawn_dome(pos, Color(0.96, 0.72, 0.08, 0.84), rad * 0.92, 0.82 * dm, 0.96)
+	spawn_ring(pos, Color("#FACC15"), rad * 1.12, 0.58 * dm)
+
 	var flash_m: float = _flash_scale()
 	var aegis_root: Node3D = Node3D.new()
+	aegis_root.name = "ShieldBastion3D"
 	aegis_root.position = pos
 	add_child(aegis_root)
 	_register_transient_spell_fx(aegis_root)
 
-	var sanc_mat: StandardMaterial3D = StandardMaterial3D.new()
-	sanc_mat.albedo_color = Color(0.99, 0.90, 0.35, 0.82)
-	sanc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sanc_mat.emission_enabled = true
-	sanc_mat.emission = Color("#FEF08A")
-	sanc_mat.emission_energy_multiplier = 2.0 * flash_m
+	var gold_metal: StandardMaterial3D = StandardMaterial3D.new()
+	gold_metal.albedo_color = Color("#FACC15")
+	gold_metal.emission_enabled = true
+	gold_metal.emission = Color("#F59E0B")
+	gold_metal.emission_energy_multiplier = 1.35 * flash_m
+	gold_metal.metallic = 0.72
+	gold_metal.roughness = 0.20
 
-	var sanc_ring: MeshInstance3D = MeshInstance3D.new()
-	var stm: TorusMesh = TorusMesh.new()
-	stm.inner_radius = rad * 0.78
-	stm.outer_radius = rad * 0.92
-	stm.rings = 24
-	stm.ring_segments = 6
-	sanc_ring.mesh = stm
-	sanc_ring.position = Vector3(0.0, 0.12, 0.0)
-	sanc_ring.scale = Vector3(1.0, 0.22, 1.0)
-	sanc_ring.material_override = sanc_mat
-	aegis_root.add_child(sanc_ring)
+	var royal_blue: StandardMaterial3D = StandardMaterial3D.new()
+	royal_blue.albedo_color = Color("#1E3A8A")
+	royal_blue.emission_enabled = true
+	royal_blue.emission = Color("#2563EB")
+	royal_blue.emission_energy_multiplier = 0.75
+	royal_blue.metallic = 0.45
+	royal_blue.roughness = 0.28
 
-	var plate_mat: StandardMaterial3D = StandardMaterial3D.new()
-	plate_mat.albedo_color = Color(0.99, 0.85, 0.25, 0.72)
-	plate_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	plate_mat.emission_enabled = true
-	plate_mat.emission = Color("#FACC15")
-	plate_mat.emission_energy_multiplier = 2.1 * flash_m
-	plate_mat.metallic = 0.65
-	plate_mat.roughness = 0.22
+	# Giant Descending 3D Royal Aegis Shield Crest tilted -42 deg toward the 52 deg camera
+	var crest: Node3D = Node3D.new()
+	crest.name = "RoyalAegisCrest"
+	var apex_y: float = rad * 0.85 + 0.58
+	crest.position = Vector3(0.0, 4.6, 0.0)
+	crest.rotation_degrees.x = -42.0
+	aegis_root.add_child(crest)
 
+	# Upper shield body + tapered lower heater tip + golden heraldic rim + sun boss
+	var frame_top: MeshInstance3D = MeshInstance3D.new()
+	var ft_bm: BoxMesh = BoxMesh.new()
+	ft_bm.size = Vector3(1.18, 0.82, 0.14)
+	frame_top.mesh = ft_bm
+	frame_top.position = Vector3(0.0, 0.24, 0.0)
+	frame_top.material_override = gold_metal
+	crest.add_child(frame_top)
+
+	var face_top: MeshInstance3D = MeshInstance3D.new()
+	var fct_bm: BoxMesh = BoxMesh.new()
+	fct_bm.size = Vector3(0.94, 0.64, 0.18)
+	face_top.mesh = fct_bm
+	face_top.position = Vector3(0.0, 0.24, 0.0)
+	face_top.material_override = royal_blue
+	crest.add_child(face_top)
+
+	var frame_tip: MeshInstance3D = MeshInstance3D.new()
+	var ftip_pm: PrismMesh = PrismMesh.new()
+	ftip_pm.size = Vector3(1.18, 0.66, 0.14)
+	frame_tip.mesh = ftip_pm
+	frame_tip.rotation_degrees.z = 180.0
+	frame_tip.position = Vector3(0.0, -0.48, 0.0)
+	frame_tip.material_override = gold_metal
+	crest.add_child(frame_tip)
+
+	var face_tip: MeshInstance3D = MeshInstance3D.new()
+	var fctip_pm: PrismMesh = PrismMesh.new()
+	fctip_pm.size = Vector3(0.90, 0.50, 0.18)
+	face_tip.mesh = fctip_pm
+	face_tip.rotation_degrees.z = 180.0
+	face_tip.position = Vector3(0.0, -0.42, 0.0)
+	face_tip.material_override = royal_blue
+	crest.add_child(face_tip)
+
+	var sun_boss: MeshInstance3D = MeshInstance3D.new()
+	var sb_sm: SphereMesh = SphereMesh.new()
+	sb_sm.radial_segments = 6
+	sb_sm.rings = 3
+	sb_sm.radius = 0.24
+	sb_sm.height = 0.48
+	sun_boss.mesh = sb_sm
+	sun_boss.scale = Vector3(1.0, 1.2, 0.55)
+	sun_boss.position = Vector3(0.0, 0.14, 0.07)
+	sun_boss.material_override = gold_metal
+	crest.add_child(sun_boss)
+
+	var ctw: Tween = crest.create_tween()
+	ctw.tween_property(crest, "position:y", apex_y, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 6 orbiting beveled golden Aegis plates around perimeter
 	var hex_m: CylinderMesh = CylinderMesh.new()
 	hex_m.radial_segments = 6
-	hex_m.top_radius = 0.40
-	hex_m.bottom_radius = 0.32
-	hex_m.height = 0.08
+	hex_m.top_radius = 0.42
+	hex_m.bottom_radius = 0.34
+	hex_m.height = 0.09
 
 	var orbit_piv: Node3D = Node3D.new()
 	aegis_root.add_child(orbit_piv)
@@ -1870,159 +2637,371 @@ func _spawn_shield_bubbles(pos: Vector3, rad: float, dm: float) -> void:
 		var ang: float = float(i) * TAU / 6.0
 		var plate: MeshInstance3D = MeshInstance3D.new()
 		plate.mesh = hex_m
-		plate.material_override = plate_mat
-		var pr: float = rad * 0.68
+		plate.material_override = gold_metal
+		var pr: float = rad * 0.78
 		plate.position = Vector3(cos(ang) * pr, 0.82, sin(ang) * pr)
-		# Stand plate upright facing outward along radial direction with slight outward bevel
 		plate.rotation = Vector3(0.0, -ang + PI * 0.5, 0.0)
 		plate.rotate_object_local(Vector3.RIGHT, PI * 0.5 - 0.24)
 		orbit_piv.add_child(plate)
 
 	var tw: Tween = aegis_root.create_tween().set_parallel(true)
-	tw.tween_property(orbit_piv, "rotation:y", TAU * 0.75, 0.78 * dm).set_ease(Tween.EASE_OUT)
-	tw.tween_property(orbit_piv, "position:y", 0.45, 0.78 * dm).set_ease(Tween.EASE_OUT)
-	tw.tween_property(aegis_root, "scale", Vector3(1.06, 0.12, 1.06), 0.22 * dm).set_delay(0.56 * dm)
+	tw.tween_property(orbit_piv, "rotation:y", TAU * 0.75, 0.82 * dm).set_ease(Tween.EASE_OUT)
+	tw.tween_property(orbit_piv, "position:y", 0.35, 0.82 * dm).set_ease(Tween.EASE_OUT)
+	tw.tween_property(aegis_root, "scale", Vector3(1.06, 0.08, 1.06), 0.22 * dm).set_delay(0.60 * dm)
 	tw.chain().tween_callback(func() -> void:
 		_cleanup_transient_spell_fx(aegis_root)
 	)
 
 
-func _spawn_weaken_chains(pos: Vector3, rad: float, dm: float) -> void:
-	# Crossed 45-degree locking violet-magenta curse chains + dark hex dome + sinking debuff shards
+func _spawn_weaken_abyss(pos: Vector3, rad: float, dm: float) -> void:
+	# Dark Subtractive Abyssal Miasma Pool + Hovering 3D Cursed Obsidian Sundered-Blade / Skull Totem at y=2.7m + 4 Interlocking Torus-Link Chains + Crushing Gravity Rings
 	var flash_m: float = _flash_scale()
 	var hex_root: Node3D = Node3D.new()
+	hex_root.name = "WeakenAbyss3D"
 	hex_root.position = pos
 	add_child(hex_root)
 	_register_transient_spell_fx(hex_root)
 
-	# Brief dark hex dome
-	var dark_dome: MeshInstance3D = MeshInstance3D.new()
-	var dsm: SphereMesh = SphereMesh.new()
-	dsm.radius = rad * 0.82
-	dsm.height = rad * 1.45
-	dark_dome.mesh = dsm
-	var dmat: StandardMaterial3D = StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.albedo_color = Color(0.24, 0.05, 0.42, 0.48)
-	dark_dome.material_override = dmat
-	hex_root.add_child(dark_dome)
+	# Dark subtractive abyssal miasma pool (#1B0530 alpha 0.78)
+	var pool_mi: MeshInstance3D = MeshInstance3D.new()
+	var pcm: CylinderMesh = CylinderMesh.new()
+	pcm.radial_segments = 24
+	pcm.top_radius = rad * 0.95
+	pcm.bottom_radius = rad * 0.98
+	pcm.height = 0.025
+	pool_mi.mesh = pcm
+	pool_mi.position = Vector3(0.0, 0.024, 0.0)
+	var pmat: StandardMaterial3D = StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_color = Color(0.106, 0.020, 0.188, 0.78) # #1B0530
+	pool_mi.material_override = pmat
+	hex_root.add_child(pool_mi)
 
-	var cmat: StandardMaterial3D = StandardMaterial3D.new()
-	cmat.albedo_color = Color("#E879F9")
-	cmat.emission_enabled = true
-	cmat.emission = Color("#9333EA")
-	cmat.emission_energy_multiplier = 2.4 * flash_m
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.13, 2.05, 0.13)
-	for i: int in range(4):
-		var ang: float = float(i) * (TAU / 4.0) + PI * 0.25
-		var pair: Node3D = Node3D.new()
-		pair.position = Vector3(cos(ang) * rad * 0.84, 0.92, sin(ang) * rad * 0.84)
-		pair.rotation.y = -ang
-		hex_root.add_child(pair)
-		for side_sign: float in [-1.0, 1.0]:
-			var bar: MeshInstance3D = MeshInstance3D.new()
-			bar.mesh = bm
-			bar.material_override = cmat
-			bar.rotation_degrees.z = 45.0 * side_sign
-			pair.add_child(bar)
-		var ptw: Tween = pair.create_tween().set_parallel(true)
-		ptw.tween_property(pair, "position:x", cos(ang) * rad * 0.36, 0.42 * dm).set_ease(Tween.EASE_IN)
-		ptw.tween_property(pair, "position:z", sin(ang) * rad * 0.36, 0.42 * dm).set_ease(Tween.EASE_IN)
+	var obsidian_mat: StandardMaterial3D = StandardMaterial3D.new()
+	obsidian_mat.albedo_color = Color("#1B0B2E")
+	obsidian_mat.emission_enabled = true
+	obsidian_mat.emission = Color("#581C87")
+	obsidian_mat.emission_energy_multiplier = 0.65
+	obsidian_mat.metallic = 0.42
+	obsidian_mat.roughness = 0.34
 
-	# Sinking downward debuff shards
-	var shard_m: CylinderMesh = CylinderMesh.new()
-	shard_m.radial_segments = 4
-	shard_m.top_radius = 0.22
-	shard_m.bottom_radius = 0.0
-	shard_m.height = 0.48
-	var smat: StandardMaterial3D = StandardMaterial3D.new()
-	smat.albedo_color = Color("#F0ABFC")
-	smat.emission_enabled = true
-	smat.emission = Color("#C026D3")
-	smat.emission_energy_multiplier = 2.6 * flash_m
-	for si: int in range(6):
-		var sang: float = float(si) * (TAU / 6.0)
-		var sr: float = rad * 0.48
-		var sh: MeshInstance3D = MeshInstance3D.new()
-		sh.mesh = shard_m
-		sh.material_override = smat
-		sh.position = Vector3(cos(sang) * sr, 1.85 + float(si % 2) * 0.35, sin(sang) * sr)
-		hex_root.add_child(sh)
-		var stw: Tween = sh.create_tween()
-		stw.tween_property(sh, "position:y", 0.24, 0.62 * dm).set_ease(Tween.EASE_IN)
+	var curse_glow_mat: StandardMaterial3D = StandardMaterial3D.new()
+	curse_glow_mat.albedo_color = Color("#6B21A8")
+	curse_glow_mat.emission_enabled = true
+	curse_glow_mat.emission = Color("#7E22CE")
+	curse_glow_mat.emission_energy_multiplier = 1.05 * flash_m
+
+	var totem_accent_mat: StandardMaterial3D = StandardMaterial3D.new()
+	totem_accent_mat.albedo_color = Color("#9333EA")
+	totem_accent_mat.emission_enabled = true
+	totem_accent_mat.emission = Color("#A855F7")
+	totem_accent_mat.emission_energy_multiplier = 1.35 * flash_m
+
+	# Hovering 3D Cursed Obsidian Sundered-Blade / Skull Totem at y = 2.7m
+	var totem: Node3D = Node3D.new()
+	totem.position = Vector3(0.0, 2.7, 0.0)
+	hex_root.add_child(totem)
+
+	var cranium: MeshInstance3D = MeshInstance3D.new()
+	var cr_sm: SphereMesh = SphereMesh.new()
+	cr_sm.radial_segments = 8
+	cr_sm.rings = 5
+	cr_sm.radius = 0.44
+	cr_sm.height = 0.84
+	cranium.mesh = cr_sm
+	cranium.material_override = obsidian_mat
+	totem.add_child(cranium)
+
+	var jaw: MeshInstance3D = MeshInstance3D.new()
+	var jaw_bm: BoxMesh = BoxMesh.new()
+	jaw_bm.size = Vector3(0.46, 0.32, 0.44)
+	jaw.mesh = jaw_bm
+	jaw.position = Vector3(0.0, -0.36, 0.06)
+	jaw.material_override = obsidian_mat
+	totem.add_child(jaw)
+
+	var eye_sm: SphereMesh = SphereMesh.new()
+	eye_sm.radius = 0.10
+	eye_sm.height = 0.18
+	for esgn: float in [-1.0, 1.0]:
+		var eye: MeshInstance3D = MeshInstance3D.new()
+		eye.mesh = eye_sm
+		eye.position = Vector3(esgn * 0.17, -0.04, 0.36)
+		eye.material_override = totem_accent_mat
+		totem.add_child(eye)
+
+	# Sundered Blade (two fractured diagonal broadsword halves split across the skull totem)
+	var hilt: MeshInstance3D = MeshInstance3D.new()
+	var h_bm: BoxMesh = BoxMesh.new()
+	h_bm.size = Vector3(0.95, 0.14, 0.16)
+	hilt.mesh = h_bm
+	hilt.position = Vector3(0.0, 0.72, -0.05)
+	hilt.rotation_degrees.z = -12.0
+	hilt.material_override = totem_accent_mat
+	totem.add_child(hilt)
+
+	var upper_blade: MeshInstance3D = MeshInstance3D.new()
+	var ub_bm: BoxMesh = BoxMesh.new()
+	ub_bm.size = Vector3(0.26, 0.72, 0.09)
+	upper_blade.mesh = ub_bm
+	upper_blade.position = Vector3(-0.06, 0.32, -0.05)
+	upper_blade.rotation_degrees.z = -12.0
+	upper_blade.material_override = obsidian_mat
+	totem.add_child(upper_blade)
+
+	var lower_tip: MeshInstance3D = MeshInstance3D.new()
+	var lt_pm: PrismMesh = PrismMesh.new()
+	lt_pm.size = Vector3(0.28, 0.74, 0.09)
+	lower_tip.mesh = lt_pm
+	lower_tip.position = Vector3(0.16, -0.82, 0.04)
+	lower_tip.rotation_degrees.z = 166.0
+	lower_tip.material_override = totem_accent_mat
+	totem.add_child(lower_tip)
+
+	totem.scale = Vector3.ONE * 0.25
+	var ttw: Tween = totem.create_tween()
+	ttw.tween_property(totem, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ttw.tween_property(totem, "position:y", 2.42, 0.45 * dm).set_ease(Tween.EASE_IN_OUT)
+
+	# 4 Heavy 3D Interlocking Torus-Link Abyssal Chains whipping inward from perimeter anchor spikes
+	var chain_mat: StandardMaterial3D = StandardMaterial3D.new()
+	chain_mat.albedo_color = Color("#3B0764")
+	chain_mat.emission_enabled = true
+	chain_mat.emission = Color("#A855F7")
+	chain_mat.emission_energy_multiplier = 1.75 * flash_m
+	chain_mat.metallic = 0.65
+	chain_mat.roughness = 0.28
+
+	var spike_cm: CylinderMesh = CylinderMesh.new()
+	spike_cm.radial_segments = 5
+	spike_cm.bottom_radius = 0.22
+	spike_cm.top_radius = 0.03
+	spike_cm.height = 1.05
+
+	var link_tm: TorusMesh = TorusMesh.new()
+	link_tm.inner_radius = 0.11
+	link_tm.outer_radius = 0.175
+	link_tm.rings = 14
+	link_tm.ring_segments = 6
+
+	for ci: int in range(4):
+		var cang: float = float(ci) * (TAU / 4.0) + PI * 0.25
+		var anchor_p: Vector3 = Vector3(cos(cang) * rad * 0.88, 0.0, sin(cang) * rad * 0.88)
+
+		var spike: MeshInstance3D = MeshInstance3D.new()
+		spike.mesh = spike_cm
+		spike.position = anchor_p + Vector3(0.0, 0.48, 0.0)
+		spike.rotation = Vector3(-sin(cang) * 0.28, -cang, cos(cang) * 0.28)
+		spike.material_override = obsidian_mat
+		hex_root.add_child(spike)
+
+		var chain_rig: Node3D = Node3D.new()
+		var p_from: Vector3 = anchor_p + Vector3(0.0, 0.78, 0.0)
+		var p_to: Vector3 = Vector3(cos(cang) * 0.28, 1.65, sin(cang) * 0.28)
+		var c_vec: Vector3 = p_to - p_from
+		var c_len: float = c_vec.length()
+		hex_root.add_child(chain_rig)
+		var cz_axis: Vector3 = (p_from - p_to).normalized()
+		var cup_axis: Vector3 = Vector3.FORWARD if absf(cz_axis.dot(Vector3.UP)) > 0.98 else Vector3.UP
+		var cx_axis: Vector3 = cup_axis.cross(cz_axis).normalized()
+		var cy_axis: Vector3 = cz_axis.cross(cx_axis).normalized()
+		chain_rig.transform = Transform3D(Basis(cx_axis, cy_axis, cz_axis), p_from)
+
+		var num_links: int = 6
+		for li: int in range(num_links):
+			var link: MeshInstance3D = MeshInstance3D.new()
+			link.mesh = link_tm
+			var u_l: float = (float(li) + 0.5) / float(num_links)
+			link.position = Vector3(0.0, 0.0, -u_l * c_len)
+			link.scale = Vector3(0.88, 1.0, 1.48)
+			if li % 2 == 0:
+				link.rotation_degrees.x = 90.0
+			else:
+				link.rotation_degrees = Vector3(90.0, 0.0, 90.0)
+			link.material_override = chain_mat
+			chain_rig.add_child(link)
+
+		chain_rig.scale = Vector3(1.0, 1.0, 0.12)
+		chain_rig.create_tween().tween_property(chain_rig, "scale:z", 1.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# Crushing downward deep-violet gravity rings (thin torus tube so #1B0530 pool, skull totem & chains stand out!)
+	var grav_tm: TorusMesh = TorusMesh.new()
+	grav_tm.inner_radius = rad * 0.77
+	grav_tm.outer_radius = rad * 0.82
+	grav_tm.rings = 24
+	grav_tm.ring_segments = 6
+	for gi: int in range(3):
+		var gring: MeshInstance3D = MeshInstance3D.new()
+		gring.mesh = grav_tm
+		var s_g: float = 1.0 - float(gi) * 0.18
+		gring.scale = Vector3(s_g, 0.12, s_g)
+		gring.position = Vector3(0.0, 2.25 - float(gi) * 0.35, 0.0)
+		gring.material_override = curse_glow_mat
+		hex_root.add_child(gring)
+		var gtw: Tween = gring.create_tween()
+		gtw.tween_property(gring, "position:y", 0.12 + float(gi) * 0.06, 0.42 * dm).set_delay(float(gi) * 0.07).set_ease(Tween.EASE_IN)
 
 	var rtw: Tween = hex_root.create_tween()
-	rtw.tween_interval(0.46 * dm)
-	rtw.tween_property(hex_root, "scale", Vector3(0.15, 0.05, 0.15), 0.24 * dm)
+	rtw.tween_interval(0.60 * dm)
+	rtw.tween_property(hex_root, "scale", Vector3(0.85, 0.04, 0.85), 0.22 * dm)
 	rtw.tween_callback(func() -> void:
 		_cleanup_transient_spell_fx(hex_root)
 	)
 
 
-func _spawn_haste_streaks(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
-	# Bold 3D golden-cyan forward chevrons (>>>) + luminous ground tailwind runway strip
+func _spawn_haste_portals(pos: Vector3, dir_x: float, rad: float, dm: float) -> void:
+	# 3 Sequential 3D Golden-Winged Speed-Gate Arches (>>> Chrono Portals) spanning z = +-1.32m, height = 2.4m + directional boost-strip (NO spawn_dome!)
 	var flash_m: float = _flash_scale()
 	var haste_root: Node3D = Node3D.new()
+	haste_root.name = "HastePortals3D"
 	haste_root.position = pos
 	add_child(haste_root)
 	_register_transient_spell_fx(haste_root)
 
-	var runway_mi: MeshInstance3D = MeshInstance3D.new()
-	var r_bm: BoxMesh = BoxMesh.new()
-	r_bm.size = Vector3(rad * 2.25, 0.03, 1.65)
-	runway_mi.mesh = r_bm
-	runway_mi.position = Vector3(dir_x * 0.45, 0.06, 0.0)
-	var r_mat: StandardMaterial3D = StandardMaterial3D.new()
-	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	r_mat.albedo_color = Color(0.22, 0.74, 0.97, 0.68)
-	runway_mi.material_override = r_mat
-	haste_root.add_child(runway_mi)
+	# Animated directional chevron boost-strip on the ground
+	var strip_len: float = maxf(4.6, rad * 2.25)
+	var boost_strip: MeshInstance3D = MeshInstance3D.new()
+	var bs_pm: PlaneMesh = PlaneMesh.new()
+	bs_pm.size = Vector2(strip_len, 2.64)
+	boost_strip.mesh = bs_pm
+	boost_strip.position = Vector3(dir_x * 0.30, 0.038, 0.0)
+	if _sh_reticle != null:
+		var bs_sm: ShaderMaterial = ShaderMaterial.new()
+		bs_sm.shader = _sh_reticle
+		bs_sm.set_shader_parameter("reticle_mode", 0)
+		bs_sm.set_shader_parameter("reticle_color", Color(0.22, 0.78, 0.98, 0.62))
+		bs_sm.set_shader_parameter("rect_size", Vector2(strip_len, 2.64))
+		bs_sm.set_shader_parameter("dir_sign", dir_x)
+		bs_sm.set_shader_parameter("intensity", 1.45)
+		boost_strip.material_override = bs_sm
+	haste_root.add_child(boost_strip)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color("#F59E0B")
+	gold_mat.albedo_color = Color("#FACC15")
 	gold_mat.emission_enabled = true
-	gold_mat.emission = Color("#FACC15")
-	gold_mat.emission_energy_multiplier = 2.4 * flash_m
+	gold_mat.emission = Color("#F59E0B")
+	gold_mat.emission_energy_multiplier = 1.18 * flash_m
+	gold_mat.metallic = 0.72
+	gold_mat.roughness = 0.20
 
-	var nose_mat: StandardMaterial3D = StandardMaterial3D.new()
-	nose_mat.albedo_color = Color("#FEF08A")
-	nose_mat.emission_enabled = true
-	nose_mat.emission = Color("#FEF08A")
-	nose_mat.emission_energy_multiplier = 2.6 * flash_m
+	var cyan_core_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cyan_core_mat.albedo_color = Color("#38BDF8")
+	cyan_core_mat.emission_enabled = true
+	cyan_core_mat.emission = Color("#0284C7")
+	cyan_core_mat.emission_energy_multiplier = 1.45 * flash_m
 
-	var arm_bm: BoxMesh = BoxMesh.new()
-	arm_bm.size = Vector3(1.18, 0.20, 0.22)
-	var nose_bm: BoxMesh = BoxMesh.new()
-	nose_bm.size = Vector3(0.32, 0.22, 0.24)
-	for i: int in range(5):
+	var pil_cm: CylinderMesh = CylinderMesh.new()
+	pil_cm.radial_segments = 6
+	pil_cm.bottom_radius = 0.19
+	pil_cm.top_radius = 0.15
+	pil_cm.height = 2.28
+
+	var conduit_bm: BoxMesh = BoxMesh.new()
+	conduit_bm.size = Vector3(0.11, 2.08, 0.11)
+
+	var lintel_bm: BoxMesh = BoxMesh.new()
+	lintel_bm.size = Vector3(0.32, 0.30, 1.68)
+
+	var crossbar_bm: BoxMesh = BoxMesh.new()
+	crossbar_bm.size = Vector3(0.28, 0.26, 2.74)
+
+	var crossbar_trim_bm: BoxMesh = BoxMesh.new()
+	crossbar_trim_bm.size = Vector3(0.34, 0.10, 2.52)
+
+	var wing_pm: PrismMesh = PrismMesh.new()
+	wing_pm.size = Vector3(0.40, 1.06, 0.16)
+
+	var x_steps: Array[float] = [-1.55, 0.0, 1.55]
+	for gi: int in range(3):
+		var gate: Node3D = Node3D.new()
+		gate.position = Vector3(dir_x * x_steps[gi], 0.0, 0.0)
+		# Tilt each gate -14 deg toward the camera + -14 deg forward lean so all 3 portals read as full 3D arches!
+		gate.rotation_degrees = Vector3(0.0, -14.0 * dir_x, -14.0 * dir_x)
+		haste_root.add_child(gate)
+
+		# Prominent full-span top arch crossbar + glowing cyan chrono trim bridging both pillars
+		var top_crossbar: MeshInstance3D = MeshInstance3D.new()
+		top_crossbar.mesh = crossbar_bm
+		top_crossbar.position = Vector3(dir_x * 0.06, 2.24, 0.0)
+		top_crossbar.material_override = gold_mat
+		gate.add_child(top_crossbar)
+
+		var top_trim: MeshInstance3D = MeshInstance3D.new()
+		top_trim.mesh = crossbar_trim_bm
+		top_trim.position = Vector3(dir_x * 0.10, 2.24, 0.0)
+		top_trim.material_override = cyan_core_mat
+		gate.add_child(top_trim)
+
+		# Left & right beveled gold-and-cyan pillars at z = +-1.32m
+		for zsgn: float in [-1.0, 1.0]:
+			var z_p: float = zsgn * 1.32
+			var pillar: MeshInstance3D = MeshInstance3D.new()
+			pillar.mesh = pil_cm
+			pillar.position = Vector3(0.0, 1.14, z_p)
+			pillar.material_override = gold_mat
+			gate.add_child(pillar)
+
+			var core_strip: MeshInstance3D = MeshInstance3D.new()
+			core_strip.mesh = conduit_bm
+			core_strip.position = Vector3(dir_x * 0.13, 1.15, z_p - zsgn * 0.06)
+			core_strip.material_override = cyan_core_mat
+			gate.add_child(core_strip)
+
+			# Thickened overhead forward-swept chevron arch lintel meeting at y = 2.44m center
+			var arch_arm: MeshInstance3D = MeshInstance3D.new()
+			arch_arm.mesh = lintel_bm
+			arch_arm.position = Vector3(dir_x * 0.26, 2.34, zsgn * 0.70)
+			arch_arm.rotation = Vector3(-zsgn * 0.18, dir_x * zsgn * 0.30, 0.0)
+			arch_arm.material_override = gold_mat
+			gate.add_child(arch_arm)
+
+			# Prominent winged golden crests sweeping outward from top shoulders
+			var wing: MeshInstance3D = MeshInstance3D.new()
+			wing.mesh = wing_pm
+			wing.position = Vector3(-dir_x * 0.10, 2.26, zsgn * 1.66)
+			wing.rotation_degrees = Vector3(zsgn * 48.0, 0.0, -dir_x * 22.0)
+			wing.material_override = gold_mat
+			gate.add_child(wing)
+
+		# Glowing cyan chrono keystone at y = 2.48m apex
+		var keystone: MeshInstance3D = MeshInstance3D.new()
+		var ks_pm: PrismMesh = PrismMesh.new()
+		ks_pm.size = Vector3(0.50, 0.44, 0.40)
+		keystone.mesh = ks_pm
+		keystone.position = Vector3(dir_x * 0.48, 2.48, 0.0)
+		keystone.rotation_degrees.z = -90.0 * dir_x
+		keystone.material_override = cyan_core_mat
+		gate.add_child(keystone)
+
+		gate.scale = Vector3(0.2, 0.05, 0.85)
+		var gtw: Tween = gate.create_tween()
+		gtw.tween_interval(float(gi) * 0.055)
+		gtw.tween_property(gate, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 3 fast forward tailwind chevrons shooting through the 3 gates
+	var chev_arm_bm: BoxMesh = BoxMesh.new()
+	chev_arm_bm.size = Vector3(0.95, 0.14, 0.16)
+	for ci: int in range(3):
 		var chev: Node3D = Node3D.new()
-		var x_spread: float = dir_x * lerpf(-1.6, 1.6, float(i) / 4.0)
-		var z_off: float = (float(i % 3) - 1.0) * rad * 0.22
-		var y_off: float = 1.0 + float(i % 3) * 0.22
-		chev.position = Vector3(x_spread, y_off, z_off)
+		chev.position = Vector3(-dir_x * (1.7 - float(ci) * 0.85), 1.18, 0.0)
 		haste_root.add_child(chev)
 		for sgn: float in [-1.0, 1.0]:
 			var arm: MeshInstance3D = MeshInstance3D.new()
-			arm.mesh = arm_bm
-			arm.material_override = gold_mat
-			arm.position = Vector3(-dir_x * 0.36, 0.0, sgn * 0.36)
-			arm.rotation.y = dir_x * sgn * 0.66
+			arm.mesh = chev_arm_bm
+			arm.position = Vector3(-dir_x * 0.28, 0.0, sgn * 0.34)
+			arm.rotation.y = dir_x * sgn * 0.65
+			arm.material_override = cyan_core_mat
 			chev.add_child(arm)
-		var nose: MeshInstance3D = MeshInstance3D.new()
-		nose.mesh = nose_bm
-		nose.material_override = nose_mat
-		nose.position = Vector3(dir_x * 0.08, 0.0, 0.0)
-		chev.add_child(nose)
 		var ctw: Tween = chev.create_tween().set_parallel(true)
-		ctw.tween_property(chev, "position:x", chev.position.x + dir_x * 2.2, 0.60 * dm).set_ease(Tween.EASE_OUT)
-		ctw.tween_property(chev, "scale", Vector3(0.25, 0.25, 0.25), 0.20 * dm).set_delay(0.40 * dm)
+		ctw.tween_property(chev, "position:x", chev.position.x + dir_x * 3.1, 0.65 * dm).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(chev, "scale", Vector3(0.2, 0.2, 0.2), 0.22 * dm).set_delay(0.42 * dm)
+
+	spawn_ring(pos, Color("#38BDF8"), rad * 1.12, 0.52 * dm)
 
 	var htw: Tween = haste_root.create_tween()
-	htw.tween_interval(0.56 * dm)
-	htw.tween_property(haste_root, "scale", Vector3(1.05, 0.05, 0.15), 0.16 * dm)
+	htw.tween_interval(0.66 * dm)
+	htw.tween_property(haste_root, "scale", Vector3(1.05, 0.05, 0.85), 0.18 * dm)
 	htw.tween_callback(func() -> void:
 		_cleanup_transient_spell_fx(haste_root)
 	)
@@ -2055,3 +3034,4 @@ func clear_all_spell_zones() -> void:
 		if fx != null and is_instance_valid(fx):
 			fx.queue_free()
 	_transient_spell_fx.clear()
+	_hero_callout_last_ms.clear()

@@ -1,11 +1,13 @@
 import type { ContentConfig } from '../data/content';
 import {
   ENVIRONMENT_PRESETS,
+  SPELL_VFX_IDS,
   presentationOf,
   type EnvironmentPresetId,
   type JuicePresetId,
 } from '../data/presentation';
-import { esc, input, rangeInput } from './html';
+import { SPELLS } from '../data/spells';
+import { esc, input, rangeInput, resetButton } from './html';
 
 const ENV_PRESET_META: { id: Exclude<EnvironmentPresetId, 'custom'>; label: string }[] = [
   { id: 'volcanic_citadel', label: '🌋 Thành Cổ Dung Nham' },
@@ -126,12 +128,14 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
   </article>`;
 }
 
-/** Renders Camera, Combat Juice, Shader/Card Foil, and Campaign 3D map controls for the VFX tab. */
+/** Renders Camera, Combat Juice, Shader/Card Foil, Spell 3D VFX, Combat UI, and Campaign 3D map controls for the VFX tab. */
 export function cameraAndJuiceEditor(c: ContentConfig): string {
   const p = presentationOf(c);
   const cam = p.camera;
   const j = p.juice;
   const cmp = p.campaign;
+  const svMap = p.spellVfx;
+  const cui = p.combatUi;
   return `<article class="panel" id="graphics-juice-presets">
     <h3>Preset Camera & Cảm giác Chiến đấu (Juice)</h3>
     <div class="preset-bar">${JUICE_PRESET_META.map(
@@ -180,6 +184,50 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
       ${check('presentation.juice.cardFoilEpicEnabled', 'Bật hiệu ứng Foil/Holo trên thẻ sử thi (cardFoilEpicEnabled)', j.cardFoilEpicEnabled)}
+    </div>
+  </article>
+  <article class="panel" id="graphics-spell-vfx">
+    <div class="section-title">
+      <div><h3>Kịch bản 3D & Cảm giác Rung/Hit-Stop 8 Phép Thuật — Castle Crush</h3><p class="muted">Điều chỉnh quỹ đạo phóng vòm 3D, tỷ lệ hiệu ứng, độ rung chấn màn hình, hit-stop, giật zoom và trộn âm cho từng phép.</p></div>
+      ${resetButton('vfx:spells', '↺ Mặc định VFX Phép')}
+    </div>
+    ${SPELL_VFX_IDS.map((id) => {
+      const sv = svMap[id];
+      const sp = SPELLS[id];
+      return `<details class="config-card spell-vfx-card" ${id === 'fire' || id === 'lightning' ? 'open' : ''}>
+        <summary><span class="spell-vfx-icon">${esc(sp.icon)}</span> <b>${esc(sp.name)}</b> <code>${esc(id)}</code> · <small class="muted">${sv.launchArc ? `Vòm ${sv.arcApex}m` : 'Giáng thẳng'} · Rung ${sv.trauma} · Hit-stop ${sv.hitStopSec}s</small></summary>
+        ${check(`presentation.spellVfx.${id}.launchArc`, 'Bắn đạn đạo vòm 3D từ Lõi/Trụ tới điểm rơi (launchArc)', sv.launchArc)}
+        <div class="form-grid rules-grid">
+          ${rangeInput(`presentation.spellVfx.${id}.arcApex`, 'Đỉnh vòm đạn đạo (arcApex)', sv.arcApex, 0.5, 8.0, 0.05, 'm')}
+          ${rangeInput(`presentation.spellVfx.${id}.scale`, 'Tỷ lệ kích thước VFX (scale)', sv.scale, 0.5, 2.5, 0.05, '×')}
+          ${rangeInput(`presentation.spellVfx.${id}.trauma`, 'Cường độ chấn động (trauma)', sv.trauma, 0, 1.0, 0.01)}
+          ${rangeInput(`presentation.spellVfx.${id}.hitStopSec`, 'Đứng hình Hit-Stop', sv.hitStopSec, 0, 0.2, 0.005, 's')}
+          ${rangeInput(`presentation.spellVfx.${id}.cameraPunch`, 'Giật zoom Camera (cameraPunch)', sv.cameraPunch, 0.85, 1.0, 0.005, '×')}
+          ${rangeInput(`presentation.spellVfx.${id}.sfxDb`, 'Âm lượng nổ phép (sfxDb)', sv.sfxDb, -24, 6, 0.5, 'dB')}
+          ${rangeInput(`presentation.spellVfx.${id}.duckDb`, 'Hạ BGM khi nổ (duckDb)', sv.duckDb, -18, 0, 0.5, 'dB')}
+        </div>
+      </details>`;
+    }).join('')}
+  </article>
+  <article class="panel" id="graphics-combat-ui">
+    <div class="section-title">
+      <div><h3>Thanh Máu 3D, Biểu Tượng Hiệu Ứng & Vùng Thả Chiến Thuật — TFT / Liên Quân</h3><p class="muted">Màu thanh máu/lá chắn 3D, vạch chia HP, thanh nạp kỹ năng, icon trạng thái, băng rôn hô chiêu và màu vùng kéo-thả trên sàn đấu.</p></div>
+      ${resetButton('vfx:combatUi', '↺ Mặc định Combat UI')}
+    </div>
+    <div class="form-grid rules-grid">
+      ${input('presentation.combatUi.allyHpColor', 'Màu thanh máu Đồng minh', cui.allyHpColor, 'color')}
+      ${input('presentation.combatUi.enemyHpColor', 'Màu thanh máu Kẻ địch', cui.enemyHpColor, 'color')}
+      ${input('presentation.combatUi.shieldBarColor', 'Màu thanh Lá chắn (Shield)', cui.shieldBarColor, 'color')}
+      ${input('presentation.combatUi.deployValidColor', 'Màu vùng thả hợp lệ', cui.deployValidColor, 'color')}
+      ${input('presentation.combatUi.deployInvalidColor', 'Màu vùng thả bị chặn', cui.deployInvalidColor, 'color')}
+      ${input('presentation.combatUi.laneHighlightColor', 'Màu sáng làn đang chọn', cui.laneHighlightColor, 'color')}
+      ${rangeInput('presentation.combatUi.hpTickStep', 'Mốc vạch chia thanh máu', cui.hpTickStep, 100, 1000, 25, 'HP')}
+      ${rangeInput('presentation.combatUi.heroCalloutMax', 'Số băng rôn chiêu thức tối đa', cui.heroCalloutMax, 0, 10, 1)}
+      ${rangeInput('presentation.combatUi.heroCalloutCooldownSec', 'Hồi băng rôn chiêu thức', cui.heroCalloutCooldownSec, 0, 10, 0.1, 's')}
+    </div>
+    <div class="form-grid">
+      ${check('presentation.combatUi.showSkillBars', 'Hiển thị thanh nạp Kỹ năng dưới thanh máu 3D (showSkillBars)', cui.showSkillBars)}
+      ${check('presentation.combatUi.showStatusIcons', 'Hiển thị biểu tượng trạng thái Choáng/Băng/Khiên trên đầu tướng (showStatusIcons)', cui.showStatusIcons)}
     </div>
   </article>
   <article class="panel" id="graphics-campaign"><h3>Bản đồ Chiến dịch 3D (Campaign Presentation)</h3>

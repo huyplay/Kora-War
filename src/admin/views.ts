@@ -1,4 +1,6 @@
 import type { ModelBinding } from '../data/content';
+import { defaultArena, gameplayOf } from '../data/gameplay';
+import { ORIGIN_IDS, ROLE_IDS, metaOf } from '../data/meta';
 import { presentationOf } from '../data/presentation';
 import { ORIGINS, ROLES } from '../data/traits';
 import { abilityEditor } from './ability-editor';
@@ -84,11 +86,12 @@ export function renderStudioPage(state: State, section: string, hero: string, se
     if (section === 'heroes') {
       const h = c.heroes.find((h) => h.id === hero)!,
         index = c.heroes.indexOf(h);
+      const metaTraits = metaOf(c).traits;
       const originOptions = Object.fromEntries(
-        Object.entries(ORIGINS).map(([id, o]) => [id, (o as { name: string }).name]),
+        ORIGIN_IDS.map((id) => [id, metaTraits.origins[id]?.name || ORIGINS[id].name]),
       );
       const roleOptions = Object.fromEntries(
-        Object.entries(ROLES).map(([id, r]) => [id, (r as { name: string }).name]),
+        ROLE_IDS.map((id) => [id, metaTraits.roles[id]?.name || ROLES[id].name]),
       );
       const weaponOptions = {
         sword: 'Kiếm',
@@ -102,20 +105,62 @@ export function renderStudioPage(state: State, section: string, hero: string, se
       const colorHex = `#${h.color.toString(16).padStart(6, '0')}`;
       const accentHex = `#${h.accent.toString(16).padStart(6, '0')}`;
       const dps = (h.attack / Math.max(0.1, h.interval)).toFixed(1);
+      const stars = gameplayOf(c).arena?.stars ?? defaultArena().stars;
       const bulkFields = ['cost', 'hp', 'attack', 'range', 'speed', 'interval', 'skillCooldown'] as const;
+
+      const starStripHtml = `<div class="hero-star-strip" id="hero-star-strip">${[0, 1, 2]
+        .map((si) => {
+          const star = si + 1;
+          const scaledHp = Math.round(h.hp * (stars.health[si] ?? 1));
+          const scaledAtk = Math.round(h.attack * (stars.attack[si] ?? 1));
+          const abMult = Number((stars.ability[si] ?? 1).toFixed(2));
+          return `<div class="hero-star-pill star-${star}" data-star-tier="${star}"><b>${star}★</b><span data-star-hp="${star}">♥ ${scaledHp}</span><span data-star-atk="${star}">⚔ ${scaledAtk}</span><small data-star-ab="${star}">Kỹ năng ×${abMult}</small></div>`;
+        })
+        .join('')}</div>`;
+
+      const synergyMatrixHtml = `<details class="panel config-card" id="hero-synergy-matrix" open>
+        <summary>🧩 Ma Trận Tộc × Hệ 5×5 (${c.heroes.length} Tướng)</summary>
+        <div class="module-table-scroll">
+          <table class="synergy-matrix-table">
+            <thead>
+              <tr>
+                <th>Tộc \\ Hệ</th>
+                ${ROLE_IDS.map((rid) => {
+                  const colCount = c.heroes.filter((item) => item.role === rid).length;
+                  return `<th><span>${esc(ROLES[rid].icon)} ${esc(roleOptions[rid])}</span> <span class="matrix-count-badge" data-role-count="${esc(rid)}">${colCount}</span></th>`;
+                }).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${ORIGIN_IDS.map((oid) => {
+                const rowCount = c.heroes.filter((item) => item.origin === oid).length;
+                const oColor = metaTraits.origins[oid]?.color || ORIGINS[oid].color;
+                return `<tr>
+                  <th><span style="color:${esc(oColor)}">${esc(ORIGINS[oid].icon)} ${esc(originOptions[oid])}</span> <span class="matrix-count-badge" data-origin-count="${esc(oid)}">${rowCount}</span></th>
+                  ${ROLE_IDS.map((rid) => {
+                    const cellHeroes = c.heroes.filter((item) => item.origin === oid && item.role === rid);
+                    return `<td data-matrix-cell="${esc(oid)}-${esc(rid)}"><div class="matrix-cell"><span class="matrix-cell-count">${cellHeroes.length}</span>${cellHeroes
+                      .map(
+                        (item) =>
+                          `<button type="button" class="matrix-hero-chip ${item.id === hero ? 'active' : ''}" data-hero="${esc(item.id)}">${esc(item.name)} <small>${item.cost}</small></button>`,
+                      )
+                      .join('')}</div></td>`;
+                  }).join('')}
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </details>`;
 
       return `<div class="character-layout"><div class="character-sidebar"><div class="hero-filters"><input type="search" id="hero-filter" placeholder="Lọc tên tướng…" aria-label="Lọc tướng"><div class="origin-pills">${(
         [
           ['all', 'Tất cả'],
-          ['dawn', 'Bình Minh'],
-          ['grove', 'Rừng'],
-          ['void', 'Hư Không'],
-          ['frost', 'Băng'],
-          ['storm', 'Lôi'],
+          ...ORIGIN_IDS.map((id) => [id, originOptions[id]] as const),
         ] as const
       )
-        .map(([id, label]) => `<button type="button" class="pill-btn ${id === 'all' ? 'active' : ''}" data-hero-origin="${id}">${label}</button>`)
-        .join('')}</div></div><div class="character-list">${c.heroes.map((item) => `<button type="button" data-hero="${item.id}" data-origin="${item.origin}" data-hero-name="${esc(item.name.toLowerCase())}" class="${item.id === hero ? 'active' : ''}"><span style="--tint:#${item.color.toString(16).padStart(6, '0')}">♜</span><div><b>${esc(item.name)}</b><small>${esc(item.origin)} · ${esc(item.role)}</small></div><em>${item.cost}</em></button>`).join('')}</div></div><div class="character-editor"><div class="columns"><div class="panel preview-panel"><div id="asset-preview"></div><span class="preview-label">3D PREVIEW · kéo để xoay</span><div class="hero-card-preview" id="hero-card-preview" style="--card-color:${colorHex};--card-accent:${accentHex}"><div class="hcp-top"><span class="hcp-mana" data-hcp="cost">${h.cost}</span><span class="hcp-traits" data-hcp="traits">${esc(originLabel)} · ${esc(roleLabel)}</span></div><div class="hcp-emblem">♜</div><div class="hcp-body"><b data-hcp="name">${esc(h.name)}</b><small data-hcp="title">${esc(h.title)}</small></div><div class="hcp-stats"><span data-hcp="hp">♥ ${h.hp}</span><span data-hcp="attack">⚔ ${h.attack}</span></div></div></div><article class="panel"><div class="section-title"><div><span class="eyebrow" id="hero-trait-eyebrow">${esc(originLabel)} / ${esc(roleLabel)} · ${esc(weaponOptions[h.weapon] ?? h.weapon)}</span><h2>${esc(h.name)}</h2><span class="dps-badge" id="hero-dps-badge">DPS đòn đánh: ${dps}/s</span></div>${resetButton(`heroes:${h.id}`)}</div><div class="form-grid">${input(`heroes.${index}.name`, 'Tên tướng', h.name, 'text')}${input(`heroes.${index}.title`, 'Danh hiệu', h.title, 'text')}${selectField(`heroes.${index}.origin`, 'Hệ / Tộc', h.origin, originOptions)}${selectField(`heroes.${index}.role`, 'Vai trò', h.role, roleOptions)}${selectField(`heroes.${index}.weapon`, 'Vũ khí', h.weapon, weaponOptions)}${intColorInput(`heroes.${index}.color`, 'Màu chủ đạo', h.color)}${intColorInput(`heroes.${index}.accent`, 'Màu nhấn', h.accent)}${['hp', 'attack', 'range', 'speed', 'interval', 'cost', 'skillCooldown'].map((k) => input(`heroes.${index}.${k}`, labels[k], h[k as keyof typeof h])).join('')}</div></article></div><article class="panel"><h3>Model & Animation</h3>${bindingForm(c.models[hero])}</article><article class="panel"><h3>Cơ chế · ${esc(h.ability)}</h3><div class="form-grid">${input(`heroes.${index}.ability`, 'Tên kỹ năng', h.ability, 'text')}${input(`heroes.${index}.description`, 'Mô tả', h.description, 'text')}</div><p class="muted">Hiệu ứng hỗ trợ: damage, heal, shield, slow, stun. Thay đổi theo cấu trúc dữ liệu, không chạy mã tùy ý.</p>${abilityEditor(c, hero)}</article><details class="panel config-card" id="hero-bulk-table"><summary>📊 Bảng Cân Bằng Nhanh 20 Tướng (Chỉnh hàng loạt)</summary><div class="module-table-scroll"><table class="bulk-hero-table"><thead><tr><th>Tướng</th><th>Mana</th><th>HP</th><th>ATK</th><th>Tầm (m)</th><th>Tốc (m/s)</th><th>Nhịp (s)</th><th>CD Kỹ năng (s)</th></tr></thead><tbody>${c.heroes
+        .map(([id, label]) => `<button type="button" class="pill-btn ${id === 'all' ? 'active' : ''}" data-hero-origin="${esc(id)}">${esc(label)}</button>`)
+        .join('')}</div></div><div class="character-list">${c.heroes.map((item) => `<button type="button" data-hero="${item.id}" data-origin="${item.origin}" data-hero-name="${esc(item.name.toLowerCase())}" class="${item.id === hero ? 'active' : ''}"><span style="--tint:#${item.color.toString(16).padStart(6, '0')}">♜</span><div><b>${esc(item.name)}</b><small>${esc(originOptions[item.origin] ?? item.origin)} · ${esc(roleOptions[item.role] ?? item.role)}</small></div><em>${item.cost}</em></button>`).join('')}</div></div><div class="character-editor"><div class="columns"><div class="panel preview-panel"><div id="asset-preview"></div><span class="preview-label">3D PREVIEW · kéo để xoay</span><div class="hero-card-preview" id="hero-card-preview" style="--card-color:${colorHex};--card-accent:${accentHex}"><div class="hcp-top"><span class="hcp-mana" data-hcp="cost">${h.cost}</span><span class="hcp-traits" data-hcp="traits">${esc(originLabel)} · ${esc(roleLabel)}</span></div><div class="hcp-emblem">♜</div><div class="hcp-body"><b data-hcp="name">${esc(h.name)}</b><small data-hcp="title">${esc(h.title)}</small></div><div class="hcp-stats"><span data-hcp="hp">♥ ${h.hp}</span><span data-hcp="attack">⚔ ${h.attack}</span></div></div>${starStripHtml}</div><article class="panel"><div class="section-title"><div><span class="eyebrow" id="hero-trait-eyebrow">${esc(originLabel)} / ${esc(roleLabel)} · ${esc(weaponOptions[h.weapon] ?? h.weapon)}</span><h2>${esc(h.name)}</h2><span class="dps-badge" id="hero-dps-badge">DPS đòn đánh: ${dps}/s</span></div>${resetButton(`heroes:${h.id}`)}</div><div class="form-grid">${input(`heroes.${index}.name`, 'Tên tướng', h.name, 'text')}${input(`heroes.${index}.title`, 'Danh hiệu', h.title, 'text')}${selectField(`heroes.${index}.origin`, 'Hệ / Tộc', h.origin, originOptions)}${selectField(`heroes.${index}.role`, 'Vai trò', h.role, roleOptions)}${selectField(`heroes.${index}.weapon`, 'Vũ khí', h.weapon, weaponOptions)}${intColorInput(`heroes.${index}.color`, 'Màu chủ đạo', h.color)}${intColorInput(`heroes.${index}.accent`, 'Màu nhấn', h.accent)}${['hp', 'attack', 'range', 'speed', 'interval', 'cost', 'skillCooldown'].map((k) => input(`heroes.${index}.${k}`, labels[k], h[k as keyof typeof h])).join('')}</div></article></div><article class="panel"><h3>Model & Animation</h3>${bindingForm(c.models[hero])}</article><article class="panel"><h3>Cơ chế · ${esc(h.ability)}</h3><div class="form-grid">${input(`heroes.${index}.ability`, 'Tên kỹ năng', h.ability, 'text')}${input(`heroes.${index}.description`, 'Mô tả', h.description, 'text')}</div><p class="muted">Hiệu ứng hỗ trợ: damage, heal, shield, slow, stun. Thay đổi theo cấu trúc dữ liệu, không chạy mã tùy ý.</p>${abilityEditor(c, hero)}</article>${synergyMatrixHtml}<details class="panel config-card" id="hero-bulk-table"><summary>📊 Bảng Cân Bằng Nhanh 20 Tướng (Chỉnh hàng loạt)</summary><div class="module-table-scroll"><table class="bulk-hero-table"><thead><tr><th>Tướng</th><th>Mana</th><th>HP</th><th>ATK</th><th>Tầm (m)</th><th>Tốc (m/s)</th><th>Nhịp (s)</th><th>CD Kỹ năng (s)</th></tr></thead><tbody>${c.heroes
         .map(
           (item, hi) =>
             `<tr><td><b>${esc(item.name)}</b><small>${esc(item.id)}</small></td>${bulkFields
@@ -171,7 +216,7 @@ export function renderStudioPage(state: State, section: string, hero: string, se
         .map(([k, v]) => input(`economy.${k}`, labels[k], v))
         .join(
           '',
-        )}</div><p class="muted">Thông số cấp, số mảnh và rương được cấu hình ở Gameplay. Trận cycle/PvP dùng chỉ số chuẩn hóa; thưởng được server kiểm chứng.</p></article><article class="panel"><div class="section-title"><h3>Danh mục cửa hàng</h3><div class="effect-actions"><button type="button" id="sync-items-deals">⇄ Đồng bộ sang Ưu đãi Ngày (Meta)</button><button type="button" id="add-item">+ Vật phẩm</button></div></div>${c.items.map((i, n) => `<div class="item-row">${input(`items.${n}.id`, 'ID', i.id, 'text')}${input(`items.${n}.name`, 'Tên', i.name, 'text')}<label>Tướng<select data-path="items.${n}.heroId">${c.heroes.map((h) => `<option value="${h.id}" ${h.id === i.heroId ? 'selected' : ''}>${h.name}</option>`).join('')}</select></label>${input(`items.${n}.price`, 'Vàng', i.price)}${input(`items.${n}.copies`, 'Mảnh', i.copies)}<button data-remove-item="${n}">×</button></div>`).join('')}</article>`;
+        )}</div><p class="muted">Thông số cấp, số mảnh và rương được cấu hình ở Gameplay. Trận cycle/PvP dùng chỉ số chuẩn hóa; thưởng được server kiểm chứng.</p></article><article class="panel"><div class="section-title"><h3>Danh mục cửa hàng</h3><div class="effect-actions"><button type="button" id="sync-items-deals">⇄ Đồng bộ sang Ưu đãi Ngày (Meta)</button><button type="button" id="add-item">+ Vật phẩm</button></div></div><div class="meta-banner"><strong>Liên kết trực tiếp Lobby Store Godot:</strong> Danh sách <code>items</code> bên dưới hiển thị trực tiếp tại mục <strong>Gói Vật Phẩm</strong> ở Cửa Hàng Sảnh Godot (mua qua <code>Session.buy_store_item</code>). Nhấn <strong>⇄ Đồng bộ sang Ưu đãi Ngày (Meta)</strong> để sao chép nhanh 3 gói đầu sang <strong>Daily Deals</strong> (<code>meta.forge.dailyDeals</code>).</div>${c.items.map((i, n) => `<div class="item-row">${input(`items.${n}.id`, 'ID', i.id, 'text')}${input(`items.${n}.name`, 'Tên', i.name, 'text')}<label>Tướng<select data-path="items.${n}.heroId">${c.heroes.map((h) => `<option value="${h.id}" ${h.id === i.heroId ? 'selected' : ''}>${h.name}</option>`).join('')}</select></label>${input(`items.${n}.price`, 'Vàng', i.price)}${input(`items.${n}.copies`, 'Mảnh', i.copies)}<button data-remove-item="${n}">×</button></div>`).join('')}</article>`;
     if (section === 'players')
       return `<article class="panel"><h3>Ví người chơi</h3><form id="wallet-form"><div class="form-grid"><label>Hồ sơ<select name="player">${state.players.map((p) => `<option value="${p.id}">${p.id.slice(0, 8)} · ${p.gold} vàng</option>`).join('')}</select></label><label>Điều chỉnh vàng (+/−)<input name="delta" type="number" required></label><label>Lý do<input name="reason" required minlength="3"></label></div><button class="gold">Ghi giao dịch</button></form></article><article class="panel"><table><thead><tr><th>Player ID</th><th>Vàng</th><th>Ngày tạo</th></tr></thead><tbody>${state.players.map((p) => `<tr><td>${p.id}</td><td>${p.gold}</td><td>${p.created}</td></tr>`).join('')}</tbody></table></article>`;
     return `<div class="columns"><article class="panel"><h3>Phiên bản đã phát hành</h3>${state.revisions.map((r) => `<div class="history-row"><b>Revision ${r.id}</b><time>${r.created}</time><button data-restore="${r.id}">Đưa về bản nháp</button></div>`).join('')}</article><article class="panel"><h3>Audit log</h3>${auditList(state.audit)}</article></div>`;

@@ -127,9 +127,171 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	vp_lobby.queue_free()
 	await tree.process_frame
 
-	# Restore clean GameData.content unconditionally
-	gd.set("content", content_backup)
+	# 5. v21 GameData.merge_remote_content() + hot-reload (models, meta.arenaDecks, meta.traits, presentation.spellVfx & combatUi) + Session clan donate & store buy
+	var gd_script: GDScript = load("res://scripts/autoload/game_data.gd") as GDScript
+	var sess_backup: Dictionary = (sess.get("save_data") as Dictionary).duplicate(true) if sess != null else {}
+
+	var v21_remote: Dictionary = {
+		"rules": (content_backup.get("rules", {}) as Dictionary).duplicate(true),
+		"heroes": (content_backup.get("heroes", []) as Array).duplicate(true),
+		"abilities": (content_backup.get("abilities", {}) as Dictionary).duplicate(true),
+		"gameplay": (content_backup.get("gameplay", {}) as Dictionary).duplicate(true),
+		"meta": (content_backup.get("meta", {}) as Dictionary).duplicate(true),
+		"presentation": (content_backup.get("presentation", {}) as Dictionary).duplicate(true),
+		"models": {
+			"solan": {
+				"assetId": "custom_solan_glb",
+				"animationAssetId": "custom_solan_anim",
+				"height": 2.75,
+				"yaw": 15.0,
+				"clips": {
+					"idle": "HeroIdleV21",
+					"attack": "HeroSlashV21",
+				},
+			},
+		},
+	}
+
+	var v21_meta: Dictionary = v21_remote["meta"] as Dictionary
+	var storm_deck: Array[String] = [
+		"raiko", "raiko", "raiko",
+		"orin", "orin",
+		"zephyr", "zephyr",
+		"lumi",
+		"lyra", "lyra",
+		"lightning", "haste", "wind", "shield",
+	]
+	var void_deck: Array[String] = [
+		"vesper", "vesper",
+		"nyx", "nyx", "nyx",
+		"zhar", "zhar",
+		"vael", "vael",
+		"isolde",
+		"weaken", "ice", "fire", "wind",
+	]
+	v21_meta["arenaDecks"] = {
+		"defaultPlayerDeck": storm_deck,
+		"defaultEnemyDeck": void_deck,
+	}
+	var v21_traits: Dictionary = (v21_meta.get("traits", {}) as Dictionary).duplicate(true)
+	var v21_origins: Dictionary = (v21_traits.get("origins", {}) as Dictionary).duplicate(true)
+	var v21_dawn: Dictionary = (v21_origins.get("dawn", {}) as Dictionary).duplicate(true)
+	v21_dawn["name"] = "Thánh Quang V21"
+	v21_dawn["title"] = "Bình Minh Tối Thượng"
+	v21_dawn["summary"] = "Nhận lá chắn ánh sáng đầu trận"
+	v21_dawn["color"] = "#FFD700"
+	v21_dawn["colorHex"] = "#FFD700"
+	v21_origins["dawn"] = v21_dawn
+	v21_traits["origins"] = v21_origins
+	v21_meta["traits"] = v21_traits
+
+	var v21_pres: Dictionary = v21_remote["presentation"] as Dictionary
+	var v21_sv_map: Dictionary = (v21_pres.get("spellVfx", {}) as Dictionary).duplicate(true)
+	var v21_fire_sv: Dictionary = (v21_sv_map.get("fire", {}) as Dictionary).duplicate(true)
+	v21_fire_sv["launchArc"] = true
+	v21_fire_sv["arcApex"] = 4.2
+	v21_fire_sv["trauma"] = 0.65
+	v21_fire_sv["hitStopSec"] = 0.09
+	v21_sv_map["fire"] = v21_fire_sv
+	v21_pres["spellVfx"] = v21_sv_map
+
+	var v21_cui: Dictionary = (v21_pres.get("combatUi", {}) as Dictionary).duplicate(true)
+	v21_cui["allyHpColor"] = "#10B981"
+	v21_cui["hpTickStep"] = 500
+	v21_cui["showSkillBars"] = false
+	v21_cui["heroCalloutMax"] = 6
+	v21_pres["combatUi"] = v21_cui
+
+	var bad_models_remote: Dictionary = v21_remote.duplicate(true)
+	bad_models_remote["models"] = "invalid-models"
+	t.assert_true((gd_script.call("merge_remote_content", content_backup, bad_models_remote) as Dictionary).is_empty(), "content_runtime: rejects non-Dictionary models")
+
+	var v21_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v21_remote) as Dictionary
+	t.assert_true(not v21_merged.is_empty(), "content_runtime: merge_remote_content accepts v21 keys")
+	gd.call("_apply_content", v21_merged)
+	gd.emit_signal("content_reloaded", 205)
+
+	# 5a. models -> get_model_binding override
+	var solan_binding: Dictionary = gd.call("get_model_binding", "solan") as Dictionary
+	t.assert_eq(str(solan_binding.get("assetId", "")), "custom_solan_glb", "content_runtime: get_model_binding overrides assetId")
+	t.assert_eq(str(solan_binding.get("animationAssetId", "")), "custom_solan_anim", "content_runtime: get_model_binding overrides animationAssetId")
+	t.assert_near(float(solan_binding.get("height", 0.0)), 2.75, 0.001, "content_runtime: get_model_binding overrides height")
+	t.assert_near(float(solan_binding.get("yaw", 0.0)), 15.0, 0.001, "content_runtime: get_model_binding overrides yaw")
+	t.assert_eq(str((solan_binding.get("clips", {}) as Dictionary).get("attack", "")), "HeroSlashV21", "content_runtime: get_model_binding merges clip overrides")
+
+	# 5b. meta.arenaDecks -> default_arena_deck & enemy_arena_deck live update
+	var live_p_deck: Array = gd.get("default_arena_deck") as Array
+	var live_e_deck: Array = gd.get("enemy_arena_deck") as Array
+	t.assert_eq(live_p_deck.size(), 14, "content_runtime: default_arena_deck has 14 cards")
+	t.assert_eq(str(live_p_deck[0]), "raiko", "content_runtime: meta.arenaDecks updates default_arena_deck")
+	t.assert_eq(str(live_e_deck[0]), "vesper", "content_runtime: meta.arenaDecks updates enemy_arena_deck")
+
+	# 5c. meta.traits -> origins_by_id live update
+	var origins_live: Dictionary = gd.get("origins_by_id") as Dictionary
+	var dawn_live: Dictionary = origins_live.get("dawn", {}) as Dictionary
+	t.assert_eq(str(dawn_live.get("name", "")), "Thánh Quang V21", "content_runtime: meta.traits updates origins_by_id.dawn.name")
+	t.assert_eq(str(dawn_live.get("title", "")), "Bình Minh Tối Thượng", "content_runtime: meta.traits updates origins_by_id.dawn.title")
+	t.assert_eq(str(dawn_live.get("colorHex", "")), "#FFD700", "content_runtime: meta.traits updates origins_by_id.dawn.colorHex")
+
+	# 5d. presentation.spellVfx & presentation.combatUi
+	var fire_sv_live: Dictionary = gd.call("spell_vfx", "fire") as Dictionary
+	t.assert_eq(bool(fire_sv_live.get("launchArc", false)), true, "content_runtime: spell_vfx(fire) reads launchArc == true")
+	t.assert_near(float(fire_sv_live.get("arcApex", 0.0)), 4.2, 0.001, "content_runtime: spell_vfx(fire) reads arcApex == 4.2")
+	t.assert_near(float(fire_sv_live.get("trauma", 0.0)), 0.65, 0.001, "content_runtime: spell_vfx(fire) reads trauma == 0.65")
+	t.assert_near(float(fire_sv_live.get("hitStopSec", 0.0)), 0.09, 0.001, "content_runtime: spell_vfx(fire) reads hitStopSec == 0.09")
+
+	var cui_live: Dictionary = gd.call("combat_ui") as Dictionary
+	t.assert_eq(str(cui_live.get("allyHpColor", "")), "#10B981", "content_runtime: combat_ui() reads allyHpColor")
+	t.assert_eq(int(cui_live.get("hpTickStep", 0)), 500, "content_runtime: combat_ui() reads hpTickStep == 500")
+	t.assert_eq(bool(cui_live.get("showSkillBars", true)), false, "content_runtime: combat_ui() reads showSkillBars == false")
+	t.assert_eq(int(cui_live.get("heroCalloutMax", 0)), 6, "content_runtime: combat_ui() reads heroCalloutMax == 6")
+
+	# 5e. Session.buy_store_item() & Session.donate_clan_card()
+	if sess != null:
+		var isolated_save: Dictionary = sess.call("default_save") as Dictionary
+		isolated_save["gold"] = 1000
+		isolated_save["xp"] = 500
+		isolated_save["cardCopies"] = {}
+		isolated_save["clan"] = { "messages": [], "lastRequestUnix": 0, "lastDonateUnix": 0 }
+		sess.set("save_data", isolated_save)
+
+		var buy_ok: Dictionary = sess.call("buy_store_item", {
+			"heroId": "vesper",
+			"price": 180,
+			"copies": 3,
+			"xpGain": 45,
+		}) as Dictionary
+		t.assert_true(not buy_ok.is_empty(), "content_runtime: Session.buy_store_item succeeds with enough gold")
+		t.assert_eq(str(buy_ok.get("heroId", "")), "vesper", "content_runtime: buy_store_item returns heroId")
+		t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), 820, "content_runtime: buy_store_item deducts 180 gold")
+		t.assert_eq(int(sess.call("get_card_copies", "vesper")), 3, "content_runtime: buy_store_item grants +3 vesper copies")
+
+		var buy_fail: Dictionary = sess.call("buy_store_item", {
+			"heroId": "vesper",
+			"price": 99999,
+			"copies": 1,
+		}) as Dictionary
+		t.assert_true(buy_fail.is_empty(), "content_runtime: buy_store_item rejects unaffordable purchase")
+
+		var clan_cfg: Dictionary = sess.call("get_clan_config") as Dictionary
+		var donate_gold_rwd: int = int(clan_cfg.get("donateGoldReward", 25))
+		var donate_card_res: Dictionary = sess.call("donate_clan_card") as Dictionary
+		t.assert_eq(str(donate_card_res.get("kind", "")), "card", "content_runtime: donate_clan_card donates spare hero copy")
+		t.assert_eq(str(donate_card_res.get("heroId", "")), "vesper", "content_runtime: donate_clan_card picks non-deck spare copy vesper")
+		t.assert_eq(int(sess.call("get_card_copies", "vesper")), 2, "content_runtime: donate_clan_card decrements vesper copies to 2")
+		t.assert_eq(int((sess.get("save_data") as Dictionary).get("gold", 0)), 820 + donate_gold_rwd, "content_runtime: donate_clan_card awards gold")
+
+		(sess.get("save_data") as Dictionary)["cardCopies"] = {}
+		var donate_goodwill: Dictionary = sess.call("donate_clan_card") as Dictionary
+		t.assert_eq(str(donate_goodwill.get("kind", "")), "goodwill", "content_runtime: donate_clan_card falls back to goodwill when no spare copies")
+		var donate_cd_block: Dictionary = sess.call("donate_clan_card") as Dictionary
+		t.assert_true(donate_cd_block.is_empty(), "content_runtime: goodwill donate enforces cooldown")
+
+	# Restore clean GameData.content & Session unconditionally
+	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)
 	if sess != null:
+		sess.set("save_data", sess_backup)
+		sess.call("save_to_disk")
 		sess.set("active_battle", null)
 	return true

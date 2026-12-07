@@ -510,51 +510,109 @@ static func draw_open_chest_rays(ci: CanvasItem, rect: Rect2, phase_rad: float =
 	var ym: float = c.y
 	var y1: float = rect.end.y - 4.0
 
-	# Tilted open lid behind glow with iron bands
+	# Tilted open lid behind glow with forged gold-iron bands & rivets
+	var lid_top_y: float = rect.position.y + rect.size.y * 0.15
 	var lid: PackedVector2Array = PackedVector2Array([
 		Vector2(x0 + 4.0, ym),
-		Vector2(x0 - 6.0, rect.position.y + rect.size.y * 0.16),
-		Vector2(x1 + 6.0, rect.position.y + rect.size.y * 0.16),
+		Vector2(x0 - 7.0, lid_top_y),
+		Vector2(x1 + 7.0, lid_top_y),
 		Vector2(x1 - 4.0, ym),
 	])
-	draw_grad_poly(ci, lid, Color("#92400E"), Color("#F97316"))
-	ci.draw_polyline(close_polyline(lid), Color("#FDE047"), 3.0, true)
+	draw_grad_poly(ci, lid, Color("#78350F"), Color("#D97706"))
+	for lsx: float in [x0 + 9.0, x1 - 19.0]:
+		var l_band: PackedVector2Array = PackedVector2Array([
+			Vector2(lsx, ym - 1.0),
+			Vector2(lsx - 3.0, lid_top_y + 1.0),
+			Vector2(lsx + 7.0, lid_top_y + 1.0),
+			Vector2(lsx + 10.0, ym - 1.0),
+		])
+		draw_grad_poly(ci, l_band, Color("#FEF08A"), Color("#B45309"))
+		ci.draw_polyline(close_polyline(l_band), Color("#451A03"), 1.2, true)
+		draw_rivet(ci, Vector2(lsx + 3.5, lerpf(lid_top_y, ym, 0.45)), 2.2, true)
+	# Lid crest jewel
+	draw_gem_3d(ci, Vector2(c.x, lerpf(lid_top_y, ym, 0.36)), 6.2, Color("#EC4899"))
+	ci.draw_polyline(close_polyline(lid), Color("#FDE047"), 2.8, true)
 
 	# Dark chest interior rim + soft multi-step concentric golden/amber glow rings
 	var cavity_pts: PackedVector2Array = PackedVector2Array([
 		Vector2(x0 + 3.0, ym),
-		Vector2(x0 + 9.0, ym - 14.0),
-		Vector2(x1 - 9.0, ym - 14.0),
+		Vector2(x0 + 9.0, ym - 15.0),
+		Vector2(x1 - 9.0, ym - 15.0),
 		Vector2(x1 - 3.0, ym),
 	])
 	draw_grad_poly(ci, cavity_pts, Color("#1A0F0A"), Color("#451A03"))
-	ci.draw_polyline(close_polyline(cavity_pts), Color("#92400E"), 2.0, true)
+	ci.draw_polyline(close_polyline(cavity_pts), Color("#F59E0B"), 2.0, true)
 
 	var glow_c: Vector2 = c + Vector2(0.0, -12.0)
 	var glow_steps: Array[Array] = [
-		[rect.size.x * 0.42, Color(0.98, 0.72, 0.16, 0.05)],
-		[rect.size.x * 0.34, Color(0.99, 0.80, 0.20, 0.11)],
-		[rect.size.x * 0.26, Color(0.99, 0.88, 0.28, 0.20)],
-		[rect.size.x * 0.18, Color(1.00, 0.94, 0.52, 0.30)],
+		[rect.size.x * 0.44, Color(0.98, 0.72, 0.16, 0.06)],
+		[rect.size.x * 0.35, Color(0.99, 0.80, 0.20, 0.12)],
+		[rect.size.x * 0.27, Color(0.99, 0.88, 0.28, 0.22)],
+		[rect.size.x * 0.19, Color(1.00, 0.95, 0.56, 0.34)],
 	]
 	for gs: Array in glow_steps:
 		ci.draw_circle(glow_c, float(gs[0]), gs[1] as Color)
 
+	# Faceted treasure pile: Ruby, Sapphire, Emerald & 3D Gold Coins floating from cavity
 	var bob1: float = sin(phase_rad * 2.5) * 4.0
 	var bob2: float = cos(phase_rad * 2.8) * 4.5
-	draw_coin_3d(ci, c + Vector2(-24.0, -16.0 + bob1), 12.0)
-	draw_gem_3d(ci, c + Vector2(0.0, -24.0 + bob2), 13.5, Color("#22C55E"))
-	draw_coin_3d(ci, c + Vector2(24.0, -14.0 - bob1), 12.0)
+	var bob3: float = sin(phase_rad * 2.1 + 1.1) * 3.5
+	draw_gem_3d(ci, c + Vector2(-36.0, -10.0 + bob3), 9.5, Color("#38BDF8"))
+	draw_coin_3d(ci, c + Vector2(-20.0, -16.0 + bob1), 11.5)
+	draw_gem_3d(ci, c + Vector2(0.0, -25.0 + bob2), 14.0, Color("#22C55E"))
+	draw_coin_3d(ci, c + Vector2(20.0, -14.0 - bob1), 11.5)
+	draw_gem_3d(ci, c + Vector2(36.0, -11.0 - bob3), 9.5, Color("#EF4444"))
 
-	# Wooden + Silver riveted base in front
+	# Wooden + Beveled Iron/Gold Banded Base with Ornate Lockplate in front
 	var base: PackedVector2Array = PackedVector2Array([
 		Vector2(x0, ym), Vector2(x1, ym), Vector2(x1 - 8.0, y1), Vector2(x0 + 8.0, y1)
 	])
 	draw_grad_poly(ci, base, Color("#B45309"), Color("#451A03"))
-	for sx: float in [x0 + 8.0, x1 - 18.0]:
-		draw_grad_poly(ci, PackedVector2Array([
-			Vector2(sx, ym), Vector2(sx + 10.0, ym), Vector2(sx + 8.0, y1), Vector2(sx + 2.0, y1)
-		]), Color("#F1F5F9"), Color("#64748B"))
+	var plank_y: float = lerpf(ym, y1, 0.52)
+	ci.draw_line(Vector2(x0 + 5.0, plank_y), Vector2(x1 - 5.0, plank_y), Color(0, 0, 0, 0.38), 1.6)
+	# Top gold-trimmed lip bar across chest front
+	var lip_bar: PackedVector2Array = PackedVector2Array([
+		Vector2(x0 - 1.5, ym - 1.5),
+		Vector2(x1 + 1.5, ym - 1.5),
+		Vector2(x1 + 0.5, ym + 5.5),
+		Vector2(x0 - 0.5, ym + 5.5),
+	])
+	draw_grad_poly(ci, lip_bar, Color("#FEF08A"), Color("#B45309"))
+	ci.draw_polyline(close_polyline(lip_bar), Color("#271505"), 1.3, true)
+	# Twin beveled forged-steel & gold straps with rivets
+	for sx: float in [x0 + 8.0, x1 - 20.0]:
+		var strap: PackedVector2Array = PackedVector2Array([
+			Vector2(sx, ym), Vector2(sx + 12.0, ym), Vector2(sx + 9.5, y1), Vector2(sx + 2.5, y1)
+		])
+		draw_grad_poly(ci, strap, Color("#F8FAFC"), Color("#475569"))
+		ci.draw_line(Vector2(sx + 2.0, ym + 1.0), Vector2(sx + 3.8, y1 - 1.0), Color(1, 1, 1, 0.45), 1.4)
+		ci.draw_polyline(close_polyline(strap), Color("#09070F"), 1.3, true)
+		draw_rivet(ci, Vector2(sx + 6.0, lerpf(ym, y1, 0.28)), 2.2, true)
+		draw_rivet(ci, Vector2(sx + 6.0, lerpf(ym, y1, 0.74)), 2.2, true)
+	# Ornate Beveled Golden Lockplate & Keyhole Clasp
+	var lp_cx: float = c.x
+	var lp_cy: float = ym + (y1 - ym) * 0.34
+	var lock_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(lp_cx - 12.0, ym - 2.0),
+		Vector2(lp_cx + 12.0, ym - 2.0),
+		Vector2(lp_cx + 14.0, lp_cy),
+		Vector2(lp_cx, lp_cy + 13.0),
+		Vector2(lp_cx - 14.0, lp_cy),
+	])
+	ci.draw_colored_polygon(shift_poly(lock_pts, Vector2(0.0, 2.5)), Color(0, 0, 0, 0.55))
+	draw_grad_poly(ci, lock_pts, Color("#FEF9C3"), Color("#B45309"))
+	var lock_in: PackedVector2Array = PackedVector2Array()
+	for p_l: Vector2 in lock_pts:
+		lock_in.append(Vector2(lp_cx, lp_cy) + (p_l - Vector2(lp_cx, lp_cy)) * 0.74)
+	draw_grad_poly(ci, lock_in, Color("#F59E0B"), Color("#78350F"))
+	ci.draw_polyline(close_polyline(lock_pts), Color("#271505"), 1.6, true)
+	ci.draw_circle(Vector2(lp_cx, lp_cy - 1.5), 2.8, Color("#09070F"))
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(lp_cx - 1.6, lp_cy - 0.5),
+		Vector2(lp_cx + 1.6, lp_cy - 0.5),
+		Vector2(lp_cx + 2.6, lp_cy + 6.0),
+		Vector2(lp_cx - 2.6, lp_cy + 6.0),
+	]), Color("#09070F"))
 	ci.draw_polyline(close_polyline(base), Color("#09070F"), 2.0, true)
 
 

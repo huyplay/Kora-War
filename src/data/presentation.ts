@@ -1,3 +1,5 @@
+import { SPELLS, type SpellId } from './spells';
+
 export type EnvironmentPresetId =
   | 'volcanic_citadel'
   | 'elyndra_sunlit'
@@ -6,6 +8,33 @@ export type EnvironmentPresetId =
   | 'custom';
 
 export type JuicePresetId = 'cinematic' | 'balanced' | 'esports_light';
+
+export const SPELL_VFX_IDS: readonly SpellId[] = Object.freeze(Object.keys(SPELLS) as SpellId[]);
+
+export interface SpellVfxProfile {
+  launchArc: boolean;
+  arcApex: number;
+  scale: number;
+  trauma: number;
+  hitStopSec: number;
+  cameraPunch: number;
+  sfxDb: number;
+  duckDb: number;
+}
+
+export interface CombatUiPresentation {
+  allyHpColor: string;
+  enemyHpColor: string;
+  shieldBarColor: string;
+  hpTickStep: number;
+  showSkillBars: boolean;
+  showStatusIcons: boolean;
+  deployValidColor: string;
+  deployInvalidColor: string;
+  laneHighlightColor: string;
+  heroCalloutMax: number;
+  heroCalloutCooldownSec: number;
+}
 
 export interface PresentationConfig {
   formation: {
@@ -102,6 +131,8 @@ export interface PresentationConfig {
     leyLineSpeed: number;
     bossAuraIntensity: number;
   };
+  spellVfx: Record<SpellId, SpellVfxProfile>;
+  combatUi: CombatUiPresentation;
 }
 
 export const ENVIRONMENT_PRESETS: Record<
@@ -335,6 +366,107 @@ export const JUICE_PRESETS: Record<
   },
 };
 
+export function defaultSpellVfx(): Record<SpellId, SpellVfxProfile> {
+  return {
+    wind: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.18,
+      hitStopSec: 0,
+      cameraPunch: 1.0,
+      sfxDb: -2.5,
+      duckDb: 0,
+    },
+    fire: {
+      launchArc: false,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.44,
+      hitStopSec: 0.05,
+      cameraPunch: 0.955,
+      sfxDb: -2.5,
+      duckDb: -5.5,
+    },
+    lightning: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.48,
+      hitStopSec: 0.06,
+      cameraPunch: 0.955,
+      sfxDb: -2.5,
+      duckDb: -6.0,
+    },
+    ice: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.26,
+      hitStopSec: 0.03,
+      cameraPunch: 0.975,
+      sfxDb: -2.5,
+      duckDb: -3.5,
+    },
+    heal: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.08,
+      hitStopSec: 0,
+      cameraPunch: 1.0,
+      sfxDb: -2.5,
+      duckDb: 0,
+    },
+    shield: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.12,
+      hitStopSec: 0,
+      cameraPunch: 1.0,
+      sfxDb: -2.5,
+      duckDb: 0,
+    },
+    weaken: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.14,
+      hitStopSec: 0,
+      cameraPunch: 1.0,
+      sfxDb: -2.5,
+      duckDb: 0,
+    },
+    haste: {
+      launchArc: true,
+      arcApex: 2.65,
+      scale: 1.0,
+      trauma: 0.08,
+      hitStopSec: 0,
+      cameraPunch: 1.0,
+      sfxDb: -2.5,
+      duckDb: 0,
+    },
+  };
+}
+
+export function defaultCombatUi(): CombatUiPresentation {
+  return {
+    allyHpColor: '#2563EB',
+    enemyHpColor: '#DC2626',
+    shieldBarColor: '#F8FAFC',
+    hpTickStep: 250,
+    showSkillBars: true,
+    showStatusIcons: true,
+    deployValidColor: '#38BDF8',
+    deployInvalidColor: '#EF4444',
+    laneHighlightColor: '#FACC15',
+    heroCalloutMax: 4,
+    heroCalloutCooldownSec: 2.2,
+  };
+}
+
 export function defaultPresentation(): PresentationConfig {
   return {
     formation: { enabled: true, radius: 0.6, laneRows: 3, spacing: 0.12, smoothing: 14, modelScale: 0.88 },
@@ -382,24 +514,44 @@ export function defaultPresentation(): PresentationConfig {
       leyLineSpeed: 1.2,
       bossAuraIntensity: 1.0,
     },
+    spellVfx: defaultSpellVfx(),
+    combatUi: defaultCombatUi(),
   };
 }
 
-/** Non-destructively backfill missing v19/v20 keys onto v1 or v2 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21 keys onto v1, v2, or v3 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
   const r = structuredClone(raw) as Partial<PresentationConfig>;
+  const rSpellVfx =
+    r.spellVfx && typeof r.spellVfx === 'object' && !Array.isArray(r.spellVfx)
+      ? (r.spellVfx as Partial<Record<SpellId, Partial<SpellVfxProfile>>>)
+      : undefined;
+  const spellVfx = { ...def.spellVfx };
+  if (rSpellVfx) {
+    for (const id of SPELL_VFX_IDS) {
+      const entry = rSpellVfx[id];
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        spellVfx[id] = { ...def.spellVfx[id], ...entry };
+      }
+    }
+  }
   return {
     formation:
-      r.formation && typeof r.formation === 'object' ? { ...def.formation, ...r.formation } : def.formation,
+      r.formation && typeof r.formation === 'object' && !Array.isArray(r.formation)
+        ? { ...def.formation, ...r.formation }
+        : def.formation,
     environment:
-      r.environment && typeof r.environment === 'object'
+      r.environment && typeof r.environment === 'object' && !Array.isArray(r.environment)
         ? { ...def.environment, ...r.environment }
         : def.environment,
-    camera: r.camera && typeof r.camera === 'object' ? { ...def.camera, ...r.camera } : def.camera,
+    camera:
+      r.camera && typeof r.camera === 'object' && !Array.isArray(r.camera)
+        ? { ...def.camera, ...r.camera }
+        : def.camera,
     juice:
-      r.juice && typeof r.juice === 'object'
+      r.juice && typeof r.juice === 'object' && !Array.isArray(r.juice)
         ? {
             ...def.juice,
             ...r.juice,
@@ -407,9 +559,18 @@ export function upgradePresentation(raw: unknown): PresentationConfig {
           }
         : def.juice,
     campaign:
-      r.campaign && typeof r.campaign === 'object' ? { ...def.campaign, ...r.campaign } : def.campaign,
+      r.campaign && typeof r.campaign === 'object' && !Array.isArray(r.campaign)
+        ? { ...def.campaign, ...r.campaign }
+        : def.campaign,
+    spellVfx,
+    combatUi:
+      r.combatUi && typeof r.combatUi === 'object' && !Array.isArray(r.combatUi)
+        ? { ...def.combatUi, ...r.combatUi }
+        : def.combatUi,
   };
 }
+
+export const normalizePresentation = upgradePresentation;
 
 export function presentationOf(content: { presentation?: PresentationConfig }) {
   return content.presentation ? upgradePresentation(content.presentation) : defaultPresentation();
@@ -433,7 +594,7 @@ export function validatePresentation(p: PresentationConfig) {
     (!integer || Number.isInteger(v));
   const hex = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 
-  if (!keys(p, ['formation', 'environment', 'camera', 'juice', 'campaign'])) fail();
+  if (!keys(p, ['formation', 'environment', 'camera', 'juice', 'campaign', 'spellVfx', 'combatUi'])) fail();
 
   const f = p.formation;
   if (
@@ -628,6 +789,62 @@ export function validatePresentation(p: PresentationConfig) {
     !hex(camP.chapter2Tint) ||
     !n(camP.leyLineSpeed, 0, 5) ||
     !n(camP.bossAuraIntensity, 0, 3)
+  )
+    fail();
+
+  const svMap = p.spellVfx;
+  if (!keys(svMap, [...SPELL_VFX_IDS])) fail();
+  for (const id of SPELL_VFX_IDS) {
+    const sv = svMap[id];
+    if (
+      !keys(sv, [
+        'launchArc',
+        'arcApex',
+        'scale',
+        'trauma',
+        'hitStopSec',
+        'cameraPunch',
+        'sfxDb',
+        'duckDb',
+      ]) ||
+      typeof sv.launchArc !== 'boolean' ||
+      !n(sv.arcApex, 0.5, 8.0) ||
+      !n(sv.scale, 0.5, 2.5) ||
+      !n(sv.trauma, 0, 1.0) ||
+      !n(sv.hitStopSec, 0, 0.2) ||
+      !n(sv.cameraPunch, 0.85, 1.0) ||
+      !n(sv.sfxDb, -24, 6) ||
+      !n(sv.duckDb, -18, 0)
+    )
+      fail();
+  }
+
+  const cui = p.combatUi;
+  if (
+    !keys(cui, [
+      'allyHpColor',
+      'enemyHpColor',
+      'shieldBarColor',
+      'hpTickStep',
+      'showSkillBars',
+      'showStatusIcons',
+      'deployValidColor',
+      'deployInvalidColor',
+      'laneHighlightColor',
+      'heroCalloutMax',
+      'heroCalloutCooldownSec',
+    ]) ||
+    !hex(cui.allyHpColor) ||
+    !hex(cui.enemyHpColor) ||
+    !hex(cui.shieldBarColor) ||
+    !n(cui.hpTickStep, 100, 1000) ||
+    typeof cui.showSkillBars !== 'boolean' ||
+    typeof cui.showStatusIcons !== 'boolean' ||
+    !hex(cui.deployValidColor) ||
+    !hex(cui.deployInvalidColor) ||
+    !hex(cui.laneHighlightColor) ||
+    !n(cui.heroCalloutMax, 0, 10, true) ||
+    !n(cui.heroCalloutCooldownSec, 0, 10)
   )
     fail();
 }

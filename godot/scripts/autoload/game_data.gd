@@ -17,6 +17,9 @@ const ALLOWED_REMOTE_KEYS: Array[String] = [
 	"vfx",
 	"map",
 	"audio",
+	"models",
+	"traits",
+	"decks",
 ]
 
 signal content_reloaded(revision: int)
@@ -28,8 +31,11 @@ var content_source: String = "bundled"
 var heroes_list: Array[Dictionary] = []
 var heroes_by_id: Dictionary = {}
 var abilities_by_id: Dictionary = {}
+var origins_by_id: Dictionary = {}
+var roles_by_id: Dictionary = {}
 var traits_origins: Dictionary = {}
 var traits_roles: Dictionary = {}
+var traits_classes: Dictionary = {}
 var default_arena_deck: Array[String] = []
 var enemy_arena_deck: Array[String] = []
 var default_card_deck: Array[String] = []
@@ -82,15 +88,146 @@ func _apply_content(dict: Dictionary) -> void:
 
 	var ab_var: Variant = content.get("abilities", {})
 	abilities_by_id = (ab_var as Dictionary).duplicate(true) if ab_var is Dictionary else {}
-	var traits_cfg: Dictionary = content.get("traits", {}) as Dictionary if content.get("traits", null) is Dictionary else {}
-	traits_origins = (traits_cfg.get("origins", {}) as Dictionary).duplicate(true) if traits_cfg.get("origins", null) is Dictionary else {}
-	traits_roles = (traits_cfg.get("roles", {}) as Dictionary).duplicate(true) if traits_cfg.get("roles", null) is Dictionary else {}
 
-	var decks_cfg: Dictionary = content.get("decks", {}) as Dictionary if content.get("decks", null) is Dictionary else {}
-	default_arena_deck = _to_str_array(decks_cfg.get("defaultArena", []))
-	enemy_arena_deck = _to_str_array(decks_cfg.get("enemyArena", []))
+	var bnd_traits: Dictionary = _bundled_content.get("traits", {}) as Dictionary if _bundled_content.get("traits", null) is Dictionary else {}
+	var traits_cfg: Dictionary = content.get("traits", bnd_traits) as Dictionary if content.get("traits", null) is Dictionary else bnd_traits
+	var raw_origins: Dictionary = (traits_cfg.get("origins", {}) as Dictionary).duplicate(true) if traits_cfg.get("origins", null) is Dictionary else {}
+	var raw_roles: Dictionary = (traits_cfg.get("roles", {}) as Dictionary).duplicate(true) if traits_cfg.get("roles", null) is Dictionary else {}
+
+	var meta_var: Variant = content.get("meta", null)
+	var meta_dict: Dictionary = meta_var as Dictionary if meta_var is Dictionary else {}
+	var meta_traits_var: Variant = meta_dict.get("traits", null)
+	if meta_traits_var is Dictionary:
+		var mt: Dictionary = meta_traits_var as Dictionary
+		if mt.get("origins", null) is Dictionary:
+			var mt_origins: Dictionary = mt["origins"] as Dictionary
+			for oid_var: Variant in mt_origins.keys():
+				var oid: String = str(oid_var)
+				var ov_var: Variant = mt_origins[oid_var]
+				if ov_var is Dictionary:
+					var base_o: Dictionary = (raw_origins.get(oid, {}) as Dictionary).duplicate(true) if raw_origins.get(oid, null) is Dictionary else {}
+					for k: Variant in (ov_var as Dictionary).keys():
+						base_o[k] = (ov_var as Dictionary)[k]
+					if (ov_var as Dictionary).has("color") and not (ov_var as Dictionary).has("colorHex"):
+						base_o.erase("colorHex")
+					raw_origins[oid] = base_o
+		if mt.get("roles", null) is Dictionary:
+			var mt_roles: Dictionary = mt["roles"] as Dictionary
+			for rid_var: Variant in mt_roles.keys():
+				var rid: String = str(rid_var)
+				var ov_var: Variant = mt_roles[rid_var]
+				if ov_var is Dictionary:
+					var base_r: Dictionary = (raw_roles.get(rid, {}) as Dictionary).duplicate(true) if raw_roles.get(rid, null) is Dictionary else {}
+					for k: Variant in (ov_var as Dictionary).keys():
+						base_r[k] = (ov_var as Dictionary)[k]
+					if (ov_var as Dictionary).has("color") and not (ov_var as Dictionary).has("colorHex"):
+						base_r.erase("colorHex")
+					raw_roles[rid] = base_r
+
+	origins_by_id.clear()
+	traits_origins.clear()
+	for oid_var: Variant in raw_origins.keys():
+		var oid: String = str(oid_var)
+		var src_var: Variant = raw_origins[oid_var]
+		if not (src_var is Dictionary):
+			continue
+		var norm_o: Dictionary = _normalize_trait_entry(oid, src_var as Dictionary, "#38BDF8")
+		origins_by_id[oid] = norm_o["int_entry"] as Dictionary
+		traits_origins[oid] = norm_o["hex_entry"] as Dictionary
+
+	roles_by_id.clear()
+	traits_roles.clear()
+	for rid_var: Variant in raw_roles.keys():
+		var rid: String = str(rid_var)
+		var src_var: Variant = raw_roles[rid_var]
+		if not (src_var is Dictionary):
+			continue
+		var norm_r: Dictionary = _normalize_trait_entry(rid, src_var as Dictionary, "#60A5FA")
+		roles_by_id[rid] = norm_r["int_entry"] as Dictionary
+		traits_roles[rid] = norm_r["hex_entry"] as Dictionary
+	traits_classes = traits_roles.duplicate(true)
+
+	var bnd_decks: Dictionary = _bundled_content.get("decks", {}) as Dictionary if _bundled_content.get("decks", null) is Dictionary else {}
+	var decks_cfg: Dictionary = (content.get("decks", bnd_decks) as Dictionary).duplicate(true) if content.get("decks", null) is Dictionary else bnd_decks.duplicate(true)
+	var def_arena_src: Variant = decks_cfg.get("defaultArenaDeck", decks_cfg.get("defaultArena", []))
+	var ene_arena_src: Variant = decks_cfg.get("enemyArenaDeck", decks_cfg.get("enemyArena", []))
+	default_arena_deck = _to_str_array(def_arena_src)
+	enemy_arena_deck = _to_str_array(ene_arena_src)
 	default_card_deck = _to_str_array(decks_cfg.get("defaultCard", []))
 	enemy_card_deck = _to_str_array(decks_cfg.get("enemyCard", []))
+
+	var arena_decks_var: Variant = meta_dict.get("arenaDecks", null)
+	if arena_decks_var is Dictionary:
+		var ad: Dictionary = arena_decks_var as Dictionary
+		var p_deck_var: Variant = ad.get("defaultPlayerDeck", null)
+		if p_deck_var is Array and not (p_deck_var as Array).is_empty():
+			default_arena_deck = _to_str_array(p_deck_var)
+			decks_cfg["defaultArena"] = default_arena_deck.duplicate()
+			decks_cfg["defaultArenaDeck"] = default_arena_deck.duplicate()
+		var e_deck_var: Variant = ad.get("defaultEnemyDeck", null)
+		if e_deck_var is Array and not (e_deck_var as Array).is_empty():
+			enemy_arena_deck = _to_str_array(e_deck_var)
+			decks_cfg["enemyArena"] = enemy_arena_deck.duplicate()
+			decks_cfg["enemyArenaDeck"] = enemy_arena_deck.duplicate()
+		content["decks"] = decks_cfg
+
+
+static func _parse_trait_color(raw_color: Variant, raw_hex: Variant, fallback_hex: String) -> Dictionary:
+	var hex_str: String = ""
+	if raw_hex is String:
+		var h_trim: String = (raw_hex as String).strip_edges()
+		if h_trim.length() == 7 and h_trim.begins_with("#") and h_trim.substr(1).is_valid_hex_number(false):
+			hex_str = h_trim.to_upper()
+	if hex_str == "" and raw_color is String:
+		var c_trim: String = (raw_color as String).strip_edges()
+		if c_trim.length() == 7 and c_trim.begins_with("#") and c_trim.substr(1).is_valid_hex_number(false):
+			hex_str = c_trim.to_upper()
+	if hex_str != "":
+		return {
+			"int": hex_str.substr(1).hex_to_int(),
+			"hex": hex_str,
+		}
+	if raw_color is int or raw_color is float:
+		var c_int: int = clampi(int(raw_color), 0, 0xFFFFFF)
+		return {
+			"int": c_int,
+			"hex": "#%06X" % c_int,
+		}
+	var fb: String = fallback_hex.to_upper()
+	return {
+		"int": fb.substr(1).hex_to_int(),
+		"hex": fb,
+	}
+
+
+static func _normalize_trait_entry(trait_id: String, src: Dictionary, fallback_hex: String) -> Dictionary:
+	var parsed_col: Dictionary = _parse_trait_color(src.get("color", null), src.get("colorHex", null), fallback_hex)
+	var col_int: int = int(parsed_col["int"])
+	var col_hex: String = str(parsed_col["hex"])
+	var t_name: String = str(src.get("name", trait_id))
+	var t_title: String = str(src.get("title", t_name))
+	var t_summary: String = str(src.get("summary", src.get("effect", "")))
+	var t_effect: String = t_summary if t_summary != "" else str(src.get("effect", ""))
+	var t_icon: String = str(src.get("icon", ""))
+
+	var int_entry: Dictionary = src.duplicate(true)
+	int_entry["id"] = trait_id
+	int_entry["icon"] = t_icon
+	int_entry["name"] = t_name
+	int_entry["title"] = t_title
+	int_entry["summary"] = t_summary
+	int_entry["effect"] = t_effect
+	int_entry["color"] = col_int
+	int_entry["colorHex"] = col_hex
+
+	var hex_entry: Dictionary = int_entry.duplicate(true)
+	hex_entry["color"] = col_hex
+	hex_entry["colorInt"] = col_int
+
+	return {
+		"int_entry": int_entry,
+		"hex_entry": hex_entry,
+	}
 
 
 func load_cache(path: String = CACHE_PATH) -> bool:
@@ -207,12 +344,35 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 		return {}
 	if remote.has("audio") and not (remote["audio"] is Dictionary):
 		return {}
+	if remote.has("models") and not (remote["models"] is Dictionary):
+		return {}
+	if remote.has("traits") and not (remote["traits"] is Dictionary):
+		return {}
+	if remote.has("decks") and not (remote["decks"] is Dictionary):
+		return {}
 
 	var out: Dictionary = base.duplicate(true)
 	for key: String in ALLOWED_REMOTE_KEYS:
 		if not remote.has(key):
 			continue
 		var val: Variant = remote[key]
+		if key == "traits" and val is Dictionary:
+			var rt: Dictionary = val as Dictionary
+			var out_traits: Dictionary = (out.get("traits", {}) as Dictionary).duplicate(true) if out.get("traits", null) is Dictionary else {}
+			if rt.get("origins", null) is Dictionary:
+				out_traits["origins"] = (rt["origins"] as Dictionary).duplicate(true)
+			if rt.get("roles", null) is Dictionary:
+				out_traits["roles"] = (rt["roles"] as Dictionary).duplicate(true)
+			out["traits"] = out_traits
+			continue
+		if key == "decks" and val is Dictionary:
+			var rd: Dictionary = val as Dictionary
+			var out_decks: Dictionary = (out.get("decks", {}) as Dictionary).duplicate(true) if out.get("decks", null) is Dictionary else {}
+			for d_key: String in ["defaultArena", "enemyArena", "defaultArenaDeck", "enemyArenaDeck", "defaultCard", "enemyCard"]:
+				if rd.get(d_key, null) is Array:
+					out_decks[d_key] = (rd[d_key] as Array).duplicate(true)
+			out["decks"] = out_decks
+			continue
 		if val is Dictionary:
 			out[key] = (val as Dictionary).duplicate(true)
 		elif val is Array:
@@ -253,9 +413,8 @@ func communication() -> Dictionary:
 
 
 func items() -> Array:
-	var cur_items: Variant = content.get("items", null)
-	if cur_items is Array and not (cur_items as Array).is_empty():
-		return cur_items as Array
+	if content.has("items") and content.get("items", null) is Array:
+		return content["items"] as Array
 	var bnd_items: Variant = _bundled_content.get("items", null)
 	if bnd_items is Array:
 		return bnd_items as Array
@@ -279,6 +438,32 @@ func presentation() -> Dictionary:
 	var bnd_pres: Variant = _bundled_content.get("presentation", null)
 	if bnd_pres is Dictionary:
 		return bnd_pres as Dictionary
+	return {}
+
+
+func spell_vfx(spell_id: String) -> Dictionary:
+	var pres: Dictionary = presentation()
+	var sv_map: Variant = pres.get("spellVfx", null)
+	if sv_map is Dictionary and (sv_map as Dictionary).get(spell_id, null) is Dictionary:
+		return ((sv_map as Dictionary)[spell_id] as Dictionary).duplicate(true)
+	var bnd_pres: Variant = _bundled_content.get("presentation", null)
+	if bnd_pres is Dictionary:
+		var bnd_sv: Variant = (bnd_pres as Dictionary).get("spellVfx", null)
+		if bnd_sv is Dictionary and (bnd_sv as Dictionary).get(spell_id, null) is Dictionary:
+			return ((bnd_sv as Dictionary)[spell_id] as Dictionary).duplicate(true)
+	return {}
+
+
+func combat_ui() -> Dictionary:
+	var pres: Dictionary = presentation()
+	var cui: Variant = pres.get("combatUi", null)
+	if cui is Dictionary and not (cui as Dictionary).is_empty():
+		return (cui as Dictionary).duplicate(true)
+	var bnd_pres: Variant = _bundled_content.get("presentation", null)
+	if bnd_pres is Dictionary:
+		var bnd_cui: Variant = (bnd_pres as Dictionary).get("combatUi", null)
+		if bnd_cui is Dictionary:
+			return (bnd_cui as Dictionary).duplicate(true)
 	return {}
 
 
@@ -345,5 +530,28 @@ func arena_spell(spell_id: String) -> Dictionary:
 
 
 func get_model_binding(hero_id: String) -> Dictionary:
-	var heroes_map: Dictionary = model_bindings.get("heroes", {}) as Dictionary
-	return heroes_map.get(hero_id, {}) as Dictionary
+	var heroes_map_var: Variant = model_bindings.get("heroes", {})
+	var base_var: Variant = (heroes_map_var as Dictionary).get(hero_id, {}) if heroes_map_var is Dictionary else {}
+	var out: Dictionary = (base_var as Dictionary).duplicate(true) if base_var is Dictionary else {}
+	var models_var: Variant = content.get("models", null)
+	if models_var is Dictionary:
+		var ov_var: Variant = (models_var as Dictionary).get(hero_id, null)
+		if ov_var is Dictionary:
+			var ov: Dictionary = ov_var as Dictionary
+			if ov.has("height") and (ov["height"] is float or ov["height"] is int):
+				out["height"] = float(ov["height"])
+			if ov.has("yaw") and (ov["yaw"] is float or ov["yaw"] is int):
+				out["yaw"] = float(ov["yaw"])
+			if ov.get("clips", null) is Dictionary:
+				var merged_clips: Dictionary = (out.get("clips", {}) as Dictionary).duplicate(true) if out.get("clips", null) is Dictionary else {}
+				var ov_clips: Dictionary = ov["clips"] as Dictionary
+				for k: Variant in ov_clips.keys():
+					var clip_val: String = str(ov_clips[k]).strip_edges()
+					if clip_val != "":
+						merged_clips[str(k)] = clip_val
+				out["clips"] = merged_clips
+			if ov.has("assetId") and str(ov["assetId"]) != "":
+				out["assetId"] = str(ov["assetId"])
+			if ov.has("animationAssetId") and str(ov["animationAssetId"]) != "":
+				out["animationAssetId"] = str(ov["animationAssetId"])
+	return out

@@ -24,17 +24,32 @@ const RANK_TIERS: Array[Dictionary] = [
 var _mvp_model: HeroModel = null
 var _mvp_rune_ring: Node3D = null
 var _data: Dictionary = {}
+var _rank_panel: PanelContainer = null
+var _tier_pill: PanelContainer = null
+var _tier_lbl: Label = null
+var _lp_lbl: Label = null
+var _lp_bar: ProgressBar = null
+var _next_tier_lbl: Label = null
 
 
 func _ready() -> void:
 	_setup_env()
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 	_data = _resolve_result()
 	_build_3d()
 	_build_ui()
 
 
 func _exit_tree() -> void:
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
 	HeroModel.clear_cached_shaders()
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	_setup_env()
+	_refresh_rank_tier_ui()
 
 
 func _process(delta: float) -> void:
@@ -76,13 +91,13 @@ func _setup_env() -> void:
 			env.sky.sky_material = ProceduralSkyMaterial.new()
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(str(env_cfg.get("ambientColor", "#9B8CE0")))
-		env.ambient_light_energy = 0.85
+		env.ambient_light_color = Color(str(env_cfg.get("sanctumAmbientColor", env_cfg.get("ambientColor", "#9B8CE0"))))
+		env.ambient_light_energy = float(env_cfg.get("sanctumAmbientEnergy", env_cfg.get("ambientEnergy", 0.85)))
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
-		env.glow_enabled = true
-		env.glow_intensity = 0.44
-		env.glow_bloom = 0.14
-		env.glow_hdr_threshold = 0.88
+		env.glow_enabled = bool(env_cfg.get("glowEnabled", true))
+		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.44))
+		env.glow_bloom = float(env_cfg.get("glowBloom", 0.14))
+		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
 
 	var rim: DirectionalLight3D = get_node_or_null("SanctumRimLight") as DirectionalLight3D
 	if rim == null:
@@ -282,7 +297,7 @@ func _build_3d() -> void:
 	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
 	var torch_energy: float = float(env_cfg.get("torchLightEnergy", 2.2))
 	var ember_cnt: int = clampi(int(env_cfg.get("torchEmberCount", 5)), 0, 10)
-	for bx: float in [-3.4, 0.35]:
+	for bx: float in [-4.35, 0.35]:
 		var braz: MeshInstance3D = MeshInstance3D.new()
 		var bcm: CylinderMesh = CylinderMesh.new()
 		bcm.radial_segments = 10
@@ -336,16 +351,16 @@ func _build_3d() -> void:
 	lava_rim.scale = Vector3(1.0, 0.3, 1.0)
 	lava_rim.position = Vector3(-1.55, 0.56, 0.0)
 	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.albedo_color = Color("#FACC15")
+	rmat.albedo_color = Color("#F59E0B")
 	rmat.emission_enabled = true
-	rmat.emission = Color("#F59E0B")
-	rmat.emission_energy_multiplier = 2.0
+	rmat.emission = Color("#D97706")
+	rmat.emission_energy_multiplier = 1.25
 	lava_rim.material_override = rmat
 	stage.add_child(lava_rim)
 
 	# Twin Warm Golden Spotlight Beams framing the 3D MVP Hero with soft vertex-alpha falloff
 	var spot_col: Color = Color(str(env_cfg.get("sanctumSpotColor", "#FEF08A")))
-	var spot_energy: float = float(env_cfg.get("sanctumSpotEnergy", 4.6))
+	var spot_energy: float = minf(2.8, float(env_cfg.get("sanctumSpotEnergy", 2.8)))
 	var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -385,8 +400,8 @@ func _build_3d() -> void:
 	var aura_mat: StandardMaterial3D = StandardMaterial3D.new()
 	aura_mat.albedo_color = aura_col
 	aura_mat.emission_enabled = true
-	aura_mat.emission = aura_col
-	aura_mat.emission_energy_multiplier = 2.1 if is_win_3d else 0.7
+	aura_mat.emission = Color("#F59E0B") if (is_win_3d and not is_nm_win_3d) else aura_col
+	aura_mat.emission_energy_multiplier = 1.35 if is_win_3d else 0.7
 
 	var ring_mi: MeshInstance3D = MeshInstance3D.new()
 	var r_tor: TorusMesh = TorusMesh.new()
@@ -439,8 +454,10 @@ func _build_3d() -> void:
 	_mvp_model.position = Vector3(-1.55, 0.55, 0.0)
 	stage.add_child(_mvp_model)
 	_mvp_model.setup(mvp_id, 0, h_star)
+	if _mvp_model._ring_mesh != null:
+		_mvp_model._ring_mesh.visible = false
 	if _mvp_model.has_node("FacingPivot"):
-		(_mvp_model.get_node("FacingPivot") as Node3D).rotation.y = 0.0
+		(_mvp_model.get_node("FacingPivot") as Node3D).rotation.y = 0.42
 
 	var is_interactive: bool = (QA == null or not QA.active) and DisplayServer.get_name() != "headless"
 	if is_interactive:
@@ -700,6 +717,7 @@ func _build_ui() -> void:
 			c_bot.add_child(loss_hint)
 	else:
 		rank_panel = PanelContainer.new()
+		_rank_panel = rank_panel
 		rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tier_col, Color("#0E0A18"), 2, 10, 12, 6))
 		right_vb.add_child(rank_panel)
 
@@ -713,16 +731,19 @@ func _build_ui() -> void:
 		rank_top.add_child(CcDraw.make_trophy_control(Vector2(22.0, 22.0)))
 
 		tier_pill = PanelContainer.new()
+		_tier_pill = tier_pill
 		var init_tier: Dictionary = tiers_list[new_tier_idx if is_qa else old_tier_idx]
 		tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), Color(str(init_tier["color"]))))
 		rank_top.add_child(tier_pill)
 		tier_lbl = Label.new()
+		_tier_lbl = tier_lbl
 		tier_lbl.text = str(init_tier["name"])
 		tier_lbl.add_theme_font_size_override("font_size", 13)
 		tier_lbl.add_theme_color_override("font_color", Color(str(init_tier["color"])).lightened(0.25))
 		tier_pill.add_child(tier_lbl)
 
 		lp_lbl = Label.new()
+		_lp_lbl = lp_lbl
 		lp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lp_lbl.add_theme_font_size_override("font_size", 15)
 		lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
@@ -740,6 +761,7 @@ func _build_ui() -> void:
 		rank_vb.add_child(rank_bot)
 
 		lp_bar = ProgressBar.new()
+		_lp_bar = lp_bar
 		lp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lp_bar.custom_minimum_size = Vector2(0.0, 12.0)
@@ -750,6 +772,7 @@ func _build_ui() -> void:
 		rank_bot.add_child(lp_bar)
 
 		var next_lbl: Label = Label.new()
+		_next_tier_lbl = next_lbl
 		next_lbl.add_theme_font_size_override("font_size", 11)
 		next_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 		next_lbl.text = _next_tier_text(new_tier_idx)
@@ -1138,7 +1161,58 @@ func _compute_lp_info(is_win: bool) -> Dictionary:
 	return { "oldLp": old_lp, "newLp": new_lp, "delta": delta }
 
 
+func _refresh_rank_tier_ui() -> void:
+	if _tier_lbl == null or not is_instance_valid(_tier_lbl):
+		return
+	var is_campaign: bool = _data.has("campaign") and (_data["campaign"] is Dictionary)
+	if is_campaign:
+		return
+	var is_win: bool = (int(_data.get("winner", 1)) == 0)
+	var lp_info: Dictionary = _compute_lp_info(is_win)
+	var new_lp: int = int(lp_info["newLp"])
+	var lp_delta: int = int(lp_info["delta"])
+	var delta_txt: String = ("+%d" % lp_delta) if lp_delta >= 0 else str(lp_delta)
+	var tiers_list: Array[Dictionary] = _get_rank_tiers()
+	var tier_idx: int = _tier_index_for_lp(new_lp)
+	var td: Dictionary = tiers_list[tier_idx]
+	var tc: Color = Color(str(td["color"]))
+
+	_tier_lbl.text = str(td["name"])
+	_tier_lbl.add_theme_color_override("font_color", tc.lightened(0.25))
+	if _tier_pill != null and is_instance_valid(_tier_pill):
+		_tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), tc))
+	if _rank_panel != null and is_instance_valid(_rank_panel):
+		_rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tc, Color("#0E0A18"), 2, 10, 12, 6))
+	if _lp_lbl != null and is_instance_valid(_lp_lbl):
+		_lp_lbl.text = "%d LP (%s)" % [new_lp, delta_txt]
+		_lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
+	if _lp_bar != null and is_instance_valid(_lp_bar):
+		_lp_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(tc, tc.lightened(0.32)))
+		_apply_tier_bar(_lp_bar, new_lp)
+	if _next_tier_lbl != null and is_instance_valid(_next_tier_lbl):
+		_next_tier_lbl.text = _next_tier_text(tier_idx)
+
+
 static func _get_rank_tiers() -> Array[Dictionary]:
+	if Session != null and Session.has_method("get_rank_tiers"):
+		var s_raw: Array = Session.get_rank_tiers()
+		var s_out: Array[Dictionary] = []
+		for st_var: Variant in s_raw:
+			if st_var is Dictionary:
+				var sd: Dictionary = st_var as Dictionary
+				var mn: int = int(sd.get("minPoints", sd.get("min", 0)))
+				var mx: int = int(sd.get("maxPoints", sd.get("max", mn + 500)))
+				s_out.append({
+					"id": str(sd.get("id", "")),
+					"name": str(sd.get("name", "")),
+					"min": mn,
+					"max": mx,
+					"minPoints": mn,
+					"maxPoints": mx,
+					"color": str(sd.get("color", "#FACC15")),
+				})
+		if not s_out.is_empty():
+			return s_out
 	if GameData != null:
 		var raw_var: Variant = GameData.meta().get("rankTiers", null)
 		if raw_var is Array and not (raw_var as Array).is_empty():

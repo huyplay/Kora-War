@@ -109,9 +109,33 @@ func _sync_audio_profile() -> void:
 
 
 func _on_content_reloaded(_revision: int) -> void:
+	var was_playing: bool = (_bgm_player != null and is_instance_valid(_bgm_player) and _bgm_player.playing and not _current_bgm.is_empty())
+	var active_track: String = _current_bgm
+	var cur_pos: float = _bgm_player.get_playback_position() if was_playing else 0.0
 	_bgm_cache.clear()
 	_sync_audio_profile()
 	_apply_volumes()
+	if was_playing:
+		if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+			_bgm_xfade_tw.kill()
+		if _bgm_duck_tw != null and _bgm_duck_tw.is_valid():
+			_bgm_duck_tw.kill()
+		if _bgm_player_alt != null and is_instance_valid(_bgm_player_alt) and _bgm_player_alt.playing:
+			_bgm_player_alt.stop()
+		var stream: AudioStream = null
+		if active_track.begins_with("res://") and ResourceLoader.exists(active_track):
+			stream = load(active_track) as AudioStream
+		else:
+			var tempo_mult: float = clampf(float(_audio_cfg().get("x2TempoMult", 1.25)), 1.0, 1.75)
+			stream = _build_procedural_bgm(active_track.begins_with("battle"), _bgm_intensity, tempo_mult)
+		if stream != null:
+			_bgm_cache[active_track] = stream
+			_bgm_player.stream = stream
+			_bgm_player.volume_db = _bgm_base_db
+			_bgm_player.play()
+			var new_len: float = stream.get_length()
+			if new_len > 0.05:
+				_bgm_player.seek(fmod(cur_pos, new_len))
 
 
 func _ensure_buses() -> void:

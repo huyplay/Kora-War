@@ -15,17 +15,33 @@ const SH_BASALT_CLIFF := "res://assets/shaders/env/basalt_cliff.gdshader"
 const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
 const SH_LANE_CONDUIT := "res://assets/shaders/env/lane_conduit.gdshader"
 const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
+const SH_TACTICAL_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
 
 var tower_views: Dictionary = {}
 var core_views: Dictionary = {}
 
 var _deploy_overlays: Array[MeshInstance3D] = []
-var _deploy_mats: Array[StandardMaterial3D] = []
+var _deploy_mats: Array[Material] = []
 var _lane_highlights: Array[MeshInstance3D] = []
+var _lane_highlight_mats: Array[Material] = []
+var _deploy_last_valid: bool = true
+var _preview_spell_id: String = ""
+var _preview_dir_sign: float = 0.0
+
+var _abyss_mat: Material = null
+var _basalt_shared_mat: Material = null
+var _bridge_deck_mat: StandardMaterial3D = null
+var _lane_strip_mat: StandardMaterial3D = null
+var _rail_bronze_mat: StandardMaterial3D = null
+var _rail_conduit_mat: Material = null
+var _ally_crystal_mat: Material = null
+var _enemy_crystal_mat: Material = null
+var _torch_lights: Array[OmniLight3D] = []
+
 var _spell_ring: MeshInstance3D
 var _spell_disc: MeshInstance3D
 var _spell_ring_mat: StandardMaterial3D
-var _spell_disc_mat: StandardMaterial3D
+var _spell_disc_mat: Material
 var _spell_target_rings: Array[MeshInstance3D] = []
 var _spell_target_mats: Array[StandardMaterial3D] = []
 var _spell_preview_labels: Array[Label3D] = []
@@ -33,7 +49,7 @@ var _spell_preview_labels: Array[Label3D] = []
 var _holo_root: Node3D = null
 var _holo_model: HeroModel = null
 var _holo_hero_id: String = ""
-var _holo_mat: StandardMaterial3D = null
+var _holo_mat: Material = null
 var _holo_range_ring: MeshInstance3D = null
 var _holo_range_disc: MeshInstance3D = null
 var _holo_range_mat: StandardMaterial3D = null
@@ -51,12 +67,24 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_deploy_overlays.clear()
 	_deploy_mats.clear()
 	_lane_highlights.clear()
+	_lane_highlight_mats.clear()
+	_torch_lights.clear()
 	_spell_target_rings.clear()
 	_spell_target_mats.clear()
 	_spell_preview_labels.clear()
+	_abyss_mat = null
+	_basalt_shared_mat = null
+	_bridge_deck_mat = null
+	_lane_strip_mat = null
+	_rail_bronze_mat = null
+	_rail_conduit_mat = null
+	_ally_crystal_mat = null
+	_enemy_crystal_mat = null
 	_holo_root = null
 	_holo_model = null
 	_holo_hero_id = ""
+	_preview_spell_id = ""
+	_preview_dir_sign = 0.0
 
 	_build_chasm_and_bridge_deck(board)
 	_build_lanes_and_ember_rails(board)
@@ -70,8 +98,96 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 static func _env_cfg() -> Dictionary:
 	if GameData == null:
 		return {}
-	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
-	return pres.get("environment", {}) as Dictionary
+	var pres: Dictionary = GameData.presentation()
+	var env: Variant = pres.get("environment", {})
+	return env as Dictionary if env is Dictionary else {}
+
+
+static func _combat_ui_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.presentation()
+	var cui: Variant = pres.get("combatUi", {})
+	return cui as Dictionary if cui is Dictionary else {}
+
+
+static func _parse_reticle_color(raw: String, def_alpha: float) -> Color:
+	var c: Color = Color(raw)
+	if c.a >= 0.99:
+		c.a = def_alpha
+	return c
+
+
+func apply_config() -> void:
+	var env: Dictionary = _env_cfg()
+	var abyss_base: Color = Color(str(env.get("abyssBaseColor", "#140D14")))
+	var abyss_flow: Color = Color(str(env.get("abyssFlowColor", "#EA580C")))
+	var abyss_emis: float = float(env.get("abyssEmission", 1.25))
+	var cliff_basalt: Color = Color(str(env.get("cliffBasaltColor", "#1C1721")))
+	var cliff_ember: float = float(env.get("cliffEmberGlow", 1.15))
+	var bridge_tint: Color = Color(str(env.get("bridgeStoneTint", "#C4AC9A")))
+	var lane_tint: Color = Color(str(env.get("laneStripTint", "#D4BEA8")))
+	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var rune_col: Color = Color(str(env.get("railRuneColor", "#38BDF8")))
+	var rune_spd: float = float(env.get("railRuneSpeed", 1.2))
+	var rune_int: float = float(env.get("railRuneIntensity", 1.65))
+	var crys_ally: Color = Color(str(env.get("crystalAllyColor", "#38BDF8")))
+	var crys_enemy: Color = Color(str(env.get("crystalEnemyColor", "#FB7185")))
+	var torch_col: Color = Color(str(env.get("torchFlameColor", "#FB923C")))
+	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
+
+	if _abyss_mat is ShaderMaterial:
+		var asm: ShaderMaterial = _abyss_mat as ShaderMaterial
+		asm.set_shader_parameter("base_color", abyss_base)
+		asm.set_shader_parameter("flow_color", abyss_flow)
+		asm.set_shader_parameter("emission_strength", abyss_emis)
+	elif _abyss_mat is StandardMaterial3D:
+		(_abyss_mat as StandardMaterial3D).albedo_color = abyss_base
+
+	if _basalt_shared_mat is ShaderMaterial:
+		var bsm: ShaderMaterial = _basalt_shared_mat as ShaderMaterial
+		bsm.set_shader_parameter("basalt_color", cliff_basalt)
+		bsm.set_shader_parameter("magma_color", abyss_flow)
+		bsm.set_shader_parameter("ember_glow", cliff_ember)
+
+	if _bridge_deck_mat != null:
+		_bridge_deck_mat.albedo_color = bridge_tint
+	if _lane_strip_mat != null:
+		_lane_strip_mat.albedo_color = lane_tint
+	if _rail_bronze_mat != null:
+		_rail_bronze_mat.albedo_color = bronze_col
+	if _rail_conduit_mat is ShaderMaterial:
+		var csm: ShaderMaterial = _rail_conduit_mat as ShaderMaterial
+		csm.set_shader_parameter("bronze_color", bronze_col)
+		csm.set_shader_parameter("rune_color", rune_col)
+		csm.set_shader_parameter("rune_speed", rune_spd)
+		csm.set_shader_parameter("rune_intensity", rune_int)
+
+	if _ally_crystal_mat is ShaderMaterial:
+		(_ally_crystal_mat as ShaderMaterial).set_shader_parameter("crystal_color", crys_ally)
+	if _enemy_crystal_mat is ShaderMaterial:
+		(_enemy_crystal_mat as ShaderMaterial).set_shader_parameter("crystal_color", crys_enemy)
+
+	for tl: OmniLight3D in _torch_lights:
+		if is_instance_valid(tl):
+			tl.light_color = torch_col
+			tl.light_energy = torch_energy
+
+	var cui: Dictionary = _combat_ui_cfg()
+	var dep_hex: String = str(cui.get("deployValidColor", "#38BDF8")) if _deploy_last_valid else str(cui.get("deployInvalidColor", "#EF4444"))
+	var dep_col: Color = _parse_reticle_color(dep_hex, 0.52)
+	for dm_i: Material in _deploy_mats:
+		_set_reticle_mat_color(dm_i, dep_col)
+	var lh_col: Color = _parse_reticle_color(str(cui.get("laneHighlightColor", "#FACC15")), 0.38)
+	for lhm_i: Material in _lane_highlight_mats:
+		_set_reticle_mat_color(lhm_i, lh_col)
+
+
+static func _set_reticle_mat_color(mat: Material, col: Color) -> void:
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("reticle_color", col)
+	elif mat is StandardMaterial3D:
+		(mat as StandardMaterial3D).albedo_color = col
 
 
 static func make_torch_flame_node(
@@ -169,6 +285,7 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		amat_sh.set_shader_parameter("flow_color", abyss_flow)
 		amat_sh.set_shader_parameter("emission_strength", abyss_emis)
 		abyss.material_override = amat_sh
+		_abyss_mat = amat_sh
 	else:
 		var amat: StandardMaterial3D = StandardMaterial3D.new()
 		amat.albedo_color = abyss_base
@@ -177,10 +294,12 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		amat.emission_energy_multiplier = 0.55 * abyss_emis
 		amat.roughness = 0.95
 		abyss.material_override = amat
+		_abyss_mat = amat
 	add_child(abyss)
 
 	# Organic multi-column Hexagonal Basalt Outcrops behind top edge & along foreground chasm
 	var basalt_mat: Material = _basalt_mat(cliff_basalt, abyss_flow, cliff_ember)
+	_basalt_shared_mat = basalt_mat
 	var back_xs: Array[float] = [-14.0, -7.5, 0.0, 7.5, 14.0]
 	for idx_b: int in range(back_xs.size()):
 		_build_basalt_outcrop(Vector3(back_xs[idx_b], -0.45, -9.6), 1.0, idx_b * 17 + 3, basalt_mat)
@@ -209,6 +328,8 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	# 8 faceted Fresnel Aether crystal clusters seated on hexagonal basalt bases along chasm edges
 	var ally_cmat: Material = _crystal_mat(crys_ally)
 	var enemy_cmat: Material = _crystal_mat(crys_enemy)
+	_ally_crystal_mat = ally_cmat
+	_enemy_crystal_mat = enemy_cmat
 	var base_hex_m: CylinderMesh = CylinderMesh.new()
 	base_hex_m.radial_segments = 6
 	base_hex_m.top_radius = 0.62
@@ -250,7 +371,8 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	var pm: PlaneMesh = PlaneMesh.new()
 	pm.size = Vector2(33.0, 14.4)
 	floor_mesh.mesh = pm
-	floor_mesh.material_override = _stone_mat(bridge_tint, Vector3(9.5, 4.2, 1.0))
+	_bridge_deck_mat = _stone_mat(bridge_tint, Vector3(9.5, 4.2, 1.0))
+	floor_mesh.material_override = _bridge_deck_mat
 	add_child(floor_mesh)
 
 	# Crenellated stone battlements along top and bottom bridge parapet walls
@@ -289,6 +411,7 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 	var half_w: float = float(board.get("halfWidth", 1.55))
 	var lane_mat: StandardMaterial3D = _stone_mat(lane_tint, Vector3(8.5, 1.05, 1.0))
 	lane_mat.roughness = 0.76
+	_lane_strip_mat = lane_mat
 	for i: int in range(LaneSpace.LANES.size()):
 		var lane_z: float = LaneSpace.LANES[i]
 		var strip: MeshInstance3D = MeshInstance3D.new()
@@ -305,6 +428,7 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 	bronze_mat.albedo_color = bronze_col
 	bronze_mat.metallic = 0.55
 	bronze_mat.roughness = 0.44
+	_rail_bronze_mat = bronze_mat
 
 	var conduit_mat: Material = null
 	var conduit_sh: Shader = load(SH_LANE_CONDUIT) as Shader if ResourceLoader.exists(SH_LANE_CONDUIT) else null
@@ -323,6 +447,7 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 		ember_mat.emission = rune_col
 		ember_mat.emission_energy_multiplier = 2.0
 		conduit_mat = ember_mat
+	_rail_conduit_mat = conduit_mat
 
 	var stud_mesh: CylinderMesh = CylinderMesh.new()
 	stud_mesh.top_radius = 0.14
@@ -355,18 +480,128 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 			stud.material_override = bronze_mat
 			add_child(stud)
 
-	# Subtle glowing Aether center line across the 3 lanes (x = 0)
+	# Subtle glowing Aether center line across the 3 lanes (x = 0) + Carved Mid-Bridge Aether Clash Seal
 	var center_line: MeshInstance3D = MeshInstance3D.new()
 	var clm: BoxMesh = BoxMesh.new()
-	clm.size = Vector3(0.18, 0.03, 13.6)
+	clm.size = Vector3(0.20, 0.028, 13.6)
 	center_line.mesh = clm
-	center_line.position = Vector3(0.0, 0.025, 0.0)
+	center_line.position = Vector3(0.0, 0.024, 0.0)
 	var cl_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cl_mat.albedo_color = Color(1.0, 0.72, 0.35, 0.35)
+	cl_mat.albedo_color = Color(0.98, 0.78, 0.30, 0.48)
 	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	center_line.material_override = cl_mat
 	add_child(center_line)
+
+	_build_mid_bridge_clash_seal(bronze_mat, rune_col)
+
+
+func _build_mid_bridge_clash_seal(bronze_mat: StandardMaterial3D, rune_col: Color) -> void:
+	var seal: Node3D = Node3D.new()
+	seal.name = "MidBridgeClashSeal"
+	seal.position = Vector3(0.0, 0.020, 0.0)
+	add_child(seal)
+
+	# Carved dark basalt stone inlay disc flush in the center lane stone deck
+	var inlay: MeshInstance3D = MeshInstance3D.new()
+	var icm: CylinderMesh = CylinderMesh.new()
+	icm.radial_segments = 16
+	icm.top_radius = 1.44
+	icm.bottom_radius = 1.48
+	icm.height = 0.022
+	inlay.mesh = icm
+	var imat: StandardMaterial3D = StandardMaterial3D.new()
+	imat.albedo_color = Color("#241D26")
+	imat.roughness = 0.80
+	imat.metallic = 0.25
+	inlay.material_override = imat
+	seal.add_child(inlay)
+
+	# Beveled antique bronze outer ring + 4 cardinal clash compass points
+	var outer_rim: MeshInstance3D = MeshInstance3D.new()
+	var rtm: TorusMesh = TorusMesh.new()
+	rtm.inner_radius = 1.28
+	rtm.outer_radius = 1.45
+	rtm.rings = 24
+	rtm.ring_segments = 6
+	outer_rim.mesh = rtm
+	outer_rim.scale = Vector3(1.0, 0.16, 1.0)
+	outer_rim.position = Vector3(0.0, 0.014, 0.0)
+	outer_rim.material_override = bronze_mat
+	seal.add_child(outer_rim)
+
+	var point_pm: PrismMesh = PrismMesh.new()
+	point_pm.size = Vector3(0.46, 0.44, 0.032)
+	for pi: int in range(4):
+		var pang: float = float(pi) * (TAU / 4.0)
+		var pt: MeshInstance3D = MeshInstance3D.new()
+		pt.mesh = point_pm
+		pt.position = Vector3(cos(pang) * 1.54, 0.014, sin(pang) * 1.54)
+		pt.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		pt.rotation.y = -pang - PI * 0.5
+		pt.material_override = bronze_mat
+		seal.add_child(pt)
+
+	# Glowing Aether Clash Rune Ring inside the seal
+	var rune_disc: MeshInstance3D = MeshInstance3D.new()
+	var rpm: PlaneMesh = PlaneMesh.new()
+	rpm.size = Vector2(2.44, 2.44)
+	rune_disc.mesh = rpm
+	rune_disc.position = Vector3(0.0, 0.015, 0.0)
+	var ret_sh: Shader = load(SH_TACTICAL_RETICLE) as Shader if ResourceLoader.exists(SH_TACTICAL_RETICLE) else null
+	if ret_sh != null:
+		var rsm: ShaderMaterial = ShaderMaterial.new()
+		rsm.shader = ret_sh
+		rsm.set_shader_parameter("reticle_mode", 1)
+		rsm.set_shader_parameter("reticle_color", Color(0.98, 0.80, 0.22, 0.52))
+		rsm.set_shader_parameter("dir_sign", 0.0)
+		rsm.set_shader_parameter("intensity", 1.35)
+		rune_disc.material_override = rsm
+	seal.add_child(rune_disc)
+
+	# Central carved Aether diamond star crest flush on the stone
+	var gem_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gem_mat.albedo_color = rune_col.lightened(0.25)
+	gem_mat.emission_enabled = true
+	gem_mat.emission = rune_col
+	gem_mat.emission_energy_multiplier = 1.85
+	gem_mat.metallic = 0.35
+	gem_mat.roughness = 0.18
+
+	var center_gem: MeshInstance3D = MeshInstance3D.new()
+	var gsm: CylinderMesh = CylinderMesh.new()
+	gsm.radial_segments = 6
+	gsm.top_radius = 0.26
+	gsm.bottom_radius = 0.34
+	gsm.height = 0.036
+	center_gem.mesh = gsm
+	center_gem.position = Vector3(0.0, 0.018, 0.0)
+	center_gem.material_override = gem_mat
+	seal.add_child(center_gem)
+
+	# Smaller outer lane center-line bronze clash medallions at z = -4.6 and z = +4.6
+	var mini_cm: CylinderMesh = CylinderMesh.new()
+	mini_cm.radial_segments = 8
+	mini_cm.top_radius = 0.44
+	mini_cm.bottom_radius = 0.48
+	mini_cm.height = 0.022
+	var mini_gem_cm: CylinderMesh = CylinderMesh.new()
+	mini_gem_cm.radial_segments = 6
+	mini_gem_cm.top_radius = 0.18
+	mini_gem_cm.bottom_radius = 0.22
+	mini_gem_cm.height = 0.030
+	for side_z: float in [LaneSpace.LANES[0], LaneSpace.LANES[2]]:
+		var m_base: MeshInstance3D = MeshInstance3D.new()
+		m_base.mesh = mini_cm
+		m_base.position = Vector3(0.0, 0.004, side_z)
+		m_base.material_override = bronze_mat
+		seal.add_child(m_base)
+
+		var m_gem: MeshInstance3D = MeshInstance3D.new()
+		m_gem.mesh = mini_gem_cm
+		m_gem.position = Vector3(0.0, 0.012, side_z)
+		m_gem.material_override = gem_mat
+		seal.add_child(m_gem)
 
 
 func _build_deploy_stone_arrows() -> void:
@@ -453,6 +688,7 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 			torch_light.light_energy = torch_energy
 			torch_light.omni_range = 9.5
 			add_child(torch_light)
+			_torch_lights.append(torch_light)
 
 
 func _build_banners() -> void:
@@ -488,43 +724,73 @@ func _build_overlays(board: Dictionary) -> void:
 	var zone_w: float = spawn_max - spawn_min
 	var center_x: float = -(spawn_min + spawn_max) * 0.5
 
+	var cui: Dictionary = _combat_ui_cfg()
+	var dep_valid_col: Color = _parse_reticle_color(str(cui.get("deployValidColor", "#38BDF8")), 0.52)
+	var lh_col: Color = _parse_reticle_color(str(cui.get("laneHighlightColor", "#FACC15")), 0.38)
+	var ret_sh: Shader = load(SH_TACTICAL_RETICLE) as Shader if ResourceLoader.exists(SH_TACTICAL_RETICLE) else null
+
 	for i: int in range(LaneSpace.LANES.size()):
 		var lz: float = LaneSpace.LANES[i]
 		var ov: MeshInstance3D = MeshInstance3D.new()
 		ov.name = "DeployZone_%d" % i
 		var pm: PlaneMesh = PlaneMesh.new()
-		pm.size = Vector2(zone_w, half_w * 1.9)
+		var dz_size: Vector2 = Vector2(zone_w, half_w * 1.9)
+		pm.size = dz_size
 		ov.mesh = pm
 		ov.position = Vector3(center_x, 0.04, lz)
 		ov.visible = false
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.22, 0.74, 0.97, 0.28)
-		ov.material_override = mat
+		var d_mat: Material = null
+		if ret_sh != null:
+			var dsm: ShaderMaterial = ShaderMaterial.new()
+			dsm.shader = ret_sh
+			dsm.set_shader_parameter("reticle_mode", 0)
+			dsm.set_shader_parameter("reticle_color", dep_valid_col)
+			dsm.set_shader_parameter("rect_size", dz_size)
+			dsm.set_shader_parameter("dir_sign", 1.0)
+			d_mat = dsm
+		else:
+			var dfb: StandardMaterial3D = StandardMaterial3D.new()
+			dfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			dfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			dfb.albedo_color = dep_valid_col
+			d_mat = dfb
+		ov.material_override = d_mat
 		add_child(ov)
 		_deploy_overlays.append(ov)
-		_deploy_mats.append(mat)
+		_deploy_mats.append(d_mat)
 
 		var lh: MeshInstance3D = MeshInstance3D.new()
 		lh.name = "LaneHighlight_%d" % i
 		var lpm: PlaneMesh = PlaneMesh.new()
-		lpm.size = Vector2(28.0, half_w * 2.0)
+		var lh_size: Vector2 = Vector2(28.0, half_w * 2.0)
+		lpm.size = lh_size
 		lh.mesh = lpm
 		lh.position = Vector3(0.0, 0.035, lz)
 		lh.visible = false
-		var lmat: StandardMaterial3D = StandardMaterial3D.new()
-		lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		lmat.albedo_color = Color(0.98, 0.80, 0.08, 0.22)
-		lh.material_override = lmat
+		var l_mat: Material = null
+		if ret_sh != null:
+			var lsm: ShaderMaterial = ShaderMaterial.new()
+			lsm.shader = ret_sh
+			lsm.set_shader_parameter("reticle_mode", 0)
+			lsm.set_shader_parameter("reticle_color", lh_col)
+			lsm.set_shader_parameter("rect_size", lh_size)
+			lsm.set_shader_parameter("dir_sign", 1.0)
+			l_mat = lsm
+		else:
+			var lfb: StandardMaterial3D = StandardMaterial3D.new()
+			lfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			lfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			lfb.albedo_color = lh_col
+			l_mat = lfb
+		lh.material_override = l_mat
 		add_child(lh)
 		_lane_highlights.append(lh)
+		_lane_highlight_mats.append(l_mat)
 
 	_spell_ring = MeshInstance3D.new()
 	_spell_ring.name = "SpellPreviewRing"
 	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 0.88
+	tm.inner_radius = 0.92
 	tm.outer_radius = 1.0
 	_spell_ring.mesh = tm
 	_spell_ring.visible = false
@@ -536,15 +802,22 @@ func _build_overlays(board: Dictionary) -> void:
 
 	_spell_disc = MeshInstance3D.new()
 	_spell_disc.name = "SpellPreviewDisc"
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.03
-	_spell_disc.mesh = cm
+	var sp_pm: PlaneMesh = PlaneMesh.new()
+	sp_pm.size = Vector2(2.0, 2.0)
+	_spell_disc.mesh = sp_pm
 	_spell_disc.visible = false
-	_spell_disc_mat = StandardMaterial3D.new()
-	_spell_disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_spell_disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if ret_sh != null:
+		var spsm: ShaderMaterial = ShaderMaterial.new()
+		spsm.shader = ret_sh
+		spsm.set_shader_parameter("reticle_mode", 1)
+		spsm.set_shader_parameter("reticle_color", Color(0.22, 0.74, 0.97, 0.58))
+		spsm.set_shader_parameter("dir_sign", 0.0)
+		_spell_disc_mat = spsm
+	else:
+		var spfb: StandardMaterial3D = StandardMaterial3D.new()
+		spfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		spfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_spell_disc_mat = spfb
 	_spell_disc.material_override = _spell_disc_mat
 	add_child(_spell_disc)
 
@@ -608,11 +881,20 @@ func _build_holo_preview_nodes() -> void:
 	_holo_root.visible = false
 	add_child(_holo_root)
 
-	_holo_mat = StandardMaterial3D.new()
-	_holo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_holo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_holo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_holo_mat.albedo_color = Color(0.22, 0.78, 1.0, 0.62)
+	var ret_sh: Shader = load(SH_TACTICAL_RETICLE) as Shader if ResourceLoader.exists(SH_TACTICAL_RETICLE) else null
+	if ret_sh != null:
+		var hsm: ShaderMaterial = ShaderMaterial.new()
+		hsm.shader = ret_sh
+		hsm.set_shader_parameter("reticle_mode", 2)
+		hsm.set_shader_parameter("reticle_color", Color(0.22, 0.78, 1.0, 0.76))
+		hsm.set_shader_parameter("intensity", 1.32)
+		_holo_mat = hsm
+	else:
+		var hfb: StandardMaterial3D = StandardMaterial3D.new()
+		hfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		hfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		hfb.albedo_color = Color(0.22, 0.78, 1.0, 0.62)
+		_holo_mat = hfb
 
 	_holo_range_ring = MeshInstance3D.new()
 	var rtm: TorusMesh = TorusMesh.new()
@@ -637,19 +919,41 @@ func _build_holo_preview_nodes() -> void:
 	_holo_disc_mat = StandardMaterial3D.new()
 	_holo_disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_holo_disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_holo_disc_mat.albedo_color = Color(0.22, 0.78, 1.0, 0.16)
+	_holo_disc_mat.albedo_color = Color(0.22, 0.78, 1.0, 0.14)
 	_holo_range_disc.material_override = _holo_disc_mat
 	_holo_root.add_child(_holo_range_disc)
 
 	_holo_label = Label3D.new()
 	_holo_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_holo_label.no_depth_test = true
-	_holo_label.fixed_size = true
-	_holo_label.pixel_size = 0.00112
-	_holo_label.font_size = 21
-	_holo_label.outline_size = 7
+	_holo_label.render_priority = 49
+	_holo_label.outline_render_priority = 48
+	_holo_label.pixel_size = 0.0050
+	_holo_label.font_size = 40
+	_holo_label.outline_size = 10
 	_holo_label.outline_modulate = Color("#090612")
-	_holo_label.position = Vector3(1.15, 2.35, 0.0)
+	_holo_label.position = Vector3(0.0, 2.75, 0.0)
+	var bold_f: Font = ThemeFactory.font_bold()
+	if bold_f != null:
+		_holo_label.font = bold_f
+
+	var holo_pill: MeshInstance3D = MeshInstance3D.new()
+	holo_pill.name = "PillBg"
+	var hp_qm: QuadMesh = QuadMesh.new()
+	hp_qm.size = Vector2(3.2, 0.48)
+	holo_pill.mesh = hp_qm
+	var hp_mat: StandardMaterial3D = StandardMaterial3D.new()
+	hp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hp_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	hp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hp_mat.billboard_keep_scale = true
+	hp_mat.no_depth_test = true
+	hp_mat.render_priority = 47
+	hp_mat.albedo_color = Color(0.035, 0.027, 0.06, 0.94)
+	holo_pill.material_override = hp_mat
+	_holo_label.add_child(holo_pill)
+
 	_holo_root.add_child(_holo_label)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -761,30 +1065,60 @@ func _build_sanctum_medallion(pos: Vector3, rad: float, side: int, bronze_col: C
 	holder.add_child(rune)
 
 
+func set_preview_spell_context(spell_id: String, side: int = 0) -> void:
+	_preview_spell_id = spell_id
+	var sgn: float = 1.0 if side == 0 else -1.0
+	_preview_dir_sign = sgn if spell_id in ["wind", "haste"] else 0.0
+
+
 func show_deploy_zones(visible_flag: bool, valid: bool = true) -> void:
-	var col: Color = Color(0.22, 0.74, 0.97, 0.28) if valid else Color(0.94, 0.27, 0.27, 0.28)
+	_deploy_last_valid = valid
+	var cui: Dictionary = _combat_ui_cfg()
+	var hex: String = str(cui.get("deployValidColor", "#38BDF8")) if valid else str(cui.get("deployInvalidColor", "#EF4444"))
+	var col: Color = _parse_reticle_color(hex, 0.52)
 	for i: int in range(_deploy_overlays.size()):
 		_deploy_overlays[i].visible = visible_flag
-		_deploy_mats[i].albedo_color = col
+		_set_reticle_mat_color(_deploy_mats[i], col)
 
 
 func highlight_lane(lane: int) -> void:
+	var cui: Dictionary = _combat_ui_cfg()
+	var lh_col: Color = _parse_reticle_color(str(cui.get("laneHighlightColor", "#FACC15")), 0.38)
 	for i: int in range(_lane_highlights.size()):
 		_lane_highlights[i].visible = (i == lane)
+		if i < _lane_highlight_mats.size():
+			_set_reticle_mat_color(_lane_highlight_mats[i], lh_col)
 
 
-func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bool, targets: Array = []) -> void:
+func show_spell_preview(
+	world_pos: Vector3,
+	radius: float,
+	col: Color,
+	valid: bool,
+	targets: Array = [],
+	spell_id: String = "",
+) -> void:
 	hide_hero_preview()
-	var tint: Color = col if valid else Color("#EF4444")
+	var cui: Dictionary = _combat_ui_cfg()
+	var invalid_col: Color = Color(str(cui.get("deployInvalidColor", "#EF4444")))
+	var tint: Color = col if valid else invalid_col
+	var eff_spell: String = spell_id if spell_id != "" else _preview_spell_id
+	var dir_s: float = 1.0 if eff_spell in ["wind", "haste"] else _preview_dir_sign
+
 	_spell_ring.visible = true
-	_spell_ring.position = Vector3(world_pos.x, 0.06, world_pos.z)
-	_spell_ring.scale = Vector3(radius, 0.2, radius)
-	_spell_ring_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.92)
+	_spell_ring.position = Vector3(world_pos.x, 0.058, world_pos.z)
+	_spell_ring.scale = Vector3(radius, 0.16, radius)
+	_spell_ring_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.78)
 
 	_spell_disc.visible = true
 	_spell_disc.position = Vector3(world_pos.x, 0.045, world_pos.z)
 	_spell_disc.scale = Vector3(radius, 1.0, radius)
-	_spell_disc_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.26)
+	if _spell_disc_mat is ShaderMaterial:
+		var spsm: ShaderMaterial = _spell_disc_mat as ShaderMaterial
+		spsm.set_shader_parameter("reticle_color", Color(tint.r, tint.g, tint.b, 0.58))
+		spsm.set_shader_parameter("dir_sign", dir_s)
+	elif _spell_disc_mat is StandardMaterial3D:
+		(_spell_disc_mat as StandardMaterial3D).albedo_color = Color(tint.r, tint.g, tint.b, 0.26)
 
 	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
 	var placed_labels: Array[Dictionary] = []
@@ -898,6 +1232,8 @@ func show_spell_preview(world_pos: Vector3, radius: float, col: Color, valid: bo
 
 
 func hide_spell_preview() -> void:
+	_preview_spell_id = ""
+	_preview_dir_sign = 0.0
 	if _spell_ring != null:
 		_spell_ring.visible = false
 	if _spell_disc != null:
@@ -934,8 +1270,11 @@ func show_hero_preview(
 		_holo_model.play_state("idle")
 		_apply_holo_material_recursive(_holo_model)
 
-	var main_col: Color = Color(1.0, 0.85, 0.25, 0.68) if (valid and has_merge) else (Color(0.22, 0.82, 1.0, 0.62) if valid else Color(0.95, 0.25, 0.28, 0.52))
-	_holo_mat.albedo_color = main_col
+	var cui: Dictionary = _combat_ui_cfg()
+	var valid_c: Color = _parse_reticle_color(str(cui.get("deployValidColor", "#38BDF8")), 0.78)
+	var invalid_c: Color = _parse_reticle_color(str(cui.get("deployInvalidColor", "#EF4444")), 0.68)
+	var main_col: Color = Color(1.0, 0.85, 0.25, 0.82) if (valid and has_merge) else (valid_c if valid else invalid_c)
+	_set_reticle_mat_color(_holo_mat, main_col)
 
 	var r_use: float = maxf(1.25, atk_range)
 	_holo_range_ring.scale = Vector3(r_use, 0.18, r_use)
@@ -955,6 +1294,11 @@ func show_hero_preview(
 	else:
 		_holo_label.text = "Thả trong vùng sáng phe ta"
 		_holo_label.modulate = Color("#FCA5A5")
+	_holo_label.position = Vector3(0.0, 2.75, 0.0)
+	var holo_pill_n: MeshInstance3D = _holo_label.get_node_or_null("PillBg") as MeshInstance3D
+	if holo_pill_n != null and holo_pill_n.mesh is QuadMesh:
+		var hpw: float = clampf(float(_holo_label.text.length()) * 0.145 + 0.52, 2.0, 5.2)
+		(holo_pill_n.mesh as QuadMesh).size = Vector2(hpw, 0.46)
 
 	if valid and has_merge and _merge_beam != null and _merge_ring != null:
 		var p0: Vector3 = Vector3(world_pos.x, 0.32, world_pos.z)

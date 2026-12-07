@@ -1,4 +1,5 @@
 import { defaultContent, upgradeContent, validateContent, type ContentConfig } from '../data/content';
+import { defaultArena, defaultGameplay, type ArenaPacingPhase } from '../data/gameplay';
 import { defaultAudio } from '../data/media';
 import {
   ENVIRONMENT_PRESETS,
@@ -7,8 +8,28 @@ import {
   type EnvironmentPresetId,
   type JuicePresetId,
 } from '../data/presentation';
-import { defaultMeta } from '../data/meta';
+import { metaOf } from '../data/meta';
 import { esc } from './html';
+
+export type PacingPresetId = 'castle_crush' | 'classic' | 'blitz';
+
+export const PACING_PRESETS: Record<PacingPresetId, ArenaPacingPhase[]> = {
+  castle_crush: [
+    { fromSec: 0, manaPerSecond: 0.7, cardCooldown: 2.6, id: 'opening', label: 'KHAI CUỘC' },
+    { fromSec: 60, manaPerSecond: 1.05, cardCooldown: 2.0, id: 'clash', label: 'GIAO TRANH' },
+    { fromSec: 120, manaPerSecond: 2.1, cardCooldown: 1.4, id: 'double', label: 'MANA X2' },
+  ],
+  classic: [
+    { fromSec: 0, manaPerSecond: 0.85, cardCooldown: 2.4, id: 'opening', label: 'CỔ ĐIỂN' },
+    { fromSec: 60, manaPerSecond: 1.0, cardCooldown: 2.1, id: 'midgame', label: 'GIỮA TRẬN' },
+    { fromSec: 120, manaPerSecond: 1.5, cardCooldown: 1.7, id: 'endgame', label: 'TĂNG TỐC' },
+  ],
+  blitz: [
+    { fromSec: 0, manaPerSecond: 1.2, cardCooldown: 1.8, id: 'blitz_open', label: 'TỐC CHIẾN' },
+    { fromSec: 60, manaPerSecond: 1.8, cardCooldown: 1.3, id: 'blitz_clash', label: 'BÙNG NỔ' },
+    { fromSec: 120, manaPerSecond: 2.8, cardCooldown: 0.9, id: 'blitz_hyper', label: 'SIÊU TỐC' },
+  ],
+};
 
 export interface DiffEntry {
   path: string;
@@ -145,9 +166,19 @@ export function applyJuicePreset(draft: ContentConfig, presetId: JuicePresetId) 
   Object.assign(pres.juice, structuredClone(preset.juice));
 }
 
+/** Applies an Arena mana-over-time pacing preset onto `draft.gameplay.arena.pacing`. */
+export function applyPacingPreset(draft: ContentConfig, presetId: PacingPresetId): boolean {
+  const preset = PACING_PRESETS[presetId];
+  if (!preset) return false;
+  const gp = (draft.gameplay ??= structuredClone(defaultGameplay()));
+  gp.arena ??= defaultArena();
+  gp.arena.pacing = { phases: structuredClone(preset) };
+  return true;
+}
+
 /** Copies the first 3 shop items into `meta.forge.dailyDeals`. */
 export function syncItemsToDailyDeals(draft: ContentConfig): number {
-  const meta = (draft.meta ??= defaultMeta());
+  const meta = (draft.meta = metaOf(draft));
   const nextDeals = draft.items.slice(0, 3).map((item) => ({
     heroId: item.heroId,
     goldCost: item.price,
@@ -183,6 +214,18 @@ export function applySectionReset(draft: ContentConfig, target: string): boolean
     pres.camera = structuredClone(def.presentation!.camera);
     pres.juice = structuredClone(def.presentation!.juice);
     pres.campaign = structuredClone(def.presentation!.campaign);
+    pres.spellVfx = structuredClone(def.presentation!.spellVfx);
+    pres.combatUi = structuredClone(def.presentation!.combatUi);
+    return true;
+  }
+  if (target === 'vfx:spells') {
+    const pres = (draft.presentation = presentationOf(draft));
+    pres.spellVfx = structuredClone(def.presentation!.spellVfx);
+    return true;
+  }
+  if (target === 'vfx:combatUi') {
+    const pres = (draft.presentation = presentationOf(draft));
+    pres.combatUi = structuredClone(def.presentation!.combatUi);
     return true;
   }
   if (target === 'audio') {
@@ -206,8 +249,12 @@ export function applySectionReset(draft: ContentConfig, target: string): boolean
   }
   if (target.startsWith('meta:')) {
     const sub = target.slice('meta:'.length);
-    const meta = (draft.meta ??= structuredClone(def.meta!));
+    const meta = (draft.meta = metaOf(draft));
     const defMeta = def.meta!;
+    if (sub === 'starter') {
+      meta.starterProfile = structuredClone(defMeta.starterProfile);
+      return true;
+    }
     if (sub === 'chests') {
       meta.chests = structuredClone(defMeta.chests);
       return true;
@@ -224,11 +271,40 @@ export function applySectionReset(draft: ContentConfig, target: string): boolean
       meta.events = structuredClone(defMeta.events);
       return true;
     }
+    if (sub === 'news') {
+      meta.news = structuredClone(defMeta.news);
+      return true;
+    }
+    if (sub === 'forge') {
+      meta.forge = structuredClone(defMeta.forge);
+      return true;
+    }
+    if (sub === 'presets') {
+      meta.deckPresets = structuredClone(defMeta.deckPresets);
+      return true;
+    }
+    if (sub === 'arenaDecks') {
+      meta.arenaDecks = structuredClone(defMeta.arenaDecks);
+      return true;
+    }
+    if (sub === 'traits') {
+      meta.traits = structuredClone(defMeta.traits);
+      return true;
+    }
+    if (sub === 'copy') {
+      meta.copy = structuredClone(defMeta.copy);
+      return true;
+    }
+    if (sub === 'quests') {
+      meta.quests = structuredClone(defMeta.quests);
+      return true;
+    }
     if (sub === 'ranks') {
       meta.rankTiers = structuredClone(defMeta.rankTiers);
       return true;
     }
     if (sub === 'campaign') {
+      meta.campaign.chapterTitles = structuredClone(defMeta.campaign.chapterTitles);
       meta.campaign.stages = structuredClone(defMeta.campaign.stages);
       meta.campaign.starThresholds = structuredClone(defMeta.campaign.starThresholds);
       meta.campaign.repeatRewardRatio = defMeta.campaign.repeatRewardRatio;

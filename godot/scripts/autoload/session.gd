@@ -36,6 +36,128 @@ var daily_day_override: int = -1
 
 func _ready() -> void:
 	load_save()
+	if GameData != null and GameData.has_signal("content_reloaded") and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _exit_tree() -> void:
+	if GameData != null and GameData.has_signal("content_reloaded") and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	_resanitize_deck_slots_from_config()
+	stats_changed.emit()
+
+
+func get_default_player_name() -> String:
+	var copy_raw: Variant = _meta_dict().get("copy", null)
+	var copy_d: Dictionary = (copy_raw as Dictionary) if copy_raw is Dictionary else {}
+	var nm: String = str(copy_d.get("playerDefaultName", "Chiến Tướng")).strip_edges()
+	return nm if nm != "" else "Chiến Tướng"
+
+
+func _gameplay_dict() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("gameplay"):
+		return GameData.call("gameplay") as Dictionary
+	var gp_v: Variant = GameData.content.get("gameplay", null)
+	return (gp_v as Dictionary) if gp_v is Dictionary else {}
+
+
+func sanitize_deck_cards(raw_cards: Array) -> Array[String]:
+	var gp: Dictionary = _gameplay_dict()
+	var out: Array[String] = []
+	for item_v: Variant in raw_cards:
+		out.append(str(item_v))
+	if GameData == null or gp.is_empty():
+		return out if not out.is_empty() else (GameData.default_arena_deck.duplicate() if GameData != null else out)
+	if not out.is_empty() and DrawDeck.deck_error(out, gp, GameData.heroes_by_id, true) == "":
+		return out
+
+	var deck_cfg: Dictionary = gp.get("deck", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var spells_cfg: Dictionary = gp.get("spells", {}) as Dictionary
+	var req_size: int = maxi(1, int(deck_cfg.get("size", 14)))
+	var min_heroes: int = clampi(int(deck_cfg.get("minHeroes", 4)), 0, req_size)
+	var min_spells: int = clampi(int(deck_cfg.get("minSpells", 1)), 0, maxi(0, req_size - min_heroes))
+	var hero_limit: int = maxi(1, int(arena_cfg.get("heroCopies", deck_cfg.get("maxCopies", 3))))
+	var spell_limit: int = maxi(1, int(arena_cfg.get("spellCopies", deck_cfg.get("maxCopies", 1))))
+
+	var repaired: Array[String] = []
+	var counts: Dictionary = {}
+	var hero_cnt: int = 0
+	var spell_cnt: int = 0
+
+	var pool_candidates: Array[String] = []
+	for c_existing: String in out:
+		pool_candidates.append(c_existing)
+	for c_def: String in GameData.default_arena_deck:
+		pool_candidates.append(c_def)
+	for sp_id: String in DrawDeck.SPELL_IDS:
+		for _sc_i: int in range(spell_limit):
+			pool_candidates.append(sp_id)
+	for h_dict: Dictionary in GameData.heroes_list:
+		var hid_cand: String = str(h_dict.get("id", ""))
+		if hid_cand != "":
+			for _hc_i: int in range(hero_limit):
+				pool_candidates.append(hid_cand)
+
+	for cand_id: String in pool_candidates:
+		if repaired.size() >= req_size:
+			break
+		var is_sp: bool = DrawDeck.is_spell_id(cand_id)
+		if is_sp:
+			var sc_d: Dictionary = spells_cfg.get(cand_id, {}) as Dictionary
+			if not bool(sc_d.get("enabled", false)):
+				continue
+		elif not GameData.heroes_by_id.has(cand_id):
+			continue
+		var cur_c: int = int(counts.get(cand_id, 0))
+		var lim: int = spell_limit if is_sp else hero_limit
+		if cur_c >= lim:
+			continue
+		var rem_slots_after: int = req_size - (repaired.size() + 1)
+		var next_heroes: int = hero_cnt + (0 if is_sp else 1)
+		var next_spells: int = spell_cnt + (1 if is_sp else 0)
+		var need_h: int = maxi(0, min_heroes - next_heroes)
+		var need_s: int = maxi(0, min_spells - next_spells)
+		if need_h + need_s > rem_slots_after:
+			continue
+		repaired.append(cand_id)
+		counts[cand_id] = cur_c + 1
+		if is_sp:
+			spell_cnt += 1
+		else:
+			hero_cnt += 1
+
+	if DrawDeck.deck_error(repaired, gp, GameData.heroes_by_id, true) == "":
+		return repaired
+	if DrawDeck.deck_error(GameData.default_arena_deck, gp, GameData.heroes_by_id, true) == "":
+		return GameData.default_arena_deck.duplicate()
+	return repaired if not repaired.is_empty() else GameData.default_arena_deck.duplicate()
+
+
+func _resanitize_deck_slots_from_config() -> void:
+	var slots: Array = _ensure_deck_slots()
+	var changed: bool = false
+	for si: int in range(slots.size()):
+		var cur_arr: Array = (slots[si] as Array) if (slots[si] is Array) else []
+		var clean_arr: Array[String] = sanitize_deck_cards(cur_arr)
+		if clean_arr.size() != cur_arr.size():
+			changed = true
+		else:
+			for ci: int in range(clean_arr.size()):
+				if str(cur_arr[ci]) != clean_arr[ci]:
+					changed = true
+					break
+		slots[si] = clean_arr.duplicate()
+	save_data["deckSlots"] = slots
+	var active_idx: int = get_active_deck_slot()
+	save_data["deck"] = (slots[active_idx] as Array).duplicate()
+	if changed:
+		deck_changed.emit()
 
 
 func default_save() -> Dictionary:
@@ -49,7 +171,7 @@ func default_save() -> Dictionary:
 	var ev_cfg: Dictionary = get_events_config()
 	return {
 		"version": SAVE_VERSION,
-		"playerName": "Chiến Tướng",
+		"playerName": get_default_player_name(),
 		"deck": fallback_deck.duplicate(),
 		"deckSlots": [fallback_deck.duplicate(), slot_1, slot_2],
 		"activeDeckSlot": 0,
@@ -74,6 +196,7 @@ func default_save() -> Dictionary:
 		"clan": {
 			"messages": [],
 			"lastRequestUnix": 0,
+			"lastDonateUnix": 0,
 		},
 		"eventProgress": {
 			"seasonId": str(ev_cfg.get("seasonId", "elyndra-w1")),
@@ -205,6 +328,7 @@ func _migrate_save(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		var cl_raw_d: Dictionary = raw["clan"] as Dictionary
 		var cl_out_d: Dictionary = out["clan"] as Dictionary
 		cl_out_d["lastRequestUnix"] = maxi(0, int(cl_raw_d.get("lastRequestUnix", 0)))
+		cl_out_d["lastDonateUnix"] = maxi(0, int(cl_raw_d.get("lastDonateUnix", 0)))
 		var clean_msgs: Array = []
 		if cl_raw_d.get("messages", null) is Array:
 			for msg_v: Variant in (cl_raw_d["messages"] as Array):
@@ -1092,11 +1216,24 @@ func _ensure_clan_save() -> Dictionary:
 		save_data["clan"] = {
 			"messages": [],
 			"lastRequestUnix": 0,
+			"lastDonateUnix": 0,
 		}
 	var c: Dictionary = save_data["clan"] as Dictionary
 	if not (c.get("messages", null) is Array):
 		c["messages"] = []
+	if not c.has("lastDonateUnix"):
+		c["lastDonateUnix"] = 0
 	return c
+
+
+func _count_total_spare_copies() -> int:
+	var cp_map: Dictionary = save_data.get("cardCopies", {}) as Dictionary
+	var total: int = 0
+	for k_var: Variant in cp_map.keys():
+		var hid: String = str(k_var)
+		if hid != "" and not DrawDeck.is_spell_id(hid):
+			total += maxi(0, int(cp_map[k_var]))
+	return total
 
 
 func get_clan_state() -> Dictionary:
@@ -1108,6 +1245,12 @@ func get_clan_state() -> Dictionary:
 	var rem_sec: int = 0
 	if last_u > 0:
 		rem_sec = maxi(0, cd_sec - maxi(0, now_u - last_u))
+	var last_donate_u: int = maxi(0, int(c.get("lastDonateUnix", 0)))
+	var donate_cd_sec: int = mini(3600, cd_sec)
+	var donate_rem_sec: int = 0
+	if last_donate_u > 0:
+		donate_rem_sec = maxi(0, donate_cd_sec - maxi(0, now_u - last_donate_u))
+	var spare_total: int = _count_total_spare_copies()
 	var merged: Array = []
 	for mv: Variant in (c["messages"] as Array):
 		if mv is Dictionary:
@@ -1125,9 +1268,14 @@ func get_clan_state() -> Dictionary:
 		"requestCooldownSec": cd_sec,
 		"requestCardCopies": int(cfg["requestCardCopies"]),
 		"requestXpBonus": int(cfg["requestXpBonus"]),
+		"donateGoldReward": int(cfg["donateGoldReward"]),
+		"donateXpReward": int(cfg["donateXpReward"]),
 		"lastRequestUnix": last_u,
 		"cooldownRemainingSec": rem_sec,
 		"canRequest": rem_sec == 0,
+		"spareCopiesTotal": spare_total,
+		"donateCooldownRemainingSec": donate_rem_sec,
+		"canDonate": spare_total > 0 or donate_rem_sec == 0,
 		"messages": merged,
 	}
 
@@ -1139,7 +1287,7 @@ func post_clan_chat(text: String) -> bool:
 	var c: Dictionary = _ensure_clan_save()
 	var msgs: Array = c["messages"] as Array
 	msgs.push_front({
-		"sender": str(save_data.get("playerName", "Chiến Tướng")),
+		"sender": str(save_data.get("playerName", get_default_player_name())),
 		"role": "Thành Viên",
 		"text": clean,
 		"color": "#FFFFFF",
@@ -1167,7 +1315,7 @@ func request_clan_card(hero_id: String) -> Dictionary:
 	var h_name: String = str(h_info.get("name", hero_id))
 	var msgs: Array = c["messages"] as Array
 	msgs.push_front({
-		"sender": str(save_data.get("playerName", "Chiến Tướng")),
+		"sender": str(save_data.get("playerName", get_default_player_name())),
 		"role": "Thành Viên",
 		"text": "Đã xin & nhận +%d mảnh %s từ kho bang hội!" % [copies, h_name],
 		"color": "#4ADE80",
@@ -1184,6 +1332,94 @@ func request_clan_card(hero_id: String) -> Dictionary:
 		"copies": copies,
 		"xp": xp_bonus,
 		"cooldownSec": cd_sec,
+	}
+
+
+func donate_clan_card() -> Dictionary:
+	var cfg: Dictionary = get_clan_config()
+	var gold_rwd: int = maxi(0, int(cfg.get("donateGoldReward", 25)))
+	var xp_rwd: int = maxi(0, int(cfg.get("donateXpReward", 15)))
+	var c: Dictionary = _ensure_clan_save()
+	if not (save_data.get("cardCopies", null) is Dictionary):
+		save_data["cardCopies"] = {}
+	var cp_map: Dictionary = save_data["cardCopies"] as Dictionary
+	var active_deck: Array[String] = get_deck()
+
+	# Prefer spare hero copies not in active deck first, else highest owned spare copy count
+	var chosen_hid: String = ""
+	var best_score: int = -1
+	for k_var: Variant in cp_map.keys():
+		var hid: String = str(k_var)
+		var cnt: int = int(cp_map[k_var])
+		if hid == "" or DrawDeck.is_spell_id(hid) or cnt <= 0:
+			continue
+		var non_deck_bonus: int = 0 if active_deck.has(hid) else 10000
+		var score: int = non_deck_bonus + cnt
+		if score > best_score:
+			best_score = score
+			chosen_hid = hid
+
+	var msg_text: String = ""
+	var kind: String = "card"
+	var now_u: int = int(Time.get_unix_time_from_system())
+	if chosen_hid != "":
+		cp_map[chosen_hid] = maxi(0, int(cp_map.get(chosen_hid, 0)) - 1)
+		var h_info: Dictionary = GameData.get_hero(chosen_hid) if GameData != null else {}
+		var h_name: String = str(h_info.get("name", chosen_hid))
+		msg_text = "Đã quyên góp 1 mảnh %s cho kho bang hội (+%d Vàng, +%d XP)!" % [h_name, gold_rwd, xp_rwd]
+	else:
+		var cd_sec: int = mini(3600, maxi(1, int(cfg.get("requestCooldownSec", 14400))))
+		var last_d: int = maxi(0, int(c.get("lastDonateUnix", 0)))
+		if last_d > 0 and maxi(0, now_u - last_d) < cd_sec:
+			return {}
+		c["lastDonateUnix"] = now_u
+		kind = "goodwill"
+		msg_text = "Đã quyên góp Tinh Hoa hỗ trợ bang hội (+%d Vàng, +%d XP)!" % [gold_rwd, xp_rwd]
+
+	var msgs: Array = c["messages"] as Array
+	msgs.push_front({
+		"sender": str(save_data.get("playerName", get_default_player_name())),
+		"role": "Thành Viên",
+		"text": msg_text,
+		"color": "#FACC15",
+		"timeLabel": "Vừa xong",
+	})
+	while msgs.size() > 12:
+		msgs.pop_back()
+	save_data["gold"] = maxi(0, int(save_data.get("gold", 0)) + gold_rwd)
+	save_data["xp"] = maxi(0, int(save_data.get("xp", 0)) + xp_rwd)
+	save_to_disk()
+	stats_changed.emit()
+	return {
+		"kind": kind,
+		"heroId": chosen_hid,
+		"gold": gold_rwd,
+		"xp": xp_rwd,
+	}
+
+
+func buy_store_item(item_dict: Dictionary) -> Dictionary:
+	var hid: String = str(item_dict.get("heroId", "")).strip_edges()
+	var price: int = maxi(0, int(item_dict.get("price", item_dict.get("goldCost", 40))))
+	var copies: int = maxi(1, int(item_dict.get("copies", 2)))
+	var xp_gain: int = maxi(0, int(item_dict.get("xpGain", copies * 15)))
+	var cur_gold: int = int(save_data.get("gold", 0))
+	if cur_gold < price:
+		return {}
+	save_data["gold"] = cur_gold - price
+	save_data["xp"] = maxi(0, int(save_data.get("xp", 0)) + xp_gain)
+	if hid != "" and not DrawDeck.is_spell_id(hid):
+		if not (save_data.get("cardCopies", null) is Dictionary):
+			save_data["cardCopies"] = {}
+		var cp_map: Dictionary = save_data["cardCopies"] as Dictionary
+		cp_map[hid] = maxi(0, int(cp_map.get(hid, 0))) + copies
+	save_to_disk()
+	stats_changed.emit()
+	return {
+		"heroId": hid,
+		"price": price,
+		"copies": copies,
+		"xp": xp_gain,
 	}
 
 

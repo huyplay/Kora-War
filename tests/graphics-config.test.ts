@@ -11,14 +11,56 @@ import {
   defaultPresentation,
   ENVIRONMENT_PRESETS,
   JUICE_PRESETS,
+  normalizePresentation,
+  SPELL_VFX_IDS,
   upgradePresentation,
   validatePresentation,
 } from '../src/data/presentation';
 import { migrateRuleModule } from '../src/data/rule-modules';
 
-test('presentation v3 validates defaults, all ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
+test('presentation v4 validates defaults, spellVfx, combatUi, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
   const def = defaultPresentation();
   assert.doesNotThrow(() => validatePresentation(def));
+  assert.equal(def.spellVfx.fire.launchArc, false);
+  for (const id of SPELL_VFX_IDS) {
+    if (id !== 'fire') assert.equal(def.spellVfx[id].launchArc, true);
+    assert.equal(def.spellVfx[id].arcApex, 2.65);
+    assert.equal(def.spellVfx[id].scale, 1.0);
+    assert.equal(def.spellVfx[id].sfxDb, -2.5);
+  }
+  assert.equal(def.spellVfx.lightning.trauma, 0.48);
+  assert.equal(def.spellVfx.fire.trauma, 0.44);
+  assert.equal(def.spellVfx.ice.trauma, 0.26);
+  assert.equal(def.spellVfx.wind.trauma, 0.18);
+  assert.equal(def.spellVfx.shield.trauma, 0.12);
+  assert.equal(def.spellVfx.weaken.trauma, 0.14);
+  assert.equal(def.spellVfx.heal.trauma, 0.08);
+  assert.equal(def.spellVfx.haste.trauma, 0.08);
+  assert.equal(def.spellVfx.lightning.hitStopSec, 0.06);
+  assert.equal(def.spellVfx.fire.hitStopSec, 0.05);
+  assert.equal(def.spellVfx.ice.hitStopSec, 0.03);
+  assert.equal(def.spellVfx.wind.hitStopSec, 0);
+  assert.equal(def.spellVfx.lightning.cameraPunch, 0.955);
+  assert.equal(def.spellVfx.fire.cameraPunch, 0.955);
+  assert.equal(def.spellVfx.ice.cameraPunch, 0.975);
+  assert.equal(def.spellVfx.heal.cameraPunch, 1.0);
+  assert.equal(def.spellVfx.lightning.duckDb, -6.0);
+  assert.equal(def.spellVfx.fire.duckDb, -5.5);
+  assert.equal(def.spellVfx.ice.duckDb, -3.5);
+  assert.equal(def.spellVfx.haste.duckDb, 0);
+  assert.deepEqual(def.combatUi, {
+    allyHpColor: '#2563EB',
+    enemyHpColor: '#DC2626',
+    shieldBarColor: '#F8FAFC',
+    hpTickStep: 250,
+    showSkillBars: true,
+    showStatusIcons: true,
+    deployValidColor: '#38BDF8',
+    deployInvalidColor: '#EF4444',
+    laneHighlightColor: '#FACC15',
+    heroCalloutMax: 4,
+    heroCalloutCooldownSec: 2.2,
+  });
 
   for (const [id, preset] of Object.entries(ENVIRONMENT_PRESETS)) {
     const p = defaultPresentation();
@@ -80,6 +122,63 @@ test('presentation v3 validates defaults, all ENVIRONMENT_PRESETS, JUICE_PRESETS
     (p) => {
       p.campaign.bossAuraIntensity = 4;
     },
+    (p) => {
+      p.spellVfx.fire.arcApex = 9.0;
+    },
+    (p) => {
+      p.spellVfx.wind.scale = 0.2;
+    },
+    (p) => {
+      p.spellVfx.lightning.trauma = 1.2;
+    },
+    (p) => {
+      p.spellVfx.ice.hitStopSec = 0.25;
+    },
+    (p) => {
+      p.spellVfx.fire.cameraPunch = 0.7;
+    },
+    (p) => {
+      p.spellVfx.heal.sfxDb = 8;
+    },
+    (p) => {
+      p.spellVfx.lightning.duckDb = 1;
+    },
+    (p) => {
+      delete (p.spellVfx as Record<string, unknown>).haste;
+    },
+    (p) => {
+      p.combatUi.allyHpColor = 'blue';
+    },
+    (p) => {
+      p.combatUi.enemyHpColor = '#12345';
+    },
+    (p) => {
+      p.combatUi.shieldBarColor = 'white';
+    },
+    (p) => {
+      p.combatUi.deployValidColor = '#GGGGGG';
+    },
+    (p) => {
+      p.combatUi.deployInvalidColor = '';
+    },
+    (p) => {
+      p.combatUi.laneHighlightColor = 'yellow';
+    },
+    (p) => {
+      p.combatUi.hpTickStep = 50;
+    },
+    (p) => {
+      p.combatUi.heroCalloutMax = 2.5;
+    },
+    (p) => {
+      p.combatUi.heroCalloutMax = 11;
+    },
+    (p) => {
+      p.combatUi.heroCalloutCooldownSec = -0.1;
+    },
+    (p) => {
+      (p.combatUi as unknown as { showSkillBars: unknown }).showSkillBars = 'yes';
+    },
   ];
   for (const mutate of mutations) {
     const p = defaultPresentation();
@@ -88,7 +187,7 @@ test('presentation v3 validates defaults, all ENVIRONMENT_PRESETS, JUICE_PRESETS
   }
 });
 
-test('presentation v1 -> v3 and v2 -> v3 migrations preserve custom fields while backfilling v19/v20 keys', (t) => {
+test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v19/v20/v21 keys', (t) => {
   const v1 = {
     formation: {
       enabled: false,
@@ -100,7 +199,7 @@ test('presentation v1 -> v3 and v2 -> v3 migrations preserve custom fields while
     },
   };
   const migrated = migrateRuleModule({ id: 'presentation', schemaVersion: 1, data: v1 });
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   const p = migrated.data as ReturnType<typeof defaultPresentation>;
   assert.deepEqual(p.formation, v1.formation);
   assert.equal(p.environment.themePreset, 'volcanic_citadel');
@@ -114,10 +213,14 @@ test('presentation v1 -> v3 and v2 -> v3 migrations preserve custom fields while
     leyLineSpeed: 1.2,
     bossAuraIntensity: 1.0,
   });
+  assert.equal(p.spellVfx.fire.launchArc, false);
+  assert.equal(p.combatUi.allyHpColor, '#2563EB');
   assert.doesNotThrow(() => validatePresentation(p));
 
   const v2 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
   delete v2.campaign;
+  delete v2.spellVfx;
+  delete v2.combatUi;
   const v2Env = v2.environment as Record<string, unknown>;
   v2Env.sunEnergy = 1.77;
   delete v2Env.cliffBasaltColor;
@@ -141,23 +244,52 @@ test('presentation v1 -> v3 and v2 -> v3 migrations preserve custom fields while
   delete v2Juice.star3AuraIntensity;
 
   const migratedV2 = migrateRuleModule({ id: 'presentation', schemaVersion: 2, data: v2 });
-  assert.equal(migratedV2.schemaVersion, 3);
+  assert.equal(migratedV2.schemaVersion, 4);
   const p2 = migratedV2.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p2.environment.sunEnergy, 1.77);
   assert.equal(p2.environment.cliffEmberGlow, 1.15);
   assert.equal(p2.juice.critThreshold, 120);
   assert.equal(p2.juice.cardHoloStrength, 0.65);
   assert.equal(p2.campaign.chapter2Tint, '#170B24');
+  assert.equal(p2.spellVfx.lightning.trauma, 0.48);
+  assert.equal(p2.combatUi.hpTickStep, 250);
   assert.doesNotThrow(() => validatePresentation(p2));
 
-  const dir = mkdtempSync(join(tmpdir(), 'kora-pres-v2-'));
+  // v3 -> v4 migration preserves custom campaign/camera/environment while backfilling spellVfx & combatUi
+  const v3 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
+  delete v3.spellVfx;
+  delete v3.combatUi;
+  (v3.campaign as Record<string, unknown>).chapter1Tint = '#224433';
+  (v3.camera as Record<string, unknown>).fovDeg = 44.5;
+  const migratedV3 = migrateRuleModule({ id: 'presentation', schemaVersion: 3, data: v3 });
+  assert.equal(migratedV3.schemaVersion, 4);
+  const p3 = migratedV3.data as ReturnType<typeof defaultPresentation>;
+  assert.equal(p3.campaign.chapter1Tint, '#224433');
+  assert.equal(p3.camera.fovDeg, 44.5);
+  assert.deepEqual(p3.spellVfx, defaultPresentation().spellVfx);
+  assert.deepEqual(p3.combatUi, defaultPresentation().combatUi);
+  assert.doesNotThrow(() => validatePresentation(p3));
+
+  // Partial spellVfx & combatUi backfill via normalizePresentation
+  const partialNorm = normalizePresentation({
+    spellVfx: { fire: { scale: 1.35 } },
+    combatUi: { allyHpColor: '#1D4ED8' },
+  });
+  assert.equal(partialNorm.spellVfx.fire.scale, 1.35);
+  assert.equal(partialNorm.spellVfx.fire.launchArc, false);
+  assert.equal(partialNorm.spellVfx.ice.trauma, 0.26);
+  assert.equal(partialNorm.combatUi.allyHpColor, '#1D4ED8');
+  assert.equal(partialNorm.combatUi.enemyHpColor, '#DC2626');
+  assert.doesNotThrow(() => validatePresentation(partialNorm));
+
+  const dir = mkdtempSync(join(tmpdir(), 'kora-pres-v3-'));
   let db = new GameDatabase(dir, 'test-password');
   t.after(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
   const oldContent = defaultContent();
-  (oldContent as unknown as { presentation: unknown }).presentation = v1;
+  (oldContent as unknown as { presentation: unknown }).presentation = v3;
   (oldContent as unknown as { audio: unknown }).audio = {
     master: 0.55,
     effects: 0.8,
@@ -169,21 +301,23 @@ test('presentation v1 -> v3 and v2 -> v3 migrations preserve custom fields while
   const oldJson = JSON.stringify(oldContent);
   db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(oldJson, oldJson);
   db.db
-    .prepare("UPDATE rule_modules SET schema_version=1, payload=? WHERE module_id='presentation'")
-    .run(JSON.stringify(v1));
+    .prepare("UPDATE rule_modules SET schema_version=3, payload=? WHERE module_id='presentation'")
+    .run(JSON.stringify(v3));
   db.close();
 
   db = new GameDatabase(dir, 'test-password');
   const pub = db.config().published;
-  assert.deepEqual(pub.presentation!.formation, v1.formation);
+  assert.equal(pub.presentation!.campaign.chapter1Tint, '#224433');
+  assert.equal(pub.presentation!.camera.fovDeg, 44.5);
   assert.equal(pub.presentation!.environment.sunColor, '#FFF2D6');
   assert.equal(pub.presentation!.environment.sanctumSpotEnergy, 4.6);
   assert.equal(pub.presentation!.juice.star3AuraIntensity, 1.9);
-  assert.equal(pub.presentation!.campaign.leyLineSpeed, 1.2);
+  assert.equal(pub.presentation!.spellVfx.lightning.hitStopSec, 0.06);
+  assert.equal(pub.presentation!.combatUi.heroCalloutMax, 4);
   assert.equal(pub.audio!.master, 0.55);
   assert.equal(pub.audio!.bgmVolume, 0.7);
   assert.equal(pub.audio!.x2TempoMult, 1.25);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 3);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 4);
 });
 
 test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/upgradeContent, and export to content.json', () => {
@@ -236,6 +370,16 @@ test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/up
   };
   assert.deepEqual(exported.audio, built.audio);
   assert.deepEqual(exported.presentation, built.presentation);
+
+  const customModelsContent = defaultContent();
+  customModelsContent.models.solan = {
+    assetId: 'solan_glb',
+    height: 2.45,
+    yaw: 15,
+    clips: { idle: 'Idle_Custom', attack: 'Attack_Custom' },
+  };
+  const builtWithModels = buildGodotContentPayload(customModelsContent);
+  assert.deepEqual(builtWithModels.models, customModelsContent.models);
 });
 
 test('v20 hero identity editing and draft.aiThinkSeconds validate cleanly', () => {

@@ -1,5 +1,11 @@
+import { DEFAULT_ARENA_DECK, ENEMY_ARENA_DECK } from './card-decks';
 import { HERO_MAP } from './heroes';
 import { arenaDeckError, defaultGameplay, type GameplayConfig } from './gameplay';
+import { ORIGINS, ROLES } from './traits';
+import type { Origin, Role } from './types';
+
+export type OriginId = Origin;
+export type RoleId = Role;
 
 export type CampaignDifficulty = 'story' | 'normal' | 'hard';
 
@@ -154,6 +160,25 @@ export interface NewsAnnouncementDef {
   title: string;
   body: string;
 }
+export interface MetaArenaDecks {
+  defaultPlayerDeck: string[];
+  defaultEnemyDeck: string[];
+}
+export interface MetaTraitDisplay {
+  name: string;
+  title: string;
+  summary: string;
+  color: string;
+}
+export interface MetaUiCopy {
+  playerDefaultName: string;
+  mulliganTitle: string;
+  mulliganBanner: string;
+  mulliganHint: string;
+  mulliganReadyCta: string;
+  doubleManaBanner: string;
+  overtimeBanner: string;
+}
 export interface MetaConfig {
   starterProfile: {
     gold: number;
@@ -217,8 +242,15 @@ export interface MetaConfig {
     dailyDeals: ForgeDealDef[];
   };
   deckPresets: MetaDeckPreset[];
+  arenaDecks: MetaArenaDecks;
+  traits: {
+    origins: Record<OriginId, MetaTraitDisplay>;
+    roles: Record<RoleId, MetaTraitDisplay>;
+  };
+  copy: MetaUiCopy;
   quests: MetaQuestDef[];
   campaign: {
+    chapterTitles: [string, string];
     stages: CampaignStageDef[];
     starThresholds: [number, number];
     repeatRewardRatio: number;
@@ -272,6 +304,80 @@ const QUEST_STAT_KEYS: readonly QuestStatKey[] = [
   'chestsOpened',
   'sandboxTested',
 ];
+
+export const ORIGIN_IDS: readonly OriginId[] = Object.freeze(Object.keys(ORIGINS) as OriginId[]);
+export const ROLE_IDS: readonly RoleId[] = Object.freeze(Object.keys(ROLES) as RoleId[]);
+
+const ORIGIN_DEFAULT_TITLES: Record<OriginId, string> = {
+  dawn: 'Bình Minh · Thánh Quang',
+  grove: 'Lâm Linh · Cổ Thụ',
+  void: 'Hư Không · Tinh Vân',
+  frost: 'Băng Thệ · Sương Giá',
+  storm: 'Lôi Đình · Cuồng Phong',
+};
+
+const ROLE_DEFAULT_TITLES: Record<RoleId, string> = {
+  vanguard: 'Cận Chiến · Tiên Phong',
+  ranger: 'Đánh Xa · Du Hiệp',
+  mage: 'Pháp Sư · Thuật Sư',
+  guardian: 'Đỡ Đòn · Hộ Vệ',
+  support: 'Hỗ Trợ · Dẫn Linh',
+};
+
+const ROLE_DEFAULT_COLORS: Record<RoleId, string> = {
+  vanguard: '#FB923C',
+  ranger: '#4ADE80',
+  mage: '#C084FC',
+  guardian: '#38BDF8',
+  support: '#FDE047',
+};
+
+function toHexColor(raw: string | number | undefined, fallback: string): string {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const clamped = Math.max(0, Math.min(0xffffff, Math.trunc(raw)));
+    return `#${clamped.toString(16).padStart(6, '0').toUpperCase()}`;
+  }
+  if (typeof raw === 'string' && /^#[a-f\d]{6}$/i.test(raw)) {
+    return raw.toUpperCase();
+  }
+  return fallback.toUpperCase();
+}
+
+export function defaultMetaTraits(): MetaConfig['traits'] {
+  const origins = {} as Record<OriginId, MetaTraitDisplay>;
+  for (const id of ORIGIN_IDS) {
+    const base = ORIGINS[id];
+    origins[id] = {
+      name: base.name,
+      title: ORIGIN_DEFAULT_TITLES[id],
+      summary: base.effect,
+      color: toHexColor((base as { color?: string | number }).color, '#38BDF8'),
+    };
+  }
+  const roles = {} as Record<RoleId, MetaTraitDisplay>;
+  for (const id of ROLE_IDS) {
+    const base = ROLES[id];
+    roles[id] = {
+      name: base.name,
+      title: ROLE_DEFAULT_TITLES[id],
+      summary: base.effect,
+      color: toHexColor((base as { color?: string | number }).color, ROLE_DEFAULT_COLORS[id]),
+    };
+  }
+  return { origins, roles };
+}
+
+export function defaultMetaCopy(): MetaUiCopy {
+  return {
+    playerDefaultName: 'Chiến Tướng',
+    mulliganTitle: 'CHUẨN BỊ XUẤT TRẬN',
+    mulliganBanner: 'CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU',
+    mulliganHint: 'Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng',
+    mulliganReadyCta: 'XUẤT TRẬN NGAY!',
+    doubleManaBanner: '⚡ MANA X2!',
+    overtimeBanner: '🔥 QUÁ TẢI LÕI AETHER!',
+  };
+}
 
 export function defaultMeta(): MetaConfig {
   return {
@@ -545,6 +651,12 @@ export function defaultMeta(): MetaConfig {
         ],
       },
     ],
+    arenaDecks: {
+      defaultPlayerDeck: [...DEFAULT_ARENA_DECK],
+      defaultEnemyDeck: [...ENEMY_ARENA_DECK],
+    },
+    traits: defaultMetaTraits(),
+    copy: defaultMetaCopy(),
     quests: [
       {
         id: 'dq_play_1',
@@ -678,6 +790,7 @@ export function defaultMeta(): MetaConfig {
       },
     ],
     campaign: {
+      chapterTitles: ['CHƯƠNG 1 · RỪNG THÌ THẦM', 'CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG'],
       stages: [
         {
           id: 'c1',
@@ -1045,7 +1158,7 @@ export function defaultMeta(): MetaConfig {
   };
 }
 
-/** Non-destructively backfill missing v17/v18/v20 fields onto older MetaConfig objects. */
+/** Non-destructively backfill missing v17/v18/v20/v21 fields onto older MetaConfig objects. */
 export function upgradeMeta(raw: unknown): MetaConfig {
   const def = defaultMeta();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -1068,6 +1181,42 @@ export function upgradeMeta(raw: unknown): MetaConfig {
   const rTutorial = (r.tutorial && typeof r.tutorial === 'object' ? r.tutorial : undefined) as
     | Partial<MetaConfig['tutorial']>
     | undefined;
+  const rArenaDecks =
+    r.arenaDecks && typeof r.arenaDecks === 'object' && !Array.isArray(r.arenaDecks)
+      ? (r.arenaDecks as Partial<MetaArenaDecks>)
+      : undefined;
+  const rTraits =
+    r.traits && typeof r.traits === 'object' && !Array.isArray(r.traits)
+      ? (r.traits as {
+          origins?: Partial<Record<OriginId, Partial<MetaTraitDisplay>>>;
+          roles?: Partial<Record<RoleId, Partial<MetaTraitDisplay>>>;
+        })
+      : undefined;
+  const upgradedTraits = defaultMetaTraits();
+  if (rTraits?.origins && typeof rTraits.origins === 'object' && !Array.isArray(rTraits.origins)) {
+    for (const id of ORIGIN_IDS) {
+      const ov = rTraits.origins[id];
+      if (ov && typeof ov === 'object' && !Array.isArray(ov)) {
+        upgradedTraits.origins[id] = { ...upgradedTraits.origins[id], ...ov };
+      }
+    }
+  }
+  if (rTraits?.roles && typeof rTraits.roles === 'object' && !Array.isArray(rTraits.roles)) {
+    for (const id of ROLE_IDS) {
+      const ov = rTraits.roles[id];
+      if (ov && typeof ov === 'object' && !Array.isArray(ov)) {
+        upgradedTraits.roles[id] = { ...upgradedTraits.roles[id], ...ov };
+      }
+    }
+  }
+  const rCopy =
+    r.copy && typeof r.copy === 'object' && !Array.isArray(r.copy)
+      ? (r.copy as Partial<MetaUiCopy>)
+      : undefined;
+  const rCampaign =
+    r.campaign && typeof r.campaign === 'object' && !Array.isArray(r.campaign)
+      ? (r.campaign as Partial<MetaConfig['campaign']>)
+      : undefined;
   const upgradedMilestones: EventMilestoneDef[] = Array.isArray(rEvents?.milestones)
     ? rEvents.milestones.map((ms, idx) => {
         const fb = def.events.milestones[idx] ?? {
@@ -1177,8 +1326,39 @@ export function upgradeMeta(raw: unknown): MetaConfig {
         }
       : def.events,
     news: r.news ?? def.news,
+    arenaDecks: rArenaDecks
+      ? {
+          defaultPlayerDeck: rArenaDecks.defaultPlayerDeck ?? def.arenaDecks.defaultPlayerDeck,
+          defaultEnemyDeck: rArenaDecks.defaultEnemyDeck ?? def.arenaDecks.defaultEnemyDeck,
+        }
+      : def.arenaDecks,
+    traits: upgradedTraits,
+    copy: rCopy ? { ...def.copy, ...rCopy } : def.copy,
+    campaign: rCampaign
+      ? {
+          ...def.campaign,
+          ...rCampaign,
+          chapterTitles: rCampaign.chapterTitles ?? def.campaign.chapterTitles,
+          stages: rCampaign.stages ?? def.campaign.stages,
+          starThresholds: rCampaign.starThresholds ?? def.campaign.starThresholds,
+          nightmare:
+            rCampaign.nightmare && typeof rCampaign.nightmare === 'object' && !Array.isArray(rCampaign.nightmare)
+              ? { ...def.campaign.nightmare, ...rCampaign.nightmare }
+              : def.campaign.nightmare,
+          daily:
+            rCampaign.daily && typeof rCampaign.daily === 'object' && !Array.isArray(rCampaign.daily)
+              ? { ...def.campaign.daily, ...rCampaign.daily }
+              : def.campaign.daily,
+          boss:
+            rCampaign.boss && typeof rCampaign.boss === 'object' && !Array.isArray(rCampaign.boss)
+              ? { ...def.campaign.boss, ...rCampaign.boss }
+              : def.campaign.boss,
+        }
+      : def.campaign,
   };
 }
+
+export const normalizeMeta = upgradeMeta;
 
 export function metaOf(content: { meta?: MetaConfig }): MetaConfig {
   return content.meta ? upgradeMeta(content.meta) : defaultMeta();
@@ -1225,7 +1405,12 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     str(p.label, `${path}.label`, 120);
   };
 
-  const arenaGameplay: GameplayConfig = { ...gameplay, deck: defaultGameplay().deck };
+  const defGameplay = defaultGameplay();
+  const arenaGameplay: GameplayConfig = {
+    ...gameplay,
+    deck: defGameplay.deck,
+    arena: gameplay.arena ?? defGameplay.arena,
+  };
 
   obj(m, '', [
     'starterProfile',
@@ -1242,6 +1427,9 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     'news',
     'forge',
     'deckPresets',
+    'arenaDecks',
+    'traits',
+    'copy',
     'quests',
     'campaign',
   ]);
@@ -1493,6 +1681,54 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     if (arenaDeckError(p.cards, arenaGameplay) !== null) fail(`deckPresets[${i}].cards`);
   }
 
+  // arenaDecks
+  obj(m.arenaDecks, 'arenaDecks', ['defaultPlayerDeck', 'defaultEnemyDeck']);
+  if (arenaDeckError(m.arenaDecks.defaultPlayerDeck, arenaGameplay) !== null)
+    fail('arenaDecks.defaultPlayerDeck');
+  if (arenaDeckError(m.arenaDecks.defaultEnemyDeck, arenaGameplay) !== null)
+    fail('arenaDecks.defaultEnemyDeck');
+
+  // traits
+  obj(m.traits, 'traits', ['origins', 'roles']);
+  obj(m.traits.origins, 'traits.origins', [...ORIGIN_IDS]);
+  for (const oid of ORIGIN_IDS) {
+    const td = m.traits.origins[oid];
+    obj(td, `traits.origins.${oid}`, ['name', 'title', 'summary', 'color']);
+    str(td.name, `traits.origins.${oid}.name`, 32);
+    str(td.title, `traits.origins.${oid}.title`, 48);
+    str(td.summary, `traits.origins.${oid}.summary`, 160);
+    if (typeof td.color !== 'string' || !/^#[a-f\d]{6}$/i.test(td.color))
+      fail(`traits.origins.${oid}.color`);
+  }
+  obj(m.traits.roles, 'traits.roles', [...ROLE_IDS]);
+  for (const rid of ROLE_IDS) {
+    const td = m.traits.roles[rid];
+    obj(td, `traits.roles.${rid}`, ['name', 'title', 'summary', 'color']);
+    str(td.name, `traits.roles.${rid}.name`, 32);
+    str(td.title, `traits.roles.${rid}.title`, 48);
+    str(td.summary, `traits.roles.${rid}.summary`, 160);
+    if (typeof td.color !== 'string' || !/^#[a-f\d]{6}$/i.test(td.color))
+      fail(`traits.roles.${rid}.color`);
+  }
+
+  // copy
+  obj(m.copy, 'copy', [
+    'playerDefaultName',
+    'mulliganTitle',
+    'mulliganBanner',
+    'mulliganHint',
+    'mulliganReadyCta',
+    'doubleManaBanner',
+    'overtimeBanner',
+  ]);
+  str(m.copy.playerDefaultName, 'copy.playerDefaultName', 24);
+  str(m.copy.mulliganTitle, 'copy.mulliganTitle', 48);
+  str(m.copy.mulliganBanner, 'copy.mulliganBanner', 64);
+  str(m.copy.mulliganHint, 'copy.mulliganHint', 120);
+  str(m.copy.mulliganReadyCta, 'copy.mulliganReadyCta', 36);
+  str(m.copy.doubleManaBanner, 'copy.doubleManaBanner', 48);
+  str(m.copy.overtimeBanner, 'copy.overtimeBanner', 64);
+
   // quests
   if (!Array.isArray(m.quests) || !m.quests.length || m.quests.length > 50) fail('quests');
   const questIds = new Set<string>();
@@ -1528,7 +1764,18 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
 
   // campaign
   const c = m.campaign;
-  obj(c, 'campaign', ['stages', 'starThresholds', 'repeatRewardRatio', 'nightmare', 'daily', 'boss']);
+  obj(c, 'campaign', [
+    'chapterTitles',
+    'stages',
+    'starThresholds',
+    'repeatRewardRatio',
+    'nightmare',
+    'daily',
+    'boss',
+  ]);
+  if (!Array.isArray(c.chapterTitles) || c.chapterTitles.length !== 2) fail('campaign.chapterTitles');
+  str(c.chapterTitles[0], 'campaign.chapterTitles[0]', 60);
+  str(c.chapterTitles[1], 'campaign.chapterTitles[1]', 60);
   if (!Array.isArray(c.stages) || c.stages.length !== 10) fail('campaign.stages');
   const stageIds = new Set<string>();
   for (let i = 0; i < 10; i++) {

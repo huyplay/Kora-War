@@ -38,6 +38,17 @@ const QUICK_PHRASE_IDS: Array[String] = [
 	"good-game",
 ]
 
+const DEFAULT_EMOJI_TEXT: Dictionary = {
+	"happy": "😄",
+	"cheer": "🥳",
+	"wow": "😮",
+	"cry": "😭",
+	"laugh": "😂",
+	"respect": "👏",
+	"fire": "🔥",
+	"heart": "💙",
+}
+
 var controller: BattleController
 var card_drag: CardDrag
 var camera_rig: CameraRig
@@ -51,6 +62,10 @@ var _synergy_box: HBoxContainer
 
 var _p_core_bar: ProgressBar
 var _p_core_lbl: Label
+var _p_crown_ctrl: Control = null
+var _p_castle_lvl: int = 5
+var _p_name_lbl: Label = null
+var _p_trophy_lbl: Label = null
 var _e_core_bar: ProgressBar
 var _e_core_lbl: Label
 var _e_name_lbl: Label = null
@@ -70,6 +85,7 @@ var _pause_btn: Button
 var _mana_big_crystal: CcManaCrystal
 var _mana_max_lbl: Label
 var _mana_gems_wrap: Control = null
+var _mana_gems_hb: HBoxContainer = null
 var _mana_x2_glow: Control = null
 var _mana_gems: Array[CcManaCrystal] = []
 var _last_pacing_id: String = ""
@@ -92,6 +108,7 @@ var _enemy_emote_tw: Tween = null
 var _comm_sent_count: int = 0
 var _last_comm_sent_ms: int = -100000
 var _comm_phrase_map: Dictionary = {}
+var _comm_custom_emoji_text: Dictionary = {}
 
 var _toast_lbl: Label
 var _toast_tw: Tween
@@ -218,6 +235,60 @@ func _ready() -> void:
 		PvpClient.reaction_received.connect(_on_pvp_reaction_received)
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_hud_portrait_ready):
 		Portraits.portrait_ready.connect(_on_hud_portrait_ready)
+	if GameData != null and GameData.has_signal("content_reloaded") and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_safe_area):
+		vp.size_changed.disconnect(_apply_safe_area)
+	if PvpClient != null and PvpClient.reaction_received.is_connected(_on_pvp_reaction_received):
+		PvpClient.reaction_received.disconnect(_on_pvp_reaction_received)
+	if Portraits != null and Portraits.portrait_ready.is_connected(_on_hud_portrait_ready):
+		Portraits.portrait_ready.disconnect(_on_hud_portrait_ready)
+	if GameData != null and GameData.has_signal("content_reloaded") and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_rev: int = -1) -> void:
+	refresh_from_config()
+
+
+func refresh_from_config() -> void:
+	var comm_on: bool = bool(_comm_config().get("enabled", true))
+	if _chat_btn != null:
+		_chat_btn.visible = comm_on
+	if not comm_on and _emote_drawer != null:
+		_emote_drawer.visible = false
+	if _emote_drawer != null:
+		_populate_emote_drawer()
+	_p_castle_lvl = _player_castle_level()
+	if _p_crown_ctrl != null:
+		_p_crown_ctrl.queue_redraw()
+	if _p_name_lbl != null:
+		_p_name_lbl.text = _resolve_player_name()
+	if _p_trophy_lbl != null and Session != null:
+		_p_trophy_lbl.text = str(int(Session.save_data.get("rankPoints", 1212)))
+	var is_camp: bool = controller != null and bool(controller.get("is_campaign"))
+	var is_pvp_room: bool = PvpClient != null and PvpClient.is_room_active()
+	if _e_name_lbl != null and not is_camp and not is_pvp_room:
+		_e_name_lbl.text = _default_ai_opponent_name()
+	var target_hand_sz: int = _active_hand_size()
+	if _hand_box != null and _hand_cards.size() != target_hand_sz:
+		_rebuild_hand_slots(target_hand_sz)
+	var max_mf: float = _active_max_mana_f()
+	if _mana_gems_hb != null:
+		_rebuild_mana_gems(max_mf)
+	if _mana_max_lbl != null:
+		var max_m_int: int = int(round(max_mf))
+		_mana_max_lbl.text = ("⚡ MANA X2 · TỐI ĐA: %d" % max_m_int) if _is_double_mana_phase else ("TỐI ĐA: %d" % max_m_int)
+	if _mana_gems_wrap != null:
+		_mana_gems_wrap.queue_redraw()
+	if controller != null and controller.sim != null:
+		_hand_signature = ""
+		_refresh_hand()
+		_on_state_changed()
 
 
 func _process(delta: float) -> void:
@@ -391,9 +462,9 @@ func _build_top_bar(parent: Control) -> void:
 	p_row1.add_theme_constant_override("separation", 6)
 	p_vb.add_child(p_row1)
 
-	var p_lvl: int = _player_castle_level()
-	var p_crown: Control = _make_crown_badge(0, p_lvl)
-	p_row1.add_child(p_crown)
+	_p_castle_lvl = _player_castle_level()
+	_p_crown_ctrl = _make_player_crown_badge()
+	p_row1.add_child(_p_crown_ctrl)
 
 	var p_bar_wrap: Control = Control.new()
 	p_bar_wrap.custom_minimum_size = Vector2(168.0, 28.0)
@@ -422,6 +493,7 @@ func _build_top_bar(parent: Control) -> void:
 	p_row1.add_child(p_tr_hb)
 	p_tr_hb.add_child(CcDraw.make_trophy_control(Vector2(22.0, 24.0)))
 	var p_trophy: Label = Label.new()
+	_p_trophy_lbl = p_trophy
 	var p_tr_num: int = int(Session.save_data.get("rankPoints", 1212)) if Session != null else 1212
 	p_trophy.text = str(p_tr_num)
 	p_trophy.add_theme_font_size_override("font_size", 16)
@@ -437,7 +509,8 @@ func _build_top_bar(parent: Control) -> void:
 	p_row2.add_child(vn_flag)
 
 	var p_name: Label = Label.new()
-	p_name.text = str(Session.save_data.get("playerName", "Chiến Tướng")) if Session != null else "Chiến Tướng"
+	_p_name_lbl = p_name
+	p_name.text = _resolve_player_name()
 	p_name.add_theme_font_size_override("font_size", 15)
 	p_row2.add_child(p_name)
 
@@ -716,14 +789,12 @@ func _build_bottom_bar(parent: Control) -> void:
 	_hand_box.add_theme_constant_override("separation", 5)
 	center_stack.add_child(_hand_box)
 
-	for i: int in range(6):
-		var cv: CardView = CardView.new()
-		cv.set_battle_hand_mode(true)
-		cv.visible = false
-		_hand_box.add_child(cv)
-		_hand_cards.append(cv)
+	var init_hand_sz: int = _configured_hand_size()
+	_enemy_hand_count = init_hand_sz
+	_rebuild_hand_slots(init_hand_sz)
 
-	# Mana Crystal Track Row directly beneath the 6 cards!
+	# Mana Crystal Track Row directly beneath the hand cards!
+	var init_max_mana_f: float = _configured_max_mana_f()
 	var mana_row_wrap: Control = Control.new()
 	mana_row_wrap.custom_minimum_size = Vector2(312.0, 48.0)
 	mana_row_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -765,7 +836,7 @@ func _build_bottom_bar(parent: Control) -> void:
 	mana_row.add_child(track_vb)
 
 	_mana_max_lbl = Label.new()
-	_mana_max_lbl.text = "TỐI ĐA: 10"
+	_mana_max_lbl.text = "TỐI ĐA: %d" % int(round(init_max_mana_f))
 	_mana_max_lbl.add_theme_font_size_override("font_size", 11)
 	_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
 	track_vb.add_child(_mana_max_lbl)
@@ -775,12 +846,13 @@ func _build_bottom_bar(parent: Control) -> void:
 	gems_wrap.custom_minimum_size = Vector2(256.0, 24.0)
 	gems_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gems_wrap.draw.connect(func() -> void:
-		# Glowing Cyan (or Gold-Magenta Shimmer in MANA X2) Mana Conduit Pipe connecting Big Mana Hexagon through all 10 Crystal Gems!
+		# Glowing Cyan (or Gold-Magenta Shimmer in MANA X2) Mana Conduit Pipe connecting Big Mana Hexagon through Crystal Gems!
 		var py: float = gems_wrap.size.y * 0.5
 		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#09070F"), 7.0)
 		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#2E1025") if _is_double_mana_phase else Color("#1E293B"), 3.6)
-		var sim_m: float = controller.sim.mana[0] if (controller != null and controller.sim != null) else 3.0
-		var active_x: float = clampf(sim_m / 10.0, 0.0, 1.0) * (gems_wrap.size.x - 12.0)
+		var max_mf: float = _active_max_mana_f()
+		var sim_m: float = controller.sim.mana[0] if (controller != null and controller.sim != null) else minf(3.0, max_mf)
+		var active_x: float = clampf(sim_m / max_mf, 0.0, 1.0) * (gems_wrap.size.x - 12.0)
 		if active_x > 2.0:
 			if _is_double_mana_phase:
 				var p: float = 0.65 if _is_reduce_flash() else (0.5 + 0.5 * sin(_vignette_t * 6.5))
@@ -795,16 +867,13 @@ func _build_bottom_bar(parent: Control) -> void:
 	track_vb.add_child(gems_wrap)
 
 	var gems_hb: HBoxContainer = HBoxContainer.new()
+	_mana_gems_hb = gems_hb
 	gems_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	gems_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gems_hb.add_theme_constant_override("separation", 3)
 	gems_wrap.add_child(gems_hb)
 
-	for i: int in range(10):
-		var gem: CcManaCrystal = CcManaCrystal.new(i + 1, false)
-		gem.custom_minimum_size = Vector2(22.0, 22.0)
-		gems_hb.add_child(gem)
-		_mana_gems.append(gem)
+	_rebuild_mana_gems(init_max_mana_f)
 
 	# BOTTOM-RIGHT: Stacked Blue Shield Deck Pile + "ĐẦY TAY! / CỘNG HƯỞNG!" Status
 	var deck_col: VBoxContainer = VBoxContainer.new()
@@ -827,6 +896,54 @@ func _build_bottom_bar(parent: Control) -> void:
 	deck_col.add_child(_pulse_btn)
 
 
+func _rebuild_hand_slots(slot_count: int) -> void:
+	if _hand_box == null:
+		return
+	var clamped_cnt: int = clampi(slot_count, 2, 10)
+	for tw: Tween in _hand_draw_tweens:
+		if tw != null and tw.is_valid():
+			tw.kill()
+	for ch: Node in _hand_box.get_children():
+		_hand_box.remove_child(ch)
+		ch.queue_free()
+	_hand_cards.clear()
+	_last_slot_uids.clear()
+	_hand_draw_tweens.clear()
+	var sep_px: int = 5 if clamped_cnt <= 6 else (4 if clamped_cnt <= 8 else 3)
+	_hand_box.add_theme_constant_override("separation", sep_px)
+	for _i: int in range(clamped_cnt):
+		var cv: CardView = CardView.new()
+		cv.set_battle_hand_mode(true)
+		cv.visible = false
+		_hand_box.add_child(cv)
+		_hand_cards.append(cv)
+		_last_slot_uids.append(-99)
+		_hand_draw_tweens.append(null)
+	if card_drag != null:
+		card_drag.register_hand_cards(_hand_cards)
+
+
+func _rebuild_mana_gems(max_mana_f: float) -> void:
+	if _mana_gems_hb == null:
+		return
+	var gem_cnt: int = clampi(int(round(maxf(1.0, max_mana_f))), 1, 14)
+	if _mana_gems.size() == gem_cnt and _mana_gems_hb.get_child_count() == gem_cnt:
+		return
+	for ch: Node in _mana_gems_hb.get_children():
+		_mana_gems_hb.remove_child(ch)
+		ch.queue_free()
+	_mana_gems.clear()
+	var sep_px: int = 3 if gem_cnt <= 10 else 2
+	_mana_gems_hb.add_theme_constant_override("separation", sep_px)
+	var gem_sz: float = 22.0 if gem_cnt <= 10 else clampf(floor((252.0 - float(gem_cnt - 1) * float(sep_px)) / float(gem_cnt)), 15.0, 21.0)
+	for i: int in range(gem_cnt):
+		var gem_num: int = i + 1 if max_mana_f <= 14.0 else int(round(float(i + 1) * max_mana_f / float(gem_cnt)))
+		var gem: CcManaCrystal = CcManaCrystal.new(gem_num, false)
+		gem.custom_minimum_size = Vector2(gem_sz, gem_sz)
+		_mana_gems_hb.add_child(gem)
+		_mana_gems.append(gem)
+
+
 func _build_emote_drawer(parent: Control) -> void:
 	# Exact Castle Crush Quick-Chat + 8 Reaction Emotes Drawer (`2aOboRH7DtebZf8ofBZlK8hYpHKWDxXWUB1m9DMW.jpg`)
 	_emote_drawer = PanelContainer.new()
@@ -837,6 +954,15 @@ func _build_emote_drawer(parent: Control) -> void:
 	var d_sb: StyleBoxFlat = ThemeFactory._flat(Color(0.11, 0.10, 0.14, 0.94), Color("#09070F"), 3, 10, 14, 10)
 	_emote_drawer.add_theme_stylebox_override("panel", d_sb)
 	parent.add_child(_emote_drawer)
+	_populate_emote_drawer()
+
+
+func _populate_emote_drawer() -> void:
+	if _emote_drawer == null:
+		return
+	for ch: Node in _emote_drawer.get_children():
+		_emote_drawer.remove_child(ch)
+		ch.queue_free()
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -903,36 +1029,51 @@ func _build_emote_drawer(parent: Control) -> void:
 
 	var white_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#F1F5F9"), Color("#0F172A"), Color("#94A3B8"), 2, 6, 8, 6)
 	_comm_phrase_map.clear()
+	_comm_custom_emoji_text.clear()
 	var comm_cfg: Dictionary = _comm_config()
 	var phrases_cfg: Array[Dictionary] = []
 	var emojis_cfg: Array[Dictionary] = []
 	var raw_rx: Variant = comm_cfg.get("reactions", [])
+	var has_explicit_rx: bool = raw_rx is Array and not (raw_rx as Array).is_empty()
 	if raw_rx is Array:
 		for rv: Variant in (raw_rx as Array):
 			if not (rv is Dictionary):
 				continue
 			var rd: Dictionary = rv as Dictionary
+			if not bool(rd.get("enabled", true)):
+				continue
 			var r_id: String = str(rd.get("id", ""))
-			var r_kind: String = str(rd.get("kind", "phrase"))
-			var r_lbl: String = str(rd.get("label", r_id))
 			if r_id == "":
 				continue
+			var r_kind: String = str(rd.get("kind", "phrase"))
+			var r_disp: String = str(rd.get("text", rd.get("label", ""))).strip_edges()
+			if r_disp == "":
+				r_disp = str(rd.get("label", r_id)).strip_edges()
+			if r_disp == "":
+				r_disp = r_id
+			_comm_phrase_map[r_id] = r_disp
 			if r_kind == "emoji":
-				emojis_cfg.append({ "id": r_id, "label": r_lbl })
+				var def_em: String = str(DEFAULT_EMOJI_TEXT.get(r_id, ""))
+				var is_custom_em: bool = (def_em == "" or r_disp != def_em)
+				if is_custom_em:
+					_comm_custom_emoji_text[r_id] = r_disp
+				emojis_cfg.append({ "id": r_id, "text": r_disp, "custom_text": is_custom_em })
 			else:
-				phrases_cfg.append({ "id": r_id, "label": r_lbl })
-				_comm_phrase_map[r_id] = r_lbl
-	if phrases_cfg.is_empty():
+				phrases_cfg.append({ "id": r_id, "text": r_disp })
+	if not has_explicit_rx and phrases_cfg.is_empty():
 		for pi: int in range(QUICK_PHRASES.size()):
 			var pid_fb: String = QUICK_PHRASE_IDS[pi] if pi < QUICK_PHRASE_IDS.size() else "hello"
-			phrases_cfg.append({ "id": pid_fb, "label": QUICK_PHRASES[pi] })
+			phrases_cfg.append({ "id": pid_fb, "text": QUICK_PHRASES[pi] })
 			_comm_phrase_map[pid_fb] = QUICK_PHRASES[pi]
-	if emojis_cfg.is_empty():
+	if not has_explicit_rx and emojis_cfg.is_empty():
 		for pair: Array in EMOTE_FILES:
-			emojis_cfg.append({ "id": str(pair[0]), "label": str(pair[0]) })
+			var eid_fb: String = str(pair[0])
+			var etxt_fb: String = str(DEFAULT_EMOJI_TEXT.get(eid_fb, eid_fb))
+			emojis_cfg.append({ "id": eid_fb, "text": etxt_fb, "custom_text": false })
+			_comm_phrase_map[eid_fb] = etxt_fb
 
 	for ph_d: Dictionary in phrases_cfg:
-		var phrase: String = str(ph_d["label"])
+		var phrase: String = str(ph_d["text"])
 		var pid: String = str(ph_d["id"])
 		var pb: Button = Button.new()
 		pb.text = phrase
@@ -960,8 +1101,9 @@ func _build_emote_drawer(parent: Control) -> void:
 
 	for em_d: Dictionary in emojis_cfg:
 		var eid: String = str(em_d["id"])
-		var elabel: String = str(em_d["label"])
-		var tex_path: String = _emote_texture_for_id(eid)
+		var etext: String = str(em_d["text"])
+		var use_custom_txt: bool = bool(em_d.get("custom_text", false))
+		var tex_path: String = "" if use_custom_txt else _emote_texture_for_id(eid)
 		var eb: Button = Button.new()
 		eb.custom_minimum_size = Vector2(82.0, 72.0)
 		eb.add_theme_stylebox_override("normal", white_sb)
@@ -979,12 +1121,13 @@ func _build_emote_drawer(parent: Control) -> void:
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			eb.add_child(tr)
 		else:
-			eb.text = elabel
+			tex_path = ""
+			eb.text = etext
 			eb.add_theme_color_override("font_color", Color("#09070F"))
 			eb.add_theme_constant_override("outline_size", 0)
-			eb.add_theme_font_size_override("font_size", 24)
+			eb.add_theme_font_size_override("font_size", 24 if etext.length() <= 4 else 14)
 		var p_cap: String = tex_path
-		var l_cap: String = elabel
+		var l_cap: String = etext
 		var eid_cap: String = eid
 		eb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
@@ -1025,10 +1168,8 @@ func _on_pvp_reaction_received(side: int, reaction_id: String) -> void:
 	for ch: Node in _enemy_emote_bubble.get_children():
 		ch.queue_free()
 	var found_tex: String = ""
-	for pair: Array in EMOTE_FILES:
-		if str(pair[0]) == reaction_id:
-			found_tex = str(pair[1])
-			break
+	if not _comm_custom_emoji_text.has(reaction_id):
+		found_tex = _emote_texture_for_id(reaction_id)
 	if found_tex != "" and ResourceLoader.exists(found_tex):
 		var tr: TextureRect = TextureRect.new()
 		tr.texture = load(found_tex) as Texture2D
@@ -1047,14 +1188,14 @@ func _on_pvp_reaction_received(side: int, reaction_id: String) -> void:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.add_theme_color_override("font_color", Color("#7F1D1D"))
 		l.add_theme_constant_override("outline_size", 0)
-		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_font_size_override("font_size", 24 if txt.length() <= 3 else 16)
 		_enemy_emote_bubble.add_child(l)
 	_enemy_emote_bubble.visible = true
 	_enemy_emote_bubble.modulate.a = 1.0
 	_enemy_emote_bubble.scale = Vector2(0.3, 0.3)
 	if _enemy_emote_tw != null and _enemy_emote_tw.is_valid():
 		_enemy_emote_tw.kill()
-	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 1.8)))
+	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 4.0)))
 	_enemy_emote_tw = create_tween()
 	_enemy_emote_tw.tween_property(_enemy_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_enemy_emote_tw.tween_interval(disp_sec)
@@ -1077,14 +1218,14 @@ func _pop_emote_bubble(txt: String, icon_path: String) -> void:
 		l.text = txt
 		l.add_theme_color_override("font_color", Color("#09070F"))
 		l.add_theme_constant_override("outline_size", 0)
-		l.add_theme_font_size_override("font_size", 18)
+		l.add_theme_font_size_override("font_size", 26 if txt.length() <= 3 else 18)
 		_emote_bubble.add_child(l)
 	_emote_bubble.visible = true
 	_emote_bubble.modulate.a = 1.0
 	_emote_bubble.scale = Vector2(0.3, 0.3)
 	if _emote_bubble_tw != null:
 		_emote_bubble_tw.kill()
-	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 1.8)))
+	var disp_sec: float = maxf(0.5, float(_comm_config().get("displaySeconds", 4.0)))
 	_emote_bubble_tw = create_tween()
 	_emote_bubble_tw.tween_property(_emote_bubble, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_emote_bubble_tw.tween_interval(disp_sec)
@@ -1098,14 +1239,16 @@ func _toggle_emote_drawer() -> void:
 
 
 func _draw_enemy_fan() -> void:
-	var n: int = clampi(_enemy_hand_count, 1, 6)
+	var max_fan: int = clampi(maxi(6, _active_hand_size()), 2, 10)
+	var n: int = clampi(_enemy_hand_count, 1, max_fan)
+	var step_x: float = 14.5 if n <= 6 else (72.5 / float(maxi(1, n - 1)))
 	var start_x: float = 14.0
 	if _enemy_fan_flash > 0.01:
 		var fl_a: float = _enemy_fan_flash * (0.24 if _is_reduce_flash() else 0.52)
 		_enemy_fan_ctrl.draw_circle(_enemy_fan_ctrl.size * 0.5, 42.0, Color(0.94, 0.22, 0.24, fl_a * 0.45))
 		_enemy_fan_ctrl.draw_rect(Rect2(Vector2(6.0, 0.0), _enemy_fan_ctrl.size - Vector2(12.0, 4.0)), Color(0.99, 0.45, 0.35, fl_a), false, 2.2)
 	for i: int in range(n):
-		var rx: float = start_x + float(i) * 14.5
+		var rx: float = start_x + float(i) * step_x
 		var ry: float = -3.0 + absf(float(i) - float(n - 1) * 0.5) * 2.4
 		var card_r: Rect2 = Rect2(Vector2(rx, ry), Vector2(32.0, 44.0))
 		CcDraw.draw_card_back(_enemy_fan_ctrl, card_r, true)
@@ -1152,6 +1295,22 @@ static func _make_hp_glass_overlay() -> Control:
 		gl.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), Color("#09070F"), false, 2.0)
 	)
 	return gl
+
+
+func _make_player_crown_badge() -> Control:
+	var ctrl: Control = Control.new()
+	ctrl.custom_minimum_size = Vector2(36.0, 34.0)
+	ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctrl.draw.connect(func() -> void:
+		var c: Vector2 = ctrl.size * 0.5 + Vector2(0, 2)
+		CcDraw.draw_crown_shield(ctrl, c, 15.5, Color("#0284C7"), Color("#F8FAFC"))
+		var f: Font = ThemeFactory.font_bold()
+		if f != null:
+			var lvl_str: String = str(_p_castle_lvl)
+			ctrl.draw_string_outline(f, Vector2(0.0, c.y + 6.0), lvl_str, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 14, 4, Color("#09070F"))
+			ctrl.draw_string(f, Vector2(0.0, c.y + 6.0), lvl_str, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 14, Color("#FFFFFF"))
+	)
+	return ctrl
 
 
 static func _make_crown_badge(side: int, lvl: int) -> Control:
@@ -1327,7 +1486,9 @@ func _on_state_changed() -> void:
 		_timer_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 		if not _overtime_announced:
 			_overtime_announced = true
-			show_herald_banner("⚡ TĂNG TỐC NĂNG LƯỢNG X2!", "gold")
+			var copy_cfg: Dictionary = _copy_cfg()
+			var ot_banner: String = str(copy_cfg.get("overtimeBanner", "🔥 QUÁ TẢI LÕI AETHER!")).strip_edges()
+			show_herald_banner(ot_banner if ot_banner != "" else "🔥 QUÁ TẢI LÕI AETHER!", "gold")
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("banner_horn", 0.02, -4.0)
 
@@ -1371,7 +1532,9 @@ func _on_state_changed() -> void:
 			_x2_countdown_lbl.text = "MANA X2 sau 0:%02d" % rem_x2
 
 	if _last_pacing_id != "" and _last_pacing_id != "double" and phase_id == "double":
-		show_herald_banner("⚡ MANA X2!", "gold")
+		var copy_cfg_dm: Dictionary = _copy_cfg()
+		var dm_banner: String = str(copy_cfg_dm.get("doubleManaBanner", "⚡ MANA X2!")).strip_edges()
+		show_herald_banner(dm_banner if dm_banner != "" else "⚡ MANA X2!", "gold")
 		if _is_live_combat_for_announce():
 			AudioBus.announce("mana_double")
 	_last_pacing_id = phase_id
@@ -1382,10 +1545,14 @@ func _on_state_changed() -> void:
 			_last_bgm_intensity = bgm_level
 			AudioBus.set_bgm_intensity(bgm_level)
 
-	# Mana Hexagon + 10 Faceted Crystal Gems
+	# Mana Hexagon + Dynamic Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
 	var whole: int = int(floor(cur_mana))
-	var max_m: int = int(round(float(sim.rules.get("maxMana", 10))))
+	var max_mana_f: float = _active_max_mana_f()
+	var max_m: int = int(round(max_mana_f))
+	var target_gem_cnt: int = clampi(max_m, 1, 14)
+	if _mana_gems.size() != target_gem_cnt:
+		_rebuild_mana_gems(max_mana_f)
 	if whole > _last_whole_mana:
 		_last_whole_mana = whole
 		_mana_big_crystal.pivot_offset = _mana_big_crystal.size * 0.5
@@ -1405,10 +1572,20 @@ func _on_state_changed() -> void:
 	if _mana_x2_glow != null:
 		_mana_x2_glow.queue_redraw()
 
-	for i: int in range(_mana_gems.size()):
-		var filled: bool = i < whole
-		var charging: bool = (i == whole and cur_mana - float(whole) > 0.35)
-		_mana_gems[i].set_state(i + 1, filled, not filled and not charging)
+	var gem_total: int = maxi(1, _mana_gems.size())
+	if max_mana_f <= 14.0:
+		for i: int in range(_mana_gems.size()):
+			var filled: bool = i < whole
+			var charging: bool = (i == whole and cur_mana - float(whole) > 0.35)
+			_mana_gems[i].set_state(i + 1, filled, not filled and not charging)
+	else:
+		var scaled_mana: float = clampf(cur_mana / max_mana_f, 0.0, 1.0) * float(gem_total)
+		var scaled_whole: int = int(floor(scaled_mana + 1e-6))
+		for i: int in range(_mana_gems.size()):
+			var filled: bool = i < scaled_whole
+			var charging: bool = (i == scaled_whole and (scaled_mana - float(scaled_whole)) > 0.35)
+			var gem_num: int = int(round(float(i + 1) * max_mana_f / float(gem_total)))
+			_mana_gems[i].set_state(gem_num, filled, not filled and not charging)
 
 	# Hand affordability (grayscale shader when unaffordable; lift only while actively dragged)
 	var cd_map: Dictionary = sim.cooldowns[0]
@@ -1455,8 +1632,9 @@ func _on_state_changed() -> void:
 		for cv: CardView in _hand_cards:
 			if cv.visible:
 				visible_cnt += 1
-		_deck_status_lbl.text = "ĐẦY TAY!" if visible_cnt >= 6 else ("%d%% LÕI" % int(round(r_val)))
-		_deck_status_lbl.add_theme_color_override("font_color", Color("#FCA5A5") if visible_cnt >= 6 else Color("#7DD3FC"))
+		var hand_cap: int = maxi(1, _hand_cards.size())
+		_deck_status_lbl.text = "ĐẦY TAY!" if visible_cnt >= hand_cap else ("%d%% LÕI" % int(round(r_val)))
+		_deck_status_lbl.add_theme_color_override("font_color", Color("#FCA5A5") if visible_cnt >= hand_cap else Color("#7DD3FC"))
 	_pulse_btn.queue_redraw()
 
 	_check_hand_sync()
@@ -1486,6 +1664,11 @@ func _refresh_hand() -> void:
 	if controller == null or controller.sim == null:
 		return
 	var hand: Array = controller.sim.hands[0]
+	var target_slots: int = clampi(maxi(_active_hand_size(), hand.size()), 2, 10)
+	if _hand_cards.size() != target_slots:
+		_rebuild_hand_slots(target_slots)
+	var slot_cnt: int = _hand_cards.size()
+	var card_sz: Vector2 = Vector2(96.0, 122.0) if slot_cnt <= 6 else Vector2(clampf(floor(580.0 / float(slot_cnt)), 66.0, 92.0), 114.0 if slot_cnt <= 8 else 104.0)
 	var sig: String = ""
 	var had_prev_hand: bool = (_hand_signature != "")
 	for i: int in range(_hand_cards.size()):
@@ -1497,7 +1680,7 @@ func _refresh_hand() -> void:
 			_last_slot_uids[i] = cuid
 			_hand_cards[i].visible = true
 			_hand_cards[i].set_battle_hand_mode(true)
-			_hand_cards[i].setup(cid, cuid, false, Vector2(96.0, 122.0), true)
+			_hand_cards[i].setup(cid, cuid, false, card_sz, true)
 			if had_prev_hand and prev_uid != cuid and (QA == null or not QA.active):
 				# Castle Crush card draw quadratic Bezier arc from bottom-right draw pile into slot!
 				var slot_cv: CardView = _hand_cards[i]
@@ -3348,7 +3531,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	spells_grid.add_theme_constant_override("v_separation", 4)
 	scroll_vb.add_child(spells_grid)
 
-	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
+	var spells_map: Dictionary = (_gameplay_cfg().get("spells", {})) as Dictionary
 	for sp_k: Variant in spells_map.keys():
 		var sp_id: String = str(sp_k)
 		var sp_d: Dictionary = GameData.arena_spell(sp_id) if GameData != null else {}
@@ -3514,14 +3697,82 @@ func _apply_safe_area() -> void:
 	_safe_margin.add_theme_constant_override("margin_bottom", pad_b)
 
 
+static func _gameplay_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("gameplay"):
+		var gp_m: Variant = GameData.call("gameplay")
+		if gp_m is Dictionary:
+			return gp_m as Dictionary
+	var gp_v: Variant = GameData.content.get("gameplay", null)
+	return (gp_v as Dictionary) if gp_v is Dictionary else {}
+
+
+static func _rules_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("rules"):
+		var rl_m: Variant = GameData.call("rules")
+		if rl_m is Dictionary:
+			return rl_m as Dictionary
+	var rl_v: Variant = GameData.content.get("rules", null)
+	return (rl_v as Dictionary) if rl_v is Dictionary else {}
+
+
+static func _copy_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var raw_c: Variant = GameData.meta().get("copy", null)
+	return (raw_c as Dictionary) if raw_c is Dictionary else {}
+
+
+static func _resolve_player_name() -> String:
+	var copy_cfg: Dictionary = _copy_cfg()
+	var default_nm: String = str(copy_cfg.get("playerDefaultName", "Chiến Tướng")).strip_edges()
+	if default_nm == "":
+		default_nm = Session.get_default_player_name() if Session != null else "Chiến Tướng"
+	if Session != null:
+		var saved_nm: String = str(Session.save_data.get("playerName", "")).strip_edges()
+		if saved_nm != "" and saved_nm != "Chiến Tướng":
+			return saved_nm
+	return default_nm
+
+
+static func _configured_hand_size() -> int:
+	var gp: Dictionary = _gameplay_cfg()
+	var deck_var: Variant = gp.get("deck", {})
+	var deck_d: Dictionary = (deck_var as Dictionary) if deck_var is Dictionary else {}
+	return clampi(int(deck_d.get("handSize", 6)), 2, 10)
+
+
+func _active_hand_size() -> int:
+	if controller != null and controller.sim != null and not controller.sim.gameplay.is_empty():
+		var deck_var: Variant = controller.sim.gameplay.get("deck", {})
+		var deck_d: Dictionary = (deck_var as Dictionary) if deck_var is Dictionary else {}
+		return clampi(int(deck_d.get("handSize", _configured_hand_size())), 2, 10)
+	return _configured_hand_size()
+
+
+static func _configured_max_mana_f() -> float:
+	return maxf(1.0, float(_rules_cfg().get("maxMana", 10)))
+
+
+func _active_max_mana_f() -> float:
+	if controller != null and controller.sim != null and not controller.sim.rules.is_empty():
+		return maxf(1.0, float(controller.sim.rules.get("maxMana", _rules_cfg().get("maxMana", 10))))
+	return _configured_max_mana_f()
+
+
 static func _comm_config() -> Dictionary:
-	if GameData != null and GameData.content.get("communication", null) is Dictionary:
-		return GameData.content["communication"] as Dictionary
+	if GameData != null:
+		var comm_d: Dictionary = GameData.communication()
+		if not comm_d.is_empty():
+			return comm_d
 	return {
 		"enabled": true,
 		"cooldownSeconds": 2.0,
-		"displaySeconds": 1.8,
-		"maxPerMatch": 12,
+		"displaySeconds": 4.0,
+		"maxPerMatch": 120,
 		"reactions": [],
 	}
 
@@ -3537,7 +3788,7 @@ func _try_send_comm(reaction_id: String) -> bool:
 	var cfg: Dictionary = _comm_config()
 	if not bool(cfg.get("enabled", true)):
 		return false
-	var max_per_match: int = int(cfg.get("maxPerMatch", 12))
+	var max_per_match: int = int(cfg.get("maxPerMatch", 120))
 	if max_per_match > 0 and _comm_sent_count >= max_per_match:
 		show_toast("Đã đạt giới hạn biểu cảm trận này!")
 		return false
@@ -3582,7 +3833,7 @@ static func _core_danger_hp_ratio() -> float:
 static func _double_mana_start_sec() -> float:
 	if GameData == null:
 		return 120.0
-	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var gp: Dictionary = _gameplay_cfg()
 	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
 	var pacing: Dictionary = arena_cfg.get("pacing", {}) as Dictionary
 	var phases_var: Variant = pacing.get("phases", [])

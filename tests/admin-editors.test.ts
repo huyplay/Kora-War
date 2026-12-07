@@ -2,20 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultContent, validateContent } from '../src/data/content';
 import { buildGodotContentPayload } from '../src/data/godot-export';
-import { DAILY_MODIFIER_IDS } from '../src/data/meta';
-import { ENVIRONMENT_PRESETS, JUICE_PRESETS } from '../src/data/presentation';
+import { DAILY_MODIFIER_IDS, ORIGIN_IDS, ROLE_IDS } from '../src/data/meta';
+import { ENVIRONMENT_PRESETS, JUICE_PRESETS, SPELL_VFX_IDS } from '../src/data/presentation';
 import { RULE_MODULES } from '../src/data/rule-modules';
 import { SPELLS } from '../src/data/spells';
 import { abilityEditor } from '../src/admin/ability-editor';
 import { audioEditor } from '../src/admin/audio-editor';
 import { communicationEditor } from '../src/admin/communication-editor';
-import { gameplayEditor } from '../src/admin/gameplay-editor';
+import { deckCardsEditor } from '../src/admin/deck-editor';
+import {
+  computeCumulativeMana,
+  gameplayEditor,
+  renderArenaSpellCalcHtml,
+} from '../src/admin/gameplay-editor';
 import { cameraAndJuiceEditor, mapEnvironmentEditor } from '../src/admin/graphics-editor';
 import { intColorInput, rangeInput, resetButton } from '../src/admin/html';
-import { metaEditor } from '../src/admin/meta-editor';
+import { formatDurationHint, metaEditor } from '../src/admin/meta-editor';
 import {
+  PACING_PRESETS,
   applyEnvironmentPreset,
   applyJuicePreset,
+  applyPacingPreset,
   applySectionReset,
   computeDraftDiff,
   extractImportedContent,
@@ -88,6 +95,47 @@ test('gameplayEditor renders pacing phases, spellStructureMultiplier, arena.spel
   const legacy = defaultContent();
   delete legacy.gameplay!.arena!.pacing;
   assert.ok(gameplayEditor(legacy).includes('data-arena-init-pacing'));
+
+  // v21 Pacing SVG chart, cumulative mana readout & 3 one-click pacing presets
+  assert.ok(html.includes('id="arena-pacing-svg"'));
+  for (const preset of ['castle_crush', 'classic', 'blitz'] as const) {
+    assert.ok(html.includes(`data-pacing-preset="${preset}"`), `missing pacing preset ${preset}`);
+  }
+  assert.equal(computeCumulativeMana(4, PACING_PRESETS.castle_crush, 0), 4);
+  assert.equal(computeCumulativeMana(4, PACING_PRESETS.castle_crush, 60), 46);
+  assert.equal(computeCumulativeMana(4, PACING_PRESETS.castle_crush, 120), 109);
+  assert.equal(computeCumulativeMana(4, PACING_PRESETS.castle_crush, 180), 235);
+  assert.ok(html.includes('Tổng 46.0 mana'));
+  assert.ok(html.includes('Tổng 109.0 mana'));
+  assert.ok(html.includes('Tổng 235.0 mana'));
+
+  // v21 Arena Spell Calculator & color picker buttons + Draft Turn Order Chips
+  for (const id of Object.keys(SPELLS)) {
+    assert.ok(html.includes(`data-spell-calc="${id}"`), `missing spell calculator for ${id}`);
+    assert.ok(html.includes(`data-color-picker-for="gameplay.arena.spells.${id}.color"`));
+    assert.ok(html.includes(`data-color-pick-btn="gameplay.arena.spells.${id}.color"`));
+  }
+  const fireCalc = renderArenaSpellCalcHtml(c, 'fire');
+  assert.ok(fireCalc.includes('1★ (1000 HP)'));
+  assert.ok(fireCalc.includes('2★ (1800 HP)'));
+  assert.ok(fireCalc.includes('3★ (3240 HP)'));
+  assert.ok(fireCalc.includes('210 ST'));
+  assert.ok(fireCalc.includes('73.5 ST'));
+  const healCalc = renderArenaSpellCalcHtml(c, 'heal');
+  assert.ok(healCalc.includes('+360 HP'));
+  assert.ok(healCalc.includes('+600 HP'));
+  assert.ok(healCalc.includes('+1032 HP'));
+  const shieldCalc = renderArenaSpellCalcHtml(c, 'shield');
+  assert.ok(shieldCalc.includes('+310 Khiên'));
+  assert.ok(shieldCalc.includes('+510 Khiên'));
+  assert.ok(shieldCalc.includes('+870 Khiên'));
+
+  assert.ok(html.includes('id="draft-order-chips"'));
+  for (let idx = 0; idx < c.gameplay!.arena!.draft.order.length; idx++) {
+    assert.ok(html.includes(`data-draft-turn-toggle="${idx}"`));
+  }
+  assert.ok(html.includes('Team 0 (Xanh)'));
+  assert.ok(html.includes('Team 1 (Đỏ)'));
 });
 
 test('studio sections and renderStudioPage wire Meta & Chiến dịch cleanly', () => {
@@ -367,6 +415,67 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   ]) {
     assert.ok(html.includes(`data-path="meta.campaign.boss.${k}"`));
   }
+
+  // 10. v21 meta v5: arenaDecks, traits, copy, chapterTitles, campaign summary table, quest icon selects & duration hints
+  assert.ok(html.includes('id="meta-arena-decks"'));
+  assert.ok(html.includes('data-card-list="meta.arenaDecks.defaultPlayerDeck"'));
+  assert.ok(html.includes('data-card-list="meta.arenaDecks.defaultEnemyDeck"'));
+  assert.ok(html.includes('data-reset-section="meta:arenaDecks"'));
+
+  assert.ok(html.includes('id="meta-traits"'));
+  assert.ok(html.includes('data-reset-section="meta:traits"'));
+  for (const oid of ORIGIN_IDS) {
+    for (const k of ['name', 'title', 'summary', 'color']) {
+      assert.ok(html.includes(`data-path="meta.traits.origins.${oid}.${k}"`), `missing origin ${oid}.${k}`);
+    }
+  }
+  for (const rid of ROLE_IDS) {
+    for (const k of ['name', 'title', 'summary', 'color']) {
+      assert.ok(html.includes(`data-path="meta.traits.roles.${rid}.${k}"`), `missing role ${rid}.${k}`);
+    }
+  }
+
+  assert.ok(html.includes('id="meta-copy"'));
+  assert.ok(html.includes('data-reset-section="meta:copy"'));
+  for (const k of [
+    'playerDefaultName',
+    'mulliganTitle',
+    'mulliganBanner',
+    'mulliganHint',
+    'mulliganReadyCta',
+    'doubleManaBanner',
+    'overtimeBanner',
+  ]) {
+    assert.ok(html.includes(`data-path="meta.copy.${k}"`), `missing meta.copy.${k}`);
+  }
+
+  assert.ok(html.includes('data-path="meta.campaign.chapterTitles.0"'));
+  assert.ok(html.includes('data-path="meta.campaign.chapterTitles.1"'));
+  assert.ok(html.includes('id="campaign-power-summary"'));
+  assert.ok(html.includes('Ải 1 ·'));
+  assert.ok(html.includes('Ải 10 ·'));
+
+  assert.ok(html.includes('<select data-path="meta.quests.0.iconGroup">'));
+  assert.ok(html.includes('<select data-path="meta.quests.0.iconKey">'));
+  assert.equal(formatDurationHint(7200), '2h 00p');
+  assert.equal(formatDurationHint(14400), '4h 00p');
+  assert.equal(formatDurationHint(600), '10p');
+  assert.ok(html.includes('data-duration-for="meta.chests.resetUnlockSeconds.0"'));
+  assert.ok(html.includes('≈ 2h 00p'));
+  assert.ok(html.includes('data-duration-for="meta.clan.requestCooldownSec"'));
+  assert.ok(html.includes('≈ 4h 00p'));
+
+  for (const sub of ['starter', 'forge', 'news', 'presets', 'quests', 'arenaDecks', 'traits', 'copy']) {
+    assert.ok(html.includes(`data-reset-section="meta:${sub}"`), `missing granular reset button meta:${sub}`);
+  }
+
+  // Non-standard quest iconGroup/iconKey preserved as custom fallback option
+  const customIconCfg = defaultContent();
+  customIconCfg.meta!.quests[0].iconGroup = 'legacy_grp';
+  customIconCfg.meta!.quests[0].iconKey = 'legacy_key';
+  const customQuestHtml = metaEditor(customIconCfg);
+  assert.ok(customQuestHtml.includes('<option value="legacy_grp" selected>'));
+  assert.ok(customQuestHtml.includes('<option value="legacy_key" selected>'));
 });
 
 test('studio-tools computes structural diffs, renders toolbar/drawer safely, and imports both ContentConfig and Godot JSON', () => {
@@ -493,6 +602,36 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
     assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
   }
+
+  // v21 presentation v4: #graphics-spell-vfx (all 8 spells × 8 fields) & #graphics-combat-ui (all 11 fields)
+  assert.ok(cjHtml.includes('id="graphics-spell-vfx"'));
+  assert.ok(cjHtml.includes('data-reset-section="vfx:spells"'));
+  for (const id of SPELL_VFX_IDS) {
+    assert.ok(cjHtml.includes(`data-bool="presentation.spellVfx.${id}.launchArc"`), `missing spellVfx ${id}.launchArc`);
+    for (const k of ['arcApex', 'scale', 'trauma', 'hitStopSec', 'cameraPunch', 'sfxDb', 'duckDb']) {
+      assert.ok(cjHtml.includes(`data-path="presentation.spellVfx.${id}.${k}"`), `missing spellVfx ${id}.${k}`);
+      assert.ok(cjHtml.includes(`data-range-for="presentation.spellVfx.${id}.${k}"`), `missing spellVfx slider ${id}.${k}`);
+    }
+  }
+
+  assert.ok(cjHtml.includes('id="graphics-combat-ui"'));
+  assert.ok(cjHtml.includes('data-reset-section="vfx:combatUi"'));
+  for (const colorKey of [
+    'allyHpColor',
+    'enemyHpColor',
+    'shieldBarColor',
+    'deployValidColor',
+    'deployInvalidColor',
+    'laneHighlightColor',
+  ]) {
+    assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${colorKey}"`), `missing combatUi.${colorKey}`);
+  }
+  for (const rangeKey of ['hpTickStep', 'heroCalloutMax', 'heroCalloutCooldownSec']) {
+    assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${rangeKey}"`), `missing combatUi.${rangeKey}`);
+    assert.ok(cjHtml.includes(`data-range-for="presentation.combatUi.${rangeKey}"`), `missing combatUi slider ${rangeKey}`);
+  }
+  assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showSkillBars"'));
+  assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showStatusIcons"'));
 });
 
 test('audio, communication, hero, ability, map, vfx, and economy editors expose v19 controls and conditional fields', () => {
@@ -529,15 +668,21 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
     assert.ok(audioHtml.includes(`data-range-for="audio.${k}"`), `missing audio slider ${k}`);
   }
 
-  // Communication formation sliders + reset
+  // Communication formation sliders + reset + v21 reaction add/remove/kind
   const commHtml = communicationEditor(c);
   assert.ok(commHtml.includes('data-reset-section="communication"'));
+  assert.ok(commHtml.includes('data-comm-add'));
+  assert.ok(commHtml.includes('data-comm-remove="0"'));
+  assert.ok(commHtml.includes('data-path="communication.reactions.0.kind"'));
   for (const k of ['radius', 'laneRows', 'spacing', 'smoothing', 'modelScale']) {
     assert.ok(commHtml.includes(`data-range-for="presentation.formation.${k}"`));
   }
 
-  // Heroes tab: filter, origin pills, unlocked identity fields, DPS badge, card preview & bulk table
+  // Heroes tab: filter, origin pills, unlocked identity fields, DPS badge, card preview, 1★/2★/3★ strip, 5×5 matrix & bulk table
+  c.meta!.traits.origins.dawn.name = 'Thánh Quang V21';
   const heroesHtml = renderStudioPage(state, 'heroes', 'solan', '');
+  assert.ok(heroesHtml.includes('Thánh Quang V21'));
+  c.meta!.traits.origins.dawn.name = 'Bình Minh';
   assert.ok(heroesHtml.includes('id="hero-filter"'));
   assert.ok(heroesHtml.includes('data-hero-origin="dawn"'));
   assert.ok(heroesHtml.includes('data-reset-section="heroes:solan"'));
@@ -550,8 +695,37 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
   assert.ok(heroesHtml.includes('data-path="heroes.0.weapon"'));
   assert.ok(heroesHtml.includes('id="hero-dps-badge"'));
   assert.ok(heroesHtml.includes('id="hero-card-preview"'));
+  assert.ok(heroesHtml.includes('id="hero-star-strip"'));
+  assert.ok(heroesHtml.includes('data-star-tier="1"'));
+  assert.ok(heroesHtml.includes('data-star-tier="2"'));
+  assert.ok(heroesHtml.includes('data-star-tier="3"'));
+  assert.ok(heroesHtml.includes('id="hero-synergy-matrix"'));
+  for (const oid of ORIGIN_IDS) {
+    for (const rid of ROLE_IDS) {
+      assert.ok(heroesHtml.includes(`data-matrix-cell="${oid}-${rid}"`), `missing matrix cell ${oid}-${rid}`);
+    }
+  }
   assert.ok(heroesHtml.includes('id="hero-bulk-table"'));
   assert.ok(heroesHtml.includes('data-path="heroes.19.hp"'));
+
+  // Deck editor grouped Card ×N stack pills, live synergy badges & collapsed quick ID details
+  const deckHtml = deckCardsEditor(
+    'meta.deckPresets.0.cards',
+    'Bộ bài thử nghiệm',
+    c.meta!.deckPresets[0].cards,
+    c,
+    true,
+  );
+  assert.ok(deckHtml.includes('class="muted-details"'));
+  assert.ok(deckHtml.includes('<summary>Nhập/xuất danh sách ID nhanh</summary>'));
+  assert.ok(deckHtml.includes('data-card-list="meta.deckPresets.0.cards"'));
+  assert.ok(deckHtml.includes('data-card-pick="meta.deckPresets.0.cards"'));
+  assert.ok(deckHtml.includes('data-card-add="meta.deckPresets.0.cards"'));
+  assert.ok(deckHtml.includes('data-card-remove="meta.deckPresets.0.cards"'));
+  assert.ok(deckHtml.includes('data-deck-status="meta.deckPresets.0.cards"'));
+  assert.ok(deckHtml.includes('×3'));
+  assert.ok(deckHtml.includes('☀ Bình Minh 4'));
+  assert.ok(deckHtml.includes('⚔ Tiên Phong 2'));
 
   // Map, VFX (4-swatch), Economy tabs
   const mapHtml = renderStudioPage(state, 'map', 'solan', '');
@@ -569,8 +743,10 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
   const econHtml = renderStudioPage(state, 'economy', 'solan', '');
   assert.ok(econHtml.includes('data-reset-section="economy"'));
   assert.ok(econHtml.includes('id="sync-items-deals"'));
+  assert.ok(econHtml.includes('Gói Vật Phẩm'));
+  assert.ok(econHtml.includes('Daily Deals'));
 
-  // Ability conditional fields, templates & reorder/duplicate buttons
+  // Ability conditional fields, templates (including v21 aoe_slow) & reorder/duplicate buttons
   const dmgConfig = structuredClone(c);
   dmgConfig.abilities.solan.trigger = 'enemy';
   dmgConfig.abilities.solan.effects = [{ kind: 'damage', amount: 85, targets: { group: 'nearEnemies' } }];
@@ -578,6 +754,7 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
   assert.ok(dmgHtml.includes('data-effect-template="single_damage"'));
   assert.ok(dmgHtml.includes('data-effect-template="aoe_damage"'));
   assert.ok(dmgHtml.includes('data-effect-template="aoe_stun"'));
+  assert.ok(dmgHtml.includes('data-effect-template="aoe_slow"'));
   assert.ok(dmgHtml.includes('data-effect-template="ally_heal"'));
   assert.ok(dmgHtml.includes('data-effect-template="ally_shield"'));
   assert.ok(dmgHtml.includes('data-move-effect-up="0"'));
@@ -614,6 +791,13 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.presentation!.juice.hitStopScale, JUICE_PRESETS.esports_light.juice.hitStopScale);
   assert.doesNotThrow(() => validateContent(c));
 
+  delete c.gameplay!.arena!.pacing;
+  for (const pacingId of ['blitz', 'classic', 'castle_crush'] as const) {
+    assert.equal(applyPacingPreset(c, pacingId), true);
+    assert.deepEqual(c.gameplay!.arena!.pacing!.phases, PACING_PRESETS[pacingId]);
+    assert.doesNotThrow(() => validateContent(c));
+  }
+
   c.items[0].price = 444;
   c.items[0].copies = 4;
   assert.equal(syncItemsToDailyDeals(c), 3);
@@ -625,28 +809,49 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   c.abilities.solan.effects[0].amount = 999;
   c.map.name = 'Custom';
   c.vfx.intensity = 2.5;
+  c.presentation!.spellVfx.fire.trauma = 0.99;
+  c.presentation!.combatUi.hpTickStep = 750;
   c.audio!.master = 0.1;
   c.communication!.cooldownSeconds = 9;
   c.gameplay!.startingMana = 7;
+  c.meta!.starterProfile.gold = 12345;
   c.meta!.vault.title = 'Edited';
+  c.meta!.forge.maxLevel = 35;
+  c.meta!.news[0].title = 'Edited News';
+  c.meta!.deckPresets[0].name = 'Edited Preset';
+  c.meta!.arenaDecks.defaultPlayerDeck = [...c.meta!.deckPresets[1].cards];
+  c.meta!.traits.origins.dawn.name = 'Edited Dawn';
+  c.meta!.copy.mulliganTitle = 'Edited Mulligan';
+  c.meta!.quests[0].title = 'Edited Quest';
+  c.meta!.campaign.chapterTitles[0] = 'Edited Chapter 1';
   c.economy.winGold = 999;
 
   for (const key of [
     'heroes:solan',
     'map',
+    'vfx:spells',
+    'vfx:combatUi',
     'vfx',
     'audio',
     'communication',
     'gameplay',
-    'meta',
+    'meta:starter',
     'meta:chests',
     'meta:vault',
     'meta:clan',
     'meta:events',
+    'meta:news',
+    'meta:forge',
+    'meta:presets',
+    'meta:arenaDecks',
+    'meta:traits',
+    'meta:copy',
+    'meta:quests',
     'meta:ranks',
     'meta:campaign',
     'meta:boss',
     'meta:tutorial',
+    'meta',
     'economy',
   ]) {
     assert.equal(applySectionReset(c, key), true, `reset failed for ${key}`);
@@ -657,10 +862,16 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.abilities.solan.effects[0].amount, def.abilities.solan.effects[0].amount);
   assert.equal(c.map.name, def.map.name);
   assert.equal(c.vfx.intensity, def.vfx.intensity);
+  assert.equal(c.presentation!.spellVfx.fire.trauma, def.presentation!.spellVfx.fire.trauma);
+  assert.equal(c.presentation!.combatUi.hpTickStep, def.presentation!.combatUi.hpTickStep);
   assert.equal(c.audio!.master, def.audio!.master);
   assert.equal(c.communication!.cooldownSeconds, def.communication!.cooldownSeconds);
   assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);
+  assert.equal(c.meta!.starterProfile.gold, def.meta!.starterProfile.gold);
   assert.equal(c.meta!.vault.title, def.meta!.vault.title);
+  assert.equal(c.meta!.traits.origins.dawn.name, def.meta!.traits.origins.dawn.name);
+  assert.equal(c.meta!.copy.mulliganTitle, def.meta!.copy.mulliganTitle);
+  assert.equal(c.meta!.campaign.chapterTitles[0], def.meta!.campaign.chapterTitles[0]);
   assert.equal(c.economy.winGold, def.economy.winGold);
 
   // Verify granular meta:boss reset preserves campaign stages

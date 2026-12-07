@@ -1,29 +1,43 @@
 import { validateContent } from '../data/content';
 import { DEFAULT_ENGAGE, type AbilityEffect } from '../data/abilities';
-import { defaultArena } from '../data/gameplay';
+import { communicationOf } from '../data/communication';
+import { defaultArena, gameplayOf } from '../data/gameplay';
 import { buildGodotContentPayload } from '../data/godot-export';
 import { upgradeAudio } from '../data/media';
-import { defaultMeta } from '../data/meta';
+import { metaOf } from '../data/meta';
 import {
   presentationOf,
   type EnvironmentPresetId,
   type JuicePresetId,
 } from '../data/presentation';
-import type { SpellId } from '../data/spells';
+import { SPELLS, type SpellId } from '../data/spells';
 import { ORIGINS, ROLES } from '../data/traits';
 import { api } from '../services/api';
-import { formatDeckBadgeText, summarizeDeck } from './deck-editor';
+import {
+  formatDeckBadgeText,
+  renderDeckStacksHtml,
+  renderDeckSynergiesHtml,
+  summarizeDeck,
+} from './deck-editor';
+import {
+  renderArenaSpellCalcHtml,
+  renderDraftOrderChipsHtml,
+  renderPacingChartHtml,
+} from './gameplay-editor';
 import { esc } from './html';
+import { formatDurationHint, QUEST_ICON_KEYS_BY_GROUP } from './meta-editor';
 import { AssetPreview } from './preview';
 import {
   applyEnvironmentPreset,
   applyJuicePreset,
+  applyPacingPreset,
   applySectionReset,
   computeDraftDiff,
   extractImportedContent,
   renderDiffDrawer,
   renderStudioToolbar,
   syncItemsToDailyDeals,
+  type PacingPresetId,
 } from './studio-tools';
 import './studio.css';
 import { type State, sections } from './types';
@@ -67,6 +81,7 @@ function render() {
           if (path.startsWith('models.') && state.draft.models[hero])
             void task(() => preview!.show(structuredClone(state.draft.models[hero])));
           if (handleAbilityStructureChange(path)) return;
+          if (handleDynamicSelectChange(path)) return;
         } catch (e) {
           notice(e);
         }
@@ -195,10 +210,22 @@ function getPath(path: string): unknown {
     );
 }
 function setPath(path: string, value: unknown) {
-  if (path.startsWith('presentation.') && !state.draft.presentation?.environment) {
+  if (
+    path.startsWith('presentation.') &&
+    (!state.draft.presentation?.environment ||
+      !state.draft.presentation?.spellVfx ||
+      !state.draft.presentation?.combatUi)
+  ) {
     state.draft.presentation = presentationOf(state.draft);
   } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {
     state.draft.audio = upgradeAudio(state.draft.audio);
+  } else if (
+    path.startsWith('meta.') &&
+    (!state.draft.meta?.traits || !state.draft.meta?.arenaDecks || !state.draft.meta?.copy)
+  ) {
+    state.draft.meta = metaOf(state.draft);
+  } else if (path.startsWith('communication.') && !state.draft.communication) {
+    state.draft.communication = structuredClone(communicationOf(state.draft));
   }
   const keys = path.split('.');
   const remove = value === '' || value === undefined;
@@ -227,9 +254,17 @@ function syncSiblingFields(source: HTMLInputElement | HTMLSelectElement | HTMLTe
   });
 }
 function syncLivePreviews(path: string) {
+  const durHint = document.querySelector<HTMLElement>(`[data-duration-for="${path}"]`);
+  if (durHint) {
+    const numVal = Number(getPath(path));
+    durHint.textContent = `≈ ${formatDurationHint(Number.isFinite(numVal) ? numVal : 0)}`;
+  }
   if (path.startsWith('heroes.')) {
     const h = state.draft.heroes.find((item) => item.id === hero);
     if (h) {
+      const mTraits = metaOf(state.draft).traits;
+      const oName = mTraits.origins[h.origin]?.name || (ORIGINS as Record<string, { name: string }>)[h.origin]?.name || h.origin;
+      const rName = mTraits.roles[h.role]?.name || (ROLES as Record<string, { name: string }>)[h.role]?.name || h.role;
       const dpsEl = document.querySelector<HTMLElement>('#hero-dps-badge');
       if (dpsEl) dpsEl.textContent = `DPS đòn đánh: ${(h.attack / Math.max(0.1, h.interval)).toFixed(1)}/s`;
       const cardEl = document.querySelector<HTMLElement>('#hero-card-preview');
@@ -245,16 +280,49 @@ function syncLivePreviews(path: string) {
         setCard('title', h.title);
         setCard('hp', `♥ ${h.hp}`);
         setCard('attack', `⚔ ${h.attack}`);
-        const oName = (ORIGINS as Record<string, { name: string }>)[h.origin]?.name ?? h.origin;
-        const rName = (ROLES as Record<string, { name: string }>)[h.role]?.name ?? h.role;
         setCard('traits', `${oName} · ${rName}`);
+      }
+      const starStrip = document.querySelector<HTMLElement>('#hero-star-strip');
+      if (starStrip) {
+        const stars = gameplayOf(state.draft).arena?.stars ?? defaultArena().stars;
+        for (let si = 0; si < 3; si++) {
+          const star = si + 1;
+          const hpNode = starStrip.querySelector<HTMLElement>(`[data-star-hp="${star}"]`);
+          const atkNode = starStrip.querySelector<HTMLElement>(`[data-star-atk="${star}"]`);
+          if (hpNode) hpNode.textContent = `♥ ${Math.round(h.hp * (stars.health[si] ?? 1))}`;
+          if (atkNode) atkNode.textContent = `⚔ ${Math.round(h.attack * (stars.attack[si] ?? 1))}`;
+        }
       }
       const eyebrow = document.querySelector<HTMLElement>('#hero-trait-eyebrow');
       if (eyebrow) {
-        const oName = (ORIGINS as Record<string, { name: string }>)[h.origin]?.name ?? h.origin;
-        const rName = (ROLES as Record<string, { name: string }>)[h.role]?.name ?? h.role;
         const wLabels: Record<string, string> = { sword: 'Kiếm', staff: 'Quyền trượng', bow: 'Cung', hammer: 'Búa chiến', daggers: 'Song đao' };
         eyebrow.textContent = `${oName} / ${rName} · ${wLabels[h.weapon] ?? h.weapon}`;
+      }
+    }
+  }
+  if (
+    path === 'gameplay.startingMana' ||
+    path === 'rules.manaPerSecond' ||
+    path.startsWith('gameplay.arena.pacing.')
+  ) {
+    const chartWrap = document.querySelector<HTMLElement>('#arena-pacing-chart-wrap');
+    if (chartWrap) chartWrap.innerHTML = renderPacingChartHtml(state.draft);
+  }
+  if (
+    path === 'gameplay.arena.spellStructureMultiplier' ||
+    path.startsWith('gameplay.arena.spells.') ||
+    path.startsWith('gameplay.spells.')
+  ) {
+    for (const id of Object.keys(SPELLS) as SpellId[]) {
+      const calcEl = document.querySelector<HTMLElement>(`[data-spell-calc="${id}"]`);
+      if (calcEl) calcEl.outerHTML = renderArenaSpellCalcHtml(state.draft, id);
+    }
+    const colorMatch = path.match(/^gameplay\.arena\.spells\.([^.]+)\.color$/);
+    if (colorMatch) {
+      const picker = document.querySelector<HTMLInputElement>(`[data-color-picker-for="${path}"]`);
+      const val = getPath(path);
+      if (picker && typeof val === 'string' && /^#[a-f\d]{6}$/i.test(val)) {
+        picker.value = val;
       }
     }
   }
@@ -297,6 +365,33 @@ function maybeMarkEnvCustom(path: string) {
     if (badge) badge.textContent = 'custom';
     document.querySelectorAll<HTMLButtonElement>('[data-env-preset]').forEach((b) => b.classList.remove('active'));
   }
+}
+function handleDynamicSelectChange(path: string): boolean {
+  const questGroupMatch = path.match(/^meta\.quests\.(\d+)\.iconGroup$/);
+  if (questGroupMatch) {
+    const q = metaOf(state.draft).quests[Number(questGroupMatch[1])];
+    if (q) {
+      state.draft.meta = metaOf(state.draft);
+      const targetQuest = state.draft.meta.quests[Number(questGroupMatch[1])];
+      const groupKeys = QUEST_ICON_KEYS_BY_GROUP[targetQuest.iconGroup];
+      if (groupKeys && !Object.hasOwn(groupKeys, targetQuest.iconKey)) {
+        targetQuest.iconKey = Object.keys(groupKeys)[0];
+      }
+    }
+    render();
+    return true;
+  }
+  const commKindMatch = path.match(/^communication\.reactions\.(\d+)\.kind$/);
+  if (commKindMatch) {
+    const comm = (state.draft.communication ??= structuredClone(communicationOf(state.draft)));
+    const reaction = comm.reactions[Number(commKindMatch[1])];
+    if (reaction && reaction.kind === 'emoji' && reaction.text.length > 16) {
+      reaction.text = reaction.text.slice(0, 16).trim() || '✨';
+    }
+    render();
+    return true;
+  }
+  return false;
 }
 function handleAbilityStructureChange(path: string): boolean {
   if (path === `abilities.${hero}.trigger`) {
@@ -610,6 +705,76 @@ function wire() {
       notice(`Đã áp dụng preset Camera & Juice "${button.dataset.juicePreset}".`);
     };
   });
+  document.querySelectorAll<HTMLButtonElement>('[data-pacing-preset]').forEach((button) => {
+    button.onclick = () => {
+      if (applyPacingPreset(state.draft, button.dataset.pacingPreset as PacingPresetId)) {
+        dirty = true;
+        render();
+        notice(`Đã áp dụng preset nhịp độ Arena "${button.dataset.pacingPreset}".`);
+      }
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-color-pick-btn]').forEach((button) => {
+    button.onclick = () => {
+      const targetPath = button.dataset.colorPickBtn!;
+      const picker = document.querySelector<HTMLInputElement>(`[data-color-picker-for="${targetPath}"]`);
+      picker?.click();
+    };
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-color-picker-for]').forEach((picker) => {
+    const applyPickedColor = () => {
+      const targetPath = picker.dataset.colorPickerFor!;
+      const textInput = document.querySelector<HTMLInputElement>(`[data-path="${targetPath}"]`);
+      if (textInput) textInput.value = picker.value;
+      setPath(targetPath, picker.value);
+      markDirty();
+    };
+    picker.oninput = applyPickedColor;
+    picker.onchange = applyPickedColor;
+  });
+  const bindDraftTurnChips = () => {
+    document.querySelectorAll<HTMLButtonElement>('[data-draft-turn-toggle]').forEach((button) => {
+      button.onclick = () => {
+        const idx = Number(button.dataset.draftTurnToggle);
+        const order = state.draft.gameplay?.arena?.draft.order;
+        if (!Array.isArray(order) || idx < 0 || idx >= order.length) return;
+        order[idx] = order[idx] === 0 ? 1 : 0;
+        dirty = true;
+        render();
+      };
+    });
+  };
+  bindDraftTurnChips();
+  const commAdd = document.querySelector<HTMLButtonElement>('[data-comm-add]');
+  if (commAdd)
+    commAdd.onclick = () => {
+      const comm = (state.draft.communication ??= structuredClone(communicationOf(state.draft)));
+      if (comm.reactions.length >= 24) return;
+      let seq = comm.reactions.length + 1;
+      let id = `custom-${seq}`;
+      while (comm.reactions.some((r) => r.id === id)) {
+        seq++;
+        id = `custom-${seq}`;
+      }
+      comm.reactions.push({
+        id,
+        kind: 'phrase',
+        text: 'Chiến thôi!',
+        label: 'Chiến thôi!',
+        enabled: true,
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-comm-remove]').forEach((button) => {
+    button.onclick = () => {
+      const comm = (state.draft.communication ??= structuredClone(communicationOf(state.draft)));
+      if (comm.reactions.length <= 1) return;
+      comm.reactions.splice(Number(button.dataset.commRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
   const syncItemsBtn = document.querySelector<HTMLButtonElement>('#sync-items-deals');
   if (syncItemsBtn)
     syncItemsBtn.onclick = () => {
@@ -620,7 +785,7 @@ function wire() {
     };
   const applyHeroFilters = () => {
     const q = heroFilterText.trim().toLowerCase();
-    document.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((b) => {
+    document.querySelectorAll<HTMLButtonElement>('.character-list [data-hero]').forEach((b) => {
       const nameOk = !q || (b.dataset.heroName || '').includes(q) || b.dataset.hero!.includes(q);
       const originOk = heroOriginFilter === 'all' || b.dataset.origin === heroOriginFilter;
       b.hidden = !(nameOk && originOk);
@@ -654,14 +819,20 @@ function wire() {
     };
   document.querySelectorAll<HTMLTextAreaElement>('[data-card-list]').forEach((el) => {
     const sync = () => {
+      const path = el.dataset.cardList!;
       const cards = el.value.split(/[\s,]+/).filter(Boolean);
-      setPath(el.dataset.cardList!, cards);
-      const statusEl = document.querySelector<HTMLElement>(`[data-deck-status="${el.dataset.cardList}"]`);
+      setPath(path, cards);
+      const statusEl = document.querySelector<HTMLElement>(`[data-deck-status="${path}"]`);
+      const arenaMode = statusEl ? statusEl.dataset.deckArena === '1' : true;
       if (statusEl) {
-        const summary = summarizeDeck(cards, state.draft, statusEl.dataset.deckArena === '1');
+        const summary = summarizeDeck(cards, state.draft, arenaMode);
         statusEl.textContent = formatDeckBadgeText(summary);
         statusEl.className = `deck-badge ${summary.error ? 'invalid' : 'valid'}`;
       }
+      const stacksEl = document.querySelector<HTMLElement>(`[data-deck-stacks="${path}"]`);
+      if (stacksEl) stacksEl.innerHTML = renderDeckStacksHtml(cards, state.draft);
+      const synEl = document.querySelector<HTMLElement>(`[data-deck-synergies="${path}"]`);
+      if (synEl) synEl.innerHTML = renderDeckSynergiesHtml(cards, state.draft, arenaMode);
       markDirty();
     };
     el.onchange = sync;
@@ -669,13 +840,18 @@ function wire() {
   });
   document.querySelectorAll<HTMLInputElement>('[data-num-list]').forEach((el) => {
     const sync = () => {
-      setPath(
-        el.dataset.numList!,
-        el.value
-          .split(/[\s,]+/)
-          .filter(Boolean)
-          .map((v) => Number(v)),
-      );
+      const nums = el.value
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map((v) => Number(v));
+      setPath(el.dataset.numList!, nums);
+      if (el.dataset.numList === 'gameplay.arena.draft.order') {
+        const chipsWrap = document.querySelector<HTMLElement>('#draft-order-chips');
+        if (chipsWrap && nums.every((n) => n === 0 || n === 1)) {
+          chipsWrap.innerHTML = renderDraftOrderChipsHtml(nums);
+          bindDraftTurnChips();
+        }
+      }
       markDirty();
     };
     el.onchange = sync;
@@ -760,7 +936,7 @@ function wire() {
       render();
     };
   });
-  const ensureMeta = () => (state.draft.meta ??= defaultMeta());
+  const ensureMeta = () => (state.draft.meta = metaOf(state.draft));
   const botAdd = document.querySelector<HTMLButtonElement>('[data-meta-bot-add]');
   if (botAdd)
     botAdd.onclick = () => {
@@ -905,7 +1081,7 @@ function wire() {
     presetAdd.onclick = () => {
       const presets = ensureMeta().deckPresets;
       if (presets.length >= 10) return;
-      const base = presets[0]?.cards ?? defaultMeta().deckPresets[0].cards;
+      const base = presets[0]?.cards ?? ensureMeta().arenaDecks.defaultPlayerDeck;
       presets.push({
         id: `preset_${Date.now()}`,
         name: `Bộ bài mới ${presets.length + 1}`,
@@ -1106,6 +1282,7 @@ function wire() {
     single_damage: { kind: 'damage', amount: 100, targets: { group: 'nearEnemies', limit: 1 } },
     aoe_damage: { kind: 'damage', amount: 75, targets: { group: 'areaEnemies', radius: 3 } },
     aoe_stun: { kind: 'stun', amount: 0, duration: 1.2, targets: { group: 'areaEnemies', radius: 2.5 } },
+    aoe_slow: { kind: 'slow', amount: 0.6, duration: 2.0, targets: { group: 'areaEnemies', radius: 3 } },
     ally_heal: {
       kind: 'heal',
       amount: 80,

@@ -111,12 +111,24 @@ func show_for(card_id: String, _anchor_rect: Rect2 = Rect2()) -> void:
 		var hp_nxt: int = maxi(hp_cur + 1, int(round(hp_base * next_mult)))
 		var atk_cur: int = int(round(atk_base * lv_mult))
 		var atk_nxt: int = maxi(atk_cur + 1, int(round(atk_base * next_mult)))
+		var gp_cfg: Dictionary = (GameData.call("gameplay") as Dictionary) if (GameData != null and GameData.has_method("gameplay")) else ((GameData.content.get("gameplay", {}) as Dictionary) if GameData != null else {})
+		var stars_cfg: Dictionary = (gp_cfg.get("arena", {}) as Dictionary).get("stars", {}) as Dictionary
+		var hp_stars: Array = stars_cfg.get("health", [1.0, 1.8, 3.24]) as Array
+		var atk_stars: Array = stars_cfg.get("attack", [1.0, 1.8, 3.24]) as Array
+		var hp_m2: float = float(hp_stars[1]) if hp_stars.size() > 1 else 1.8
+		var hp_m3: float = float(hp_stars[2]) if hp_stars.size() > 2 else 3.24
+		var atk_m2: float = float(atk_stars[1]) if atk_stars.size() > 1 else 1.8
+		var atk_m3: float = float(atk_stars[2]) if atk_stars.size() > 2 else 3.24
+		var hp_2s: int = int(round(float(hp_cur) * hp_m2))
+		var hp_3s: int = int(round(float(hp_cur) * hp_m3))
+		var atk_2s: int = int(round(float(atk_cur) * atk_m2))
+		var atk_3s: int = int(round(float(atk_cur) * atk_m3))
 		stat_rows = [
 			{ "group": "stat", "icon": "sword", "label": "Sát thương đòn đánh", "value": "%d  (Rèn → %d  ▲+%d)" % [atk_cur, atk_nxt, atk_nxt - atk_cur], "highlight": true },
 			{ "group": "stat", "icon": "heart", "label": "Sinh lực tối đa", "value": "%d  (Rèn → %d  ▲+%d)" % [hp_cur, hp_nxt, hp_nxt - hp_cur], "highlight": true },
 			{ "group": "role", "icon": role_badge_key, "label": "Vai trò & Tầm đánh", "value": "%s (%s)" % [CcIcons.role_combat_title_vi(role_badge_key).split(" · ")[0], ("Cận chiến" if float(h.get("range", 1.2)) <= 2.0 else ("%sm" % str(h.get("range", 4.0))))] },
 			{ "group": "stat", "icon": "boot", "label": "Tốc độ & Hồi kỹ năng", "value": "%s m/s · Kỹ năng %ss" % [str(h.get("speed", 2.0)), sk_cd] },
-			{ "group": "stat", "icon": "star", "label": "Hợp thể 2★ / 3★", "value": "%d / %d Máu" % [int(round(float(hp_cur) * 1.8)), int(round(float(hp_cur) * 3.24))] },
+			{ "group": "stat", "icon": "star", "label": "Hợp thể 2★ / 3★", "value": "%d/%d Máu · %d/%d Công" % [hp_2s, hp_3s, atk_2s, atk_3s] },
 			{ "group": "origin", "icon": origin_badge_key, "label": "Tộc & Hệ Cộng Hưởng", "value": "%s · %s" % [str(org_meta.get("name", origin_badge_key)), str(role_meta.get("name", role_badge_key))] },
 		]
 

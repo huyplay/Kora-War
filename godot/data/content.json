@@ -775,64 +775,110 @@
       ]
     }
   },
+  "models": {},
   "traits": {
     "origins": {
       "dawn": {
-        "name": "Bình Minh",
+        "id": "dawn",
         "icon": "☀",
-        "color": "#efc776",
-        "effect": "Mốc 2/4/6: toàn đội nhận 40/90/160 lá chắn xuất trận (cổ điển: 55)."
+        "name": "Bình Minh",
+        "title": "Bình Minh · Thánh Quang",
+        "summary": "Mốc 2/4/6: toàn đội nhận 40/90/160 lá chắn xuất trận (cổ điển: 55).",
+        "effect": "Mốc 2/4/6: toàn đội nhận 40/90/160 lá chắn xuất trận (cổ điển: 55).",
+        "color": 15714166,
+        "colorHex": "#EFC776"
       },
       "grove": {
-        "name": "Lâm Linh",
+        "id": "grove",
         "icon": "❧",
-        "color": "#7be6b0",
-        "effect": "Mốc 2/4/6: toàn đội hồi 3/7/12 HP/giây (cổ điển: 4)."
+        "name": "Lâm Linh",
+        "title": "Lâm Linh · Cổ Thụ",
+        "summary": "Mốc 2/4/6: toàn đội hồi 3/7/12 HP/giây (cổ điển: 4).",
+        "effect": "Mốc 2/4/6: toàn đội hồi 3/7/12 HP/giây (cổ điển: 4).",
+        "color": 8119984,
+        "colorHex": "#7BE6B0"
       },
       "void": {
-        "name": "Hư Không",
+        "id": "void",
         "icon": "◈",
-        "color": "#bf99f4",
-        "effect": "Mốc 2/4/6: toàn đội tăng 10%/22%/40% sát thương (cổ điển: 15%)."
+        "name": "Hư Không",
+        "title": "Hư Không · Tinh Vân",
+        "summary": "Mốc 2/4/6: toàn đội tăng 10%/22%/40% sát thương (cổ điển: 15%).",
+        "effect": "Mốc 2/4/6: toàn đội tăng 10%/22%/40% sát thương (cổ điển: 15%).",
+        "color": 12556788,
+        "colorHex": "#BF99F4"
       },
       "frost": {
-        "name": "Băng Thệ",
+        "id": "frost",
         "icon": "❄",
-        "color": "#8fd9ed",
-        "effect": "Mốc 2/4/6: đòn đánh làm chậm 15%/25%/40% (cổ điển: 20%)."
+        "name": "Băng Thệ",
+        "title": "Băng Thệ · Sương Giá",
+        "summary": "Mốc 2/4/6: đòn đánh làm chậm 15%/25%/40% (cổ điển: 20%).",
+        "effect": "Mốc 2/4/6: đòn đánh làm chậm 15%/25%/40% (cổ điển: 20%).",
+        "color": 9427437,
+        "colorHex": "#8FD9ED"
       },
       "storm": {
-        "name": "Lôi Đình",
+        "id": "storm",
         "icon": "ϟ",
-        "color": "#e6d47a",
-        "effect": "Mốc 2/4/6: hồi mana nhanh hơn 12%/25%/40% (cổ điển: 20%)."
+        "name": "Lôi Đình",
+        "title": "Lôi Đình · Cuồng Phong",
+        "summary": "Mốc 2/4/6: hồi mana nhanh hơn 12%/25%/40% (cổ điển: 20%).",
+        "effect": "Mốc 2/4/6: hồi mana nhanh hơn 12%/25%/40% (cổ điển: 20%).",
+        "color": 15127674,
+        "colorHex": "#E6D47A"
       }
     },
     "roles": {
       "vanguard": {
-        "name": "Tiên Phong",
+        "id": "vanguard",
         "icon": "⚔",
-        "effect": "Mốc 2/4/6: Tiên Phong tăng 15%/30%/50% tốc đánh (cổ điển: 20%)."
+        "name": "Tiên Phong",
+        "title": "Cận Chiến · Tiên Phong",
+        "summary": "Mốc 2/4/6: Tiên Phong tăng 15%/30%/50% tốc đánh (cổ điển: 20%).",
+        "effect": "Mốc 2/4/6: Tiên Phong tăng 15%/30%/50% tốc đánh (cổ điển: 20%).",
+        "color": 16486972,
+        "colorHex": "#FB923C"
       },
       "ranger": {
-        "name": "Du Hiệp",
+        "id": "ranger",
         "icon": "➶",
-        "effect": "Mốc 2/4/6: Du Hiệp tăng 15%/30%/50% sát thương (cổ điển: 20%)."
+        "name": "Du Hiệp",
+        "title": "Đánh Xa · Du Hiệp",
+        "summary": "Mốc 2/4/6: Du Hiệp tăng 15%/30%/50% sát thương (cổ điển: 20%).",
+        "effect": "Mốc 2/4/6: Du Hiệp tăng 15%/30%/50% sát thương (cổ điển: 20%).",
+        "color": 4906624,
+        "colorHex": "#4ADE80"
       },
       "mage": {
-        "name": "Thuật Sư",
+        "id": "mage",
         "icon": "✦",
-        "effect": "Mốc 2/4/6: Thuật Sư giảm 15%/28%/40% hồi chiêu (cổ điển: 25%)."
+        "name": "Thuật Sư",
+        "title": "Pháp Sư · Thuật Sư",
+        "summary": "Mốc 2/4/6: Thuật Sư giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+        "effect": "Mốc 2/4/6: Thuật Sư giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+        "color": 12616956,
+        "colorHex": "#C084FC"
       },
       "guardian": {
-        "name": "Hộ Vệ",
+        "id": "guardian",
         "icon": "⬡",
-        "effect": "Mốc 2/4/6: Hộ Vệ tăng 20%/40%/70% máu tối đa (cổ điển: 25%)."
+        "name": "Hộ Vệ",
+        "title": "Đỡ Đòn · Hộ Vệ",
+        "summary": "Mốc 2/4/6: Hộ Vệ tăng 20%/40%/70% máu tối đa (cổ điển: 25%).",
+        "effect": "Mốc 2/4/6: Hộ Vệ tăng 20%/40%/70% máu tối đa (cổ điển: 25%).",
+        "color": 3718648,
+        "colorHex": "#38BDF8"
       },
       "support": {
-        "name": "Dẫn Linh",
+        "id": "support",
         "icon": "✧",
-        "effect": "Mốc 2/4/6: Dẫn Linh giảm 15%/28%/40% hồi chiêu (cổ điển: 25%)."
+        "name": "Dẫn Linh",
+        "title": "Hỗ Trợ · Dẫn Linh",
+        "summary": "Mốc 2/4/6: Dẫn Linh giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+        "effect": "Mốc 2/4/6: Dẫn Linh giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+        "color": 16638023,
+        "colorHex": "#FDE047"
       }
     }
   },
@@ -854,6 +900,38 @@
       "shield"
     ],
     "enemyArena": [
+      "nyx",
+      "nyx",
+      "nyx",
+      "vael",
+      "vael",
+      "zhar",
+      "zhar",
+      "kael",
+      "kael",
+      "bjorn",
+      "wind",
+      "fire",
+      "ice",
+      "weaken"
+    ],
+    "defaultArenaDeck": [
+      "solan",
+      "solan",
+      "solan",
+      "seren",
+      "seren",
+      "lyra",
+      "lyra",
+      "ezran",
+      "ezran",
+      "aurelia",
+      "wind",
+      "fire",
+      "heal",
+      "shield"
+    ],
+    "enemyArenaDeck": [
       "nyx",
       "nyx",
       "nyx",
@@ -2594,6 +2672,115 @@
         ]
       }
     ],
+    "arenaDecks": {
+      "defaultPlayerDeck": [
+        "solan",
+        "solan",
+        "solan",
+        "seren",
+        "seren",
+        "lyra",
+        "lyra",
+        "ezran",
+        "ezran",
+        "aurelia",
+        "wind",
+        "fire",
+        "heal",
+        "shield"
+      ],
+      "defaultEnemyDeck": [
+        "nyx",
+        "nyx",
+        "nyx",
+        "vael",
+        "vael",
+        "zhar",
+        "zhar",
+        "kael",
+        "kael",
+        "bjorn",
+        "wind",
+        "fire",
+        "ice",
+        "weaken"
+      ]
+    },
+    "traits": {
+      "origins": {
+        "dawn": {
+          "name": "Bình Minh",
+          "title": "Bình Minh · Thánh Quang",
+          "summary": "Mốc 2/4/6: toàn đội nhận 40/90/160 lá chắn xuất trận (cổ điển: 55).",
+          "color": "#EFC776"
+        },
+        "grove": {
+          "name": "Lâm Linh",
+          "title": "Lâm Linh · Cổ Thụ",
+          "summary": "Mốc 2/4/6: toàn đội hồi 3/7/12 HP/giây (cổ điển: 4).",
+          "color": "#7BE6B0"
+        },
+        "void": {
+          "name": "Hư Không",
+          "title": "Hư Không · Tinh Vân",
+          "summary": "Mốc 2/4/6: toàn đội tăng 10%/22%/40% sát thương (cổ điển: 15%).",
+          "color": "#BF99F4"
+        },
+        "frost": {
+          "name": "Băng Thệ",
+          "title": "Băng Thệ · Sương Giá",
+          "summary": "Mốc 2/4/6: đòn đánh làm chậm 15%/25%/40% (cổ điển: 20%).",
+          "color": "#8FD9ED"
+        },
+        "storm": {
+          "name": "Lôi Đình",
+          "title": "Lôi Đình · Cuồng Phong",
+          "summary": "Mốc 2/4/6: hồi mana nhanh hơn 12%/25%/40% (cổ điển: 20%).",
+          "color": "#E6D47A"
+        }
+      },
+      "roles": {
+        "vanguard": {
+          "name": "Tiên Phong",
+          "title": "Cận Chiến · Tiên Phong",
+          "summary": "Mốc 2/4/6: Tiên Phong tăng 15%/30%/50% tốc đánh (cổ điển: 20%).",
+          "color": "#FB923C"
+        },
+        "ranger": {
+          "name": "Du Hiệp",
+          "title": "Đánh Xa · Du Hiệp",
+          "summary": "Mốc 2/4/6: Du Hiệp tăng 15%/30%/50% sát thương (cổ điển: 20%).",
+          "color": "#4ADE80"
+        },
+        "mage": {
+          "name": "Thuật Sư",
+          "title": "Pháp Sư · Thuật Sư",
+          "summary": "Mốc 2/4/6: Thuật Sư giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+          "color": "#C084FC"
+        },
+        "guardian": {
+          "name": "Hộ Vệ",
+          "title": "Đỡ Đòn · Hộ Vệ",
+          "summary": "Mốc 2/4/6: Hộ Vệ tăng 20%/40%/70% máu tối đa (cổ điển: 25%).",
+          "color": "#38BDF8"
+        },
+        "support": {
+          "name": "Dẫn Linh",
+          "title": "Hỗ Trợ · Dẫn Linh",
+          "summary": "Mốc 2/4/6: Dẫn Linh giảm 15%/28%/40% hồi chiêu (cổ điển: 25%).",
+          "color": "#FDE047"
+        }
+      }
+    },
+    "copy": {
+      "playerDefaultName": "Chiến Tướng",
+      "mulliganTitle": "CHUẨN BỊ XUẤT TRẬN",
+      "mulliganBanner": "CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU",
+      "mulliganHint": "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng",
+      "mulliganReadyCta": "XUẤT TRẬN NGAY!",
+      "doubleManaBanner": "⚡ MANA X2!",
+      "overtimeBanner": "🔥 QUÁ TẢI LÕI AETHER!"
+    },
     "quests": [
       {
         "id": "dq_play_1",
@@ -2727,6 +2914,10 @@
       }
     ],
     "campaign": {
+      "chapterTitles": [
+        "CHƯƠNG 1 · RỪNG THÌ THẦM",
+        "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG"
+      ],
       "stages": [
         {
           "id": "c1",
@@ -3453,6 +3644,101 @@
       "chapter2Tint": "#170B24",
       "leyLineSpeed": 1.2,
       "bossAuraIntensity": 1
+    },
+    "spellVfx": {
+      "wind": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.18,
+        "hitStopSec": 0,
+        "cameraPunch": 1,
+        "sfxDb": -2.5,
+        "duckDb": 0
+      },
+      "fire": {
+        "launchArc": false,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.44,
+        "hitStopSec": 0.05,
+        "cameraPunch": 0.955,
+        "sfxDb": -2.5,
+        "duckDb": -5.5
+      },
+      "lightning": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.48,
+        "hitStopSec": 0.06,
+        "cameraPunch": 0.955,
+        "sfxDb": -2.5,
+        "duckDb": -6
+      },
+      "ice": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.26,
+        "hitStopSec": 0.03,
+        "cameraPunch": 0.975,
+        "sfxDb": -2.5,
+        "duckDb": -3.5
+      },
+      "heal": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.08,
+        "hitStopSec": 0,
+        "cameraPunch": 1,
+        "sfxDb": -2.5,
+        "duckDb": 0
+      },
+      "shield": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.12,
+        "hitStopSec": 0,
+        "cameraPunch": 1,
+        "sfxDb": -2.5,
+        "duckDb": 0
+      },
+      "weaken": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.14,
+        "hitStopSec": 0,
+        "cameraPunch": 1,
+        "sfxDb": -2.5,
+        "duckDb": 0
+      },
+      "haste": {
+        "launchArc": true,
+        "arcApex": 2.65,
+        "scale": 1,
+        "trauma": 0.08,
+        "hitStopSec": 0,
+        "cameraPunch": 1,
+        "sfxDb": -2.5,
+        "duckDb": 0
+      }
+    },
+    "combatUi": {
+      "allyHpColor": "#2563EB",
+      "enemyHpColor": "#DC2626",
+      "shieldBarColor": "#F8FAFC",
+      "hpTickStep": 250,
+      "showSkillBars": true,
+      "showStatusIcons": true,
+      "deployValidColor": "#38BDF8",
+      "deployInvalidColor": "#EF4444",
+      "laneHighlightColor": "#FACC15",
+      "heroCalloutMax": 4,
+      "heroCalloutCooldownSec": 2.2
     }
   },
   "items": [

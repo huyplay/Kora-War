@@ -31,8 +31,10 @@ var _quests_btn: CcBevelButton
 var _campaign_btn: CcBevelButton
 var _dock_event_btn: CcBevelButton
 var _event_tab: CcBevelButton
+var _store_plaque: CcBevelButton
 var _store_deals_rib: CcRibbonHeader = null
 var _open_chest_visual: Control = null
+var _crest_rune_ring: Node3D = null
 var _modal_layer: Control
 var _fx_overlay: Control
 var _card_tooltip: CardTooltip = null
@@ -115,6 +117,8 @@ func _process(delta: float) -> void:
 		var tl: OmniLight3D = _torch_lights[i]
 		if is_instance_valid(tl):
 			tl.light_energy = _torch_base_energy + sin(_time_acc * 9.5 + float(i) * 2.1) * 0.28 + sin(_time_acc * 17.0) * 0.10
+	if _crest_rune_ring != null and is_instance_valid(_crest_rune_ring):
+		_crest_rune_ring.rotation.z += delta * 0.55
 	if btn_quick != null and not btn_quick.button_pressed:
 		var pulse: float = 1.0 + sin(_time_acc * 3.4) * 0.022
 		btn_quick.scale = Vector2(pulse, pulse)
@@ -180,16 +184,16 @@ func _setup_env() -> void:
 		env.background_color = Color(str(env_cfg.get("sanctumBgColor", "#120E1D")))
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-		env.ambient_light_color = Color("#8B7EC8")
-		env.ambient_light_energy = 0.85
+		env.ambient_light_color = Color(str(env_cfg.get("ambientColor", "#8B7EC8")))
+		env.ambient_light_energy = float(env_cfg.get("ambientEnergy", 0.85))
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.glow_enabled = bool(env_cfg.get("glowEnabled", true)) and not low_q
 		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.42))
 		env.glow_bloom = float(env_cfg.get("glowBloom", 0.16))
 		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
 	if sun != null:
-		sun.light_color = Color("#FFE8C2")
-		sun.light_energy = 1.45
+		sun.light_color = Color(str(env_cfg.get("sunColor", "#FFE8C2")))
+		sun.light_energy = float(env_cfg.get("sunEnergy", 1.45))
 		sun.shadow_enabled = not low_q
 	if _rim_light == null:
 		_rim_light = get_node_or_null("SanctumRimLight") as DirectionalLight3D
@@ -209,6 +213,7 @@ func _build_3d_stage() -> void:
 	for ch: Node in stage.get_children():
 		ch.queue_free()
 	_torch_lights.clear()
+	_crest_rune_ring = null
 	_showcase_models.clear()
 	_showcase_ids.clear()
 	_showcase_base_yaws.clear()
@@ -366,20 +371,28 @@ func _build_3d_stage() -> void:
 	monument.scale = Vector3(0.76, 0.76, 0.76)
 	stage.add_child(monument)
 
+	var crest_rim_col: Color = Color(str(env_cfg.get("sanctumCrestRimColor", "#F59E0B")))
+	var crest_gem_col: Color = Color(str(env_cfg.get("sanctumCrestGemColor", "#38BDF8")))
+
 	var steel_mat: StandardMaterial3D = StandardMaterial3D.new()
 	steel_mat.albedo_color = Color("#E2E8F0")
 	steel_mat.metallic = 0.86
 	steel_mat.roughness = 0.22
 
-	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color("#F59E0B")
-	gold_mat.metallic = 0.82
-	gold_mat.roughness = 0.28
-	gold_mat.emission_enabled = true
-	gold_mat.emission = Color("#B45309")
-	gold_mat.emission_energy_multiplier = 0.25
+	var fuller_mat: StandardMaterial3D = StandardMaterial3D.new()
+	fuller_mat.albedo_color = Color("#64748B")
+	fuller_mat.metallic = 0.90
+	fuller_mat.roughness = 0.30
 
-	# Two crossed 3D Greatswords behind the League Shield (exact UI-baseline Castle Crest!)
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.albedo_color = crest_rim_col
+	gold_mat.metallic = 0.82
+	gold_mat.roughness = 0.26
+	gold_mat.emission_enabled = true
+	gold_mat.emission = crest_rim_col.darkened(0.32)
+	gold_mat.emission_energy_multiplier = 0.28
+
+	# Two crossed 3D Greatswords with fuller grooves & tapered pointed tips behind the 5-sided Heater Shield
 	for sw_sign: float in [-1.0, 1.0]:
 		var sw_piv: Node3D = Node3D.new()
 		sw_piv.rotation_degrees = Vector3(0.0, 0.0, sw_sign * 48.0)
@@ -388,10 +401,28 @@ func _build_3d_stage() -> void:
 
 		var blade: MeshInstance3D = MeshInstance3D.new()
 		var b_mesh: BoxMesh = BoxMesh.new()
-		b_mesh.size = Vector3(0.24, 3.85, 0.08)
+		b_mesh.size = Vector3(0.24, 2.68, 0.08)
 		blade.mesh = b_mesh
+		blade.position = Vector3(0.0, -0.08, 0.0)
 		blade.material_override = steel_mat
 		sw_piv.add_child(blade)
+
+		var fuller: MeshInstance3D = MeshInstance3D.new()
+		var fl_mesh: BoxMesh = BoxMesh.new()
+		fl_mesh.size = Vector3(0.06, 2.35, 0.095)
+		fuller.mesh = fl_mesh
+		fuller.position = Vector3(0.0, 0.02, 0.0)
+		fuller.material_override = fuller_mat
+		sw_piv.add_child(fuller)
+
+		var sword_tip: MeshInstance3D = MeshInstance3D.new()
+		var tip_mesh: PrismMesh = PrismMesh.new()
+		tip_mesh.size = Vector3(0.24, 0.68, 0.08)
+		sword_tip.mesh = tip_mesh
+		sword_tip.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+		sword_tip.position = Vector3(0.0, -1.76, 0.0)
+		sword_tip.material_override = steel_mat
+		sw_piv.add_child(sword_tip)
 
 		var guard: MeshInstance3D = MeshInstance3D.new()
 		var g_mesh: BoxMesh = BoxMesh.new()
@@ -420,39 +451,88 @@ func _build_3d_stage() -> void:
 		pommel.material_override = gold_mat
 		sw_piv.add_child(pommel)
 
-	# Outer Gold-Beveled Shield Frame + Inner Obsidian-Violet Plate
-	var shield_rim: MeshInstance3D = MeshInstance3D.new()
-	var srm: PrismMesh = PrismMesh.new()
-	srm.size = Vector3(2.96, 2.66, 0.28)
-	shield_rim.mesh = srm
-	shield_rim.rotation_degrees = Vector3(0.0, 0.0, 180.0)
-	shield_rim.position = Vector3(0.0, -0.05, -0.04)
-	shield_rim.material_override = gold_mat
-	monument.add_child(shield_rim)
+	# Sculpted 5-Sided Heater Shield: Upper beveled shoulders + seamless tapered lower point + spine + rivets
+	var shield_rim_top: MeshInstance3D = MeshInstance3D.new()
+	var srt_m: BoxMesh = BoxMesh.new()
+	srt_m.size = Vector3(2.86, 1.32, 0.28)
+	shield_rim_top.mesh = srt_m
+	shield_rim_top.position = Vector3(0.0, 0.52, -0.04)
+	shield_rim_top.material_override = gold_mat
+	monument.add_child(shield_rim_top)
 
-	var crest_shield: MeshInstance3D = MeshInstance3D.new()
-	var cpm: PrismMesh = PrismMesh.new()
-	cpm.size = Vector3(2.58, 2.30, 0.34)
-	crest_shield.mesh = cpm
-	crest_shield.rotation_degrees = Vector3(0.0, 0.0, 180.0)
-	crest_shield.position = Vector3(0.0, -0.04, 0.02)
+	var shield_rim_bot: MeshInstance3D = MeshInstance3D.new()
+	var srb_m: PrismMesh = PrismMesh.new()
+	srb_m.size = Vector3(2.86, 1.44, 0.28)
+	shield_rim_bot.mesh = srb_m
+	shield_rim_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	shield_rim_bot.position = Vector3(0.0, -0.86, -0.04)
+	shield_rim_bot.material_override = gold_mat
+	monument.add_child(shield_rim_bot)
+
 	var cmat: StandardMaterial3D = StandardMaterial3D.new()
 	cmat.albedo_color = Color("#31254C")
 	cmat.metallic = 0.58
 	cmat.roughness = 0.36
-	crest_shield.material_override = cmat
-	monument.add_child(crest_shield)
 
-	# Upper Golden Crown Beam across top of Crest Shield
+	var crest_top: MeshInstance3D = MeshInstance3D.new()
+	var ct_m: BoxMesh = BoxMesh.new()
+	ct_m.size = Vector3(2.50, 1.16, 0.34)
+	crest_top.mesh = ct_m
+	crest_top.position = Vector3(0.0, 0.52, 0.02)
+	crest_top.material_override = cmat
+	monument.add_child(crest_top)
+
+	var crest_bot: MeshInstance3D = MeshInstance3D.new()
+	var cb_m: PrismMesh = PrismMesh.new()
+	cb_m.size = Vector3(2.50, 1.28, 0.34)
+	crest_bot.mesh = cb_m
+	crest_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	crest_bot.position = Vector3(0.0, -0.70, 0.02)
+	crest_bot.material_override = cmat
+	monument.add_child(crest_bot)
+
+	# Vertical central spine ridge + 4 metallic bronze corner rivets
+	var spine_ridge: MeshInstance3D = MeshInstance3D.new()
+	var sp_m: BoxMesh = BoxMesh.new()
+	sp_m.size = Vector3(0.14, 2.28, 0.40)
+	spine_ridge.mesh = sp_m
+	spine_ridge.position = Vector3(0.0, 0.0, 0.03)
+	spine_ridge.material_override = gold_mat
+	monument.add_child(spine_ridge)
+
+	for rv_pos: Vector3 in [
+		Vector3(-1.14, 0.96, 0.18),
+		Vector3(1.14, 0.96, 0.18),
+		Vector3(-1.04, -0.08, 0.18),
+		Vector3(1.04, -0.08, 0.18),
+	]:
+		var rivet: MeshInstance3D = MeshInstance3D.new()
+		var rvm: SphereMesh = SphereMesh.new()
+		rvm.radius = 0.09
+		rvm.height = 0.16
+		rivet.mesh = rvm
+		rivet.position = rv_pos
+		rivet.material_override = bronze_mat
+		monument.add_child(rivet)
+
+	# Upper Golden Crown Beam & Central Peak across top of Heater Shield
 	var top_bar: MeshInstance3D = MeshInstance3D.new()
 	var tbm: BoxMesh = BoxMesh.new()
-	tbm.size = Vector3(2.86, 0.22, 0.38)
+	tbm.size = Vector3(3.04, 0.22, 0.38)
 	top_bar.mesh = tbm
-	top_bar.position = Vector3(0.0, 1.16, 0.04)
+	top_bar.position = Vector3(0.0, 1.22, 0.04)
 	top_bar.material_override = gold_mat
 	monument.add_child(top_bar)
 
-	# Glowing Faceted Sapphire Crystal Heart + Arcane Rim Light
+	var crown_peak: MeshInstance3D = MeshInstance3D.new()
+	var cpk_m: PrismMesh = PrismMesh.new()
+	cpk_m.size = Vector3(0.75, 0.34, 0.34)
+	crown_peak.mesh = cpk_m
+	crown_peak.position = Vector3(0.0, 1.48, 0.04)
+	crown_peak.material_override = gold_mat
+	monument.add_child(crown_peak)
+
+	# Glowing Faceted Crystal Heart + Slowly Rotating Golden Arcane Rune Ring + Rim Light
 	var crest_gem: MeshInstance3D = MeshInstance3D.new()
 	var gsm: SphereMesh = SphereMesh.new()
 	gsm.radius = 0.32
@@ -461,20 +541,46 @@ func _build_3d_stage() -> void:
 	gsm.rings = 4
 	crest_gem.mesh = gsm
 	crest_gem.scale = Vector3(0.78, 1.12, 0.42)
-	crest_gem.position = Vector3(0.0, 0.14, 0.20)
+	crest_gem.position = Vector3(0.0, 0.14, 0.24)
 	var gmat: StandardMaterial3D = StandardMaterial3D.new()
-	gmat.albedo_color = Color("#38BDF8")
+	gmat.albedo_color = crest_gem_col
 	gmat.metallic = 0.35
 	gmat.roughness = 0.15
 	gmat.emission_enabled = true
-	gmat.emission = Color("#2563EB")
+	gmat.emission = crest_gem_col.darkened(0.20)
 	gmat.emission_energy_multiplier = 1.65
 	crest_gem.material_override = gmat
 	monument.add_child(crest_gem)
 
+	var rune_piv: Node3D = Node3D.new()
+	rune_piv.position = Vector3(0.0, 0.14, 0.26)
+	monument.add_child(rune_piv)
+	_crest_rune_ring = rune_piv
+
+	var rune_ring: MeshInstance3D = MeshInstance3D.new()
+	var rrm: TorusMesh = TorusMesh.new()
+	rrm.inner_radius = 0.44
+	rrm.outer_radius = 0.51
+	rune_ring.mesh = rrm
+	rune_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	rune_ring.scale = Vector3(1.0, 0.45, 1.0)
+	rune_ring.material_override = gold_mat
+	rune_piv.add_child(rune_ring)
+
+	for p_ang: int in range(4):
+		var a_rad: float = float(p_ang) * PI * 0.5
+		var pip: MeshInstance3D = MeshInstance3D.new()
+		var pip_m: BoxMesh = BoxMesh.new()
+		pip_m.size = Vector3(0.09, 0.09, 0.09)
+		pip.mesh = pip_m
+		pip.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		pip.position = Vector3(cos(a_rad) * 0.48, sin(a_rad) * 0.48, 0.02)
+		pip.material_override = gold_mat
+		rune_piv.add_child(pip)
+
 	var crest_light: OmniLight3D = OmniLight3D.new()
 	crest_light.position = Vector3(0.0, 0.15, 0.65)
-	crest_light.light_color = Color("#60A5FA")
+	crest_light.light_color = crest_gem_col
 	crest_light.light_energy = 1.15
 	crest_light.omni_range = 3.8
 	monument.add_child(crest_light)
@@ -818,12 +924,13 @@ func _build_ui() -> void:
 	var store_plaque: CcBevelButton = CcBevelButton.new("CỬA HÀNG", "magenta", 16.0)
 	store_plaque.draw_emblem_kind = "treasure_pile"
 	store_plaque.emblem_align = "top"
-	store_plaque.set_badge("!", Color("#DC2626"))
+	store_plaque.set_badge("", Color("#DC2626"))
 	store_plaque.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	store_plaque.custom_minimum_size = Vector2(226.0, 94.0)
 	store_plaque.add_theme_font_size_override("font_size", 17)
 	store_plaque.pressed.connect(_open_store_modal)
 	right_vb.add_child(store_plaque)
+	_store_plaque = store_plaque
 
 	var deck_plaque: CcBevelButton = CcBevelButton.new("BỘ BÀI & LÒ RÈN", "magenta", 16.0)
 	deck_plaque.draw_emblem_kind = "deck_anvil"
@@ -970,6 +1077,10 @@ func _refresh_data() -> void:
 		var ev_cnt: int = Session.claimable_event_count()
 		_event_tab.set_badge(str(ev_cnt) if ev_cnt > 0 else "", Color("#DC2626"))
 		_event_tab.set_sparkle(ev_cnt > 0)
+	if _store_plaque != null:
+		var v_alert_st: Dictionary = Session.get_vault_state()
+		var store_alert: bool = bool(v_alert_st.get("canCrack", v_alert_st.get("crackable", false)))
+		_store_plaque.set_badge("!" if store_alert else "", Color("#DC2626"))
 	if _campaign_btn != null:
 		var c_prog: Dictionary = Session.campaign_progress()
 		var unlocked_st: int = clampi(int(c_prog.get("unlocked", 1)), 1, 10)
@@ -1114,7 +1225,14 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		CcDraw.draw_emblem(coin_art, Rect2(Vector2.ZERO, coin_art.size), "coin_stack")
 	)
 	gold_vb.add_child(coin_art)
-	var open_rwd_cfg: Dictionary = (Session.get_chests_config().get("openReward", {}) as Dictionary) if Session != null else {}
+	var reward_tier_key: String = "magic"
+	if reset_slot_idx == 0:
+		reward_tier_key = "silver"
+	elif reset_slot_idx == 1 or reset_slot_idx == -2:
+		reward_tier_key = "gold"
+	elif reset_slot_idx == 2 or reset_slot_idx == -1:
+		reward_tier_key = "magic"
+	var open_rwd_cfg: Dictionary = Session.get_chest_reward_for_tier(reward_tier_key) if Session != null else {}
 	var rw_gold: int = int(open_rwd_cfg.get("gold", 120))
 	var rw_gems: int = int(open_rwd_cfg.get("gems", 15))
 	var rw_xp: int = int(open_rwd_cfg.get("xp", 80))
@@ -2106,9 +2224,15 @@ func _open_codex_modal() -> void:
 		["mage", "Pháp Sư · Thuật Sư", "%s Khuếch đại Sát thương Kỹ năng & giảm hồi chiêu. Nổ diện rộng xoá sổ đội hình địch." % _codex_tier_prefix("mage", "(2)/(4)/(6)")],
 		["support", "Hỗ Trợ · Dẫn Linh", "%s Hồi máu định kỳ & tạo Khiên năng lượng bảo kê chủ lực sống sót qua bão lửa." % _codex_tier_prefix("support", "(2)/(4)/(6)")],
 	]
+	var roles_meta_map: Dictionary = GameData.traits_roles if GameData != null else {}
 	for rd: Array in role_descs:
 		var r_key: String = str(rd[0])
-		var r_col: Color = CcIcons.role_color(r_key)
+		var r_meta: Dictionary = roles_meta_map.get(r_key, {}) as Dictionary
+		var r_col: Color = Color(str(r_meta.get("color", ""))) if str(r_meta.get("color", "")) != "" else CcIcons.role_color(r_key)
+		var r_title: String = str(r_meta.get("name", "")) if str(r_meta.get("name", "")) != "" else str(rd[1])
+		if str(r_meta.get("icon", "")) != "":
+			r_title = "%s %s" % [str(r_meta["icon"]), r_title]
+		var r_eff: String = str(r_meta.get("effect", "")) if str(r_meta.get("effect", "")) != "" else str(rd[2])
 		var rp: PanelContainer = PanelContainer.new()
 		rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		rp.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), r_col, 2, 8, 8, 6))
@@ -2122,12 +2246,12 @@ func _open_codex_modal() -> void:
 		rtvb.add_theme_constant_override("separation", 2)
 		rhb.add_child(rtvb)
 		var rt_l: Label = Label.new()
-		rt_l.text = str(rd[1])
+		rt_l.text = r_title
 		rt_l.add_theme_font_size_override("font_size", 13)
 		rt_l.add_theme_color_override("font_color", r_col.lightened(0.28))
 		rtvb.add_child(rt_l)
 		var rb_l: Label = Label.new()
-		rb_l.text = str(rd[2])
+		rb_l.text = r_eff
 		rb_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rb_l.add_theme_font_size_override("font_size", 11)
 		rb_l.add_theme_color_override("font_color", Color("#E2E8F0"))
@@ -2152,9 +2276,15 @@ func _open_codex_modal() -> void:
 		["frost", "Băng Thệ (Frost)", "%s Đòn đánh phủ sương làm chậm tốc độ di chuyển & đóng băng kẻ địch." % _codex_tier_prefix("frost", "(2)/(4)/(6)"), "#38BDF8"],
 		["storm", "Lôi Đình (Storm)", "%s Tích tụ điện quang tăng mạnh Tốc chạy, Tốc đánh & giật sét lan." % _codex_tier_prefix("storm", "(2)/(4)/(6)"), "#F97316"],
 	]
+	var origins_meta_map: Dictionary = GameData.traits_origins if GameData != null else {}
 	for od: Array in orig_descs:
 		var o_key: String = str(od[0])
-		var o_col: Color = Color(str(od[3]))
+		var o_meta: Dictionary = origins_meta_map.get(o_key, {}) as Dictionary
+		var o_col: Color = Color(str(o_meta.get("color", od[3])))
+		var o_title: String = str(o_meta.get("name", "")) if str(o_meta.get("name", "")) != "" else str(od[1])
+		if str(o_meta.get("icon", "")) != "":
+			o_title = "%s %s" % [str(o_meta["icon"]), o_title]
+		var o_eff: String = str(o_meta.get("effect", "")) if str(o_meta.get("effect", "")) != "" else str(od[2])
 		var op: PanelContainer = PanelContainer.new()
 		op.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		op.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#2B2342"), o_col, 2, 8, 8, 6))
@@ -2168,12 +2298,12 @@ func _open_codex_modal() -> void:
 		otvb.add_theme_constant_override("separation", 2)
 		ohb.add_child(otvb)
 		var ot_l: Label = Label.new()
-		ot_l.text = str(od[1])
+		ot_l.text = o_title
 		ot_l.add_theme_font_size_override("font_size", 13)
 		ot_l.add_theme_color_override("font_color", o_col.lightened(0.22))
 		otvb.add_child(ot_l)
 		var ob_l: Label = Label.new()
-		ob_l.text = str(od[2])
+		ob_l.text = o_eff
 		ob_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ob_l.add_theme_font_size_override("font_size", 11)
 		ob_l.add_theme_color_override("font_color", Color("#E2E8F0"))
@@ -2264,16 +2394,28 @@ func _open_ranking_modal() -> void:
 	lb_vb.add_theme_constant_override("separation", 5)
 	vb.add_child(lb_vb)
 
-	var warlords: Array[Array] = [
-		[1, "DragonKing VN", "Viet Nam No.1", 1840, "vanguard", false],
-		[2, "AetherQueen", "Thánh Điện Elyndra", 1715, "mage", false],
-		[3, "ToBi MG", "Viet Nam No.1", 1590, "guardian", false],
-		[4, "KaelFrost99", "Băng Tộc Hội", 1420, "ranger", false],
-		[5, my_name, "Viet Nam No.1", my_trophies, "vanguard", true],
-		[6, "LyraMain", "Viet Nam No.1", 1185, "support", false],
-	]
-	for w: Array in warlords:
-		var is_me: bool = bool(w[5])
+	var bots_src: Array = Session.get_leaderboard_bots() if Session != null else []
+	var my_clan: String = str(Session.get_clan_state().get("name", "Viet Nam No.1")) if Session != null else "Viet Nam No.1"
+	var entries: Array[Dictionary] = []
+	for bv: Variant in bots_src:
+		if bv is Dictionary:
+			var bd: Dictionary = (bv as Dictionary).duplicate()
+			bd["is_me"] = false
+			entries.append(bd)
+	entries.append({
+		"name": my_name,
+		"clan": my_clan,
+		"points": my_trophies,
+		"role": "vanguard",
+		"is_me": true,
+	})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("points", 0)) > int(b.get("points", 0))
+	)
+	for rank_idx: int in range(entries.size()):
+		var w: Dictionary = entries[rank_idx]
+		var rank_num: int = rank_idx + 1
+		var is_me: bool = bool(w.get("is_me", false))
 		var row_p: PanelContainer = PanelContainer.new()
 		row_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		row_p.add_theme_stylebox_override(
@@ -2287,29 +2429,29 @@ func _open_ranking_modal() -> void:
 		row_p.add_child(rhb)
 
 		var rk_l: Label = Label.new()
-		rk_l.text = "#%d" % int(w[0])
+		rk_l.text = "#%d" % rank_num
 		rk_l.custom_minimum_size = Vector2(38.0, 0.0)
 		rk_l.add_theme_font_size_override("font_size", 16)
-		rk_l.add_theme_color_override("font_color", Color("#FEF08A") if int(w[0]) <= 3 or is_me else Color("#CBD5E1"))
+		rk_l.add_theme_color_override("font_color", Color("#FEF08A") if rank_num <= 3 or is_me else Color("#CBD5E1"))
 		rhb.add_child(rk_l)
 
-		rhb.add_child(CcIcons.make_control("role", str(w[4]), Vector2(22.0, 22.0), true))
+		rhb.add_child(CcIcons.make_control("role", str(w.get("role", "vanguard")), Vector2(22.0, 22.0), true))
 
 		var nm_l: Label = Label.new()
-		nm_l.text = "%s%s" % [str(w[1]), " (BẠN)" if is_me else ""]
+		nm_l.text = "%s%s" % [str(w.get("name", "")), " (BẠN)" if is_me else ""]
 		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_l.add_theme_font_size_override("font_size", 15)
 		nm_l.add_theme_color_override("font_color", Color("#FEF08A") if is_me else Color("#FFFFFF"))
 		rhb.add_child(nm_l)
 
 		var cl_l: Label = Label.new()
-		cl_l.text = "[%s]" % str(w[2])
+		cl_l.text = "[%s]" % str(w.get("clan", "Viet Nam No.1"))
 		cl_l.add_theme_font_size_override("font_size", 13)
 		cl_l.add_theme_color_override("font_color", Color("#93C5FD"))
 		rhb.add_child(cl_l)
 
 		var tr_l: Label = Label.new()
-		tr_l.text = "🏆 %d" % int(w[3])
+		tr_l.text = "🏆 %d" % int(w.get("points", 0))
 		tr_l.custom_minimum_size = Vector2(90.0, 0.0)
 		tr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		tr_l.add_theme_font_size_override("font_size", 15)
@@ -2560,12 +2702,21 @@ func _open_quests_modal() -> void:
 	top_bar.add_theme_constant_override("separation", 12)
 	vb.add_child(top_bar)
 
-	var tab_daily: CcBevelButton = CcBevelButton.new("☀ NHIỆM VỤ NGÀY (5)", "amber", 10.0)
+	var q_init_list: Array[Dictionary] = Session.get_quests_catalog() if Session != null else []
+	var daily_cnt_q: int = 0
+	var achieve_cnt_q: int = 0
+	for q_i: Dictionary in q_init_list:
+		if str(q_i.get("category", "daily")) == "achieve":
+			achieve_cnt_q += 1
+		else:
+			daily_cnt_q += 1
+
+	var tab_daily: CcBevelButton = CcBevelButton.new("☀ NHIỆM VỤ NGÀY (%d)" % daily_cnt_q, "amber", 10.0)
 	tab_daily.custom_minimum_size = Vector2(236.0, 42.0)
 	tab_daily.add_theme_font_size_override("font_size", 15)
 	top_bar.add_child(tab_daily)
 
-	var tab_achieve: CcBevelButton = CcBevelButton.new("🏆 THÀNH TỰU CHIẾN TRƯỜNG (5)", "stone", 10.0)
+	var tab_achieve: CcBevelButton = CcBevelButton.new("🏆 THÀNH TỰU CHIẾN TRƯỜNG (%d)" % achieve_cnt_q, "stone", 10.0)
 	tab_achieve.custom_minimum_size = Vector2(276.0, 42.0)
 	tab_achieve.add_theme_font_size_override("font_size", 15)
 	top_bar.add_child(tab_achieve)

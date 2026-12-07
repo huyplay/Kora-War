@@ -4,6 +4,8 @@ extends Node3D
 ## firing muzzle-flash recoil, siege hit shake + floating damage numbers,
 ## progressive smoke/fire battle-damage states, and collapse sequence.
 
+const SH_CRYSTAL_CORE := "res://assets/shaders/vfx/crystal_core.gdshader"
+
 var model: HeroModel
 var hp_bar: HpBar3D
 var vfx: VfxPool = null
@@ -16,11 +18,17 @@ var _side: int = 0
 var _height: float = 4.2
 var _last_hp: float = -1.0
 var _time_acc: float = 0.0
+var _halo_boost_t: float = 0.0
+var _halo_angle: float = 0.0
 var _dot_fct_cd: float = 0.0
 var _dot_dmg_acc: float = 0.0
 
-var _turret_orb: MeshInstance3D = null
+var _turret_orb: Node3D = null
 var _orb_mat: StandardMaterial3D = null
+var _orb_shader_mat: ShaderMaterial = null
+var _halo_ring_a: MeshInstance3D = null
+var _halo_ring_b: MeshInstance3D = null
+var _core_plinth: Node3D = null
 var _base_ring: MeshInstance3D = null
 var _ring_mat: StandardMaterial3D = null
 var _smoke_particles: CPUParticles3D = null
@@ -62,23 +70,94 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_base_ring.material_override = _ring_mat
 	add_child(_base_ring)
 
-	# Floating Rotating Arcane Turret Crystal at crown of Tower / Core
-	_turret_orb = MeshInstance3D.new()
-	var sm: SphereMesh = SphereMesh.new()
-	var orb_s: float = 0.42 if struct_key == "core" else 0.30
-	sm.radius = orb_s
-	sm.height = orb_s * 2.5
-	sm.radial_segments = 6
-	sm.rings = 2
-	_turret_orb.mesh = sm
+	# Floating Rotating Faceted Bipyramid Crystal + 2 Tilted Counter-Rotating Arcane Halos
+	var juice_cfg: Dictionary = _juice_cfg()
+	var fresnel_p: float = float(juice_cfg.get("crystalFresnelPower", 2.4))
+	var pulse_spd: float = float(juice_cfg.get("crystalPulseSpeed", 2.6))
+	var core_glow: float = float(juice_cfg.get("coreGlowEnergy", 2.2))
+
+	_turret_orb = Node3D.new()
+	_turret_orb.name = "CrystalTurretOrb"
 	_turret_orb.position = Vector3(0.0, target_height - 0.32, 0.0)
-	_orb_mat = StandardMaterial3D.new()
-	_orb_mat.albedo_color = team_col.lightened(0.25)
-	_orb_mat.emission_enabled = true
-	_orb_mat.emission = team_col
-	_orb_mat.emission_energy_multiplier = 2.2
-	_turret_orb.material_override = _orb_mat
 	add_child(_turret_orb)
+
+	var orb_r: float = 0.44 if struct_key == "core" else 0.32
+	var cone_h: float = orb_r * 1.55
+	var cone_m: CylinderMesh = CylinderMesh.new()
+	cone_m.radial_segments = 6
+	cone_m.top_radius = 0.0
+	cone_m.bottom_radius = orb_r
+	cone_m.height = cone_h
+
+	var orb_sh: Shader = load(SH_CRYSTAL_CORE) as Shader if ResourceLoader.exists(SH_CRYSTAL_CORE) else null
+	var use_mat: Material = null
+	if orb_sh != null:
+		_orb_shader_mat = ShaderMaterial.new()
+		_orb_shader_mat.shader = orb_sh
+		_orb_shader_mat.set_shader_parameter("core_color", team_col)
+		_orb_shader_mat.set_shader_parameter("fresnel_power", fresnel_p)
+		_orb_shader_mat.set_shader_parameter("pulse_speed", pulse_spd)
+		_orb_shader_mat.set_shader_parameter("glow_energy", core_glow)
+		use_mat = _orb_shader_mat
+	else:
+		_orb_mat = StandardMaterial3D.new()
+		_orb_mat.albedo_color = team_col.lightened(0.25)
+		_orb_mat.emission_enabled = true
+		_orb_mat.emission = team_col
+		_orb_mat.emission_energy_multiplier = core_glow
+		use_mat = _orb_mat
+
+	var top_cone: MeshInstance3D = MeshInstance3D.new()
+	top_cone.mesh = cone_m
+	top_cone.position = Vector3(0.0, cone_h * 0.5, 0.0)
+	top_cone.material_override = use_mat
+	_turret_orb.add_child(top_cone)
+
+	var bot_cone: MeshInstance3D = MeshInstance3D.new()
+	bot_cone.mesh = cone_m
+	bot_cone.position = Vector3(0.0, -cone_h * 0.5, 0.0)
+	bot_cone.rotation_degrees.x = 180.0
+	bot_cone.material_override = use_mat
+	_turret_orb.add_child(bot_cone)
+
+	# Two tilted counter-rotating bronze/arcane halo rings around the crystal
+	var halo_rad: float = orb_r * 1.68
+	var h_tm: TorusMesh = TorusMesh.new()
+	h_tm.inner_radius = halo_rad * 0.88
+	h_tm.outer_radius = halo_rad
+	h_tm.rings = 20
+	h_tm.ring_segments = 6
+
+	var halo_mat_a: StandardMaterial3D = StandardMaterial3D.new()
+	halo_mat_a.albedo_color = Color("#B48046")
+	halo_mat_a.metallic = 0.65
+	halo_mat_a.roughness = 0.28
+	halo_mat_a.emission_enabled = true
+	halo_mat_a.emission = team_col
+	halo_mat_a.emission_energy_multiplier = 0.75
+
+	var halo_mat_b: StandardMaterial3D = StandardMaterial3D.new()
+	halo_mat_b.albedo_color = team_col.lightened(0.2)
+	halo_mat_b.emission_enabled = true
+	halo_mat_b.emission = team_col
+	halo_mat_b.emission_energy_multiplier = 1.65
+
+	_halo_ring_a = MeshInstance3D.new()
+	_halo_ring_a.mesh = h_tm
+	_halo_ring_a.scale = Vector3(1.0, 0.28, 1.0)
+	_halo_ring_a.rotation_degrees.z = 22.0
+	_halo_ring_a.material_override = halo_mat_a
+	_turret_orb.add_child(_halo_ring_a)
+
+	_halo_ring_b = MeshInstance3D.new()
+	_halo_ring_b.mesh = h_tm
+	_halo_ring_b.scale = Vector3(1.16, 0.24, 1.16)
+	_halo_ring_b.rotation_degrees.z = -22.0
+	_halo_ring_b.material_override = halo_mat_b
+	_turret_orb.add_child(_halo_ring_b)
+
+	if struct_key == "core":
+		_build_core_octagonal_plinth()
 
 	# Progressive Battle-Damage Smoke (<65% HP) & Siege Fire (<35% HP)
 	_smoke_particles = _make_siege_particles(10, 1.1, Vector3(0, 1.8, 0), 0.22, Color(0.22, 0.20, 0.24, 0.78))
@@ -104,18 +183,31 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	if _dot_fct_cd > 0.0:
 		_dot_fct_cd = maxf(0.0, _dot_fct_cd - delta)
+	var halo_spd: float = float(_juice_cfg().get("towerHaloSpeed", 1.4))
+	if _halo_boost_t > 0.0:
+		_halo_boost_t = maxf(0.0, _halo_boost_t - delta)
+		halo_spd *= 2.8
+	_halo_angle += delta * halo_spd
+
 	if _turret_orb != null:
 		if _core_low_danger:
 			_turret_orb.rotation.y = _time_acc * 5.2
-			if _orb_mat != null:
-				var pulse: float = 0.5 + 0.5 * sin(_time_acc * 9.0)
-				var dcol: Color = Color("#EF4444").lerp(Color("#F97316"), pulse)
+			var pulse: float = 0.5 + 0.5 * sin(_time_acc * 9.0)
+			var dcol: Color = Color("#EF4444").lerp(Color("#F97316"), pulse)
+			if _orb_shader_mat != null:
+				_orb_shader_mat.set_shader_parameter("core_color", dcol)
+				_orb_shader_mat.set_shader_parameter("glow_energy", 2.8 + pulse * 1.4)
+			elif _orb_mat != null:
 				_orb_mat.albedo_color = dcol.lightened(0.2)
 				_orb_mat.emission = dcol
 				_orb_mat.emission_energy_multiplier = 2.6 + pulse * 1.4
 		else:
 			_turret_orb.rotation.y = _time_acc * 1.9
 		_turret_orb.position.y = (_height - 0.32) + sin(_time_acc * 3.2) * 0.10
+		if _halo_ring_a != null:
+			_halo_ring_a.rotation.y = _halo_angle
+		if _halo_ring_b != null:
+			_halo_ring_b.rotation.y = -_halo_angle * 1.25
 
 
 func turret_muzzle_world_pos() -> Vector3:
@@ -123,13 +215,22 @@ func turret_muzzle_world_pos() -> Vector3:
 
 
 func play_fire_pulse() -> void:
-	if _collapsed or _turret_orb == null or _orb_mat == null:
+	if _collapsed or _turret_orb == null:
 		return
-	_orb_mat.emission_energy_multiplier = 5.5
+	var base_glow: float = float(_juice_cfg().get("coreGlowEnergy", 2.2))
+	_halo_boost_t = 0.32
 	_turret_orb.scale = Vector3.ONE * 1.48
 	var tw: Tween = create_tween().set_parallel(true)
 	tw.tween_property(_turret_orb, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_orb_mat, "emission_energy_multiplier", 2.2, 0.22)
+	if _orb_shader_mat != null:
+		_orb_shader_mat.set_shader_parameter("glow_energy", 5.5)
+		tw.tween_method(func(v: float) -> void:
+			if _orb_shader_mat != null:
+				_orb_shader_mat.set_shader_parameter("glow_energy", v)
+		, 5.5, base_glow, 0.22)
+	elif _orb_mat != null:
+		_orb_mat.emission_energy_multiplier = 5.5
+		tw.tween_property(_orb_mat, "emission_energy_multiplier", base_glow, 0.22)
 	if vfx != null:
 		var team_c: Color = Color("#7DD3FC") if _side == 0 else Color("#FCA5A5")
 		vfx.spawn_ring(global_position + Vector3(0.0, 0.05, 0.0), team_c, 1.35, 0.28)
@@ -178,11 +279,15 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_base_ring.visible = true
 		if hp_bar != null:
 			hp_bar.visible = true
-		if _orb_mat != null:
-			var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+		var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+		var base_glow: float = float(_juice_cfg().get("coreGlowEnergy", 2.2))
+		if _orb_shader_mat != null:
+			_orb_shader_mat.set_shader_parameter("core_color", team_col)
+			_orb_shader_mat.set_shader_parameter("glow_energy", base_glow)
+		elif _orb_mat != null:
 			_orb_mat.albedo_color = team_col.lightened(0.25)
 			_orb_mat.emission = team_col
-			_orb_mat.emission_energy_multiplier = 2.2
+			_orb_mat.emission_energy_multiplier = base_glow
 
 	var juice: Dictionary = _juice_cfg()
 	var smoke_ratio: float = float(juice.get("towerSmokeHpRatio", 0.68))
@@ -316,6 +421,45 @@ func _show_half_damage_cracks() -> void:
 		crack.position = Vector3(0.0, _height * y_frac, 0.36 if ci == 0 else -0.34)
 		crack.rotation_degrees = Vector3(0.0, 18.0 if ci == 0 else -24.0, 28.0 if ci == 0 else -32.0)
 		_crack_node.add_child(crack)
+
+
+func _build_core_octagonal_plinth() -> void:
+	if _core_plinth != null and is_instance_valid(_core_plinth):
+		return
+	_core_plinth = Node3D.new()
+	_core_plinth.name = "CoreOctagonalPlinth"
+	add_child(_core_plinth)
+
+	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	stone_mat.albedo_color = Color("#443C46")
+	stone_mat.roughness = 0.78
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#9A6B3B")
+	bronze_mat.metallic = 0.64
+	bronze_mat.roughness = 0.34
+
+	var base_oct: MeshInstance3D = MeshInstance3D.new()
+	var om1: CylinderMesh = CylinderMesh.new()
+	om1.radial_segments = 8
+	om1.top_radius = 1.62
+	om1.bottom_radius = 1.84
+	om1.height = 0.38
+	base_oct.mesh = om1
+	base_oct.position = Vector3(0.0, 0.19, 0.0)
+	base_oct.material_override = stone_mat
+	_core_plinth.add_child(base_oct)
+
+	var collar: MeshInstance3D = MeshInstance3D.new()
+	var om2: CylinderMesh = CylinderMesh.new()
+	om2.radial_segments = 8
+	om2.top_radius = 1.46
+	om2.bottom_radius = 1.56
+	om2.height = 0.14
+	collar.mesh = om2
+	collar.position = Vector3(0.0, 0.43, 0.0)
+	collar.material_override = bronze_mat
+	_core_plinth.add_child(collar)
 
 
 func _play_hit_recoil(dmg: int) -> void:

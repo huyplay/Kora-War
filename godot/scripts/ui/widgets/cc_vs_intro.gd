@@ -81,10 +81,10 @@ func setup(
 	if p_player_rank != "":
 		_player_rank = p_player_rank
 	elif Session != null:
-		var wins: int = int(Session.save_data.get("wins", 0))
-		var losses: int = int(Session.save_data.get("losses", 0))
-		var lp: int = maxi(0, 1212 + wins * 28 - losses * 16)
-		_player_rank = "%s · %d LP" % [_rank_title_for_lp(lp), lp]
+		var starter_rp: int = int(Session.get_starter_profile().get("rankPoints", 1212))
+		var rp: int = maxi(0, int(Session.save_data.get("rankPoints", starter_rp)))
+		var tier_d: Dictionary = Session.get_rank_tier_for_points(rp)
+		_player_rank = "%s · %d LP" % [str(tier_d.get("name", "Cao Thủ")), rp]
 
 	if p_enemy_name != "":
 		_enemy_name = p_enemy_name
@@ -96,7 +96,7 @@ func setup(
 		_enemy_name = opp if opp != "" else "Đấu Sĩ PvP"
 		_enemy_rank = "Đấu Trường PvP"
 	else:
-		_enemy_name = "Azael · AI Cao Thủ"
+		_enemy_name = str(GameData.meta().get("aiOpponentName", "Azael · AI Cao Thủ")) if GameData != null else "Azael · AI Cao Thủ"
 		_enemy_rank = p_enemy_rank if p_enemy_rank != "" else "Cao Thủ · AI"
 
 	if _built:
@@ -556,20 +556,3 @@ static func _pick_top_heroes(cards: Array, fallback: Array, priority_first: Stri
 	for i: int in range(mini(3, unique_ids.size())):
 		out.append(unique_ids[i])
 	return out
-
-
-static func _rank_title_for_lp(lp: int) -> String:
-	var tiers: Array[Array] = [
-		[1500, "Thách Đấu"],
-		[1200, "Cao Thủ"],
-		[1000, "Tinh Anh"],
-		[800, "Kim Cương"],
-		[600, "Bạch Kim"],
-		[400, "Vàng"],
-		[200, "Bạc"],
-		[0, "Đồng"],
-	]
-	for t: Array in tiers:
-		if lp >= int(t[0]):
-			return str(t[1])
-	return "Đồng"

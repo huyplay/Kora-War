@@ -20,6 +20,9 @@ var battle_hand_mode: bool = false
 var _portrait_rect: TextureRect
 var _portrait_mat: ShaderMaterial
 var _spell_art: CcSpellArt
+var _root_box: Control
+var _shine_rect: ColorRect
+var _shine_mat: ShaderMaterial
 var _name_bg: ColorRect
 var _name_label: Label
 var _mana_crystal: CcManaCrystal
@@ -73,6 +76,9 @@ func setup(
 	_portrait_rect = null
 	_portrait_mat = null
 	_spell_art = null
+	_root_box = null
+	_shine_rect = null
+	_shine_mat = null
 	_merge_hint_layer = null
 	_merge_hint_star = 0
 	_affordable = true
@@ -106,6 +112,7 @@ func setup(
 	add_theme_stylebox_override("panel", _build_frame_style(_border_col, _bg_col))
 
 	var root_box: Control = Control.new()
+	_root_box = root_box
 	root_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root_box)
@@ -205,14 +212,7 @@ func setup(
 	)
 	root_box.add_child(fo)
 
-	if _rarity_tier >= 4 and not is_mini and ResourceLoader.exists(SHADER_SHINE):
-		var shine_rect: ColorRect = ColorRect.new()
-		shine_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		shine_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var smat: ShaderMaterial = ShaderMaterial.new()
-		smat.shader = load(SHADER_SHINE) as Shader
-		shine_rect.material = smat
-		root_box.add_child(shine_rect)
+	_apply_shine_state()
 
 	if not hide_name:
 		_name_bg = ColorRect.new()
@@ -597,6 +597,7 @@ func set_merge_hint(next_star: int) -> void:
 		ch.queue_free()
 	if star_val == 0:
 		_merge_hint_layer.visible = false
+		_apply_shine_state()
 		return
 	_merge_hint_layer.visible = true
 	var hint_ctrl: Control = Control.new()
@@ -633,6 +634,76 @@ func set_merge_hint(next_star: int) -> void:
 			hint_ctrl.draw_string(f, Vector2(br.position.x, ty), btxt, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, fs, hi_col)
 	)
 	_merge_hint_layer.add_child(hint_ctrl)
+	_apply_shine_state()
+
+
+func _ensure_shine_overlay() -> bool:
+	if _shine_mat != null and _shine_rect != null and is_instance_valid(_shine_rect):
+		return true
+	if _root_box == null or not is_instance_valid(_root_box) or not ResourceLoader.exists(SHADER_SHINE):
+		return false
+	var sh: Shader = load(SHADER_SHINE) as Shader
+	if sh == null:
+		return false
+	_shine_rect = ColorRect.new()
+	_shine_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shine_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shine_mat = ShaderMaterial.new()
+	_shine_mat.shader = sh
+	_shine_rect.material = _shine_mat
+	_root_box.add_child(_shine_rect)
+	if _frame_overlay != null and is_instance_valid(_frame_overlay) and _frame_overlay.get_parent() == _root_box:
+		_root_box.move_child(_shine_rect, _frame_overlay.get_index() + 1)
+	return true
+
+
+func _apply_shine_state() -> void:
+	var juice_cfg: Dictionary = {}
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		juice_cfg = pres.get("juice", {}) as Dictionary
+	var foil_epic_enabled: bool = bool(juice_cfg.get("cardFoilEpicEnabled", true))
+	var card_holo: float = clampf(float(juice_cfg.get("cardHoloStrength", 0.65)), 0.0, 1.0)
+	var card_speed: float = clampf(float(juice_cfg.get("cardFoilSpeed", 0.45)), 0.1, 3.0)
+
+	var active: bool = false
+	var shine_col: Color = Color(1.0, 0.95, 0.72, 0.44)
+	var holo_val: float = 0.0
+	var spd_val: float = card_speed
+
+	if _merge_hint_star == 3:
+		active = true
+		shine_col = Color("#FDE047")
+		shine_col.a = 0.50
+		holo_val = maxf(0.55, card_holo)
+		spd_val = clampf(card_speed * 1.4, 0.55, 3.0)
+	elif _merge_hint_star == 2:
+		active = true
+		shine_col = Color("#38BDF8")
+		shine_col.a = 0.44
+		holo_val = clampf(maxf(0.32, card_holo * 0.60), 0.0, 1.0)
+		spd_val = clampf(card_speed * 1.25, 0.45, 3.0)
+	elif _rarity_tier >= 4 and not is_mini:
+		active = true
+		shine_col = Color(1.0, 0.95, 0.72, 0.44)
+		holo_val = card_holo
+		spd_val = card_speed
+	elif _rarity_tier == 3 and foil_epic_enabled and not is_mini:
+		active = true
+		shine_col = Color(0.92, 0.80, 1.0, 0.30)
+		holo_val = clampf(card_holo * 0.38, 0.0, 1.0)
+		spd_val = clampf(card_speed * 0.85, 0.1, 3.0)
+
+	if not active:
+		if _shine_rect != null and is_instance_valid(_shine_rect):
+			_shine_rect.visible = false
+		return
+	if not _ensure_shine_overlay():
+		return
+	_shine_rect.visible = true
+	_shine_mat.set_shader_parameter("shine_color", shine_col)
+	_shine_mat.set_shader_parameter("holo_strength", holo_val)
+	_shine_mat.set_shader_parameter("sweep_speed", spd_val)
 
 
 func _on_portrait_ready(p_hero_id: String, tex: Texture2D) -> void:

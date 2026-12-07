@@ -52,6 +52,14 @@ export interface PresentationConfig {
     sanctumBgColor: string;
     sanctumPillarTint: string;
     sanctumRimEnergy: number;
+    cliffBasaltColor: string;
+    cliffEmberGlow: number;
+    battlementsEnabled: boolean;
+    sanctumMedallionGlow: number;
+    sanctumCrestGemColor: string;
+    sanctumCrestRimColor: string;
+    sanctumSpotColor: string;
+    sanctumSpotEnergy: number;
   };
   camera: {
     baseDistance: number;
@@ -78,6 +86,21 @@ export interface PresentationConfig {
     towerCrackHpRatio: number;
     coreDangerHpRatio: number;
     spellEdgeTintAlpha: number;
+    towerHaloSpeed: number;
+    crystalFresnelPower: number;
+    crystalPulseSpeed: number;
+    coreGlowEnergy: number;
+    portraitRimIntensity: number;
+    cardFoilEpicEnabled: boolean;
+    cardHoloStrength: number;
+    cardFoilSpeed: number;
+    star3AuraIntensity: number;
+  };
+  campaign: {
+    chapter1Tint: string;
+    chapter2Tint: string;
+    leyLineSpeed: number;
+    bossAuraIntensity: number;
   };
 }
 
@@ -121,6 +144,14 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumBgColor: '#120E1D',
     sanctumPillarTint: '#6E5D88',
     sanctumRimEnergy: 0.68,
+    cliffBasaltColor: '#1C1720',
+    cliffEmberGlow: 1.15,
+    battlementsEnabled: true,
+    sanctumMedallionGlow: 1.25,
+    sanctumCrestGemColor: '#38BDF8',
+    sanctumCrestRimColor: '#F59E0B',
+    sanctumSpotColor: '#FEF08A',
+    sanctumSpotEnergy: 4.6,
   },
   elyndra_sunlit: {
     themePreset: 'elyndra_sunlit',
@@ -158,6 +189,14 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumBgColor: '#142330',
     sanctumPillarTint: '#8FA7BD',
     sanctumRimEnergy: 0.72,
+    cliffBasaltColor: '#3B2F2A',
+    cliffEmberGlow: 0.45,
+    battlementsEnabled: true,
+    sanctumMedallionGlow: 1.35,
+    sanctumCrestGemColor: '#0EA5E9',
+    sanctumCrestRimColor: '#FBBF24',
+    sanctumSpotColor: '#FFF7D6',
+    sanctumSpotEnergy: 5.0,
   },
   void_nebula: {
     themePreset: 'void_nebula',
@@ -195,6 +234,14 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumBgColor: '#0F091B',
     sanctumPillarTint: '#6B5294',
     sanctumRimEnergy: 0.82,
+    cliffBasaltColor: '#161024',
+    cliffEmberGlow: 1.45,
+    battlementsEnabled: true,
+    sanctumMedallionGlow: 1.5,
+    sanctumCrestGemColor: '#C084FC',
+    sanctumCrestRimColor: '#F472B6',
+    sanctumSpotColor: '#E9D5FF',
+    sanctumSpotEnergy: 4.8,
   },
   frost_aurora: {
     themePreset: 'frost_aurora',
@@ -232,6 +279,14 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumBgColor: '#0E1E2E',
     sanctumPillarTint: '#7C9BB3',
     sanctumRimEnergy: 0.74,
+    cliffBasaltColor: '#182A3A',
+    cliffEmberGlow: 0.85,
+    battlementsEnabled: true,
+    sanctumMedallionGlow: 1.3,
+    sanctumCrestGemColor: '#7DD3FC',
+    sanctumCrestRimColor: '#BAE6FD',
+    sanctumSpotColor: '#E0F2FE',
+    sanctumSpotEnergy: 4.4,
   },
 };
 
@@ -311,11 +366,26 @@ export function defaultPresentation(): PresentationConfig {
       towerCrackHpRatio: 0.5,
       coreDangerHpRatio: 0.35,
       spellEdgeTintAlpha: 0.26,
+      towerHaloSpeed: 1.4,
+      crystalFresnelPower: 2.4,
+      crystalPulseSpeed: 2.6,
+      coreGlowEnergy: 2.2,
+      portraitRimIntensity: 3.2,
+      cardFoilEpicEnabled: true,
+      cardHoloStrength: 0.65,
+      cardFoilSpeed: 0.45,
+      star3AuraIntensity: 1.9,
+    },
+    campaign: {
+      chapter1Tint: '#133429',
+      chapter2Tint: '#170B24',
+      leyLineSpeed: 1.2,
+      bossAuraIntensity: 1.0,
     },
   };
 }
 
-/** Non-destructively backfill missing v19 environment, camera, and juice keys onto v1 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20 keys onto v1 or v2 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -336,6 +406,8 @@ export function upgradePresentation(raw: unknown): PresentationConfig {
             starScales: r.juice.starScales ?? def.juice.starScales,
           }
         : def.juice,
+    campaign:
+      r.campaign && typeof r.campaign === 'object' ? { ...def.campaign, ...r.campaign } : def.campaign,
   };
 }
 
@@ -361,7 +433,7 @@ export function validatePresentation(p: PresentationConfig) {
     (!integer || Number.isInteger(v));
   const hex = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 
-  if (!keys(p, ['formation', 'environment', 'camera', 'juice'])) fail();
+  if (!keys(p, ['formation', 'environment', 'camera', 'juice', 'campaign'])) fail();
 
   const f = p.formation;
   if (
@@ -413,6 +485,14 @@ export function validatePresentation(p: PresentationConfig) {
       'sanctumBgColor',
       'sanctumPillarTint',
       'sanctumRimEnergy',
+      'cliffBasaltColor',
+      'cliffEmberGlow',
+      'battlementsEnabled',
+      'sanctumMedallionGlow',
+      'sanctumCrestGemColor',
+      'sanctumCrestRimColor',
+      'sanctumSpotColor',
+      'sanctumSpotEnergy',
     ]) ||
     !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
       e.themePreset,
@@ -450,7 +530,15 @@ export function validatePresentation(p: PresentationConfig) {
     !n(e.torchEmberCount, 0, 24, true) ||
     !hex(e.sanctumBgColor) ||
     !hex(e.sanctumPillarTint) ||
-    !n(e.sanctumRimEnergy, 0, 3)
+    !n(e.sanctumRimEnergy, 0, 3) ||
+    !hex(e.cliffBasaltColor) ||
+    !n(e.cliffEmberGlow, 0, 4) ||
+    typeof e.battlementsEnabled !== 'boolean' ||
+    !n(e.sanctumMedallionGlow, 0, 4) ||
+    !hex(e.sanctumCrestGemColor) ||
+    !hex(e.sanctumCrestRimColor) ||
+    !hex(e.sanctumSpotColor) ||
+    !n(e.sanctumSpotEnergy, 0, 12)
   )
     fail();
 
@@ -498,6 +586,15 @@ export function validatePresentation(p: PresentationConfig) {
       'towerCrackHpRatio',
       'coreDangerHpRatio',
       'spellEdgeTintAlpha',
+      'towerHaloSpeed',
+      'crystalFresnelPower',
+      'crystalPulseSpeed',
+      'coreGlowEnergy',
+      'portraitRimIntensity',
+      'cardFoilEpicEnabled',
+      'cardHoloStrength',
+      'cardFoilSpeed',
+      'star3AuraIntensity',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -511,7 +608,26 @@ export function validatePresentation(p: PresentationConfig) {
     !n(j.towerSmokeHpRatio, 0.1, 0.95) ||
     !n(j.towerCrackHpRatio, 0.05, 0.9) ||
     !n(j.coreDangerHpRatio, 0.05, 0.8) ||
-    !n(j.spellEdgeTintAlpha, 0, 0.75)
+    !n(j.spellEdgeTintAlpha, 0, 0.75) ||
+    !n(j.towerHaloSpeed, 0, 6) ||
+    !n(j.crystalFresnelPower, 0.5, 6) ||
+    !n(j.crystalPulseSpeed, 0, 8) ||
+    !n(j.coreGlowEnergy, 0, 6) ||
+    !n(j.portraitRimIntensity, 0, 8) ||
+    typeof j.cardFoilEpicEnabled !== 'boolean' ||
+    !n(j.cardHoloStrength, 0, 1) ||
+    !n(j.cardFoilSpeed, 0, 3) ||
+    !n(j.star3AuraIntensity, 0, 5)
+  )
+    fail();
+
+  const camP = p.campaign;
+  if (
+    !keys(camP, ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) ||
+    !hex(camP.chapter1Tint) ||
+    !hex(camP.chapter2Tint) ||
+    !n(camP.leyLineSpeed, 0, 5) ||
+    !n(camP.bossAuraIntensity, 0, 3)
   )
     fail();
 }

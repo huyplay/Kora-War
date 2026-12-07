@@ -2,6 +2,7 @@ import { ABILITIES, DEFAULT_ENGAGE, type AbilityDefinition } from './abilities';
 import { HEROES } from './heroes';
 import { RULES } from './rules';
 import { isSpell, type SpellId } from './spells';
+import { ORIGINS, ROLES } from './traits';
 import type { Hero } from './types';
 import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
@@ -126,6 +127,9 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
     c.gameplay.arena.pacing ??= structuredClone(defArena.pacing);
     c.gameplay.arena.spellStructureMultiplier ??= defArena.spellStructureMultiplier;
     c.gameplay.arena.spells ??= structuredClone(defArena.spells);
+    if (c.gameplay.arena.draft && c.gameplay.arena.draft.aiThinkSeconds === undefined) {
+      c.gameplay.arena.draft.aiThinkSeconds = defArena.draft.aiThinkSeconds;
+    }
   }
   c.communication ??= defaultCommunication();
   c.presentation = upgradePresentation(c.presentation);
@@ -160,14 +164,18 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
   if (!validCount) fail(`Catalog phải có ${HEROES.length} tướng (hoặc 10 tướng gốc của bản cũ).`);
   for (const h of c.heroes) {
     const original = HEROES.find((o) => o.id === h.id);
+    if (!original) fail('Giữ ID tướng Aetherfall đã chốt.');
     if (
-      !original ||
-      h.name !== original.name ||
-      h.origin !== original.origin ||
-      h.role !== original.role ||
-      h.weapon !== original.weapon
+      typeof h.name !== 'string' ||
+      h.name.trim().length < 1 ||
+      h.name.length > 60 ||
+      typeof h.origin !== 'string' ||
+      !Object.hasOwn(ORIGINS, h.origin) ||
+      typeof h.role !== 'string' ||
+      !Object.hasOwn(ROLES, h.role) ||
+      !['sword', 'staff', 'bow', 'hammer', 'daggers'].includes(h.weapon)
     )
-      fail('Giữ ID, tên, hệ/tộc và vũ khí Aetherfall đã chốt.');
+      fail(`Danh tính tướng ${h.id} không hợp lệ.`);
     for (const key of ['title', 'ability', 'description'] as const)
       if (!text(h[key], 1000)) fail(`Nội dung ${h.id}.${key} không hợp lệ.`);
     for (const key of ['hp', 'attack', 'range', 'speed', 'interval', 'skillCooldown'] as const)

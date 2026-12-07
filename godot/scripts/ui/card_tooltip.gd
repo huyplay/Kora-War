@@ -358,7 +358,8 @@ func play_forge_ceremony(card_id: String, new_lv: int, impact_pos: Vector2 = Vec
 
 		# Ascension Ribbon Banner positioned cleanly above modal top border!
 		var vp_c: Vector2 = hammer_ctrl.size * 0.5
-		var ban_r: Rect2 = Rect2(Vector2(vp_c.x - 245.0, vp_c.y - 312.0), Vector2(490.0, 44.0))
+		var ban_y: float = maxf(24.0, vp_c.y - 312.0)
+		var ban_r: Rect2 = Rect2(Vector2(vp_c.x - 245.0, ban_y), Vector2(490.0, 44.0))
 		CcDraw.draw_beveled_octagon(
 			hammer_ctrl,
 			ban_r,

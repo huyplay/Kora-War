@@ -1618,6 +1618,7 @@
         "copiesPerPick": 2,
         "banSeconds": 20,
         "pickSeconds": 20,
+        "aiThinkSeconds": 0.6,
         "order": [
           0,
           1,
@@ -2251,7 +2252,71 @@
         "gold": 120,
         "gems": 15,
         "xp": 80
+      },
+      "tierRewards": {
+        "silver": {
+          "gold": 120,
+          "gems": 15,
+          "xp": 80
+        },
+        "gold": {
+          "gold": 220,
+          "gems": 25,
+          "xp": 140
+        },
+        "magic": {
+          "gold": 420,
+          "gems": 45,
+          "xp": 260
+        }
       }
+    },
+    "aiOpponentName": "Azael · AI Cao Thủ",
+    "leaderboardBots": [
+      {
+        "name": "DragonKing VN",
+        "clan": "Viet Nam No.1",
+        "points": 1840,
+        "color": "#FACC15"
+      },
+      {
+        "name": "AetherQueen",
+        "clan": "Thánh Điện Elyndra",
+        "points": 1715,
+        "color": "#C084FC"
+      },
+      {
+        "name": "ToBi MG",
+        "clan": "Viet Nam No.1",
+        "points": 1590,
+        "color": "#38BDF8"
+      },
+      {
+        "name": "KaelFrost99",
+        "clan": "Băng Tộc Hội",
+        "points": 1420,
+        "color": "#60A5FA"
+      },
+      {
+        "name": "LyraMain",
+        "clan": "Viet Nam No.1",
+        "points": 1185,
+        "color": "#4ADE80"
+      }
+    ],
+    "tutorial": {
+      "enabled": true,
+      "reward": {
+        "gold": 200,
+        "gems": 10,
+        "xp": 100
+      },
+      "steps": [
+        "Kéo thẻ tướng Đỡ Đòn (🛡) hoặc Cận Chiến (⚔) thả vào vùng sáng xanh bên trái để chắn đạn Trụ!",
+        "Tuyệt vời! Giờ thả thêm tướng Đánh Xa (➤) hoặc Pháp Sư (✦) phía sau để bắn hạ Trụ địch!",
+        "Mẹo Đấu Trường: Thả cùng 1 tướng lên cùng làn để Hợp Nhất 2★ → 3★ bùng nổ sức mạnh!",
+        "Khi Lõi Cộng Hưởng góc phải đạt 100%, nhấn chồng bài xanh để phóng Sóng Xung Kích toàn làn!"
+      ]
     },
     "vault": {
       "enabled": true,
@@ -2444,17 +2509,20 @@
         {
           "heroId": "lyra",
           "goldCost": 200,
-          "xpGain": 60
+          "xpGain": 60,
+          "copies": 1
         },
         {
           "heroId": "solan",
           "goldCost": 600,
-          "xpGain": 60
+          "xpGain": 60,
+          "copies": 2
         },
         {
           "heroId": "vesper",
           "goldCost": 1200,
-          "xpGain": 60
+          "xpGain": 60,
+          "copies": 3
         }
       ]
     },
@@ -3331,7 +3399,15 @@
       "torchEmberCount": 5,
       "sanctumBgColor": "#120E1D",
       "sanctumPillarTint": "#6E5D88",
-      "sanctumRimEnergy": 0.68
+      "sanctumRimEnergy": 0.68,
+      "cliffBasaltColor": "#1C1720",
+      "cliffEmberGlow": 1.15,
+      "battlementsEnabled": true,
+      "sanctumMedallionGlow": 1.25,
+      "sanctumCrestGemColor": "#38BDF8",
+      "sanctumCrestRimColor": "#F59E0B",
+      "sanctumSpotColor": "#FEF08A",
+      "sanctumSpotEnergy": 4.6
     },
     "camera": {
       "baseDistance": 24,
@@ -3361,7 +3437,22 @@
       "towerSmokeHpRatio": 0.68,
       "towerCrackHpRatio": 0.5,
       "coreDangerHpRatio": 0.35,
-      "spellEdgeTintAlpha": 0.26
+      "spellEdgeTintAlpha": 0.26,
+      "towerHaloSpeed": 1.4,
+      "crystalFresnelPower": 2.4,
+      "crystalPulseSpeed": 2.6,
+      "coreGlowEnergy": 2.2,
+      "portraitRimIntensity": 3.2,
+      "cardFoilEpicEnabled": true,
+      "cardHoloStrength": 0.65,
+      "cardFoilSpeed": 0.45,
+      "star3AuraIntensity": 1.9
+    },
+    "campaign": {
+      "chapter1Tint": "#133429",
+      "chapter2Tint": "#170B24",
+      "leyLineSpeed": 1.2,
+      "bossAuraIntensity": 1
     }
   },
   "items": [

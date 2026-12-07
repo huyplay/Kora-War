@@ -37,6 +37,9 @@ func _run_qa() -> void:
 			img.save_png(out_path)
 	if get_tree().current_scene != null:
 		get_tree().current_scene.free()
+	if AudioBus != null and AudioBus.has_method("shutdown_audio"):
+		AudioBus.shutdown_audio()
+	await get_tree().process_frame
 	await get_tree().process_frame
 	get_tree().quit(0)
 

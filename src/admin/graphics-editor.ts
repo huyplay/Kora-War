@@ -23,9 +23,20 @@ const JUICE_PRESET_META: { id: JuicePresetId; label: string; desc: string }[] = 
 const check = (path: string, label: string, value: boolean) =>
   `<label class="checkbox"><input type="checkbox" data-bool="${esc(path)}" ${value ? 'checked' : ''}>${esc(label)}</label>`;
 
-/** Renders 3D theme presets, lighting, fog/bloom, arena bridge/abyss, and sanctum controls for Map tab. */
+/** Renders 3D theme presets, live atmosphere preview, lighting, fog/bloom, arena bridge/abyss, and sanctum controls. */
 export function mapEnvironmentEditor(c: ContentConfig): string {
   const e = presentationOf(c).environment;
+  const styleVars = [
+    `--abyss-base:${esc(e.abyssBaseColor)}`,
+    `--abyss-flow:${esc(e.abyssFlowColor)}`,
+    `--cliff:${esc(e.cliffTint)}`,
+    `--bridge:${esc(e.bridgeStoneTint)}`,
+    `--rune:${esc(e.railRuneColor)}`,
+    `--torch:${esc(e.torchFlameColor)}`,
+    `--crystal-ally:${esc(e.crystalAllyColor)}`,
+    `--crystal-enemy:${esc(e.crystalEnemyColor)}`,
+  ].join(';');
+
   return `<article class="panel" id="graphics-presets">
     <div class="section-title">
       <div><h3>Chủ đề 3D & Ánh sáng Sân đấu</h3><p class="muted">Preset áp dụng trực tiếp vào Godot 3D mà không cần upload asset ngoài. Hiện tại: <code id="env-preset-badge">${esc(e.themePreset)}</code></p></div>
@@ -44,6 +55,17 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
         .join('');
       return `<button type="button" class="preset-btn ${e.themePreset === p.id ? 'active' : ''}" data-env-preset="${p.id}"><span>${esc(p.label)}</span><span class="preset-swatches">${swatches}</span></button>`;
     }).join('')}</div>
+    <div class="atmosphere-preview" id="arena-atmosphere-preview" style="${styleVars}">
+      <div class="atmo-cliff"></div>
+      <div class="atmo-bridge">
+        <span class="atmo-torch"></span>
+        <span class="atmo-crystal ally">◈</span>
+        <div class="atmo-lanes"><i></i><i></i><i></i></div>
+        <span class="atmo-crystal enemy">◈</span>
+        <span class="atmo-torch"></span>
+      </div>
+      <span class="atmo-caption">XEM TRƯỚC BẦU KHÔNG KHÍ SÂN ĐẤU 3D</span>
+    </div>
   </article>
   <article class="panel" id="graphics-lighting"><h3>Ánh sáng Mặt trời, Đèn Rim, Sương mù & AgX Bloom</h3>
     <div class="form-grid rules-grid">
@@ -76,6 +98,8 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${input('presentation.environment.bridgeStoneTint', 'Màu đá cầu đấu trường', e.bridgeStoneTint, 'color')}
       ${input('presentation.environment.laneStripTint', 'Màu dải đường 3 làn', e.laneStripTint, 'color')}
       ${input('presentation.environment.cliffTint', 'Màu vách đá bên vực', e.cliffTint, 'color')}
+      ${input('presentation.environment.cliffBasaltColor', 'Màu đá bazan đáy vách', e.cliffBasaltColor, 'color')}
+      ${rangeInput('presentation.environment.cliffEmberGlow', 'Ánh than hồng vách đá', e.cliffEmberGlow, 0, 4, 0.05)}
       ${input('presentation.environment.railBronzeColor', 'Màu đồng lan can cầu', e.railBronzeColor, 'color')}
       ${input('presentation.environment.railRuneColor', 'Màu chữ Rune phân làn', e.railRuneColor, 'color')}
       ${rangeInput('presentation.environment.railRuneSpeed', 'Tốc độ chạy Rune', e.railRuneSpeed, 0, 5, 0.05)}
@@ -86,21 +110,28 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${rangeInput('presentation.environment.torchLightEnergy', 'Ánh sáng đuốc', e.torchLightEnergy, 0, 6, 0.05)}
       ${rangeInput('presentation.environment.torchEmberCount', 'Số tàn lửa bay', e.torchEmberCount, 0, 24, 1)}
     </div>
+    ${check('presentation.environment.battlementsEnabled', 'Hiển thị lỗ châu mai / tường thành cầu đá (battlementsEnabled)', e.battlementsEnabled)}
   </article>
   <article class="panel" id="graphics-sanctum"><h3>Thánh Điện Sảnh & Màn hình Kết Quả 3D</h3>
     <div class="form-grid rules-grid">
       ${input('presentation.environment.sanctumBgColor', 'Màu nền Thánh Điện', e.sanctumBgColor, 'color')}
       ${input('presentation.environment.sanctumPillarTint', 'Màu cột đá Thánh Điện', e.sanctumPillarTint, 'color')}
       ${rangeInput('presentation.environment.sanctumRimEnergy', 'Đèn viền Thánh Điện', e.sanctumRimEnergy, 0, 3, 0.01)}
+      ${rangeInput('presentation.environment.sanctumMedallionGlow', 'Ánh sáng huy hiệu Thánh Điện', e.sanctumMedallionGlow, 0, 4, 0.05)}
+      ${input('presentation.environment.sanctumCrestGemColor', 'Màu ngọc gia huy', e.sanctumCrestGemColor, 'color')}
+      ${input('presentation.environment.sanctumCrestRimColor', 'Màu viền gia huy', e.sanctumCrestRimColor, 'color')}
+      ${input('presentation.environment.sanctumSpotColor', 'Màu đèn chiếu sân khấu', e.sanctumSpotColor, 'color')}
+      ${rangeInput('presentation.environment.sanctumSpotEnergy', 'Cường độ đèn chiếu', e.sanctumSpotEnergy, 0, 12, 0.1)}
     </div>
   </article>`;
 }
 
-/** Renders Camera & Combat Juice presets and sliders for the VFX tab. */
+/** Renders Camera, Combat Juice, Shader/Card Foil, and Campaign 3D map controls for the VFX tab. */
 export function cameraAndJuiceEditor(c: ContentConfig): string {
   const p = presentationOf(c);
   const cam = p.camera;
   const j = p.juice;
+  const cmp = p.campaign;
   return `<article class="panel" id="graphics-juice-presets">
     <h3>Preset Camera & Cảm giác Chiến đấu (Juice)</h3>
     <div class="preset-bar">${JUICE_PRESET_META.map(
@@ -123,7 +154,7 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.camera.victoryPitchDeg', 'Góc camera kết thúc trận', cam.victoryPitchDeg, 25, 70, 0.5, '°')}
     </div>
   </article>
-  <article class="panel" id="graphics-juice"><h3>Cảm Giác Chiến Đấu, Bóng Chân & Nứt Trụ</h3>
+  <article class="panel" id="graphics-juice"><h3>Cảm Giác Chiến Đấu, Shader Pha Lê & Lá Bài Foil</h3>
     <div class="form-grid rules-grid">
       ${rangeInput('presentation.juice.hitStopScale', 'Hit-stop khi ra đòn mạnh', j.hitStopScale, 0, 2.5, 0.05, '×')}
       ${rangeInput('presentation.juice.critThreshold', 'Ngưỡng sát thương Chí mạng', j.critThreshold, 10, 1000, 1, 'HP')}
@@ -137,7 +168,26 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.towerCrackHpRatio', 'Ngưỡng HP trụ nứt vỡ', j.towerCrackHpRatio, 0.05, 0.9, 0.01)}
       ${rangeInput('presentation.juice.coreDangerHpRatio', 'Ngưỡng HP lõi báo nguy', j.coreDangerHpRatio, 0.05, 0.8, 0.01)}
       ${rangeInput('presentation.juice.spellEdgeTintAlpha', 'Độ đậm viền màn hình khi niệm phép', j.spellEdgeTintAlpha, 0, 0.75, 0.01)}
+      ${rangeInput('presentation.juice.towerHaloSpeed', 'Tốc độ vòng hào quang trụ', j.towerHaloSpeed, 0, 6, 0.05)}
+      ${rangeInput('presentation.juice.crystalFresnelPower', 'Độ sắc viền Fresnel pha lê', j.crystalFresnelPower, 0.5, 6, 0.05)}
+      ${rangeInput('presentation.juice.crystalPulseSpeed', 'Nhịp đập pha lê lõi', j.crystalPulseSpeed, 0, 8, 0.05)}
+      ${rangeInput('presentation.juice.coreGlowEnergy', 'Năng lượng phát sáng lõi', j.coreGlowEnergy, 0, 6, 0.05)}
+      ${rangeInput('presentation.juice.portraitRimIntensity', 'Viền sáng chân dung 3D', j.portraitRimIntensity, 0, 8, 0.05)}
+      ${rangeInput('presentation.juice.cardHoloStrength', 'Độ óng ánh thẻ Holo', j.cardHoloStrength, 0, 1, 0.01)}
+      ${rangeInput('presentation.juice.cardFoilSpeed', 'Tốc độ ánh kim thẻ bài', j.cardFoilSpeed, 0, 3, 0.05)}
+      ${rangeInput('presentation.juice.star3AuraIntensity', 'Cường độ hào quang tướng 3★', j.star3AuraIntensity, 0, 5, 0.05)}
     </div>
-    ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
+    <div class="form-grid">
+      ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
+      ${check('presentation.juice.cardFoilEpicEnabled', 'Bật hiệu ứng Foil/Holo trên thẻ sử thi (cardFoilEpicEnabled)', j.cardFoilEpicEnabled)}
+    </div>
+  </article>
+  <article class="panel" id="graphics-campaign"><h3>Bản đồ Chiến dịch 3D (Campaign Presentation)</h3>
+    <div class="form-grid rules-grid">
+      ${input('presentation.campaign.chapter1Tint', 'Màu khí quyển Chương 1', cmp.chapter1Tint, 'color')}
+      ${input('presentation.campaign.chapter2Tint', 'Màu khí quyển Chương 2', cmp.chapter2Tint, 'color')}
+      ${rangeInput('presentation.campaign.leyLineSpeed', 'Tốc độ dòng mạch Ley Line', cmp.leyLineSpeed, 0, 5, 0.05)}
+      ${rangeInput('presentation.campaign.bossAuraIntensity', 'Cường độ hào quang Boss', cmp.bossAuraIntensity, 0, 3, 0.05)}
+    </div>
   </article>`;
 }

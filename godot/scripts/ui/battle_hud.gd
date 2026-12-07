@@ -211,7 +211,7 @@ func _ready() -> void:
 		call_deferred("_start_tutorial_coach")
 	elif QA != null and QA.active and QA.scenario == "sandbox":
 		call_deferred("_open_qa_sandbox")
-	elif (QA == null or not QA.active) and Session != null and not Session.sandbox_mode and not bool(Session.save_data.get("tutorialSeen", false)):
+	elif (QA == null or not QA.active) and Session != null and not Session.sandbox_mode and not bool(Session.save_data.get("tutorialSeen", false)) and _is_tutorial_enabled():
 		call_deferred("_start_tutorial_coach")
 
 	if PvpClient != null and not PvpClient.reaction_received.is_connected(_on_pvp_reaction_received):
@@ -243,7 +243,7 @@ func _process(delta: float) -> void:
 		var is_overtime: bool = false
 		if controller != null and controller.sim != null:
 			var s: BattleSim = controller.sim
-			is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < 0.30
+			is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < _core_danger_hp_ratio()
 			var overtime_at: float = float(s.rules.get("overtimeAt", 180.0))
 			is_overtime = s.time >= overtime_at
 		var active_now: bool = is_danger or is_overtime or _core_hit_flash > 0.005 or _spell_edge_alpha > 0.005
@@ -628,7 +628,7 @@ func _build_top_bar(parent: Control) -> void:
 	e_row2.add_child(e_pip_gap)
 
 	_e_name_lbl = Label.new()
-	_e_name_lbl.text = "Azael · AI Cao Thủ"
+	_e_name_lbl.text = _default_ai_opponent_name()
 	_e_name_lbl.add_theme_font_size_override("font_size", 15)
 	e_row2.add_child(_e_name_lbl)
 
@@ -1363,10 +1363,11 @@ func _on_state_changed() -> void:
 			_phase_lbl.add_theme_color_override("font_color", p_tx)
 
 	if _x2_countdown_wrap != null and _x2_countdown_lbl != null:
-		var show_x2_cd: bool = sim.has_arena and sim.phase == "playing" and sim.time >= 110.0 and sim.time < 120.0
+		var x2_sec: float = _double_mana_start_sec()
+		var show_x2_cd: bool = sim.has_arena and sim.phase == "playing" and sim.time >= (x2_sec - 10.0) and sim.time < x2_sec
 		_x2_countdown_wrap.visible = show_x2_cd
 		if show_x2_cd:
-			var rem_x2: int = clampi(int(ceil(120.0 - sim.time)), 1, 10)
+			var rem_x2: int = clampi(int(ceil(x2_sec - sim.time)), 1, 10)
 			_x2_countdown_lbl.text = "MANA X2 sau 0:%02d" % rem_x2
 
 	if _last_pacing_id != "" and _last_pacing_id != "double" and phase_id == "double":
@@ -2247,7 +2248,7 @@ func _draw_boss_splash() -> void:
 func _reset_campaign_boss_ui() -> void:
 	_campaign_mode = "normal"
 	if _e_name_lbl != null:
-		_e_name_lbl.text = "Azael · AI Cao Thủ"
+		_e_name_lbl.text = _default_ai_opponent_name()
 		_e_name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
 	if _boss_bar_wrap != null:
 		_boss_bar_wrap.visible = false
@@ -2743,7 +2744,7 @@ func _draw_edge_vignette() -> void:
 	if s.x <= 2.0 or s.y <= 2.0:
 		return
 	var reduce_fl: bool = _is_reduce_flash()
-	var is_danger: bool = (sim.cores[0] / maxf(1.0, sim.max_core)) < 0.30
+	var is_danger: bool = (sim.cores[0] / maxf(1.0, sim.max_core)) < _core_danger_hp_ratio()
 	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
 	var is_overtime: bool = sim.time >= overtime_at
 
@@ -2857,6 +2858,9 @@ func _build_tutorial_coach(parent: Control) -> void:
 func _start_tutorial_coach() -> void:
 	if _tut_layer == null:
 		return
+	var is_qa_tut: bool = QA != null and QA.active and QA.scenario == "battle-tutorial"
+	if not is_qa_tut and not _is_tutorial_enabled():
+		return
 	_tut_active = true
 	_tut_step = 0
 	_tut_spawns = 0
@@ -2876,11 +2880,16 @@ func _refresh_tutorial_step() -> void:
 		["stat", "star", "HUẤN LUYỆN TÂN THỦ · BƯỚC 3/4", "Mẹo Đấu Trường: Thả cùng 1 tướng lên cùng làn để Hợp Nhất 2★ → 3★ bùng nổ sức mạnh!"],
 		["origin", "storm", "HUẤN LUYỆN TÂN THỦ · BƯỚC 4/4", "Khi Lõi Cộng Hưởng góc phải đạt 100%, nhấn chồng bài xanh để phóng Sóng Xung Kích toàn làn!"],
 	]
+	var cfg_steps_var: Variant = _tutorial_cfg().get("steps", [])
+	var cfg_steps: Array = cfg_steps_var as Array if cfg_steps_var is Array else []
 	var idx: int = clampi(_tut_step, 0, steps_meta.size() - 1)
 	var m: Array = steps_meta[idx]
+	var body_txt: String = str(m[3])
+	if idx < cfg_steps.size() and not str(cfg_steps[idx]).is_empty():
+		body_txt = str(cfg_steps[idx])
 	_tut_icon_wrap.add_child(CcIcons.make_control(str(m[0]), str(m[1]), Vector2(38.0, 38.0), true))
 	_tut_title_lbl.text = str(m[2])
-	_tut_body_lbl.text = str(m[3])
+	_tut_body_lbl.text = body_txt
 	_tut_hand.queue_redraw()
 
 
@@ -2912,8 +2921,13 @@ func _finish_tutorial_coach(award_bonus: bool) -> void:
 	if Session != null:
 		Session.save_data["tutorialSeen"] = true
 		if award_bonus:
-			Session.add_currency(200, 10, 100)
-			show_herald_banner("🎉 HOÀN TẤT HUẤN LUYỆN — +200 VÀNG!", "gold")
+			var rw_var: Variant = _tutorial_cfg().get("reward", {})
+			var rw: Dictionary = rw_var as Dictionary if rw_var is Dictionary else {}
+			var gold_r: int = maxi(0, int(rw.get("gold", 200)))
+			var gems_r: int = maxi(0, int(rw.get("gems", 10)))
+			var xp_r: int = maxi(0, int(rw.get("xp", 100)))
+			Session.add_currency(gold_r, gems_r, xp_r)
+			show_herald_banner("🎉 HOÀN TẤT HUẤN LUYỆN — +%d VÀNG!" % gold_r, "gold")
 		else:
 			Session.save_to_disk()
 
@@ -3298,9 +3312,11 @@ func _build_sandbox_console(parent: Control) -> void:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if Portraits != null:
 			tr.texture = Portraits.get_portrait(hid)
+			var tr_ref: WeakRef = weakref(tr)
 			Portraits.portrait_ready.connect(func(pid: String, tex: Texture2D) -> void:
-				if pid == hid and is_instance_valid(tr):
-					tr.texture = tex
+				var node: TextureRect = tr_ref.get_ref() as TextureRect
+				if pid == hid and node != null and is_instance_valid(node):
+					node.texture = tex
 			)
 		p_slot.add_child(tr)
 		var clbl: Label = Label.new()
@@ -3326,10 +3342,10 @@ func _build_sandbox_console(parent: Control) -> void:
 	scroll_vb.add_child(sp_hdr)
 
 	var spells_grid: GridContainer = GridContainer.new()
-	spells_grid.columns = 4
+	spells_grid.columns = 2
 	spells_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spells_grid.add_theme_constant_override("h_separation", 4)
-	spells_grid.add_theme_constant_override("v_separation", 2)
+	spells_grid.add_theme_constant_override("h_separation", 6)
+	spells_grid.add_theme_constant_override("v_separation", 4)
 	scroll_vb.add_child(spells_grid)
 
 	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
@@ -3345,14 +3361,14 @@ func _build_sandbox_console(parent: Control) -> void:
 		var sp_col: Color = Color(str(sp_d.get("color", "#38BDF8")))
 		var sb_sp: Button = Button.new()
 		sb_sp.text = "%s (%d⚡)" % [sp_name, sp_cost]
-		sb_sp.custom_minimum_size = Vector2(80.0, 22.0)
+		sb_sp.custom_minimum_size = Vector2(120.0, 24.0)
 		sb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb_sp.clip_text = true
-		sb_sp.add_theme_font_size_override("font_size", 9)
+		sb_sp.add_theme_font_size_override("font_size", 11)
 		sb_sp.add_theme_color_override("font_color", Color("#FFFFFF"))
-		sb_sp.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(sp_col.darkened(0.62), sp_col, sp_col.darkened(0.78), 2, 5, 2, 2))
-		sb_sp.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(sp_col.darkened(0.45), Color("#FEF08A"), sp_col.darkened(0.65), 2, 5, 2, 2))
-		sb_sp.add_theme_stylebox_override("pressed", ThemeFactory._bevel_box(sp_col.darkened(0.72), sp_col.lightened(0.2), Color("#09070F"), 2, 5, 2, 2))
+		sb_sp.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(sp_col.darkened(0.62), sp_col, sp_col.darkened(0.78), 2, 5, 6, 2))
+		sb_sp.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(sp_col.darkened(0.45), Color("#FEF08A"), sp_col.darkened(0.65), 2, 5, 6, 2))
+		sb_sp.add_theme_stylebox_override("pressed", ThemeFactory._bevel_box(sp_col.darkened(0.72), sp_col.lightened(0.2), Color("#09070F"), 2, 5, 6, 2))
 		var cap_sp: String = sp_id
 		var cap_target: String = str(sp_d.get("target", "enemy"))
 		sb_sp.pressed.connect(func() -> void:
@@ -3538,14 +3554,64 @@ func _try_send_comm(reaction_id: String) -> bool:
 
 
 static func _player_castle_level() -> int:
-	var p_xp: int = int(Session.save_data.get("xp", 2040)) if Session != null else 2040
+	if Session != null:
+		return Session.get_castle_level()
 	var meta_d: Dictionary = GameData.meta() if GameData != null else {}
 	var lvl_cfg_var: Variant = meta_d.get("castleLevel", meta_d.get("playerLevel", {}))
 	var lvl_cfg: Dictionary = lvl_cfg_var as Dictionary if lvl_cfg_var is Dictionary else {}
-	var base_lv: int = int(lvl_cfg.get("base", 5))
+	var base_lv: int = int(lvl_cfg.get("baseLevel", lvl_cfg.get("base", 5)))
 	var xp_per_lv: int = maxi(1, int(lvl_cfg.get("xpPerLevel", 3000)))
-	var max_lv: int = maxi(1, int(lvl_cfg.get("maxLevel", 20)))
-	return clampi(base_lv + int(p_xp / xp_per_lv), 1, max_lv)
+	var max_lv: int = maxi(1, int(lvl_cfg.get("maxLevel", 15)))
+	return clampi(base_lv + int(2040 / xp_per_lv), 1, max_lv)
+
+
+static func _default_ai_opponent_name() -> String:
+	if GameData != null:
+		return str(GameData.meta().get("aiOpponentName", "Azael · AI Cao Thủ"))
+	return "Azael · AI Cao Thủ"
+
+
+static func _core_danger_hp_ratio() -> float:
+	if GameData == null:
+		return 0.35
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	var juice: Dictionary = pres.get("juice", {}) as Dictionary
+	return clampf(float(juice.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+
+
+static func _double_mana_start_sec() -> float:
+	if GameData == null:
+		return 120.0
+	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var pacing: Dictionary = arena_cfg.get("pacing", {}) as Dictionary
+	var phases_var: Variant = pacing.get("phases", [])
+	var phases: Array = phases_var as Array if phases_var is Array else []
+	for ph_v: Variant in phases:
+		if ph_v is Dictionary:
+			var ph: Dictionary = ph_v as Dictionary
+			if str(ph.get("id", "")) == "double":
+				return float(ph.get("fromSec", 120.0))
+	var fallback_sec: float = 120.0
+	var found_fast: bool = false
+	for ph_v: Variant in phases:
+		if ph_v is Dictionary:
+			var ph: Dictionary = ph_v as Dictionary
+			if float(ph.get("manaPerSecond", 0.0)) >= 1.8:
+				fallback_sec = float(ph.get("fromSec", 120.0))
+				found_fast = true
+	return fallback_sec if found_fast else 120.0
+
+
+static func _tutorial_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var tut_var: Variant = GameData.meta().get("tutorial", {})
+	return tut_var as Dictionary if tut_var is Dictionary else {}
+
+
+static func _is_tutorial_enabled() -> bool:
+	return bool(_tutorial_cfg().get("enabled", true))
 
 
 static func _match_rp_delta(won: bool) -> String:

@@ -206,6 +206,7 @@ export function defaultArena(): ArenaConfig {
       copiesPerPick: 2,
       banSeconds: 20,
       pickSeconds: 20,
+      aiThinkSeconds: 0.6,
       order: [0, 1, 1, 0, 0, 1, 1, 0, 0, 1],
     },
     ai: { mergeBonus: 2.5 },

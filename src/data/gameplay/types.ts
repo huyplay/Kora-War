@@ -65,6 +65,7 @@ export interface ArenaConfig {
     copiesPerPick: number;
     banSeconds: number;
     pickSeconds: number;
+    aiThinkSeconds?: number;
     order: number[];
   };
   ai: {

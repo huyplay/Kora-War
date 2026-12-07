@@ -508,8 +508,9 @@ func _check_ai_turn() -> void:
 	if draft.phase == "pick" and draft.current_side() == 1:
 		if QA != null and QA.active:
 			return
+		var dc: Dictionary = draft.arena.get("draft", {}) as Dictionary
 		_ai_pending = true
-		_ai_delay = 0.6
+		_ai_delay = maxf(0.1, float(dc.get("aiThinkSeconds", 0.6)))
 
 
 func _reset_phase_timer() -> void:
@@ -664,8 +665,8 @@ func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
 		for k: String in [str(h.get("origin", "")), str(h.get("role", ""))]:
 			if k != "":
 				counts[k] = int(counts.get(k, 0)) + 1
-	var shown: int = 0
 	var tiers_map: Dictionary = draft.arena.get("tiers", {}) as Dictionary
+	var active_syns: Array[Dictionary] = []
 	for tid_v: Variant in counts.keys():
 		var tid: String = str(tid_v)
 		var cnt: int = int(counts[tid])
@@ -673,18 +674,24 @@ func _fill_draft_synergies(flow: HFlowContainer, picks: Array) -> void:
 		var t_list: Variant = tiers_map.get(tid, null)
 		if t_list is Array and not (t_list as Array).is_empty() and (t_list as Array)[0] is Dictionary:
 			min_req = maxi(1, int(((t_list as Array)[0] as Dictionary).get("required", 2)))
-		if cnt < min_req or shown >= 3:
+		if cnt < min_req or active_syns.size() >= 5:
 			continue
-		shown += 1
+		active_syns.append({ "tid": tid, "cnt": cnt })
+
+	var use_compact: bool = active_syns.size() > 3
+	for syn: Dictionary in active_syns:
+		var tid: String = str(syn["tid"])
+		var cnt: int = int(syn["cnt"])
 		var is_orig: bool = GameData.traits_origins.has(tid)
 		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_orig else GameData.traits_roles.get(tid, {})) as Dictionary
 		var t_col: Color = Color(str(meta.get("color", "#FACC15")))
 		var pill_p: PanelContainer = PanelContainer.new()
-		pill_p.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120E1EE8"), t_col))
+		var sb: StyleBoxFlat = ThemeFactory._flat(Color("#120E1EE8"), t_col, 2, 999, 8 if use_compact else 12, 2 if use_compact else 4)
+		pill_p.add_theme_stylebox_override("panel", sb)
 		flow.add_child(pill_p)
 		var l: Label = Label.new()
 		l.text = "%s %d" % [str(meta.get("name", tid)), cnt]
-		l.add_theme_font_size_override("font_size", 10)
+		l.add_theme_font_size_override("font_size", 9 if use_compact else 10)
 		l.add_theme_color_override("font_color", t_col.lightened(0.25))
 		pill_p.add_child(l)
 

@@ -11,6 +11,8 @@ const WALL_DIFF := "res://assets/textures/arena/arena-wall-diffuse.webp"
 const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
 const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 const SH_ABYSS_LAVA := "res://assets/shaders/env/abyss_lava.gdshader"
+const SH_BASALT_CLIFF := "res://assets/shaders/env/basalt_cliff.gdshader"
+const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
 const SH_LANE_CONDUIT := "res://assets/shaders/env/lane_conduit.gdshader"
 const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
 
@@ -144,9 +146,13 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	var abyss_flow: Color = Color(str(env.get("abyssFlowColor", "#EA580C")))
 	var abyss_emis: float = float(env.get("abyssEmission", 1.25))
 	var cliff_tint: Color = Color(str(env.get("cliffTint", "#4A3835")))
+	var cliff_basalt: Color = Color(str(env.get("cliffBasaltColor", "#1C1721")))
+	var cliff_ember: float = float(env.get("cliffEmberGlow", 1.15))
 	var bridge_tint: Color = Color(str(env.get("bridgeStoneTint", "#C4AC9A")))
 	var crys_ally: Color = Color(str(env.get("crystalAllyColor", "#38BDF8")))
 	var crys_enemy: Color = Color(str(env.get("crystalEnemyColor", "#FB7185")))
+	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var batt_enabled: bool = bool(env.get("battlementsEnabled", true))
 
 	# Volcanic canyon abyss around the 3-lane castle bridge with animated FBM magma/aether shader
 	var abyss: MeshInstance3D = MeshInstance3D.new()
@@ -173,27 +179,14 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		abyss.material_override = amat
 	add_child(abyss)
 
-	# PBR rocky cliffs behind top edge & foreground volcanic rocks along bottom edge
-	var rock_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint, Vector3(2.4, 2.0, 1.0))
-	for rx: float in [-14.0, -7.5, 0.0, 7.5, 14.0]:
-		var crag: MeshInstance3D = MeshInstance3D.new()
-		var cmesh: PrismMesh = PrismMesh.new()
-		cmesh.size = Vector3(5.8, 3.1, 3.8)
-		crag.mesh = cmesh
-		crag.position = Vector3(rx, 0.45, -9.5)
-		crag.rotation.y = rx * 0.15
-		crag.material_override = rock_mat
-		add_child(crag)
-
-	for fx: float in [-15.2, -10.8, 11.2, 15.4]:
-		var fg_rock: MeshInstance3D = MeshInstance3D.new()
-		var fmesh: PrismMesh = PrismMesh.new()
-		fmesh.size = Vector3(4.2, 2.2, 3.0)
-		fg_rock.mesh = fmesh
-		fg_rock.position = Vector3(fx, 0.25, 8.5)
-		fg_rock.rotation.y = -fx * 0.18
-		fg_rock.material_override = rock_mat
-		add_child(fg_rock)
+	# Organic multi-column Hexagonal Basalt Outcrops behind top edge & along foreground chasm
+	var basalt_mat: Material = _basalt_mat(cliff_basalt, abyss_flow, cliff_ember)
+	var back_xs: Array[float] = [-14.0, -7.5, 0.0, 7.5, 14.0]
+	for idx_b: int in range(back_xs.size()):
+		_build_basalt_outcrop(Vector3(back_xs[idx_b], -0.45, -9.6), 1.0, idx_b * 17 + 3, basalt_mat)
+	var fg_xs: Array[float] = [-15.2, -10.8, 11.2, 15.4]
+	for idx_f: int in range(fg_xs.size()):
+		_build_basalt_outcrop(Vector3(fg_xs[idx_f], -0.55, 8.75), 0.78, idx_f * 23 + 11, basalt_mat)
 
 	# 4 carved stone support arches/pillars descending from front bridge edge into the chasm
 	var pier_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.12), Vector3(1.5, 2.2, 1.0))
@@ -213,9 +206,14 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		cap.material_override = pier_mat
 		add_child(cap)
 
-	# 8 faceted glowing Aether crystal clusters along the chasm edges catching bloom
-	var ally_cmat: StandardMaterial3D = _crystal_mat(crys_ally)
-	var enemy_cmat: StandardMaterial3D = _crystal_mat(crys_enemy)
+	# 8 faceted Fresnel Aether crystal clusters seated on hexagonal basalt bases along chasm edges
+	var ally_cmat: Material = _crystal_mat(crys_ally)
+	var enemy_cmat: Material = _crystal_mat(crys_enemy)
+	var base_hex_m: CylinderMesh = CylinderMesh.new()
+	base_hex_m.radial_segments = 6
+	base_hex_m.top_radius = 0.62
+	base_hex_m.bottom_radius = 0.86
+	base_hex_m.height = 0.55
 	var crystal_spots: Array[Dictionary] = [
 		{ "x": -12.4, "z": -8.25, "side": 0 },
 		{ "x": -5.8, "z": -8.40, "side": 0 },
@@ -229,11 +227,16 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	for spot: Dictionary in crystal_spots:
 		var sx: float = float(spot["x"])
 		var sz: float = float(spot["z"])
-		var cmat: StandardMaterial3D = ally_cmat if int(spot["side"]) == 0 else enemy_cmat
+		var cmat: Material = ally_cmat if int(spot["side"]) == 0 else enemy_cmat
+		var rock_base: MeshInstance3D = MeshInstance3D.new()
+		rock_base.mesh = base_hex_m
+		rock_base.position = Vector3(sx, -0.18, sz)
+		rock_base.material_override = basalt_mat
+		add_child(rock_base)
 		for ci: int in range(3):
 			var shard: MeshInstance3D = MeshInstance3D.new()
 			var pm_c: PrismMesh = PrismMesh.new()
-			var sc_h: float = 1.45 if ci == 0 else (1.05 if ci == 1 else 0.78)
+			var sc_h: float = 1.48 if ci == 0 else (1.08 if ci == 1 else 0.80)
 			pm_c.size = Vector3(0.48, sc_h, 0.42)
 			shard.mesh = pm_c
 			shard.position = Vector3(sx + float(ci - 1) * 0.34, 0.25 + sc_h * 0.25, sz + (0.18 if ci == 1 else -0.10))
@@ -249,6 +252,30 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	floor_mesh.mesh = pm
 	floor_mesh.material_override = _stone_mat(bridge_tint, Vector3(9.5, 4.2, 1.0))
 	add_child(floor_mesh)
+
+	# Crenellated stone battlements along top and bottom bridge parapet walls
+	if batt_enabled:
+		var merlon_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.22), Vector3(1.0, 1.0, 1.0))
+		var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
+		trim_mat.albedo_color = bronze_col
+		trim_mat.metallic = 0.55
+		trim_mat.roughness = 0.42
+		var merlon_bm: BoxMesh = BoxMesh.new()
+		merlon_bm.size = Vector3(1.15, 0.44, 0.46)
+		var trim_bm: BoxMesh = BoxMesh.new()
+		trim_bm.size = Vector3(1.24, 0.09, 0.52)
+		for bz_par: float in [-7.05, 7.05]:
+			for bx_par: float in [-13.6, -10.2, -6.8, -3.4, 0.0, 3.4, 6.8, 10.2, 13.6]:
+				var merlon: MeshInstance3D = MeshInstance3D.new()
+				merlon.mesh = merlon_bm
+				merlon.position = Vector3(bx_par, 0.44, bz_par)
+				merlon.material_override = merlon_mat
+				add_child(merlon)
+				var mcap: MeshInstance3D = MeshInstance3D.new()
+				mcap.mesh = trim_bm
+				mcap.position = Vector3(bx_par, 0.69, bz_par)
+				mcap.material_override = trim_mat
+				add_child(mcap)
 
 
 func _build_lanes_and_ember_rails(board: Dictionary) -> void:
@@ -653,24 +680,85 @@ func _build_holo_preview_nodes() -> void:
 func _build_structures(board: Dictionary, vfx: VfxPool) -> void:
 	var tower_x: float = float(board.get("towerX", 9.0))
 	var core_x: float = float(board.get("coreX", 14.0))
+	var env: Dictionary = _env_cfg()
+	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var med_glow: float = float(env.get("sanctumMedallionGlow", 1.25))
 
 	for side: int in [0, 1]:
 		var x_sign: float = -1.0 if side == 0 else 1.0
 		for lane_idx: int in range(LaneSpace.LANES.size()):
+			var tpos: Vector3 = Vector3(x_sign * tower_x, 0.0, LaneSpace.LANES[lane_idx])
+			_build_sanctum_medallion(tpos, 1.55, side, bronze_col, med_glow)
 			var tv: StructureView = StructureView.new()
 			var key: String = "%d-%d" % [side, lane_idx]
 			tv.name = "Tower_%s" % key
-			tv.position = Vector3(x_sign * tower_x, 0.0, LaneSpace.LANES[lane_idx])
+			tv.position = tpos
 			add_child(tv)
 			tv.setup("tower", side, 4.2, vfx)
 			tower_views[key] = tv
 
+		var cpos: Vector3 = Vector3(x_sign * core_x, 0.0, 0.0)
+		_build_sanctum_medallion(cpos, 2.15, side, bronze_col, med_glow)
 		var cv: StructureView = StructureView.new()
 		cv.name = "Core_%d" % side
-		cv.position = Vector3(x_sign * core_x, 0.0, 0.0)
+		cv.position = cpos
 		add_child(cv)
 		cv.setup("core", side, 5.5, vfx)
 		core_views[side] = cv
+
+
+func _build_sanctum_medallion(pos: Vector3, rad: float, side: int, bronze_col: Color, glow_mult: float) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.position = Vector3(pos.x, 0.022, pos.z)
+	add_child(holder)
+
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var dcm: CylinderMesh = CylinderMesh.new()
+	dcm.radial_segments = 16
+	dcm.top_radius = rad
+	dcm.bottom_radius = rad * 1.06
+	dcm.height = 0.045
+	disc.mesh = dcm
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.albedo_color = Color("#2C242B")
+	dmat.roughness = 0.82
+	dmat.metallic = 0.2
+	disc.material_override = dmat
+	holder.add_child(disc)
+
+	var rim: MeshInstance3D = MeshInstance3D.new()
+	var rtm: TorusMesh = TorusMesh.new()
+	rtm.inner_radius = rad * 0.88
+	rtm.outer_radius = rad * 1.01
+	rtm.rings = 24
+	rtm.ring_segments = 6
+	rim.mesh = rtm
+	rim.scale = Vector3(1.0, 0.25, 1.0)
+	rim.position = Vector3(0.0, 0.024, 0.0)
+	var bmat: StandardMaterial3D = StandardMaterial3D.new()
+	bmat.albedo_color = bronze_col
+	bmat.metallic = 0.62
+	bmat.roughness = 0.36
+	rim.material_override = bmat
+	holder.add_child(rim)
+
+	var rune: MeshInstance3D = MeshInstance3D.new()
+	var rnm: TorusMesh = TorusMesh.new()
+	rnm.inner_radius = rad * 0.62
+	rnm.outer_radius = rad * 0.72
+	rnm.rings = 24
+	rnm.ring_segments = 6
+	rune.mesh = rnm
+	rune.scale = Vector3(1.0, 0.20, 1.0)
+	rune.position = Vector3(0.0, 0.026, 0.0)
+	var team_col: Color = Color("#38BDF8") if side == 0 else Color("#EF4444")
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.albedo_color = team_col
+	rmat.emission_enabled = true
+	rmat.emission = team_col
+	rmat.emission_energy_multiplier = 1.6 * glow_mult
+	rune.material_override = rmat
+	holder.add_child(rune)
 
 
 func show_deploy_zones(visible_flag: bool, valid: bool = true) -> void:
@@ -935,7 +1023,15 @@ static func _wall_pbr_mat(tint: Color, uv_scale: Vector3) -> StandardMaterial3D:
 	return mat
 
 
-static func _crystal_mat(col: Color) -> StandardMaterial3D:
+static func _crystal_mat(col: Color) -> Material:
+	var sh: Shader = load(SH_CRYSTAL_SHARD) as Shader if ResourceLoader.exists(SH_CRYSTAL_SHARD) else null
+	if sh != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("crystal_color", col)
+		sm.set_shader_parameter("fresnel_power", 2.2)
+		sm.set_shader_parameter("glow_strength", 1.6)
+		return sm
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = col.lightened(0.28)
 	mat.emission_enabled = true
@@ -944,3 +1040,60 @@ static func _crystal_mat(col: Color) -> StandardMaterial3D:
 	mat.metallic = 0.22
 	mat.roughness = 0.18
 	return mat
+
+
+static func _basalt_mat(basalt_col: Color, magma_col: Color, ember_glow: float) -> Material:
+	var sh: Shader = load(SH_BASALT_CLIFF) as Shader if ResourceLoader.exists(SH_BASALT_CLIFF) else null
+	if sh != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("basalt_color", basalt_col)
+		sm.set_shader_parameter("magma_color", magma_col)
+		sm.set_shader_parameter("ember_glow", ember_glow)
+		return sm
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = basalt_col
+	mat.roughness = 0.88
+	return mat
+
+
+func _build_basalt_outcrop(origin: Vector3, scale_f: float, seed_idx: int, mat: Material) -> void:
+	var outcrop: Node3D = Node3D.new()
+	outcrop.position = origin
+	add_child(outcrop)
+
+	var col_specs: Array[Array] = [
+		[0.0, 0.0, 1.25, 4.4, 3.0, -4.0],
+		[-1.05, 0.45, 0.92, 3.2, -7.0, 6.0],
+		[1.10, 0.35, 0.98, 3.5, 6.0, 8.0],
+		[-0.55, -0.85, 0.78, 2.5, 8.0, -5.0],
+		[0.65, -0.75, 0.72, 2.2, -5.0, -9.0],
+	]
+	for ci: int in range(col_specs.size()):
+		var spec: Array = col_specs[ci]
+		var cm: CylinderMesh = CylinderMesh.new()
+		cm.radial_segments = 6
+		var r_base: float = float(spec[2]) * scale_f
+		var h_col: float = (float(spec[3]) + float((seed_idx + ci) % 3) * 0.25) * scale_f
+		cm.top_radius = r_base * 0.78
+		cm.bottom_radius = r_base * 1.08
+		cm.height = h_col
+		var col_mi: MeshInstance3D = MeshInstance3D.new()
+		col_mi.mesh = cm
+		col_mi.position = Vector3(float(spec[0]) * scale_f, h_col * 0.32, float(spec[1]) * scale_f)
+		var yaw_off: float = float((seed_idx * 19 + ci * 29) % 60)
+		col_mi.rotation_degrees = Vector3(float(spec[4]), yaw_off, float(spec[5]))
+		col_mi.material_override = mat
+		outcrop.add_child(col_mi)
+
+	var skirt: MeshInstance3D = MeshInstance3D.new()
+	var sm: CylinderMesh = CylinderMesh.new()
+	sm.radial_segments = 6
+	sm.top_radius = 2.15 * scale_f
+	sm.bottom_radius = 2.65 * scale_f
+	sm.height = 1.1 * scale_f
+	skirt.mesh = sm
+	skirt.position = Vector3(0.0, -0.35 * scale_f, 0.0)
+	skirt.rotation_degrees.y = float(seed_idx % 45)
+	skirt.material_override = mat
+	outcrop.add_child(skirt)

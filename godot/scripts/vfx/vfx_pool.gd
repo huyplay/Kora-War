@@ -483,36 +483,66 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		if age_ms <= 850:
 			kept_callouts.append(c_rec)
 
+	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
+	var my_half_w: float = maxf(110.0, (pill_w + 0.12) * 48.0)
+
+	var base_y: float = pos.y + y_offset
 	var cand_x: float = pos.x
-	var cand_y: float = pos.y + y_offset
+	var cand_y: float = base_y
 	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
 	if cam != null:
-		for step: int in range(10):
-			var sp: Vector2 = cam.unproject_position(Vector3(cand_x, cand_y, pos.z))
-			if sp.y < 106.0:
-				var nudge_dir: float = 1.0 if (step % 2 == 0) else -1.0
-				cand_x = clampf(pos.x + nudge_dir * 1.35 * float((step / 2) + 1), -12.5, 12.5)
-				cand_y = maxf(1.5, cand_y - 0.48)
-				continue
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+		var offsets: Array[Vector2] = [
+			Vector2(0.0, 0.0),
+			Vector2(0.0, 0.62),
+			Vector2(0.0, 1.24),
+			Vector2(0.0, -0.62),
+			Vector2(0.0, -1.24),
+			Vector2(-3.9, 0.0),
+			Vector2(3.9, 0.0),
+			Vector2(-3.9, 0.62),
+			Vector2(3.9, 0.62),
+			Vector2(-3.9, -0.62),
+			Vector2(3.9, -0.62),
+			Vector2(0.0, 1.86),
+			Vector2(-3.9, -1.24),
+			Vector2(3.9, -1.24),
+		]
+		var found_clear: bool = false
+		var best_score: float = -INF
+		var best_x: float = pos.x
+		var best_y: float = base_y
+		for off: Vector2 in offsets:
+			var cx: float = pos.x + off.x
+			var cy: float = maxf(1.2, base_y + off.y)
+			var sp: Vector2 = cam.unproject_position(Vector3(cx, cy, pos.z))
+			var in_bounds: bool = sp.y >= 108.0 and sp.x >= my_half_w + 14.0 and sp.x <= vp_sz.x - my_half_w - 14.0
 			var overlaps: bool = false
+			var min_clear: float = 9999.0
 			for c_rec2: Dictionary in kept_callouts:
 				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
 				var op: Vector2 = cam.unproject_position(cp)
-				if absf(sp.x - op.x) < 176.0 and absf(sp.y - op.y) < 30.0:
+				var other_half_w: float = float(c_rec2.get("half_w_px", 110.0))
+				var dx_gap: float = absf(sp.x - op.x) - (my_half_w + other_half_w + 14.0)
+				var dy_gap: float = absf(sp.y - op.y) - 36.0
+				if dx_gap < 0.0 and dy_gap < 0.0:
 					overlaps = true
-					break
-			if not overlaps:
+				min_clear = minf(min_clear, maxf(dx_gap, dy_gap))
+			if in_bounds and not overlaps:
+				cand_x = cx
+				cand_y = cy
+				found_clear = true
 				break
-			var next_y: float = cand_y + 0.56
-			var next_sp: Vector2 = cam.unproject_position(Vector3(cand_x, next_y, pos.z))
-			if next_sp.y < 106.0:
-				var nudge_dir2: float = 1.0 if (step % 2 == 0) else -1.0
-				cand_x = clampf(pos.x + nudge_dir2 * 1.35 * float((step / 2) + 1), -12.5, 12.5)
-				cand_y = maxf(1.5, cand_y - 0.48)
-			else:
-				cand_y = next_y
-				if step >= 1:
-					cand_x = pos.x + (0.48 if step % 2 == 0 else -0.48)
+			if sp.y >= 108.0:
+				var edge_pen: float = minf(sp.x - (my_half_w + 14.0), (vp_sz.x - my_half_w - 14.0) - sp.x)
+				var score: float = min_clear + minf(0.0, edge_pen)
+				if score > best_score:
+					best_score = score
+					best_x = cx
+					best_y = cy
+		if not found_clear and best_score > -INF:
+			cand_x = best_x
+			cand_y = best_y
 	else:
 		var stack_idx: int = 0
 		for _step: int in range(6):
@@ -529,7 +559,7 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 			if stack_idx >= 2:
 				cand_x = pos.x + (0.35 if stack_idx % 2 == 0 else -0.35)
 
-	kept_callouts.append({ "pos": Vector3(cand_x, cand_y, pos.z), "time_ms": now_ms })
+	kept_callouts.append({ "pos": Vector3(cand_x, cand_y, pos.z), "time_ms": now_ms, "half_w_px": my_half_w })
 	_active_callouts = kept_callouts
 
 	lbl.position = Vector3(cand_x, cand_y, pos.z)
@@ -554,7 +584,6 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 		pmat.albedo_color = Color(0.035, 0.027, 0.06, 0.98)
 		pill.material_override = pmat
 		lbl.add_child(pill)
-	var pill_w: float = clampf(float(lbl.text.length()) * 0.16 + 0.55, 1.8, 4.4)
 	(pill.mesh as QuadMesh).size = Vector2(pill_w, 0.44)
 	pill.visible = true
 	var pill_mat: StandardMaterial3D = pill.material_override as StandardMaterial3D

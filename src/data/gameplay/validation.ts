@@ -202,6 +202,8 @@ export function validateGameplay(value: unknown, maxMana: number) {
     n(a.draft.copiesPerPick, 'arena.draft.copiesPerPick', 1, a.heroCopies, true);
     n(a.draft.banSeconds, 'arena.draft.banSeconds', 5, 120);
     n(a.draft.pickSeconds, 'arena.draft.pickSeconds', 5, 120);
+    if (a.draft.aiThinkSeconds !== undefined)
+      n(a.draft.aiThinkSeconds, 'arena.draft.aiThinkSeconds', 0.05, 5.0);
     if (
       !Array.isArray(a.draft.order) ||
       a.draft.order.length !== a.draft.picks * 2 ||

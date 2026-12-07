@@ -53,8 +53,10 @@ test('gameplayEditor renders pacing phases, spellStructureMultiplier, arena.spel
   assert.ok(invalidHtml.includes('deck-badge invalid'));
   assert.ok(invalidHtml.includes('⚠'));
 
-  // Arena structure multiplier & pacing phases
+  // Arena structure multiplier, draft.aiThinkSeconds & pacing phases
   assert.ok(html.includes('data-path="gameplay.arena.spellStructureMultiplier"'));
+  assert.ok(html.includes('data-path="gameplay.arena.draft.aiThinkSeconds"'));
+  assert.ok(html.includes('data-range-for="gameplay.arena.draft.aiThinkSeconds"'));
   for (let i = 0; i < c.gameplay!.arena!.pacing!.phases.length; i++) {
     for (const key of ['id', 'label', 'fromSec', 'manaPerSecond', 'cardCooldown']) {
       assert.ok(
@@ -163,7 +165,7 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
     }
   }
 
-  // 2. chests (including v2 victoryCrowns & cardBonusCopies)
+  // 2. chests (including v2 victoryCrowns, cardBonusCopies, and v4 tierRewards)
   for (let i = 0; i < 3; i++) {
     assert.ok(html.includes(`data-path="meta.chests.initialUnlockSeconds.${i}"`));
     assert.ok(html.includes(`data-path="meta.chests.resetUnlockSeconds.${i}"`));
@@ -171,11 +173,41 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   }
   assert.ok(html.includes('data-path="meta.chests.readyOpenGems"'));
   assert.ok(html.includes('data-path="meta.chests.victoryCrowns"'));
+  for (const tier of ['silver', 'gold', 'magic'] as const) {
+    for (const k of ['gold', 'gems', 'xp']) {
+      assert.ok(html.includes(`data-path="meta.chests.tierRewards.${tier}.${k}"`));
+    }
+  }
   for (const k of ['secondsPerGem', 'minGems', 'maxGems']) {
     assert.ok(html.includes(`data-path="meta.chests.speedup.${k}"`));
   }
   for (const k of ['gold', 'gems', 'xp']) {
     assert.ok(html.includes(`data-path="meta.chests.openReward.${k}"`));
+  }
+
+  // 2a. v4 aiOpponentName, leaderboardBots, tutorial, visual strips & granular resets
+  assert.ok(html.includes('data-path="meta.aiOpponentName"'));
+  assert.ok(html.includes('data-meta-bot-add'));
+  assert.ok(html.includes('data-meta-bot-remove="0"'));
+  for (let i = 0; i < c.meta!.leaderboardBots.length; i++) {
+    for (const k of ['name', 'clan', 'points', 'color']) {
+      assert.ok(html.includes(`data-path="meta.leaderboardBots.${i}.${k}"`));
+    }
+  }
+  assert.ok(html.includes('data-bool="meta.tutorial.enabled"'));
+  for (const k of ['gold', 'gems', 'xp']) {
+    assert.ok(html.includes(`data-path="meta.tutorial.reward.${k}"`));
+  }
+  for (let i = 0; i < 4; i++) {
+    assert.ok(html.includes(`data-path="meta.tutorial.steps.${i}"`));
+  }
+  assert.ok(html.includes('class="trophy-road-strip"'));
+  assert.ok(html.includes('class="event-track-strip"'));
+  for (const sub of ['chests', 'vault', 'clan', 'events', 'ranks', 'campaign', 'boss', 'tutorial']) {
+    assert.ok(html.includes(`data-reset-section="meta:${sub}"`), `missing granular reset meta:${sub}`);
+  }
+  for (let i = 0; i < c.meta!.forge.dailyDeals.length; i++) {
+    assert.ok(html.includes(`data-path="meta.forge.dailyDeals.${i}.copies"`));
   }
 
   // 2b. vault, clan, events & milestones, news (v3)
@@ -411,11 +443,12 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   }
   assert.ok(mapEnvHtml.includes('data-path="map.exposure"'));
   assert.ok(mapEnvHtml.includes('data-range-for="map.exposure"'));
-  for (const boolKey of ['fogEnabled', 'glowEnabled']) {
+  for (const boolKey of ['fogEnabled', 'glowEnabled', 'battlementsEnabled']) {
     assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`));
   }
+  assert.ok(mapEnvHtml.includes('id="arena-atmosphere-preview"'));
   for (const key of Object.keys(c.presentation!.environment)) {
-    if (['themePreset', 'fogEnabled', 'glowEnabled'].includes(key)) continue;
+    if (['themePreset', 'fogEnabled', 'glowEnabled', 'battlementsEnabled'].includes(key)) continue;
     assert.ok(
       mapEnvHtml.includes(`data-path="presentation.environment.${key}"`),
       `missing environment field ${key}`,
@@ -431,6 +464,7 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     assert.ok(cjHtml.includes(`data-range-for="presentation.camera.${key}"`), `missing camera slider ${key}`);
   }
   assert.ok(cjHtml.includes('data-bool="presentation.juice.contactShadowEnabled"'));
+  assert.ok(cjHtml.includes('data-bool="presentation.juice.cardFoilEpicEnabled"'));
   for (const i of [0, 1, 2]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.starScales.${i}"`));
     assert.ok(cjHtml.includes(`data-range-for="presentation.juice.starScales.${i}"`));
@@ -445,8 +479,19 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'towerCrackHpRatio',
     'coreDangerHpRatio',
     'spellEdgeTintAlpha',
+    'towerHaloSpeed',
+    'crystalFresnelPower',
+    'crystalPulseSpeed',
+    'coreGlowEnergy',
+    'portraitRimIntensity',
+    'cardHoloStrength',
+    'cardFoilSpeed',
+    'star3AuraIntensity',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
+  }
+  for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
+    assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
   }
 });
 
@@ -491,7 +536,7 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
     assert.ok(commHtml.includes(`data-range-for="presentation.formation.${k}"`));
   }
 
-  // Heroes tab: filter, origin pills, intColor, title, reset, immutable identity fields
+  // Heroes tab: filter, origin pills, unlocked identity fields, DPS badge, card preview & bulk table
   const heroesHtml = renderStudioPage(state, 'heroes', 'solan', '');
   assert.ok(heroesHtml.includes('id="hero-filter"'));
   assert.ok(heroesHtml.includes('data-hero-origin="dawn"'));
@@ -499,10 +544,16 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
   assert.ok(heroesHtml.includes('data-int-color="heroes.0.color"'));
   assert.ok(heroesHtml.includes('data-int-color="heroes.0.accent"'));
   assert.ok(heroesHtml.includes('data-path="heroes.0.title"'));
-  assert.ok(!heroesHtml.includes('data-path="heroes.0.name"'));
-  assert.ok(!heroesHtml.includes('data-path="heroes.0.origin"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.0.name"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.0.origin"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.0.role"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.0.weapon"'));
+  assert.ok(heroesHtml.includes('id="hero-dps-badge"'));
+  assert.ok(heroesHtml.includes('id="hero-card-preview"'));
+  assert.ok(heroesHtml.includes('id="hero-bulk-table"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.19.hp"'));
 
-  // Map, VFX, Economy tabs
+  // Map, VFX (4-swatch), Economy tabs
   const mapHtml = renderStudioPage(state, 'map', 'solan', '');
   assert.ok(mapHtml.includes('data-reset-section="map"'));
   assert.ok(mapHtml.includes('data-env-preset="volcanic_citadel"'));
@@ -512,16 +563,23 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
   assert.ok(vfxHtml.includes('data-reset-section="vfx"'));
   assert.ok(vfxHtml.includes('data-range-for="vfx.intensity"'));
   assert.ok(vfxHtml.includes('data-juice-preset="cinematic"'));
+  assert.ok(vfxHtml.includes('id="vfx-swatches-bar"'));
+  assert.ok(vfxHtml.includes('data-vfx-swatch="crit"'));
 
   const econHtml = renderStudioPage(state, 'economy', 'solan', '');
   assert.ok(econHtml.includes('data-reset-section="economy"'));
   assert.ok(econHtml.includes('id="sync-items-deals"'));
 
-  // Ability conditional fields & reorder/duplicate buttons
+  // Ability conditional fields, templates & reorder/duplicate buttons
   const dmgConfig = structuredClone(c);
   dmgConfig.abilities.solan.trigger = 'enemy';
   dmgConfig.abilities.solan.effects = [{ kind: 'damage', amount: 85, targets: { group: 'nearEnemies' } }];
   const dmgHtml = abilityEditor(dmgConfig, 'solan');
+  assert.ok(dmgHtml.includes('data-effect-template="single_damage"'));
+  assert.ok(dmgHtml.includes('data-effect-template="aoe_damage"'));
+  assert.ok(dmgHtml.includes('data-effect-template="aoe_stun"'));
+  assert.ok(dmgHtml.includes('data-effect-template="ally_heal"'));
+  assert.ok(dmgHtml.includes('data-effect-template="ally_shield"'));
   assert.ok(dmgHtml.includes('data-move-effect-up="0"'));
   assert.ok(dmgHtml.includes('data-move-effect-down="0"'));
   assert.ok(dmgHtml.includes('data-dup-effect="0"'));
@@ -573,7 +631,24 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   c.meta!.vault.title = 'Edited';
   c.economy.winGold = 999;
 
-  for (const key of ['heroes:solan', 'map', 'vfx', 'audio', 'communication', 'gameplay', 'meta', 'economy']) {
+  for (const key of [
+    'heroes:solan',
+    'map',
+    'vfx',
+    'audio',
+    'communication',
+    'gameplay',
+    'meta',
+    'meta:chests',
+    'meta:vault',
+    'meta:clan',
+    'meta:events',
+    'meta:ranks',
+    'meta:campaign',
+    'meta:boss',
+    'meta:tutorial',
+    'economy',
+  ]) {
     assert.equal(applySectionReset(c, key), true, `reset failed for ${key}`);
     assert.doesNotThrow(() => validateContent(c), `validation failed after reset ${key}`);
   }
@@ -587,4 +662,11 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);
   assert.equal(c.meta!.vault.title, def.meta!.vault.title);
   assert.equal(c.economy.winGold, def.economy.winGold);
+
+  // Verify granular meta:boss reset preserves campaign stages
+  c.meta!.campaign.stages[0].name = 'Edited Stage 1';
+  c.meta!.campaign.boss.spawnX = 11.1;
+  assert.equal(applySectionReset(c, 'meta:boss'), true);
+  assert.equal(c.meta!.campaign.boss.spawnX, def.meta!.campaign.boss.spawnX);
+  assert.equal(c.meta!.campaign.stages[0].name, 'Edited Stage 1');
 });

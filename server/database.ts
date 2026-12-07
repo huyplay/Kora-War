@@ -71,14 +71,28 @@ export class GameDatabase {
       existing.published.meta.news === undefined ||
       existing.draft.meta.events?.seasonId === undefined ||
       existing.published.meta.events?.seasonId === undefined ||
+      existing.draft.meta.chests?.tierRewards === undefined ||
+      existing.published.meta.chests?.tierRewards === undefined ||
+      existing.draft.meta.aiOpponentName === undefined ||
+      existing.published.meta.aiOpponentName === undefined ||
+      existing.draft.meta.leaderboardBots === undefined ||
+      existing.published.meta.leaderboardBots === undefined ||
+      existing.draft.meta.tutorial === undefined ||
+      existing.published.meta.tutorial === undefined ||
       (existing.draft.presentation &&
         (!existing.draft.presentation.environment ||
           !existing.draft.presentation.camera ||
-          !existing.draft.presentation.juice)) ||
+          !existing.draft.presentation.juice ||
+          !existing.draft.presentation.campaign ||
+          existing.draft.presentation.environment.cliffBasaltColor === undefined ||
+          existing.draft.presentation.juice.towerHaloSpeed === undefined)) ||
       (existing.published.presentation &&
         (!existing.published.presentation.environment ||
           !existing.published.presentation.camera ||
-          !existing.published.presentation.juice)) ||
+          !existing.published.presentation.juice ||
+          !existing.published.presentation.campaign ||
+          existing.published.presentation.environment.cliffBasaltColor === undefined ||
+          existing.published.presentation.juice.towerHaloSpeed === undefined)) ||
       (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
       (existing.published.audio && existing.published.audio.bgmVolume === undefined)
     ) {

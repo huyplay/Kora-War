@@ -1,5 +1,5 @@
 import { validateContent } from '../data/content';
-import { DEFAULT_ENGAGE } from '../data/abilities';
+import { DEFAULT_ENGAGE, type AbilityEffect } from '../data/abilities';
 import { defaultArena } from '../data/gameplay';
 import { buildGodotContentPayload } from '../data/godot-export';
 import { upgradeAudio } from '../data/media';
@@ -10,6 +10,7 @@ import {
   type JuicePresetId,
 } from '../data/presentation';
 import type { SpellId } from '../data/spells';
+import { ORIGINS, ROLES } from '../data/traits';
 import { api } from '../services/api';
 import { formatDeckBadgeText, summarizeDeck } from './deck-editor';
 import { esc } from './html';
@@ -57,8 +58,10 @@ function render() {
         try {
           const path = el.dataset.path!;
           readField(el);
+          syncSiblingFields(el);
           syncPairedRange(path, el.value);
           maybeMarkEnvCustom(path);
+          syncLivePreviews(path);
           if (path.startsWith('abilities.')) syncAbilityJSON();
           markDirty();
           if (path.startsWith('models.') && state.draft.models[hero])
@@ -106,8 +109,10 @@ function render() {
     el.oninput = () => {
       const path = el.dataset.path!;
       readField(el);
+      syncSiblingFields(el);
       syncPairedRange(path, el.value);
       maybeMarkEnvCustom(path);
+      syncLivePreviews(path);
       if (path.startsWith('abilities.')) syncAbilityJSON();
       markDirty();
     };
@@ -132,7 +137,9 @@ function render() {
     const syncIntColor = () => {
       const parsed = Number.parseInt(colorEl.value.slice(1), 16);
       if (!Number.isFinite(parsed)) return;
-      setPath(colorEl.dataset.intColor!, parsed);
+      const path = colorEl.dataset.intColor!;
+      setPath(path, parsed);
+      syncLivePreviews(path);
       markDirty();
     };
     colorEl.oninput = syncIntColor;
@@ -156,7 +163,7 @@ function render() {
       await save();
       await api('/api/admin/publish', 'POST', { version: state.version });
       await load();
-      notice('Đã phát hành. Game nạp phiên bản này ở lần mở tiếp theo.');
+      notice('Đã phát hành. Vào Godot → Cài đặt → 🔄 ĐỒNG BỘ để nạp ngay không cần khởi động lại.');
     });
   $('#logout').onclick = () =>
     void task(async () => {
@@ -211,6 +218,75 @@ function setPath(path: string, value: unknown) {
 function syncPairedRange(path: string, value: string) {
   const range = document.querySelector<HTMLInputElement>(`[data-range-for="${path}"]`);
   if (range && value !== '') range.value = value;
+}
+function syncSiblingFields(source: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
+  const path = source.dataset.path;
+  if (!path) return;
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[data-path="${path}"]`).forEach((other) => {
+    if (other !== source) other.value = source.value;
+  });
+}
+function syncLivePreviews(path: string) {
+  if (path.startsWith('heroes.')) {
+    const h = state.draft.heroes.find((item) => item.id === hero);
+    if (h) {
+      const dpsEl = document.querySelector<HTMLElement>('#hero-dps-badge');
+      if (dpsEl) dpsEl.textContent = `DPS đòn đánh: ${(h.attack / Math.max(0.1, h.interval)).toFixed(1)}/s`;
+      const cardEl = document.querySelector<HTMLElement>('#hero-card-preview');
+      if (cardEl) {
+        cardEl.style.setProperty('--card-color', `#${h.color.toString(16).padStart(6, '0')}`);
+        cardEl.style.setProperty('--card-accent', `#${h.accent.toString(16).padStart(6, '0')}`);
+        const setCard = (k: string, val: string) => {
+          const node = cardEl.querySelector<HTMLElement>(`[data-hcp="${k}"]`);
+          if (node) node.textContent = val;
+        };
+        setCard('cost', String(h.cost));
+        setCard('name', h.name);
+        setCard('title', h.title);
+        setCard('hp', `♥ ${h.hp}`);
+        setCard('attack', `⚔ ${h.attack}`);
+        const oName = (ORIGINS as Record<string, { name: string }>)[h.origin]?.name ?? h.origin;
+        const rName = (ROLES as Record<string, { name: string }>)[h.role]?.name ?? h.role;
+        setCard('traits', `${oName} · ${rName}`);
+      }
+      const eyebrow = document.querySelector<HTMLElement>('#hero-trait-eyebrow');
+      if (eyebrow) {
+        const oName = (ORIGINS as Record<string, { name: string }>)[h.origin]?.name ?? h.origin;
+        const rName = (ROLES as Record<string, { name: string }>)[h.role]?.name ?? h.role;
+        const wLabels: Record<string, string> = { sword: 'Kiếm', staff: 'Quyền trượng', bow: 'Cung', hammer: 'Búa chiến', daggers: 'Song đao' };
+        eyebrow.textContent = `${oName} / ${rName} · ${wLabels[h.weapon] ?? h.weapon}`;
+      }
+    }
+  }
+  if (path.startsWith('presentation.environment.')) {
+    const atmo = document.querySelector<HTMLElement>('#arena-atmosphere-preview');
+    if (atmo) {
+      const e = presentationOf(state.draft).environment;
+      atmo.style.setProperty('--abyss-base', e.abyssBaseColor);
+      atmo.style.setProperty('--abyss-flow', e.abyssFlowColor);
+      atmo.style.setProperty('--cliff', e.cliffTint);
+      atmo.style.setProperty('--bridge', e.bridgeStoneTint);
+      atmo.style.setProperty('--rune', e.railRuneColor);
+      atmo.style.setProperty('--torch', e.torchFlameColor);
+      atmo.style.setProperty('--crystal-ally', e.crystalAllyColor);
+      atmo.style.setProperty('--crystal-enemy', e.crystalEnemyColor);
+    }
+  }
+  if (path.startsWith('vfx.') || path === 'presentation.juice.critColor') {
+    const bar = document.querySelector<HTMLElement>('#vfx-swatches-bar');
+    if (bar) {
+      const map: Record<string, string> = {
+        ally: state.draft.vfx.ally,
+        enemy: state.draft.vfx.enemy,
+        heal: state.draft.vfx.heal,
+        crit: presentationOf(state.draft).juice.critColor,
+      };
+      for (const [k, v] of Object.entries(map)) {
+        const sw = bar.querySelector<HTMLElement>(`[data-vfx-swatch="${k}"]`);
+        if (sw) sw.style.setProperty('--sw', v);
+      }
+    }
+  }
 }
 function maybeMarkEnvCustom(path: string) {
   if (!path.startsWith('presentation.environment.') || path === 'presentation.environment.themePreset') return;
@@ -685,6 +761,29 @@ function wire() {
     };
   });
   const ensureMeta = () => (state.draft.meta ??= defaultMeta());
+  const botAdd = document.querySelector<HTMLButtonElement>('[data-meta-bot-add]');
+  if (botAdd)
+    botAdd.onclick = () => {
+      const bots = ensureMeta().leaderboardBots;
+      if (bots.length >= 20) return;
+      bots.push({
+        name: `Chiến Tướng ${bots.length + 1}`,
+        clan: ensureMeta().clan.defaultName,
+        points: 1000,
+        color: '#38BDF8',
+      });
+      dirty = true;
+      render();
+    };
+  document.querySelectorAll<HTMLButtonElement>('[data-meta-bot-remove]').forEach((button) => {
+    button.onclick = () => {
+      const bots = ensureMeta().leaderboardBots;
+      if (bots.length <= 1) return;
+      bots.splice(Number(button.dataset.metaBotRemove), 1);
+      dirty = true;
+      render();
+    };
+  });
   const rankAdd = document.querySelector<HTMLButtonElement>('[data-meta-rank-add]');
   if (rankAdd)
     rankAdd.onclick = () => {
@@ -1003,6 +1102,32 @@ function wire() {
       dirty = true;
       render();
     };
+  const EFFECT_TEMPLATES: Record<string, AbilityEffect> = {
+    single_damage: { kind: 'damage', amount: 100, targets: { group: 'nearEnemies', limit: 1 } },
+    aoe_damage: { kind: 'damage', amount: 75, targets: { group: 'areaEnemies', radius: 3 } },
+    aoe_stun: { kind: 'stun', amount: 0, duration: 1.2, targets: { group: 'areaEnemies', radius: 2.5 } },
+    ally_heal: {
+      kind: 'heal',
+      amount: 80,
+      targets: { group: 'allies', radius: 5, limit: 3, woundedOnly: true, order: 'healthRatio' },
+    },
+    ally_shield: {
+      kind: 'shield',
+      amount: 80,
+      cap: 160,
+      targets: { group: 'allies', radius: 5, limit: 2, order: 'health' },
+    },
+  };
+  document.querySelectorAll<HTMLButtonElement>('[data-effect-template]').forEach((b) => {
+    b.onclick = () => {
+      const effects = state.draft.abilities[hero].effects;
+      const tpl = EFFECT_TEMPLATES[b.dataset.effectTemplate!];
+      if (!tpl || effects.length >= 10) return;
+      effects.push(structuredClone(tpl));
+      dirty = true;
+      render();
+    };
+  });
   document.querySelectorAll<HTMLElement>('[data-move-effect-up]').forEach(
     (b) =>
       (b.onclick = () => {

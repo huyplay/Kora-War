@@ -59,10 +59,16 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	shutdown_audio()
+
+
+func shutdown_audio() -> void:
 	if _bgm_duck_tw != null and _bgm_duck_tw.is_valid():
 		_bgm_duck_tw.kill()
+	_bgm_duck_tw = null
 	if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
 		_bgm_xfade_tw.kill()
+	_bgm_xfade_tw = null
 	if _bgm_player != null and is_instance_valid(_bgm_player):
 		_bgm_player.stop()
 		_bgm_player.stream = null
@@ -73,6 +79,13 @@ func _exit_tree() -> void:
 		if p != null and is_instance_valid(p):
 			p.stop()
 			p.stream = null
+	if (
+		DisplayServer.get_name() != "headless"
+		and bool(ProjectSettings.get_setting("audio/general/text_to_speech", false))
+		and DisplayServer.tts_is_speaking()
+	):
+		DisplayServer.tts_stop()
+	_current_bgm = ""
 	_sfx_cache.clear()
 	_synth_cache.clear()
 	_bgm_cache.clear()

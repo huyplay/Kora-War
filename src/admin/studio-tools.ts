@@ -152,6 +152,7 @@ export function syncItemsToDailyDeals(draft: ContentConfig): number {
     heroId: item.heroId,
     goldCost: item.price,
     xpGain: item.copies * 30,
+    copies: item.copies,
   }));
   if (!nextDeals.length) return 0;
   meta.forge.dailyDeals = nextDeals;
@@ -181,6 +182,7 @@ export function applySectionReset(draft: ContentConfig, target: string): boolean
     const pres = (draft.presentation = presentationOf(draft));
     pres.camera = structuredClone(def.presentation!.camera);
     pres.juice = structuredClone(def.presentation!.juice);
+    pres.campaign = structuredClone(def.presentation!.campaign);
     return true;
   }
   if (target === 'audio') {
@@ -201,6 +203,48 @@ export function applySectionReset(draft: ContentConfig, target: string): boolean
   if (target === 'meta') {
     draft.meta = structuredClone(def.meta);
     return true;
+  }
+  if (target.startsWith('meta:')) {
+    const sub = target.slice('meta:'.length);
+    const meta = (draft.meta ??= structuredClone(def.meta!));
+    const defMeta = def.meta!;
+    if (sub === 'chests') {
+      meta.chests = structuredClone(defMeta.chests);
+      return true;
+    }
+    if (sub === 'vault') {
+      meta.vault = structuredClone(defMeta.vault);
+      return true;
+    }
+    if (sub === 'clan') {
+      meta.clan = structuredClone(defMeta.clan);
+      return true;
+    }
+    if (sub === 'events') {
+      meta.events = structuredClone(defMeta.events);
+      return true;
+    }
+    if (sub === 'ranks') {
+      meta.rankTiers = structuredClone(defMeta.rankTiers);
+      return true;
+    }
+    if (sub === 'campaign') {
+      meta.campaign.stages = structuredClone(defMeta.campaign.stages);
+      meta.campaign.starThresholds = structuredClone(defMeta.campaign.starThresholds);
+      meta.campaign.repeatRewardRatio = defMeta.campaign.repeatRewardRatio;
+      meta.campaign.nightmare = structuredClone(defMeta.campaign.nightmare);
+      meta.campaign.daily = structuredClone(defMeta.campaign.daily);
+      return true;
+    }
+    if (sub === 'boss') {
+      meta.campaign.boss = structuredClone(defMeta.campaign.boss);
+      return true;
+    }
+    if (sub === 'tutorial') {
+      meta.tutorial = structuredClone(defMeta.tutorial);
+      return true;
+    }
+    return false;
   }
   if (target === 'economy') {
     draft.economy = structuredClone(def.economy);

@@ -95,7 +95,7 @@ func _exit_tree() -> void:
 	HeroModel.clear_cached_shaders()
 
 
-func _on_content_reloaded() -> void:
+func _on_content_reloaded(_revision: int = -1) -> void:
 	_setup_environment()
 	if camera_rig != null:
 		camera_rig.apply_config()

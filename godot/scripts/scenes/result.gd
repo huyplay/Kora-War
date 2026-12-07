@@ -22,6 +22,7 @@ const RANK_TIERS: Array[Dictionary] = [
 @onready var root_ui: Control = $UILayer/RootUI
 
 var _mvp_model: HeroModel = null
+var _mvp_rune_ring: Node3D = null
 var _data: Dictionary = {}
 
 
@@ -39,6 +40,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if _mvp_model != null:
 		_mvp_model.rotation.y += deg_to_rad(22.0) * delta
+	if _mvp_rune_ring != null:
+		_mvp_rune_ring.rotation.y -= deg_to_rad(18.0) * delta
 
 
 func _env_cfg() -> Dictionary:
@@ -341,6 +344,8 @@ func _build_3d() -> void:
 	stage.add_child(lava_rim)
 
 	# Twin Warm Golden Spotlight Beams framing the 3D MVP Hero with soft vertex-alpha falloff
+	var spot_col: Color = Color(str(env_cfg.get("sanctumSpotColor", "#FEF08A")))
+	var spot_energy: float = float(env_cfg.get("sanctumSpotEnergy", 4.6))
 	var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -348,13 +353,13 @@ func _build_3d() -> void:
 	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	beam_mat.vertex_color_use_as_albedo = true
 	beam_mat.albedo_color = Color.WHITE
-	var beam_mesh: ArrayMesh = _build_soft_beam_mesh(0.26, 2.75, 7.6, Color(1.0, 0.88, 0.42, 0.20))
+	var beam_mesh: ArrayMesh = _build_soft_beam_mesh(0.26, 2.75, 7.6, Color(spot_col.r, spot_col.g, spot_col.b, 0.20))
 
 	for sx_off: float in [-1.45, 1.45]:
 		var spot: SpotLight3D = SpotLight3D.new()
 		spot.position = Vector3(-1.55 + sx_off, 5.4, 2.2)
-		spot.light_color = Color("#FEF08A") if sx_off < 0.0 else Color("#FDE047")
-		spot.light_energy = 4.6
+		spot.light_color = spot_col if sx_off < 0.0 else spot_col.lerp(Color("#FDE047"), 0.35)
+		spot.light_energy = spot_energy
 		spot.spot_range = 12.5
 		spot.spot_angle = 36.0
 		stage.add_child(spot)
@@ -366,6 +371,67 @@ func _build_3d() -> void:
 		beam.position = Vector3(-1.55 + sx_off * 0.62, 3.85, 0.18)
 		beam.rotation_degrees = Vector3(-4.0, 12.0, 13.0 if sx_off < 0.0 else -13.0)
 		stage.add_child(beam)
+
+	# Glowing rotating arcane rune ring + rising victory light motes around MVP pedestal
+	var camp_d: Dictionary = _data.get("campaign", {}) as Dictionary
+	var is_win_3d: bool = bool(camp_d.get("won", int(_data.get("winner", 1)) == 0)) if not camp_d.is_empty() else (int(_data.get("winner", 1)) == 0)
+	var is_nm_win_3d: bool = is_win_3d and str(camp_d.get("mode", "")) == "nightmare"
+	var aura_col: Color = Color("#C084FC") if is_nm_win_3d else (Color("#FACC15") if is_win_3d else Color("#64748B"))
+
+	_mvp_rune_ring = Node3D.new()
+	_mvp_rune_ring.position = Vector3(-1.55, 0.57, 0.0)
+	stage.add_child(_mvp_rune_ring)
+
+	var aura_mat: StandardMaterial3D = StandardMaterial3D.new()
+	aura_mat.albedo_color = aura_col
+	aura_mat.emission_enabled = true
+	aura_mat.emission = aura_col
+	aura_mat.emission_energy_multiplier = 2.1 if is_win_3d else 0.7
+
+	var ring_mi: MeshInstance3D = MeshInstance3D.new()
+	var r_tor: TorusMesh = TorusMesh.new()
+	r_tor.inner_radius = 1.56
+	r_tor.outer_radius = 1.63
+	ring_mi.mesh = r_tor
+	ring_mi.scale = Vector3(1.0, 0.25, 1.0)
+	ring_mi.material_override = aura_mat
+	_mvp_rune_ring.add_child(ring_mi)
+
+	var tick_bm: BoxMesh = BoxMesh.new()
+	tick_bm.size = Vector3(0.16, 0.02, 0.06)
+	for rk: int in range(12):
+		var ra: float = float(rk) * TAU / 12.0
+		var t_mi: MeshInstance3D = MeshInstance3D.new()
+		t_mi.mesh = tick_bm
+		t_mi.position = Vector3(cos(ra) * 1.70, 0.0, sin(ra) * 1.70)
+		t_mi.rotation.y = -ra
+		t_mi.material_override = aura_mat
+		_mvp_rune_ring.add_child(t_mi)
+
+	if not low_q:
+		var motes: CPUParticles3D = CPUParticles3D.new()
+		motes.position = Vector3(-1.55, 0.72, 0.0)
+		motes.amount = 10
+		motes.lifetime = 2.0
+		motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		motes.emission_box_extents = Vector3(1.45, 0.15, 1.45)
+		motes.direction = Vector3(0.0, 1.0, 0.0)
+		motes.spread = 12.0
+		motes.initial_velocity_min = 0.35
+		motes.initial_velocity_max = 0.85
+		motes.gravity = Vector3(0.0, 0.6, 0.0)
+		var m_sphere: SphereMesh = SphereMesh.new()
+		m_sphere.radius = 0.055
+		m_sphere.height = 0.11
+		var m_mat: StandardMaterial3D = StandardMaterial3D.new()
+		m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m_mat.albedo_color = aura_col.lightened(0.25)
+		m_sphere.material = m_mat
+		motes.mesh = m_sphere
+		stage.add_child(motes)
+		motes.emitting = true
 
 	var mvp_id: String = str(_data.get("mvpHero", "solan"))
 	var h_star: int = int(_data.get("highestStar", 2))

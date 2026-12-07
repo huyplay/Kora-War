@@ -14,8 +14,20 @@ var _exiting: bool = false
 
 func _exit_tree() -> void:
 	_exiting = true
+	clear_all()
+
+
+func clear_all() -> void:
 	_queue.clear()
 	_cache.clear()
+	var clear_conns: Array = portrait_ready.get_connections()
+	for raw_conn: Variant in clear_conns:
+		var conn: Dictionary = raw_conn as Dictionary
+		var cb: Callable = conn.get("callable", Callable()) as Callable
+		if cb.is_valid():
+			var obj: Object = cb.get_object()
+			if obj == null or not is_instance_valid(obj) or (obj is Node and (obj as Node).is_queued_for_deletion()):
+				portrait_ready.disconnect(cb)
 	for ch: Node in get_children():
 		if is_instance_valid(ch):
 			ch.free()
@@ -48,15 +60,34 @@ func _process_queue() -> void:
 		while not _queue.is_empty() and batch.size() < batch_size:
 			batch.append(str(_queue.pop_front()))
 		var results: Dictionary = await _bake_batch(batch)
-		if _exiting:
+		if _exiting or not is_inside_tree():
 			break
 		for hid_var: Variant in results.keys():
 			var hid: String = str(hid_var)
 			var baked: Texture2D = results[hid_var] as Texture2D
 			if baked != null:
 				_cache[hid] = baked
-				portrait_ready.emit(hid, baked)
+				_emit_portrait_ready_safe(hid, baked)
 	_baking = false
+
+
+func _emit_portrait_ready_safe(hid: String, tex: Texture2D) -> void:
+	if _exiting or not is_inside_tree():
+		return
+	var conns: Array = portrait_ready.get_connections()
+	for raw_conn: Variant in conns:
+		var conn: Dictionary = raw_conn as Dictionary
+		var cb: Callable = conn.get("callable", Callable()) as Callable
+		if not cb.is_valid():
+			if portrait_ready.is_connected(cb):
+				portrait_ready.disconnect(cb)
+			continue
+		var obj: Object = cb.get_object()
+		if obj != null and (not is_instance_valid(obj) or (obj is Node and (obj as Node).is_queued_for_deletion())):
+			if portrait_ready.is_connected(cb):
+				portrait_ready.disconnect(cb)
+			continue
+		cb.call(hid, tex)
 
 
 func _bake_batch(hero_ids: Array[String]) -> Dictionary:
@@ -106,10 +137,21 @@ func _bake_batch(hero_ids: Array[String]) -> Dictionary:
 			fp.rotation.y = 0.28
 
 		var h: float = maxf(1.2, model.resolved_height)
+		var rim_col: Color = Color("#E9D5FF")
+		var rim_energy: float = 3.2
+		if GameData != null:
+			var h_cfg: Dictionary = GameData.get_hero(hero_id)
+			var org_id: String = str(h_cfg.get("origin", ""))
+			var org_cfg: Dictionary = GameData.traits_origins.get(org_id, {}) as Dictionary
+			if not org_cfg.is_empty():
+				rim_col = Color(str(org_cfg.get("color", "#E9D5FF")))
+			var pres_cfg: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+			var juice_cfg: Dictionary = pres_cfg.get("juice", {}) as Dictionary
+			rim_energy = float(juice_cfg.get("portraitRimIntensity", 3.2))
 		var rim_light: OmniLight3D = OmniLight3D.new()
 		rim_light.position = Vector3(-0.35, h * 0.88, -1.55)
-		rim_light.light_color = Color("#E9D5FF")
-		rim_light.light_energy = 2.8
+		rim_light.light_color = rim_col
+		rim_light.light_energy = rim_energy
 		rim_light.omni_range = 4.8
 		vp.add_child(rim_light)
 

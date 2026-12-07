@@ -81,6 +81,13 @@ export interface ForgeDealDef {
   heroId: string;
   goldCost: number;
   xpGain: number;
+  copies?: number;
+}
+export interface LeaderboardBotDef {
+  name: string;
+  clan: string;
+  points: number;
+  color: string;
 }
 export interface RankTierDef {
   id: string;
@@ -176,6 +183,18 @@ export interface MetaConfig {
       maxGems: number;
     };
     openReward: RewardBundle;
+    tierRewards: {
+      silver: RewardBundle;
+      gold: RewardBundle;
+      magic: RewardBundle;
+    };
+  };
+  aiOpponentName: string;
+  leaderboardBots: LeaderboardBotDef[];
+  tutorial: {
+    enabled: boolean;
+    reward: RewardBundle;
+    steps: [string, string, string, string];
   };
   vault: VaultConfig;
   clan: ClanConfig;
@@ -284,6 +303,29 @@ export function defaultMeta(): MetaConfig {
         maxGems: 24,
       },
       openReward: { gold: 120, gems: 15, xp: 80 },
+      tierRewards: {
+        silver: { gold: 120, gems: 15, xp: 80 },
+        gold: { gold: 220, gems: 25, xp: 140 },
+        magic: { gold: 420, gems: 45, xp: 260 },
+      },
+    },
+    aiOpponentName: 'Azael · AI Cao Thủ',
+    leaderboardBots: [
+      { name: 'DragonKing VN', clan: 'Viet Nam No.1', points: 1840, color: '#FACC15' },
+      { name: 'AetherQueen', clan: 'Thánh Điện Elyndra', points: 1715, color: '#C084FC' },
+      { name: 'ToBi MG', clan: 'Viet Nam No.1', points: 1590, color: '#38BDF8' },
+      { name: 'KaelFrost99', clan: 'Băng Tộc Hội', points: 1420, color: '#60A5FA' },
+      { name: 'LyraMain', clan: 'Viet Nam No.1', points: 1185, color: '#4ADE80' },
+    ],
+    tutorial: {
+      enabled: true,
+      reward: { gold: 200, gems: 10, xp: 100 },
+      steps: [
+        'Kéo thẻ tướng Đỡ Đòn (🛡) hoặc Cận Chiến (⚔) thả vào vùng sáng xanh bên trái để chắn đạn Trụ!',
+        'Tuyệt vời! Giờ thả thêm tướng Đánh Xa (➤) hoặc Pháp Sư (✦) phía sau để bắn hạ Trụ địch!',
+        'Mẹo Đấu Trường: Thả cùng 1 tướng lên cùng làn để Hợp Nhất 2★ → 3★ bùng nổ sức mạnh!',
+        'Khi Lõi Cộng Hưởng góc phải đạt 100%, nhấn chồng bài xanh để phóng Sóng Xung Kích toàn làn!',
+      ],
     },
     vault: {
       enabled: true,
@@ -430,9 +472,9 @@ export function defaultMeta(): MetaConfig {
       costPerLevel: 150,
       xpPerMana: 50,
       dailyDeals: [
-        { heroId: 'lyra', goldCost: 200, xpGain: 60 },
-        { heroId: 'solan', goldCost: 600, xpGain: 60 },
-        { heroId: 'vesper', goldCost: 1200, xpGain: 60 },
+        { heroId: 'lyra', goldCost: 200, xpGain: 60, copies: 1 },
+        { heroId: 'solan', goldCost: 600, xpGain: 60, copies: 2 },
+        { heroId: 'vesper', goldCost: 1200, xpGain: 60, copies: 3 },
       ],
     },
     deckPresets: [
@@ -1003,12 +1045,15 @@ export function defaultMeta(): MetaConfig {
   };
 }
 
-/** Non-destructively backfill missing v17/v18 fields onto older v16/v17 MetaConfig objects. */
+/** Non-destructively backfill missing v17/v18/v20 fields onto older MetaConfig objects. */
 export function upgradeMeta(raw: unknown): MetaConfig {
   const def = defaultMeta();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
   const r = structuredClone(raw) as Partial<MetaConfig>;
   const rChests = (r.chests && typeof r.chests === 'object' ? r.chests : {}) as Partial<MetaConfig['chests']>;
+  const rTierRewards = (
+    rChests.tierRewards && typeof rChests.tierRewards === 'object' ? rChests.tierRewards : {}
+  ) as Partial<MetaConfig['chests']['tierRewards']>;
   const rStarter =
     r.starterProfile && typeof r.starterProfile === 'object' ? r.starterProfile : undefined;
   const rCastle = r.castleLevel && typeof r.castleLevel === 'object' ? r.castleLevel : undefined;
@@ -1016,6 +1061,12 @@ export function upgradeMeta(raw: unknown): MetaConfig {
   const rClan = (r.clan && typeof r.clan === 'object' ? r.clan : undefined) as Partial<ClanConfig> | undefined;
   const rEvents = (r.events && typeof r.events === 'object' ? r.events : undefined) as
     | Partial<MetaConfig['events']>
+    | undefined;
+  const rForge = (r.forge && typeof r.forge === 'object' ? r.forge : undefined) as
+    | Partial<MetaConfig['forge']>
+    | undefined;
+  const rTutorial = (r.tutorial && typeof r.tutorial === 'object' ? r.tutorial : undefined) as
+    | Partial<MetaConfig['tutorial']>
     | undefined;
   const upgradedMilestones: EventMilestoneDef[] = Array.isArray(rEvents?.milestones)
     ? rEvents.milestones.map((ms, idx) => {
@@ -1041,6 +1092,18 @@ export function upgradeMeta(raw: unknown): MetaConfig {
         };
       })
     : def.events.milestones;
+  const upgradedDeals: ForgeDealDef[] = Array.isArray(rForge?.dailyDeals)
+    ? rForge.dailyDeals.map((deal, idx) => {
+        const dObj = (deal && typeof deal === 'object' ? deal : {}) as Partial<ForgeDealDef>;
+        const defaultCopies = def.forge.dailyDeals[idx]?.copies ?? 1;
+        return {
+          heroId: dObj.heroId ?? def.forge.dailyDeals[0].heroId,
+          goldCost: dObj.goldCost ?? 300,
+          xpGain: dObj.xpGain ?? 60,
+          copies: dObj.copies ?? defaultCopies,
+        };
+      })
+    : def.forge.dailyDeals;
   return {
     ...def,
     ...r,
@@ -1052,7 +1115,40 @@ export function upgradeMeta(raw: unknown): MetaConfig {
       ...rChests,
       victoryCrowns: rChests.victoryCrowns ?? def.chests.victoryCrowns,
       cardBonusCopies: rChests.cardBonusCopies ?? def.chests.cardBonusCopies,
+      tierRewards: {
+        silver:
+          rTierRewards.silver && typeof rTierRewards.silver === 'object'
+            ? { ...def.chests.tierRewards.silver, ...rTierRewards.silver }
+            : def.chests.tierRewards.silver,
+        gold:
+          rTierRewards.gold && typeof rTierRewards.gold === 'object'
+            ? { ...def.chests.tierRewards.gold, ...rTierRewards.gold }
+            : def.chests.tierRewards.gold,
+        magic:
+          rTierRewards.magic && typeof rTierRewards.magic === 'object'
+            ? { ...def.chests.tierRewards.magic, ...rTierRewards.magic }
+            : def.chests.tierRewards.magic,
+      },
     },
+    aiOpponentName: r.aiOpponentName ?? def.aiOpponentName,
+    leaderboardBots: r.leaderboardBots ?? def.leaderboardBots,
+    tutorial: rTutorial
+      ? {
+          enabled: typeof rTutorial.enabled === 'boolean' ? rTutorial.enabled : def.tutorial.enabled,
+          reward:
+            rTutorial.reward && typeof rTutorial.reward === 'object'
+              ? { ...def.tutorial.reward, ...rTutorial.reward }
+              : def.tutorial.reward,
+          steps: rTutorial.steps ?? def.tutorial.steps,
+        }
+      : def.tutorial,
+    forge: rForge
+      ? {
+          ...def.forge,
+          ...rForge,
+          dailyDeals: upgradedDeals,
+        }
+      : def.forge,
     vault: rVault
       ? {
           ...def.vault,
@@ -1137,6 +1233,9 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     'rankTiers',
     'matchRewards',
     'chests',
+    'aiOpponentName',
+    'leaderboardBots',
+    'tutorial',
     'vault',
     'clan',
     'events',
@@ -1198,6 +1297,7 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     'cardBonusCopies',
     'speedup',
     'openReward',
+    'tierRewards',
   ]);
   for (const key of ['initialUnlockSeconds', 'resetUnlockSeconds'] as const) {
     const arr = m.chests[key];
@@ -1214,6 +1314,29 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
   num(m.chests.speedup.minGems, 'chests.speedup.minGems', 0, 10000, true);
   num(m.chests.speedup.maxGems, 'chests.speedup.maxGems', m.chests.speedup.minGems, 10000, true);
   checkRewards(m.chests.openReward, 'chests.openReward');
+  obj(m.chests.tierRewards, 'chests.tierRewards', ['silver', 'gold', 'magic']);
+  for (const tier of ['silver', 'gold', 'magic'] as const) {
+    checkRewards(m.chests.tierRewards[tier], `chests.tierRewards.${tier}`);
+  }
+
+  // aiOpponentName, leaderboardBots & tutorial
+  str(m.aiOpponentName, 'aiOpponentName', 48);
+  if (!Array.isArray(m.leaderboardBots) || m.leaderboardBots.length < 1 || m.leaderboardBots.length > 20)
+    fail('leaderboardBots');
+  for (let i = 0; i < m.leaderboardBots.length; i++) {
+    const bot = m.leaderboardBots[i];
+    obj(bot, `leaderboardBots[${i}]`, ['name', 'clan', 'points', 'color']);
+    str(bot.name, `leaderboardBots[${i}].name`, 48);
+    str(bot.clan, `leaderboardBots[${i}].clan`, 64);
+    num(bot.points, `leaderboardBots[${i}].points`, 0, 100000, true);
+    if (typeof bot.color !== 'string' || !/^#[a-f\d]{6}$/i.test(bot.color))
+      fail(`leaderboardBots[${i}].color`);
+  }
+  obj(m.tutorial, 'tutorial', ['enabled', 'reward', 'steps']);
+  if (typeof m.tutorial.enabled !== 'boolean') fail('tutorial.enabled');
+  checkRewards(m.tutorial.reward, 'tutorial.reward');
+  if (!Array.isArray(m.tutorial.steps) || m.tutorial.steps.length !== 4) fail('tutorial.steps');
+  for (let i = 0; i < 4; i++) str(m.tutorial.steps[i], `tutorial.steps[${i}]`, 300);
 
   // vault
   const v = m.vault;
@@ -1339,11 +1462,19 @@ export function validateMeta(m: MetaConfig, gameplay: GameplayConfig) {
     fail('forge.dailyDeals');
   for (let i = 0; i < m.forge.dailyDeals.length; i++) {
     const deal = m.forge.dailyDeals[i];
-    obj(deal, `forge.dailyDeals[${i}]`, ['heroId', 'goldCost', 'xpGain']);
+    if (
+      !deal ||
+      typeof deal !== 'object' ||
+      Array.isArray(deal) ||
+      Object.keys(deal).some((k) => !['heroId', 'goldCost', 'xpGain', 'copies'].includes(k)) ||
+      ['heroId', 'goldCost', 'xpGain'].some((k) => !Object.hasOwn(deal, k))
+    )
+      fail(`forge.dailyDeals[${i}]`);
     if (typeof deal.heroId !== 'string' || !Object.hasOwn(HERO_MAP, deal.heroId))
       fail(`forge.dailyDeals[${i}].heroId`);
     num(deal.goldCost, `forge.dailyDeals[${i}].goldCost`, 0, 1000000, true);
     num(deal.xpGain, `forge.dailyDeals[${i}].xpGain`, 0, 1000000, true);
+    if (deal.copies !== undefined) num(deal.copies, `forge.dailyDeals[${i}].copies`, 1, 50, true);
   }
 
   // deckPresets

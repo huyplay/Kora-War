@@ -83,6 +83,13 @@ func _ready() -> void:
 		elif QA.scenario == "campaign-nightmare":
 			_selected_idx = 4
 			_active_mode = "nightmare"
+			_progress = _progress.duplicate(true)
+			var qa_nclr: Array = _progress.get("nightmareCleared", []) as Array
+			var qa_nst: Array = _progress.get("nightmareStars", []) as Array
+			for qi: int in range(mini(5, qa_nclr.size())):
+				qa_nclr[qi] = true
+				if qi < qa_nst.size() and int(qa_nst[qi]) <= 0:
+					qa_nst[qi] = 2 if qi == 4 else 3
 		else:
 			_selected_idx = clampi(int(_progress.get("unlocked", 1)) - 1, 0, maxi(0, _stages.size() - 1))
 	else:
@@ -108,6 +115,8 @@ func _process(delta: float) -> void:
 	if QA != null and QA.active:
 		return
 	_pulse_t += delta
+	if _map_canvas != null and is_instance_valid(_map_canvas):
+		_map_canvas.queue_redraw()
 	for n: Control in _node_ctrls:
 		if is_instance_valid(n):
 			n.queue_redraw()
@@ -468,7 +477,7 @@ func _build_map_nodes() -> void:
 					badge_ov.draw_string(f_b, badge_r.position + Vector2(0.0, 12.5), "Ải %d" % (idx_cap + 1), HORIZONTAL_ALIGNMENT_CENTER, badge_r.size.x, 10, Color("#FEF08A"))
 				var nclr: Array = _progress.get("nightmareCleared", []) as Array
 				if idx_cap < nclr.size() and bool(nclr[idx_cap]):
-					_draw_skull_pip(badge_ov, Vector2(node_sz.x * 0.5 + 27.0, 18.0), 10.0)
+					_draw_skull_pip(badge_ov, Vector2(node_sz.x * 0.5 + 29.0, 22.0), 10.0)
 			)
 			holder.add_child(badge_ov)
 			holder.set_meta("badge_ov", badge_ov)
@@ -527,20 +536,94 @@ func _draw_map_canvas() -> void:
 	if s.x <= 10.0 or s.y <= 10.0:
 		return
 
+	var camp_gfx: Dictionary = {}
+	if GameData != null:
+		camp_gfx = GameData.presentation().get("campaign", {}) as Dictionary
+	var c1_tint: Color = Color(str(camp_gfx.get("chapter1Tint", "#133429")))
+	var c2_tint: Color = Color(str(camp_gfx.get("chapter2Tint", "#170B24")))
+	var ley_speed: float = float(camp_gfx.get("leyLineSpeed", 1.2))
+	var is_qa: bool = (QA != null and QA.active)
+	var t_anim: float = 0.0 if is_qa else _pulse_t
+
 	var split_y: float = s.y * 0.48
+	# Chapter 1: Whispering Forest biome backdrop + misty pine-ridge silhouettes + drifting fireflies
 	CcDraw.draw_grad_poly(
 		_map_canvas,
 		PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), Vector2(s.x, split_y), Vector2(0.0, split_y)]),
-		Color("#132A24"),
-		Color("#102026"),
+		c1_tint,
+		c1_tint.darkened(0.28),
 	)
+	var ridge_back: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y)])
+	var ridge_front: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y)])
+	var ridge_steps: int = 18
+	for r_i: int in range(ridge_steps + 1):
+		var rx: float = (float(r_i) / float(ridge_steps)) * s.x
+		var peak_b: float = 34.0 + 26.0 * absf(sin(float(r_i) * 1.35 + 0.5))
+		var peak_f: float = 18.0 + 22.0 * absf(cos(float(r_i) * 1.9 + 1.1))
+		ridge_back.append(Vector2(rx, split_y - peak_b))
+		ridge_front.append(Vector2(rx, split_y - peak_f))
+	ridge_back.append(Vector2(s.x, split_y))
+	ridge_front.append(Vector2(s.x, split_y))
+	_map_canvas.draw_colored_polygon(ridge_back, c1_tint.lightened(0.12))
+	_map_canvas.draw_colored_polygon(ridge_front, c1_tint.darkened(0.22))
+
+	for ff_i: int in range(14):
+		var fx_base: float = (0.06 + float((ff_i * 73) % 88) * 0.01) * s.x
+		var fy_base: float = (0.08 + float((ff_i * 41) % 34) * 0.01) * s.y
+		var fx: float = fx_base + sin(t_anim * (0.9 + float(ff_i % 3) * 0.25) + float(ff_i) * 1.7) * 12.0
+		var fy: float = fy_base + cos(t_anim * (0.7 + float(ff_i % 4) * 0.2) + float(ff_i) * 2.1) * 7.0
+		var ff_a: float = 0.55 + 0.40 * sin(t_anim * 2.4 + float(ff_i) * 1.3)
+		var ff_col: Color = Color("#86EFAC") if ff_i % 2 == 0 else Color("#FEF08A")
+		_map_canvas.draw_circle(Vector2(fx, fy), 6.0, Color(ff_col.r, ff_col.g, ff_col.b, 0.20 * ff_a))
+		_map_canvas.draw_circle(Vector2(fx, fy), 2.3, Color(ff_col.r, ff_col.g, ff_col.b, 0.85 * ff_a))
+
+	# Chapter 2: Void Fortress biome backdrop + obsidian spires + Aether rift cracks + void embers
 	CcDraw.draw_grad_poly(
 		_map_canvas,
 		PackedVector2Array([Vector2(0.0, split_y), Vector2(s.x, split_y), s, Vector2(0.0, s.y)]),
-		Color("#1D1128"),
-		Color("#2A0F20"),
+		c2_tint,
+		c2_tint.darkened(0.32),
 	)
-	_map_canvas.draw_line(Vector2(18.0, split_y), Vector2(s.x - 18.0, split_y), Color(0.98, 0.80, 0.22, 0.22), 2.0, true)
+	var spire_pts: PackedVector2Array = PackedVector2Array([Vector2(0.0, s.y)])
+	var spire_steps: int = 16
+	for sp_i: int in range(spire_steps + 1):
+		var sx_p: float = (float(sp_i) / float(spire_steps)) * s.x
+		var sp_h: float = (62.0 if sp_i % 2 == 1 else 20.0) + 18.0 * sin(float(sp_i) * 1.4)
+		spire_pts.append(Vector2(sx_p, s.y - sp_h))
+	spire_pts.append(Vector2(s.x, s.y))
+	_map_canvas.draw_colored_polygon(spire_pts, c2_tint.darkened(0.48))
+	_map_canvas.draw_polyline(spire_pts, Color(0.58, 0.20, 0.92, 0.22), 1.6, true)
+
+	for r_idx: int in range(3):
+		var rx0: float = s.x * (0.20 + float(r_idx) * 0.29)
+		var ry0: float = split_y + s.y * (0.08 + float(r_idx % 2) * 0.26)
+		var rift: PackedVector2Array = PackedVector2Array([
+			Vector2(rx0 - 26.0, ry0 + 18.0),
+			Vector2(rx0 - 6.0, ry0 + 4.0),
+			Vector2(rx0 + 10.0, ry0 + 10.0),
+			Vector2(rx0 + 34.0, ry0 - 12.0),
+		])
+		_map_canvas.draw_polyline(rift, Color(0.58, 0.20, 0.92, 0.32), 6.0, true)
+		_map_canvas.draw_polyline(rift, Color(0.75, 0.52, 0.99, 0.72), 1.8, true)
+
+	for ve_i: int in range(10):
+		var vx_base: float = (0.08 + float((ve_i * 67) % 86) * 0.01) * s.x
+		var vy_base: float = split_y + (0.06 + float((ve_i * 37) % 40) * 0.01) * s.y
+		var vx: float = vx_base + sin(t_anim * 1.3 + float(ve_i) * 1.9) * 8.0
+		var vy: float = vy_base - fposmod(t_anim * 14.0 + float(ve_i) * 7.0, 26.0)
+		var ve_col: Color = Color("#C084FC") if ve_i % 2 == 0 else Color("#F43F5E")
+		_map_canvas.draw_circle(Vector2(vx, vy), 5.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.22))
+		_map_canvas.draw_circle(Vector2(vx, vy), 2.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.80))
+
+	# Undulating 16-segment arcane mist wave divider between Chapters
+	var wave_pts: PackedVector2Array = PackedVector2Array()
+	for w_i: int in range(17):
+		var wu: float = float(w_i) / 16.0
+		var wy: float = split_y + sin(wu * TAU * 2.5 + t_anim * 1.1) * 7.5
+		wave_pts.append(Vector2(wu * s.x, wy))
+	_map_canvas.draw_polyline(wave_pts, Color(0.22, 0.85, 0.65, 0.14), 11.0, true)
+	_map_canvas.draw_polyline(wave_pts, Color(0.66, 0.33, 0.97, 0.24), 5.0, true)
+	_map_canvas.draw_polyline(wave_pts, Color(0.98, 0.88, 0.45, 0.46), 1.8, true)
 
 	var f_bold: Font = ThemeFactory.font_bold()
 	if f_bold != null:
@@ -564,6 +647,20 @@ func _draw_map_canvas() -> void:
 		_map_canvas.draw_polyline(pts, Color("#B4842C") if seg_unlocked else Color("#333B4F"), 10.0, true)
 		if seg_unlocked:
 			_map_canvas.draw_polyline(pts, Color("#FEF08A"), 3.0, true)
+			# Flowing Ley-Line Energy Orbs along unlocked path segments
+			var orb_ts: Array[float] = []
+			if is_qa:
+				orb_ts = [0.35, 0.72]
+			else:
+				orb_ts = [
+					fposmod(t_anim * 0.28 * ley_speed + float(i) * 0.17, 1.0),
+					fposmod(t_anim * 0.28 * ley_speed + float(i) * 0.17 + 0.34, 1.0),
+					fposmod(t_anim * 0.28 * ley_speed + float(i) * 0.17 + 0.68, 1.0),
+				]
+			for ot: float in orb_ts:
+				var op: Vector2 = p0.lerp(ctrl, ot).lerp(ctrl.lerp(p1, ot), ot)
+				_map_canvas.draw_circle(op, 6.8, Color(0.96, 0.62, 0.04, 0.42))
+				_map_canvas.draw_circle(op, 3.2, Color("#FEF9C3"))
 
 
 func _draw_chapter_tag(pos: Vector2, title: String, accent: Color, f_bold: Font) -> void:
@@ -593,6 +690,23 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 
 	var c: Vector2 = Vector2(ctrl.size.x * 0.5, 40.0 if is_major else 32.0)
 	var rad: float = 32.0 if is_major else 24.0
+
+	# Rotating segmented octagonal arcane rune halo on Major Boss nodes (Stages 5 & 10)
+	if is_major:
+		var boss_aura_int: float = float(_campaign_meta_pres().get("bossAuraIntensity", 1.0))
+		var nm_halo: bool = (_active_mode == "nightmare") or is_nm_cleared
+		var halo_col: Color = Color("#E879F9") if nm_halo else Color("#FACC15")
+		var halo_accent: Color = Color("#EF4444") if nm_halo else Color("#FEF08A")
+		var rot_a: float = 0.35 if (QA != null and QA.active) else (_pulse_t * 0.65)
+		var r_halo: float = rad + 12.0
+		var halo_a: float = clampf(0.55 * boss_aura_int, 0.15, 0.95)
+		ctrl.draw_circle(c, r_halo, Color(halo_col.r, halo_col.g, halo_col.b, 0.10 * halo_a))
+		for seg: int in range(8):
+			var a0: float = rot_a + float(seg) * (TAU / 8.0)
+			var a1: float = a0 + (TAU / 16.0)
+			ctrl.draw_arc(c, r_halo, a0, a1, 6, Color(halo_col.r, halo_col.g, halo_col.b, halo_a), 2.4, true)
+			var tick_p: Vector2 = c + Vector2(cos(a0 + TAU / 32.0), sin(a0 + TAU / 32.0)) * (r_halo + 4.0)
+			ctrl.draw_circle(tick_p, 2.0, Color(halo_accent.r, halo_accent.g, halo_accent.b, halo_a))
 
 	if is_selected:
 		ctrl.draw_arc(c, rad + 9.0, 0.0, TAU, 32, Color("#FDE047"), 3.2, true)
@@ -642,9 +756,10 @@ func _draw_stage_node(ctrl: Control, idx: int) -> void:
 		ctrl.draw_string_outline(f_bold, Vector2(0.0, c.y + 7.0), num_s, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 20, 5, Color("#09070F"))
 		ctrl.draw_string(f_bold, Vector2(0.0, c.y + 7.0), num_s, HORIZONTAL_ALIGNMENT_CENTER, ctrl.size.x, 20, Color("#FFFFFF"))
 
-	# Crimson Skull Pip on top-right of Nightmare-cleared non-major nodes
-	if not is_major and is_nm_cleared:
-		_draw_skull_pip(ctrl, c + Vector2(rad - 1.0, -rad + 3.0), 9.5)
+	# Crimson Skull Pip on top-right of Nightmare-cleared nodes (both regular and Major Boss nodes)
+	if is_nm_cleared:
+		var skull_pos: Vector2 = Vector2(ctrl.size.x * 0.5 + 29.0, 22.0) if is_major else (c + Vector2(rad - 1.0, -rad + 3.0))
+		_draw_skull_pip(ctrl, skull_pos, 10.0 if is_major else 9.5)
 
 	# 3 Stars Strip below medallion with dark pill backdrop so path lines never wash out stars
 	if is_cleared or not is_locked:
@@ -730,6 +845,15 @@ static func _campaign_meta() -> Dictionary:
 	if GameData != null:
 		var m: Dictionary = GameData.meta()
 		var c: Variant = m.get("campaign", null)
+		if c is Dictionary:
+			return c as Dictionary
+	return {}
+
+
+static func _campaign_meta_pres() -> Dictionary:
+	if GameData != null:
+		var p: Dictionary = GameData.presentation()
+		var c: Variant = p.get("campaign", null)
 		if c is Dictionary:
 			return c as Dictionary
 	return {}

@@ -1,7 +1,7 @@
 import type { ContentConfig } from '../data/content';
 import { gameplayOf } from '../data/gameplay';
 import { ORIGINS, ROLES } from '../data/traits';
-import { esc, input, resetButton } from './html';
+import { esc, input, rangeInput, resetButton } from './html';
 import { deckCardsEditor } from './deck-editor';
 import type { RuleModuleStatus } from '../data/rule-modules';
 
@@ -192,7 +192,7 @@ export function gameplayEditor(c: ContentConfig, modules: RuleModuleStatus[] = [
                 : `<p class="muted">Đang kế thừa hiệu ứng từ phép gốc.</p><button type="button" data-arena-spell-init-effects="${id}">+ Tùy chỉnh hiệu ứng cho Arena</button>`
             }</details>`;
           })
-          .join('')}<h4>Ban/Pick Draft</h4><div class="form-grid rules-grid">${input('gameplay.arena.draft.bans', 'Số lượt cấm/phe', g.arena.draft.bans)}${input('gameplay.arena.draft.picks', 'Số tướng chọn/phe', g.arena.draft.picks)}${input('gameplay.arena.draft.copiesPerPick', 'Bản sao mỗi tướng pick', g.arena.draft.copiesPerPick)}${input('gameplay.arena.draft.banSeconds', 'Thời gian cấm (s)', g.arena.draft.banSeconds)}${input('gameplay.arena.draft.pickSeconds', 'Thời gian chọn (s)', g.arena.draft.pickSeconds)}</div><label>Thứ tự lượt chọn (0 hoặc 1)<input type="text" data-num-list="gameplay.arena.draft.order" value="${esc(g.arena.draft.order.join(', '))}"></label><h4>Mốc tộc/hệ 2 / 4 / 6</h4>${Object.entries(
+          .join('')}<h4>Ban/Pick Draft</h4><div class="form-grid rules-grid">${input('gameplay.arena.draft.bans', 'Số lượt cấm/phe', g.arena.draft.bans)}${input('gameplay.arena.draft.picks', 'Số tướng chọn/phe', g.arena.draft.picks)}${input('gameplay.arena.draft.copiesPerPick', 'Bản sao mỗi tướng pick', g.arena.draft.copiesPerPick)}${input('gameplay.arena.draft.banSeconds', 'Thời gian cấm (s)', g.arena.draft.banSeconds)}${input('gameplay.arena.draft.pickSeconds', 'Thời gian chọn (s)', g.arena.draft.pickSeconds)}${rangeInput('gameplay.arena.draft.aiThinkSeconds', 'Thời gian AI suy nghĩ', g.arena.draft.aiThinkSeconds ?? 0.6, 0.05, 5, 0.05, 's')}</div><label>Thứ tự lượt chọn (0 hoặc 1)<input type="text" data-num-list="gameplay.arena.draft.order" value="${esc(g.arena.draft.order.join(', '))}"></label><h4>Mốc tộc/hệ 2 / 4 / 6</h4>${Object.entries(
           g.arena.tiers,
         )
           .map(

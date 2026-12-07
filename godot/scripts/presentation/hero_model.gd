@@ -468,9 +468,26 @@ func _build_feet_rune_ring() -> void:
 	feet_rune_ring.position = Vector3(0.0, 0.036, 0.0)
 	var gmat: StandardMaterial3D = StandardMaterial3D.new()
 	if star >= 3:
+		var aura_int: float = 1.9
+		if GameData != null:
+			var pres_d: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+			var juice_d: Dictionary = pres_d.get("juice", {}) as Dictionary
+			aura_int = float(juice_d.get("star3AuraIntensity", 1.9))
 		gmat.albedo_color = Color(0.98, 0.80, 0.08, 0.78)
 		gmat.emission = Color("#FACC15")
-		gmat.emission_energy_multiplier = 1.9
+		gmat.emission_energy_multiplier = aura_int
+		var d_mesh: SphereMesh = SphereMesh.new()
+		d_mesh.radial_segments = 4
+		d_mesh.rings = 2
+		d_mesh.radius = 0.065
+		d_mesh.height = 0.15
+		for di: int in range(4):
+			var dang: float = float(di) * (TAU / 4.0)
+			var node_gem: MeshInstance3D = MeshInstance3D.new()
+			node_gem.mesh = d_mesh
+			node_gem.position = Vector3(cos(dang) * 0.72, 0.05, sin(dang) * 0.72)
+			node_gem.material_override = gmat
+			feet_rune_ring.add_child(node_gem)
 	else:
 		gmat.albedo_color = Color(0.89, 0.91, 0.94, 0.72)
 		gmat.emission = Color("#38BDF8")

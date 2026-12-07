@@ -628,6 +628,25 @@ func get_chests_config() -> Dictionary:
 	var sp: Dictionary = (sp_raw as Dictionary) if sp_raw is Dictionary else {}
 	var rew_raw: Variant = ch.get("openReward", null)
 	var rew: Dictionary = (rew_raw as Dictionary) if rew_raw is Dictionary else {}
+	var open_rwd: Dictionary = {
+		"gold": maxi(0, int(rew.get("gold", 120))),
+		"gems": maxi(0, int(rew.get("gems", 15))),
+		"xp": maxi(0, int(rew.get("xp", 80))),
+	}
+	var tr_raw: Variant = ch.get("tierRewards", null)
+	var tr_d: Dictionary = (tr_raw as Dictionary) if tr_raw is Dictionary else {}
+	var tier_rewards: Dictionary = {}
+	for tk: String in ["silver", "gold", "magic"]:
+		var tk_raw: Variant = tr_d.get(tk, null)
+		if tk_raw is Dictionary:
+			var tk_d: Dictionary = tk_raw as Dictionary
+			tier_rewards[tk] = {
+				"gold": maxi(0, int(tk_d.get("gold", open_rwd["gold"]))),
+				"gems": maxi(0, int(tk_d.get("gems", open_rwd["gems"]))),
+				"xp": maxi(0, int(tk_d.get("xp", open_rwd["xp"]))),
+			}
+		else:
+			tier_rewards[tk] = open_rwd.duplicate()
 	return {
 		"initialUnlockSeconds": init_arr,
 		"resetUnlockSeconds": reset_arr,
@@ -639,11 +658,74 @@ func get_chests_config() -> Dictionary:
 			"minGems": maxi(1, int(sp.get("minGems", 1))),
 			"maxGems": maxi(1, int(sp.get("maxGems", 24))),
 		},
-		"openReward": {
-			"gold": maxi(0, int(rew.get("gold", 120))),
-			"gems": maxi(0, int(rew.get("gems", 15))),
-			"xp": maxi(0, int(rew.get("xp", 80))),
+		"openReward": open_rwd,
+		"tierRewards": tier_rewards,
+	}
+
+
+func get_chest_reward_for_tier(tier_key: String) -> Dictionary:
+	var cfg: Dictionary = get_chests_config()
+	var tr: Dictionary = cfg.get("tierRewards", {}) as Dictionary
+	if tr.get(tier_key, null) is Dictionary:
+		return (tr[tier_key] as Dictionary).duplicate()
+	return (cfg.get("openReward", { "gold": 120, "gems": 15, "xp": 80 }) as Dictionary).duplicate()
+
+
+func get_ai_opponent_name() -> String:
+	var nm: String = str(_meta_dict().get("aiOpponentName", "Azael · AI Cao Thủ")).strip_edges()
+	return nm if nm != "" else "Azael · AI Cao Thủ"
+
+
+func get_leaderboard_bots() -> Array:
+	var raw_lb: Variant = _meta_dict().get("leaderboardBots", null)
+	var src: Array = (raw_lb as Array) if (raw_lb is Array and not (raw_lb as Array).is_empty()) else [
+		{ "name": "DragonKing VN", "clan": "Viet Nam No.1", "points": 1840, "color": "#FACC15", "role": "vanguard" },
+		{ "name": "AetherQueen", "clan": "Thánh Điện Elyndra", "points": 1715, "color": "#C084FC", "role": "mage" },
+		{ "name": "ToBi MG", "clan": "Viet Nam No.1", "points": 1590, "color": "#38BDF8", "role": "guardian" },
+		{ "name": "KaelFrost99", "clan": "Băng Tộc Hội", "points": 1420, "color": "#60A5FA", "role": "ranger" },
+		{ "name": "LyraMain", "clan": "Viet Nam No.1", "points": 1185, "color": "#4ADE80", "role": "support" },
+	]
+	var default_roles: Array[String] = ["vanguard", "mage", "guardian", "ranger", "support"]
+	var out: Array = []
+	for idx: int in range(src.size()):
+		var item_v: Variant = src[idx]
+		if item_v is Dictionary:
+			var d: Dictionary = item_v as Dictionary
+			out.append({
+				"name": str(d.get("name", "Chiến Tướng %d" % (idx + 1))),
+				"clan": str(d.get("clan", "Viet Nam No.1")),
+				"points": maxi(0, int(d.get("points", 1200))),
+				"color": str(d.get("color", "#FACC15")),
+				"role": str(d.get("role", default_roles[idx % default_roles.size()])),
+			})
+	return out
+
+
+func get_tutorial_config() -> Dictionary:
+	var raw_t: Variant = _meta_dict().get("tutorial", null)
+	var td: Dictionary = (raw_t as Dictionary) if raw_t is Dictionary else {}
+	var rw_raw: Variant = td.get("reward", null)
+	var rw: Dictionary = (rw_raw as Dictionary) if rw_raw is Dictionary else {}
+	var steps_out: Array[String] = []
+	var raw_st: Variant = td.get("steps", null)
+	if raw_st is Array and not (raw_st as Array).is_empty():
+		for sv: Variant in (raw_st as Array):
+			steps_out.append(str(sv))
+	if steps_out.is_empty():
+		steps_out = [
+			"Kéo thẻ tướng Đỡ Đòn (🛡) hoặc Cận Chiến (⚔) thả vào vùng sáng xanh bên trái để chắn đạn Trụ!",
+			"Tuyệt vời! Giờ thả thêm tướng Đánh Xa (➤) hoặc Pháp Sư (✦) phía sau để bắn hạ Trụ địch!",
+			"Mẹo Đấu Trường: Thả cùng 1 tướng lên cùng làn để Hợp Nhất 2★ → 3★ bùng nổ sức mạnh!",
+			"Khi Lõi Cộng Hưởng góc phải đạt 100%, nhấn chồng bài xanh để phóng Sóng Xung Kích toàn làn!",
+		]
+	return {
+		"enabled": bool(td.get("enabled", true)),
+		"reward": {
+			"gold": maxi(0, int(rw.get("gold", 200))),
+			"gems": maxi(0, int(rw.get("gems", 10))),
+			"xp": maxi(0, int(rw.get("xp", 100))),
 		},
+		"steps": steps_out,
 	}
 
 
@@ -965,6 +1047,7 @@ func get_vault_state() -> Dictionary:
 		"bonusCardCopies": int(cfg["bonusCardCopies"]),
 		"minCrackRatio": min_ratio,
 		"crackable": crackable,
+		"canCrack": crackable,
 		"crackedCount": maxi(0, int(v.get("crackedCount", 0))),
 	}
 

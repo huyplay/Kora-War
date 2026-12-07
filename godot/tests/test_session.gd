@@ -369,6 +369,32 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	gd_content["meta"] = meta_backup
 	t.assert_true((sess.call("get_news_items") as Array).size() >= 3, "v18: get_news_items returns >= 3 items")
 
+	# v20 MetaConfig v4 helpers: tierRewards, leaderboardBots, aiOpponentName, tutorial
+	var ch_cfg20: Dictionary = sess.call("get_chests_config") as Dictionary
+	t.assert_true(ch_cfg20.get("tierRewards", null) is Dictionary, "v20: get_chests_config includes tierRewards")
+	var tr_magic: Dictionary = sess.call("get_chest_reward_for_tier", "magic") as Dictionary
+	t.assert_eq(int(tr_magic.get("gold", 0)), 420, "v20: magic chest tierReward gold == 420")
+	var tr_silver: Dictionary = sess.call("get_chest_reward_for_tier", "silver") as Dictionary
+	t.assert_eq(int(tr_silver.get("gold", 0)), 120, "v20: silver chest tierReward gold == 120")
+	t.assert_eq(str(sess.call("get_ai_opponent_name")), "Azael · AI Cao Thủ", "v20: get_ai_opponent_name reads meta.aiOpponentName")
+	var lb_bots: Array = sess.call("get_leaderboard_bots") as Array
+	t.assert_eq(lb_bots.size(), 5, "v20: get_leaderboard_bots returns 5 bots")
+	var tut_cfg: Dictionary = sess.call("get_tutorial_config") as Dictionary
+	t.assert_true(bool(tut_cfg.get("enabled", false)), "v20: get_tutorial_config enabled == true")
+	t.assert_eq((tut_cfg.get("steps", []) as Array).size(), 4, "v20: get_tutorial_config returns 4 steps")
+
+	var meta_v20: Dictionary = meta_backup.duplicate(true)
+	meta_v20["aiOpponentName"] = "Boss Test AI"
+	((meta_v20["chests"] as Dictionary)["tierRewards"] as Dictionary)["gold"] = { "gold": 555, "gems": 33, "xp": 199 }
+	meta_v20["leaderboardBots"] = [{ "name": "BotAlpha", "clan": "TestClan", "points": 2100, "color": "#FACC15" }]
+	(meta_v20["tutorial"] as Dictionary)["steps"] = ["Bước 1", "Bước 2"]
+	gd_content["meta"] = meta_v20
+	t.assert_eq(str(sess.call("get_ai_opponent_name")), "Boss Test AI", "v20: dynamic aiOpponentName override")
+	t.assert_eq(int((sess.call("get_chest_reward_for_tier", "gold") as Dictionary).get("gold", 0)), 555, "v20: dynamic tierRewards.gold override")
+	t.assert_eq(str(((sess.call("get_leaderboard_bots") as Array)[0] as Dictionary).get("name", "")), "BotAlpha", "v20: dynamic leaderboardBots override")
+	t.assert_eq(((sess.call("get_tutorial_config") as Dictionary).get("steps", []) as Array).size(), 2, "v20: dynamic tutorial steps override")
+	gd_content["meta"] = meta_backup
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	if FileAccess.file_exists(test_path + ".bak"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))

@@ -22,6 +22,8 @@ export interface SpellVfxProfile {
   duckDb: number;
 }
 
+export const PRESENTATION_SCHEMA_VERSION = 5 as const;
+
 export interface CombatUiPresentation {
   allyHpColor: string;
   enemyHpColor: string;
@@ -36,6 +38,85 @@ export interface CombatUiPresentation {
   heroCalloutCooldownSec: number;
 }
 
+export interface EnvironmentPresentation {
+  themePreset: EnvironmentPresetId;
+  sunColor: string;
+  sunEnergy: number;
+  sunPitchDeg: number;
+  sunYawDeg: number;
+  rimColor: string;
+  rimEnergy: number;
+  ambientColor: string;
+  ambientEnergy: number;
+  skyEnergy: number;
+  fogEnabled: boolean;
+  fogColor: string;
+  fogDensity: number;
+  glowEnabled: boolean;
+  glowIntensity: number;
+  glowBloom: number;
+  glowHdrThreshold: number;
+  abyssBaseColor: string;
+  abyssFlowColor: string;
+  abyssEmission: number;
+  bridgeStoneTint: string;
+  laneStripTint: string;
+  cliffTint: string;
+  railBronzeColor: string;
+  railRuneColor: string;
+  railRuneSpeed: number;
+  railRuneIntensity: number;
+  crystalAllyColor: string;
+  crystalEnemyColor: string;
+  torchFlameColor: string;
+  torchLightEnergy: number;
+  torchEmberCount: number;
+  sanctumBgColor: string;
+  sanctumPillarTint: string;
+  sanctumRimEnergy: number;
+  cliffBasaltColor: string;
+  cliffEmberGlow: number;
+  battlementsEnabled: boolean;
+  sanctumMedallionGlow: number;
+  sanctumCrestGemColor: string;
+  sanctumCrestRimColor: string;
+  sanctumSpotColor: string;
+  sanctumSpotEnergy: number;
+  lavaBounceEnergy: number;
+  spawnPortalGlow: number;
+  vistaRuinsEnabled: boolean;
+  sanctumWindowGlow: number;
+  sanctumGodRayIntensity: number;
+  sanctumCarpetColor: string;
+}
+
+export interface JuicePresentation {
+  hitStopScale: number;
+  critThreshold: number;
+  critColor: string;
+  floatingTextScale: number;
+  contactShadowEnabled: boolean;
+  contactShadowAlpha: number;
+  starScales: [number, number, number];
+  towerSmokeHpRatio: number;
+  towerCrackHpRatio: number;
+  coreDangerHpRatio: number;
+  spellEdgeTintAlpha: number;
+  towerHaloSpeed: number;
+  crystalFresnelPower: number;
+  crystalPulseSpeed: number;
+  coreGlowEnergy: number;
+  portraitRimIntensity: number;
+  cardFoilEpicEnabled: boolean;
+  cardHoloStrength: number;
+  cardFoilSpeed: number;
+  star3AuraIntensity: number;
+  towerRuneGlow: number;
+  towerBannersEnabled: boolean;
+  unitAuraIntensity: number;
+  weaponVfxScale: number;
+}
+
 export interface PresentationConfig {
   formation: {
     enabled: boolean;
@@ -45,51 +126,7 @@ export interface PresentationConfig {
     smoothing: number;
     modelScale: number;
   };
-  environment: {
-    themePreset: EnvironmentPresetId;
-    sunColor: string;
-    sunEnergy: number;
-    sunPitchDeg: number;
-    sunYawDeg: number;
-    rimColor: string;
-    rimEnergy: number;
-    ambientColor: string;
-    ambientEnergy: number;
-    skyEnergy: number;
-    fogEnabled: boolean;
-    fogColor: string;
-    fogDensity: number;
-    glowEnabled: boolean;
-    glowIntensity: number;
-    glowBloom: number;
-    glowHdrThreshold: number;
-    abyssBaseColor: string;
-    abyssFlowColor: string;
-    abyssEmission: number;
-    bridgeStoneTint: string;
-    laneStripTint: string;
-    cliffTint: string;
-    railBronzeColor: string;
-    railRuneColor: string;
-    railRuneSpeed: number;
-    railRuneIntensity: number;
-    crystalAllyColor: string;
-    crystalEnemyColor: string;
-    torchFlameColor: string;
-    torchLightEnergy: number;
-    torchEmberCount: number;
-    sanctumBgColor: string;
-    sanctumPillarTint: string;
-    sanctumRimEnergy: number;
-    cliffBasaltColor: string;
-    cliffEmberGlow: number;
-    battlementsEnabled: boolean;
-    sanctumMedallionGlow: number;
-    sanctumCrestGemColor: string;
-    sanctumCrestRimColor: string;
-    sanctumSpotColor: string;
-    sanctumSpotEnergy: number;
-  };
+  environment: EnvironmentPresentation;
   camera: {
     baseDistance: number;
     pitchDeg: number;
@@ -103,28 +140,7 @@ export interface PresentationConfig {
     victoryZoom: number;
     victoryPitchDeg: number;
   };
-  juice: {
-    hitStopScale: number;
-    critThreshold: number;
-    critColor: string;
-    floatingTextScale: number;
-    contactShadowEnabled: boolean;
-    contactShadowAlpha: number;
-    starScales: [number, number, number];
-    towerSmokeHpRatio: number;
-    towerCrackHpRatio: number;
-    coreDangerHpRatio: number;
-    spellEdgeTintAlpha: number;
-    towerHaloSpeed: number;
-    crystalFresnelPower: number;
-    crystalPulseSpeed: number;
-    coreGlowEnergy: number;
-    portraitRimIntensity: number;
-    cardFoilEpicEnabled: boolean;
-    cardHoloStrength: number;
-    cardFoilSpeed: number;
-    star3AuraIntensity: number;
-  };
+  juice: JuicePresentation;
   campaign: {
     chapter1Tint: string;
     chapter2Tint: string;
@@ -183,6 +199,12 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumCrestRimColor: '#F59E0B',
     sanctumSpotColor: '#FEF08A',
     sanctumSpotEnergy: 4.6,
+    lavaBounceEnergy: 1.35,
+    spawnPortalGlow: 1.55,
+    vistaRuinsEnabled: true,
+    sanctumWindowGlow: 1.35,
+    sanctumGodRayIntensity: 1.0,
+    sanctumCarpetColor: '#6D1D3A',
   },
   elyndra_sunlit: {
     themePreset: 'elyndra_sunlit',
@@ -228,6 +250,12 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumCrestRimColor: '#FBBF24',
     sanctumSpotColor: '#FFF7D6',
     sanctumSpotEnergy: 5.0,
+    lavaBounceEnergy: 0.65,
+    spawnPortalGlow: 1.4,
+    vistaRuinsEnabled: true,
+    sanctumWindowGlow: 1.55,
+    sanctumGodRayIntensity: 1.25,
+    sanctumCarpetColor: '#1E3A8A',
   },
   void_nebula: {
     themePreset: 'void_nebula',
@@ -273,6 +301,12 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumCrestRimColor: '#F472B6',
     sanctumSpotColor: '#E9D5FF',
     sanctumSpotEnergy: 4.8,
+    lavaBounceEnergy: 1.55,
+    spawnPortalGlow: 1.75,
+    vistaRuinsEnabled: true,
+    sanctumWindowGlow: 1.6,
+    sanctumGodRayIntensity: 0.95,
+    sanctumCarpetColor: '#3B1554',
   },
   frost_aurora: {
     themePreset: 'frost_aurora',
@@ -318,6 +352,12 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumCrestRimColor: '#BAE6FD',
     sanctumSpotColor: '#E0F2FE',
     sanctumSpotEnergy: 4.4,
+    lavaBounceEnergy: 1.1,
+    spawnPortalGlow: 1.6,
+    vistaRuinsEnabled: true,
+    sanctumWindowGlow: 1.45,
+    sanctumGodRayIntensity: 1.1,
+    sanctumCarpetColor: '#163E5C',
   },
 };
 
@@ -336,6 +376,10 @@ export const JUICE_PRESETS: Record<
       floatingTextScale: 1.15,
       contactShadowAlpha: 0.48,
       spellEdgeTintAlpha: 0.35,
+      towerRuneGlow: 2.1,
+      towerBannersEnabled: true,
+      unitAuraIntensity: 1.45,
+      weaponVfxScale: 1.15,
     },
   },
   balanced: {
@@ -349,6 +393,10 @@ export const JUICE_PRESETS: Record<
       floatingTextScale: 1.0,
       contactShadowAlpha: 0.42,
       spellEdgeTintAlpha: 0.26,
+      towerRuneGlow: 1.75,
+      towerBannersEnabled: true,
+      unitAuraIntensity: 1.28,
+      weaponVfxScale: 1.0,
     },
   },
   esports_light: {
@@ -362,6 +410,10 @@ export const JUICE_PRESETS: Record<
       floatingTextScale: 0.9,
       contactShadowAlpha: 0.3,
       spellEdgeTintAlpha: 0.14,
+      towerRuneGlow: 1.15,
+      towerBannersEnabled: false,
+      unitAuraIntensity: 1.05,
+      weaponVfxScale: 0.85,
     },
   },
 };
@@ -507,6 +559,10 @@ export function defaultPresentation(): PresentationConfig {
       cardHoloStrength: 0.65,
       cardFoilSpeed: 0.45,
       star3AuraIntensity: 1.9,
+      towerRuneGlow: 1.75,
+      towerBannersEnabled: true,
+      unitAuraIntensity: 1.28,
+      weaponVfxScale: 1.0,
     },
     campaign: {
       chapter1Tint: '#133429',
@@ -519,11 +575,19 @@ export function defaultPresentation(): PresentationConfig {
   };
 }
 
-/** Non-destructively backfill missing v19/v20/v21 keys onto v1, v2, or v3 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21/v22 keys onto v1..v4 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
   const r = structuredClone(raw) as Partial<PresentationConfig>;
+  const rEnv =
+    r.environment && typeof r.environment === 'object' && !Array.isArray(r.environment)
+      ? r.environment
+      : undefined;
+  const envPreset =
+    rEnv && typeof rEnv.themePreset === 'string' && Object.hasOwn(ENVIRONMENT_PRESETS, rEnv.themePreset)
+      ? ENVIRONMENT_PRESETS[rEnv.themePreset as Exclude<EnvironmentPresetId, 'custom'>]
+      : undefined;
   const rSpellVfx =
     r.spellVfx && typeof r.spellVfx === 'object' && !Array.isArray(r.spellVfx)
       ? (r.spellVfx as Partial<Record<SpellId, Partial<SpellVfxProfile>>>)
@@ -542,10 +606,7 @@ export function upgradePresentation(raw: unknown): PresentationConfig {
       r.formation && typeof r.formation === 'object' && !Array.isArray(r.formation)
         ? { ...def.formation, ...r.formation }
         : def.formation,
-    environment:
-      r.environment && typeof r.environment === 'object' && !Array.isArray(r.environment)
-        ? { ...def.environment, ...r.environment }
-        : def.environment,
+    environment: rEnv ? { ...def.environment, ...envPreset, ...rEnv } : def.environment,
     camera:
       r.camera && typeof r.camera === 'object' && !Array.isArray(r.camera)
         ? { ...def.camera, ...r.camera }
@@ -654,6 +715,12 @@ export function validatePresentation(p: PresentationConfig) {
       'sanctumCrestRimColor',
       'sanctumSpotColor',
       'sanctumSpotEnergy',
+      'lavaBounceEnergy',
+      'spawnPortalGlow',
+      'vistaRuinsEnabled',
+      'sanctumWindowGlow',
+      'sanctumGodRayIntensity',
+      'sanctumCarpetColor',
     ]) ||
     !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
       e.themePreset,
@@ -699,7 +766,13 @@ export function validatePresentation(p: PresentationConfig) {
     !hex(e.sanctumCrestGemColor) ||
     !hex(e.sanctumCrestRimColor) ||
     !hex(e.sanctumSpotColor) ||
-    !n(e.sanctumSpotEnergy, 0, 12)
+    !n(e.sanctumSpotEnergy, 0, 12) ||
+    !n(e.lavaBounceEnergy, 0, 4) ||
+    !n(e.spawnPortalGlow, 0, 4) ||
+    typeof e.vistaRuinsEnabled !== 'boolean' ||
+    !n(e.sanctumWindowGlow, 0, 4) ||
+    !n(e.sanctumGodRayIntensity, 0, 2.5) ||
+    !hex(e.sanctumCarpetColor)
   )
     fail();
 
@@ -756,6 +829,10 @@ export function validatePresentation(p: PresentationConfig) {
       'cardHoloStrength',
       'cardFoilSpeed',
       'star3AuraIntensity',
+      'towerRuneGlow',
+      'towerBannersEnabled',
+      'unitAuraIntensity',
+      'weaponVfxScale',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -778,7 +855,11 @@ export function validatePresentation(p: PresentationConfig) {
     typeof j.cardFoilEpicEnabled !== 'boolean' ||
     !n(j.cardHoloStrength, 0, 1) ||
     !n(j.cardFoilSpeed, 0, 3) ||
-    !n(j.star3AuraIntensity, 0, 5)
+    !n(j.star3AuraIntensity, 0, 5) ||
+    !n(j.towerRuneGlow, 0, 5) ||
+    typeof j.towerBannersEnabled !== 'boolean' ||
+    !n(j.unitAuraIntensity, 0, 3) ||
+    !n(j.weaponVfxScale, 0.5, 2.0)
   )
     fail();
 

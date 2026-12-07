@@ -95,7 +95,9 @@ export class GameDatabase {
           !existing.draft.presentation.spellVfx ||
           !existing.draft.presentation.combatUi ||
           existing.draft.presentation.environment.cliffBasaltColor === undefined ||
-          existing.draft.presentation.juice.towerHaloSpeed === undefined)) ||
+          existing.draft.presentation.environment.sanctumGodRayIntensity === undefined ||
+          existing.draft.presentation.juice.towerHaloSpeed === undefined ||
+          existing.draft.presentation.juice.unitAuraIntensity === undefined)) ||
       (existing.published.presentation &&
         (!existing.published.presentation.environment ||
           !existing.published.presentation.camera ||
@@ -104,7 +106,9 @@ export class GameDatabase {
           !existing.published.presentation.spellVfx ||
           !existing.published.presentation.combatUi ||
           existing.published.presentation.environment.cliffBasaltColor === undefined ||
-          existing.published.presentation.juice.towerHaloSpeed === undefined)) ||
+          existing.published.presentation.environment.sanctumGodRayIntensity === undefined ||
+          existing.published.presentation.juice.towerHaloSpeed === undefined ||
+          existing.published.presentation.juice.unitAuraIntensity === undefined)) ||
       (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
       (existing.published.audio && existing.published.audio.bgmVolume === undefined)
     ) {

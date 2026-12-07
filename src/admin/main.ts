@@ -143,6 +143,7 @@ function render() {
         setPath(path, Number(rangeEl.value));
       }
       maybeMarkEnvCustom(path);
+      syncLivePreviews(path);
       markDirty();
     };
     rangeEl.oninput = syncRange;
@@ -214,7 +215,9 @@ function setPath(path: string, value: unknown) {
     path.startsWith('presentation.') &&
     (!state.draft.presentation?.environment ||
       !state.draft.presentation?.spellVfx ||
-      !state.draft.presentation?.combatUi)
+      !state.draft.presentation?.combatUi ||
+      state.draft.presentation.environment.sanctumGodRayIntensity === undefined ||
+      state.draft.presentation.juice?.unitAuraIntensity === undefined)
   ) {
     state.draft.presentation = presentationOf(state.draft);
   } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {
@@ -338,6 +341,9 @@ function syncLivePreviews(path: string) {
       atmo.style.setProperty('--torch', e.torchFlameColor);
       atmo.style.setProperty('--crystal-ally', e.crystalAllyColor);
       atmo.style.setProperty('--crystal-enemy', e.crystalEnemyColor);
+      atmo.style.setProperty('--sanctum-carpet', e.sanctumCarpetColor);
+      atmo.style.setProperty('--lava-bounce', String(e.lavaBounceEnergy));
+      atmo.style.setProperty('--portal-glow', String(e.spawnPortalGlow));
     }
   }
   if (path.startsWith('vfx.') || path === 'presentation.juice.critColor') {

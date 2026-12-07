@@ -564,30 +564,32 @@ func _draw_map_canvas() -> void:
 	var t_anim: float = 0.0 if is_qa else _pulse_t
 
 	var split_y: float = s.y * 0.48
-	# Chapter 1: Whispering Forest biome backdrop + misty pine-ridge silhouettes + drifting fireflies
+	# Chapter 1: Whispering Forest biome backdrop + 4 organic topographic contour plateaus + pine/moss clusters + misty ridges + fireflies
 	CcDraw.draw_grad_poly(
 		_map_canvas,
 		PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0.0), Vector2(s.x, split_y), Vector2(0.0, split_y)]),
 		c1_tint,
 		c1_tint.darkened(0.28),
 	)
-	var ridge_back: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y)])
-	var ridge_front: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y)])
+	_draw_ch1_topography_and_pines(s, split_y, c1_tint)
+
+	var ridge_back: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y - 12.0)])
+	var ridge_front: PackedVector2Array = PackedVector2Array([Vector2(0.0, split_y - 10.0)])
 	var ridge_steps: int = 18
 	for r_i: int in range(ridge_steps + 1):
 		var rx: float = (float(r_i) / float(ridge_steps)) * s.x
-		var peak_b: float = 34.0 + 26.0 * absf(sin(float(r_i) * 1.35 + 0.5))
-		var peak_f: float = 18.0 + 22.0 * absf(cos(float(r_i) * 1.9 + 1.1))
+		var peak_b: float = 42.0 + 24.0 * absf(sin(float(r_i) * 1.35 + 0.5))
+		var peak_f: float = 24.0 + 18.0 * absf(cos(float(r_i) * 1.9 + 1.1))
 		ridge_back.append(Vector2(rx, split_y - peak_b))
 		ridge_front.append(Vector2(rx, split_y - peak_f))
-	ridge_back.append(Vector2(s.x, split_y))
-	ridge_front.append(Vector2(s.x, split_y))
-	_map_canvas.draw_colored_polygon(ridge_back, c1_tint.lightened(0.12))
-	_map_canvas.draw_colored_polygon(ridge_front, c1_tint.darkened(0.22))
+	ridge_back.append(Vector2(s.x, split_y - 12.0))
+	ridge_front.append(Vector2(s.x, split_y - 10.0))
+	_map_canvas.draw_colored_polygon(ridge_back, Color(c1_tint.lightened(0.12).r, c1_tint.lightened(0.12).g, c1_tint.lightened(0.12).b, 0.55))
+	_map_canvas.draw_colored_polygon(ridge_front, Color(c1_tint.darkened(0.24).r, c1_tint.darkened(0.24).g, c1_tint.darkened(0.24).b, 0.72))
 
 	for ff_i: int in range(14):
 		var fx_base: float = (0.06 + float((ff_i * 73) % 88) * 0.01) * s.x
-		var fy_base: float = (0.08 + float((ff_i * 41) % 34) * 0.01) * s.y
+		var fy_base: float = (0.08 + float((ff_i * 41) % 32) * 0.01) * s.y
 		var fx: float = fx_base + sin(t_anim * (0.9 + float(ff_i % 3) * 0.25) + float(ff_i) * 1.7) * 12.0
 		var fy: float = fy_base + cos(t_anim * (0.7 + float(ff_i % 4) * 0.2) + float(ff_i) * 2.1) * 7.0
 		var ff_a: float = 0.55 + 0.40 * sin(t_anim * 2.4 + float(ff_i) * 1.3)
@@ -595,18 +597,20 @@ func _draw_map_canvas() -> void:
 		_map_canvas.draw_circle(Vector2(fx, fy), 6.0, Color(ff_col.r, ff_col.g, ff_col.b, 0.20 * ff_a))
 		_map_canvas.draw_circle(Vector2(fx, fy), 2.3, Color(ff_col.r, ff_col.g, ff_col.b, 0.85 * ff_a))
 
-	# Chapter 2: Void Fortress biome backdrop + obsidian spires + Aether rift cracks + void embers
+	# Chapter 2: Void Fortress biome backdrop + 4 fractured obsidian tectonic shelves + amethyst crystal clusters + spires + void embers
 	CcDraw.draw_grad_poly(
 		_map_canvas,
 		PackedVector2Array([Vector2(0.0, split_y), Vector2(s.x, split_y), s, Vector2(0.0, s.y)]),
 		c2_tint,
 		c2_tint.darkened(0.32),
 	)
+	_draw_ch2_shelves_and_crystals(s, split_y, c2_tint)
+
 	var spire_pts: PackedVector2Array = PackedVector2Array([Vector2(0.0, s.y)])
 	var spire_steps: int = 16
 	for sp_i: int in range(spire_steps + 1):
 		var sx_p: float = (float(sp_i) / float(spire_steps)) * s.x
-		var sp_h: float = (62.0 if sp_i % 2 == 1 else 20.0) + 18.0 * sin(float(sp_i) * 1.4)
+		var sp_h: float = (58.0 if sp_i % 2 == 1 else 18.0) + 16.0 * sin(float(sp_i) * 1.4)
 		spire_pts.append(Vector2(sx_p, s.y - sp_h))
 	spire_pts.append(Vector2(s.x, s.y))
 	_map_canvas.draw_colored_polygon(spire_pts, c2_tint.darkened(0.48))
@@ -614,7 +618,7 @@ func _draw_map_canvas() -> void:
 
 	for r_idx: int in range(3):
 		var rx0: float = s.x * (0.20 + float(r_idx) * 0.29)
-		var ry0: float = split_y + s.y * (0.08 + float(r_idx % 2) * 0.26)
+		var ry0: float = split_y + s.y * (0.13 + float(r_idx % 2) * 0.22)
 		var rift: PackedVector2Array = PackedVector2Array([
 			Vector2(rx0 - 26.0, ry0 + 18.0),
 			Vector2(rx0 - 6.0, ry0 + 4.0),
@@ -626,30 +630,50 @@ func _draw_map_canvas() -> void:
 
 	for ve_i: int in range(10):
 		var vx_base: float = (0.08 + float((ve_i * 67) % 86) * 0.01) * s.x
-		var vy_base: float = split_y + (0.06 + float((ve_i * 37) % 40) * 0.01) * s.y
+		var vy_base: float = split_y + (0.09 + float((ve_i * 37) % 36) * 0.01) * s.y
 		var vx: float = vx_base + sin(t_anim * 1.3 + float(ve_i) * 1.9) * 8.0
-		var vy: float = vy_base - fposmod(t_anim * 14.0 + float(ve_i) * 7.0, 26.0)
+		var vy: float = vy_base - fposmod(t_anim * 14.0 + float(ve_i) * 7.0, 22.0)
 		var ve_col: Color = Color("#C084FC") if ve_i % 2 == 0 else Color("#F43F5E")
 		_map_canvas.draw_circle(Vector2(vx, vy), 5.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.22))
 		_map_canvas.draw_circle(Vector2(vx, vy), 2.0, Color(ve_col.r, ve_col.g, ve_col.b, 0.80))
 
-	# Major Boss Landmark Silhouettes behind Stage 5 (World-Tree) and Stage 10 (Void Citadel)
+	# Major Boss Landmark Silhouettes behind Stage 5 (World-Tree) and Stage 10 (Void Citadel + 6-arm Portal Vortex)
 	if MAP_COORDS.size() >= 5:
 		var p_stage5: Vector2 = Vector2(MAP_COORDS[4].x * s.x, MAP_COORDS[4].y * s.y)
-		_draw_world_tree_landmark(p_stage5, s, split_y, t_anim)
+		_draw_world_tree_landmark(p_stage5, s, split_y - 14.0, t_anim)
 	if MAP_COORDS.size() >= 10:
 		var p_stage10: Vector2 = Vector2(MAP_COORDS[9].x * s.x, MAP_COORDS[9].y * s.y)
 		_draw_void_citadel_landmark(p_stage10, s, split_y, t_anim)
 
-	# Undulating 16-segment arcane mist wave divider between Chapters
-	var wave_pts: PackedVector2Array = PackedVector2Array()
-	for w_i: int in range(17):
-		var wu: float = float(w_i) / 16.0
-		var wy: float = split_y + sin(wu * TAU * 2.5 + t_anim * 1.1) * 7.5
-		wave_pts.append(Vector2(wu * s.x, wy))
-	_map_canvas.draw_polyline(wave_pts, Color(0.22, 0.85, 0.65, 0.14), 11.0, true)
-	_map_canvas.draw_polyline(wave_pts, Color(0.66, 0.33, 0.97, 0.24), 5.0, true)
-	_map_canvas.draw_polyline(wave_pts, Color(0.98, 0.88, 0.45, 0.46), 1.8, true)
+	# 26px-Wide Glowing Aether River / Rift Chasm separating Whispering Forest & Void Fortress
+	_draw_aether_river_chasm(s, split_y, t_anim)
+
+	# Precompute all 9 quadratic Bezier path curves
+	var path_curves: Array[PackedVector2Array] = []
+	var path_ctrls: Array[Vector2] = []
+	for i: int in range(MAP_COORDS.size() - 1):
+		var p0: Vector2 = Vector2(MAP_COORDS[i].x * s.x, MAP_COORDS[i].y * s.y)
+		var p1: Vector2 = Vector2(MAP_COORDS[i + 1].x * s.x, MAP_COORDS[i + 1].y * s.y)
+		var mid: Vector2 = (p0 + p1) * 0.5
+		var perp: Vector2 = Vector2(-(p1.y - p0.y), p1.x - p0.x).normalized()
+		var ctrl: Vector2 = mid + perp * (24.0 if i % 2 == 0 else -24.0)
+		var pts: PackedVector2Array = PackedVector2Array()
+		for step: int in range(17):
+			var t: float = float(step) / 16.0
+			pts.append(p0.lerp(ctrl, t).lerp(ctrl.lerp(p1, t), t))
+		path_curves.append(pts)
+		path_ctrls.append(ctrl)
+
+	# Cobbled Forest Roads (Ch.1: i=0..3) & Forged Obsidian Causeways (Ch.2: i=4..8) under all 9 Ley-Line paths
+	for i: int in range(path_curves.size()):
+		if i < 4:
+			_draw_cobbled_forest_road(path_curves[i])
+		else:
+			_draw_obsidian_causeway(path_curves[i])
+
+	# Ancient Stone & Runic Causeway Bridge crossing the 26px Aether River between Stage 5 and Stage 6
+	if path_curves.size() > 4:
+		_draw_aether_causeway_bridge(path_curves[4], s, split_y, t_anim)
 
 	var camp_cfg: Dictionary = (GameData.meta().get("campaign", {}) as Dictionary) if GameData != null else {}
 	var raw_ch_titles: Variant = camp_cfg.get("chapterTitles", ["CHƯƠNG 1 · RỪNG THÌ THẦM", "CHƯƠNG 2 · PHÁO ĐÀI HƯ KHÔNG"])
@@ -660,23 +684,19 @@ func _draw_map_canvas() -> void:
 	var f_bold: Font = ThemeFactory.font_bold()
 	if f_bold != null:
 		_draw_chapter_tag(Vector2(16.0, 12.0), ch1_title, Color("#22C55E"), f_bold)
-		_draw_chapter_tag(Vector2(16.0, split_y + 12.0), ch2_title, Color("#A855F7"), f_bold)
+		# Generous clearance (~18-22px) below the 26px Aether River's left bank and above Stage 10's Void Citadel
+		_draw_chapter_tag(Vector2(16.0, split_y + 22.0), ch2_title, Color("#A855F7"), f_bold)
 
 	var unlocked: int = int(_progress.get("unlocked", 1))
-	for i: int in range(MAP_COORDS.size() - 1):
-		var p0: Vector2 = Vector2(MAP_COORDS[i].x * s.x, MAP_COORDS[i].y * s.y)
-		var p1: Vector2 = Vector2(MAP_COORDS[i + 1].x * s.x, MAP_COORDS[i + 1].y * s.y)
-		var mid: Vector2 = (p0 + p1) * 0.5
-		var perp: Vector2 = Vector2(-(p1.y - p0.y), p1.x - p0.x).normalized()
-		var ctrl: Vector2 = mid + perp * (24.0 if i % 2 == 0 else -24.0)
-		var pts: PackedVector2Array = PackedVector2Array()
-		for step: int in range(15):
-			var t: float = float(step) / 14.0
-			pts.append(p0.lerp(ctrl, t).lerp(ctrl.lerp(p1, t), t))
+	for i: int in range(path_curves.size()):
+		var pts: PackedVector2Array = path_curves[i]
+		var p0: Vector2 = pts[0]
+		var p1: Vector2 = pts[pts.size() - 1]
+		var ctrl: Vector2 = path_ctrls[i]
 
 		var seg_unlocked: bool = (i + 1) < unlocked
-		_map_canvas.draw_polyline(pts, Color("#09070F"), 16.0, true)
-		_map_canvas.draw_polyline(pts, Color("#B4842C") if seg_unlocked else Color("#333B4F"), 10.0, true)
+		_map_canvas.draw_polyline(pts, Color("#09070F"), 14.0, true)
+		_map_canvas.draw_polyline(pts, Color("#B4842C") if seg_unlocked else Color("#333B4F"), 9.0, true)
 		if seg_unlocked:
 			_map_canvas.draw_polyline(pts, Color("#FEF08A"), 3.0, true)
 			# Flowing Ley-Line Energy Orbs along unlocked path segments
@@ -693,6 +713,284 @@ func _draw_map_canvas() -> void:
 				var op: Vector2 = p0.lerp(ctrl, ot).lerp(ctrl.lerp(p1, ot), ot)
 				_map_canvas.draw_circle(op, 6.8, Color(0.96, 0.62, 0.04, 0.42))
 				_map_canvas.draw_circle(op, 3.2, Color("#FEF9C3"))
+
+
+func _river_center_y(u: float, split_y: float, t_anim: float) -> float:
+	# Gently bends higher on the left half so the CHƯƠNG 2 banner below has generous breathing room
+	var left_lift: float = -8.0 * (1.0 - smoothstep(0.18, 0.62, u))
+	return split_y - 2.0 + left_lift + sin(u * TAU * 2.0 + t_anim * 1.1) * 4.5
+
+
+func _draw_ch1_topography_and_pines(s: Vector2, split_y: float, c1_tint: Color) -> void:
+	# 4 Organic Topographic Elevation Contour Plateaus in Whispering Forest
+	var specs: Array[Array] = [
+		[Vector2(0.14, 0.25), Vector2(0.11, 0.11), 0.4],
+		[Vector2(0.36, 0.20), Vector2(0.13, 0.10), 1.3],
+		[Vector2(0.57, 0.28), Vector2(0.12, 0.11), 2.1],
+		[Vector2(0.78, 0.22), Vector2(0.13, 0.12), 3.0],
+	]
+	var contour_rim: Color = Color(0.36, 0.84, 0.60, 0.20)
+	for sp: Array in specs:
+		var uv_c: Vector2 = sp[0] as Vector2
+		var uv_r: Vector2 = sp[1] as Vector2
+		var ph: float = float(sp[2])
+		var center: Vector2 = Vector2(uv_c.x * s.x, uv_c.y * s.y)
+		var rx: float = uv_r.x * s.x
+		var ry: float = uv_r.y * s.y
+		for tier_i: int in range(2):
+			var sc: float = 1.0 if tier_i == 0 else 0.64
+			var poly: PackedVector2Array = PackedVector2Array()
+			for k: int in range(18):
+				var a: float = float(k) * (TAU / 18.0)
+				var wob: float = 1.0 + 0.13 * sin(a * 3.0 + ph) + 0.08 * cos(a * 2.0 - ph)
+				var pt: Vector2 = center + Vector2(cos(a) * rx, sin(a) * ry) * (sc * wob)
+				pt.y = clampf(pt.y, 10.0, split_y - 22.0)
+				poly.append(pt)
+			_map_canvas.draw_colored_polygon(CcDraw.shift_poly(poly, Vector2(0.0, 4.0)), Color(0.02, 0.08, 0.06, 0.36))
+			var fill_c: Color = c1_tint.lightened(0.08 if tier_i == 0 else 0.15)
+			_map_canvas.draw_colored_polygon(poly, Color(fill_c.r, fill_c.g, fill_c.b, 0.62))
+			_map_canvas.draw_polyline(CcDraw.close_polyline(poly), contour_rim, 1.3, true)
+
+	# Stylized Pine & Bioluminescent Moss Clusters clear of stage medallions
+	var pine_uvs: Array[Vector2] = [
+		Vector2(0.05, 0.15),
+		Vector2(0.20, 0.12),
+		Vector2(0.22, 0.36),
+		Vector2(0.38, 0.37),
+		Vector2(0.56, 0.12),
+		Vector2(0.73, 0.35),
+		Vector2(0.93, 0.16),
+		Vector2(0.94, 0.37),
+	]
+	for pi: int in range(pine_uvs.size()):
+		var pc: Vector2 = Vector2(pine_uvs[pi].x * s.x, minf(split_y - 26.0, pine_uvs[pi].y * s.y))
+		# Moss cushion base
+		_map_canvas.draw_circle(pc + Vector2(0.0, 5.0), 10.5, Color(0.04, 0.14, 0.10, 0.55))
+		_map_canvas.draw_circle(pc + Vector2(-5.0, 4.0), 6.2, Color("#155E45"))
+		_map_canvas.draw_circle(pc + Vector2(6.0, 4.5), 5.4, Color("#1E7A58"))
+		_map_canvas.draw_circle(pc + Vector2(5.5, 3.5), 2.0, Color(0.53, 0.94, 0.67, 0.65))
+		# Twin miniature layered pine trees
+		for t_off: Vector2 in [Vector2(-3.5, 2.0), Vector2(4.5, 4.0)]:
+			var tb: Vector2 = pc + t_off
+			var h_scale: float = 1.0 if t_off.x < 0.0 else 0.82
+			var low_tri: PackedVector2Array = PackedVector2Array([
+				tb + Vector2(-8.0, 0.0) * h_scale,
+				tb + Vector2(0.0, -14.0) * h_scale,
+				tb + Vector2(8.0, 0.0) * h_scale,
+			])
+			var top_tri: PackedVector2Array = PackedVector2Array([
+				tb + Vector2(-6.2, -7.0) * h_scale,
+				tb + Vector2(0.0, -21.0) * h_scale,
+				tb + Vector2(6.2, -7.0) * h_scale,
+			])
+			CcDraw.draw_grad_poly(_map_canvas, low_tri, Color("#1B6B50"), Color("#08261B"))
+			CcDraw.draw_grad_poly(_map_canvas, top_tri, Color("#34D399"), Color("#0F4A36"))
+
+
+func _draw_ch2_shelves_and_crystals(s: Vector2, split_y: float, c2_tint: Color) -> void:
+	# 4 Fractured Obsidian Tectonic Shelves in Void Fortress
+	var min_shelf_y: float = split_y + 56.0
+	var shelf_specs: Array[Array] = [
+		[Vector2(0.84, 0.69), Vector2(0.12, 0.10), 0.3],
+		[Vector2(0.64, 0.78), Vector2(0.13, 0.11), 1.1],
+		[Vector2(0.47, 0.66), Vector2(0.12, 0.10), 2.0],
+		[Vector2(0.27, 0.78), Vector2(0.13, 0.11), 2.8],
+	]
+	var shelf_rim: Color = Color(0.72, 0.38, 0.98, 0.26)
+	for sh_s: Array in shelf_specs:
+		var uv_c: Vector2 = sh_s[0] as Vector2
+		var uv_r: Vector2 = sh_s[1] as Vector2
+		var ph: float = float(sh_s[2])
+		var center: Vector2 = Vector2(uv_c.x * s.x, uv_c.y * s.y)
+		var rx: float = uv_r.x * s.x
+		var ry: float = uv_r.y * s.y
+		var shelf_pts: PackedVector2Array = PackedVector2Array()
+		for k: int in range(9):
+			var a: float = float(k) * (TAU / 9.0) + ph * 0.25
+			var jag: float = 0.84 + 0.24 * absf(cos(float(k) * 2.1 + ph))
+			var pt: Vector2 = center + Vector2(cos(a) * rx, sin(a) * ry) * jag
+			var top_guard: float = min_shelf_y if pt.x < s.x * 0.50 else (split_y + 24.0)
+			pt.y = clampf(pt.y, top_guard, s.y - 14.0)
+			shelf_pts.append(pt)
+		# Extruded dark basalt cliff wall + flat obsidian shelf top
+		_map_canvas.draw_colored_polygon(CcDraw.shift_poly(shelf_pts, Vector2(0.0, 9.0)), c2_tint.darkened(0.55))
+		var top_c: Color = c2_tint.lightened(0.09)
+		CcDraw.draw_grad_poly(_map_canvas, shelf_pts, top_c, c2_tint.darkened(0.16))
+		_map_canvas.draw_polyline(CcDraw.close_polyline(shelf_pts), shelf_rim, 1.5, true)
+
+	# Faceted Amethyst Crystal Clusters jutting from tectonic shelves
+	var cry_uvs: Array[Vector2] = [
+		Vector2(0.93, 0.60),
+		Vector2(0.92, 0.82),
+		Vector2(0.75, 0.86),
+		Vector2(0.56, 0.86),
+		Vector2(0.57, 0.58),
+		Vector2(0.38, 0.87),
+		Vector2(0.06, 0.86),
+	]
+	for ci: int in range(cry_uvs.size()):
+		var cc: Vector2 = Vector2(cry_uvs[ci].x * s.x, maxf(min_shelf_y + 8.0, cry_uvs[ci].y * s.y))
+		_map_canvas.draw_circle(cc, 11.0, Color(0.66, 0.24, 0.96, 0.18))
+		var shards: Array[Array] = [
+			[Vector2(-4.5, 2.0), -0.34, 13.0, Color("#C084FC")],
+			[Vector2(4.5, 2.5), 0.36, 11.5, Color("#A855F7")],
+			[Vector2(0.0, 1.0), 0.04, 17.0, Color("#E879F9")],
+		]
+		for sh_item: Array in shards:
+			var base_p: Vector2 = cc + (sh_item[0] as Vector2)
+			var tilt_a: float = float(sh_item[1])
+			var len_h: float = float(sh_item[2])
+			var c_col: Color = sh_item[3] as Color
+			var up_v: Vector2 = Vector2(sin(tilt_a), -cos(tilt_a))
+			var rt_v: Vector2 = Vector2(cos(tilt_a), sin(tilt_a))
+			var sp_poly: PackedVector2Array = PackedVector2Array([
+				base_p - rt_v * 3.4,
+				base_p - rt_v * 2.4 + up_v * (len_h * 0.68),
+				base_p + up_v * len_h,
+				base_p + rt_v * 2.4 + up_v * (len_h * 0.68),
+				base_p + rt_v * 3.4,
+			])
+			CcDraw.draw_grad_poly(_map_canvas, sp_poly, c_col.lightened(0.32), Color("#4C1D95"))
+			_map_canvas.draw_line(base_p, base_p + up_v * len_h, Color(1.0, 0.92, 1.0, 0.55), 1.1, true)
+			_map_canvas.draw_polyline(CcDraw.close_polyline(sp_poly), Color("#09070F"), 1.1, true)
+
+
+func _draw_aether_river_chasm(s: Vector2, split_y: float, t_anim: float) -> void:
+	# 26px-Wide Glowing Aether River / Rift Chasm between Chapters 1 and 2
+	var segs: int = 24
+	var half_w: float = 13.0
+	var top_bank: PackedVector2Array = PackedVector2Array()
+	var bot_bank: PackedVector2Array = PackedVector2Array()
+	var mid_line: PackedVector2Array = PackedVector2Array()
+	var stream_a: PackedVector2Array = PackedVector2Array()
+	var stream_b: PackedVector2Array = PackedVector2Array()
+
+	for i: int in range(segs + 1):
+		var u: float = float(i) / float(segs)
+		var x: float = u * s.x
+		var cy: float = _river_center_y(u, split_y, t_anim)
+		top_bank.append(Vector2(x, cy - half_w))
+		bot_bank.append(Vector2(x, cy + half_w))
+		mid_line.append(Vector2(x, cy))
+		stream_a.append(Vector2(x, cy - 4.5 + sin(u * TAU * 3.0 - t_anim * 2.2) * 2.4))
+		stream_b.append(Vector2(x, cy + 4.5 + cos(u * TAU * 2.5 + t_anim * 1.9) * 2.4))
+
+	# Rocky chasm shadow & glowing Aether water quads (exact 26px width)
+	for i: int in range(segs):
+		var gorge_q: PackedVector2Array = PackedVector2Array([
+			top_bank[i] + Vector2(0.0, -3.5),
+			top_bank[i + 1] + Vector2(0.0, -3.5),
+			bot_bank[i + 1] + Vector2(0.0, 3.5),
+			bot_bank[i] + Vector2(0.0, 3.5),
+		])
+		_map_canvas.draw_colored_polygon(gorge_q, Color(0.03, 0.02, 0.07, 0.86))
+
+		var water_top_q: PackedVector2Array = PackedVector2Array([
+			top_bank[i], top_bank[i + 1], mid_line[i + 1], mid_line[i],
+		])
+		var water_bot_q: PackedVector2Array = PackedVector2Array([
+			mid_line[i], mid_line[i + 1], bot_bank[i + 1], bot_bank[i],
+		])
+		CcDraw.draw_grad_poly(_map_canvas, water_top_q, Color(0.07, 0.42, 0.44, 0.88), Color(0.16, 0.78, 0.92, 0.92))
+		CcDraw.draw_grad_poly(_map_canvas, water_bot_q, Color(0.16, 0.78, 0.92, 0.92), Color(0.42, 0.16, 0.68, 0.90))
+
+	# Flowing luminous Aether ley-filaments & chasm cliff rims
+	_map_canvas.draw_polyline(mid_line, Color(0.65, 0.95, 0.99, 0.50), 6.5, true)
+	_map_canvas.draw_polyline(stream_a, Color(0.78, 0.97, 1.0, 0.72), 2.0, true)
+	_map_canvas.draw_polyline(stream_b, Color(0.91, 0.68, 0.99, 0.66), 1.8, true)
+	_map_canvas.draw_polyline(top_bank, Color("#061510"), 3.4, true)
+	_map_canvas.draw_polyline(top_bank, Color(0.28, 0.85, 0.62, 0.68), 1.5, true)
+	_map_canvas.draw_polyline(bot_bank, Color("#090414"), 3.6, true)
+	_map_canvas.draw_polyline(bot_bank, Color(0.75, 0.45, 0.98, 0.68), 1.5, true)
+
+	for m_i: int in range(11):
+		var mu: float = fposmod(0.05 + float(m_i) * 0.088 + t_anim * 0.04, 0.96)
+		var my: float = _river_center_y(mu, split_y, t_anim) + sin(float(m_i) * 2.3) * 5.0
+		_map_canvas.draw_circle(Vector2(mu * s.x, my), 3.6, Color(0.65, 0.95, 0.99, 0.30))
+		_map_canvas.draw_circle(Vector2(mu * s.x, my), 1.6, Color("#FEF9C3"))
+
+
+func _draw_cobbled_forest_road(pts: PackedVector2Array) -> void:
+	# Cobbled Forest Roadbed beneath Chapter 1 Ley-Lines
+	_map_canvas.draw_polyline(pts, Color(0.03, 0.10, 0.07, 0.85), 25.0, true)
+	_map_canvas.draw_polyline(pts, Color("#3E4C43"), 19.5, true)
+	for k: int in range(1, pts.size() - 1):
+		var tang: Vector2 = (pts[k + 1] - pts[k - 1]).normalized()
+		var nrm: Vector2 = Vector2(-tang.y, tang.x)
+		var side_f: float = 1.0 if k % 2 == 0 else -1.0
+		var cob_c: Vector2 = pts[k] + nrm * (side_f * 6.8)
+		_map_canvas.draw_circle(cob_c + Vector2(0.0, 1.0), 3.2, Color("#1D2721"))
+		_map_canvas.draw_circle(cob_c, 2.7, Color("#687A6E") if k % 3 != 0 else Color("#526358"))
+
+
+func _draw_obsidian_causeway(pts: PackedVector2Array) -> void:
+	# Forged Obsidian Causeway beneath Chapter 2 Ley-Lines
+	_map_canvas.draw_polyline(pts, Color(0.03, 0.01, 0.06, 0.90), 26.0, true)
+	_map_canvas.draw_polyline(pts, Color("#58337A"), 21.0, true)
+	_map_canvas.draw_polyline(pts, Color("#1E1230"), 17.5, true)
+	for k: int in range(1, pts.size() - 1, 2):
+		var tang: Vector2 = (pts[k + 1] - pts[k - 1]).normalized()
+		var nrm: Vector2 = Vector2(-tang.y, tang.x)
+		_map_canvas.draw_line(pts[k] - nrm * 9.5, pts[k] + nrm * 9.5, Color(0.76, 0.48, 0.99, 0.42), 1.6, true)
+
+
+func _draw_aether_causeway_bridge(curve_pts: PackedVector2Array, s: Vector2, split_y: float, t_anim: float) -> void:
+	# Find exact river intersection along the Stage 5 -> Stage 6 path curve
+	var bridge_c: Vector2 = Vector2(0.84 * s.x, _river_center_y(0.84, split_y, t_anim))
+	var bridge_dir: Vector2 = Vector2(0.05, 1.0).normalized()
+	var best_d: float = INF
+	for k: int in range(curve_pts.size()):
+		var pt: Vector2 = curve_pts[k]
+		var ry: float = _river_center_y(clampf(pt.x / maxf(1.0, s.x), 0.0, 1.0), split_y, t_anim)
+		var d: float = absf(pt.y - ry)
+		if d < best_d:
+			best_d = d
+			bridge_c = Vector2(pt.x, ry)
+			var k0: int = maxi(0, k - 1)
+			var k1: int = mini(curve_pts.size() - 1, k + 1)
+			if curve_pts[k1].distance_squared_to(curve_pts[k0]) > 0.1:
+				bridge_dir = (curve_pts[k1] - curve_pts[k0]).normalized()
+
+	var nrm: Vector2 = Vector2(-bridge_dir.y, bridge_dir.x)
+	var half_len: float = 23.0
+	var half_wid: float = 17.5
+
+	var deck: PackedVector2Array = PackedVector2Array([
+		bridge_c - bridge_dir * half_len - nrm * half_wid,
+		bridge_c - bridge_dir * half_len + nrm * half_wid,
+		bridge_c + bridge_dir * half_len + nrm * half_wid,
+		bridge_c + bridge_dir * half_len - nrm * half_wid,
+	])
+	# Chasm shadow cast onto Aether River
+	_map_canvas.draw_colored_polygon(CcDraw.shift_poly(deck, Vector2(3.0, 5.5)), Color(0.02, 0.01, 0.06, 0.72))
+	CcDraw.draw_grad_poly(_map_canvas, deck, Color("#64748B"), Color("#27233A"))
+	_map_canvas.draw_polyline(CcDraw.close_polyline(deck), Color("#09070F"), 1.8, true)
+
+	# Transverse carved stone masonry joints across bridge deck
+	for si: int in range(-3, 4):
+		var sc: Vector2 = bridge_c + bridge_dir * (float(si) * 6.0)
+		_map_canvas.draw_line(sc - nrm * (half_wid - 3.5), sc + nrm * (half_wid - 3.5), Color(0.06, 0.05, 0.10, 0.55), 1.4, true)
+
+	# Twin beveled stone parapets + 4 Runic Corner Pylons with glowing Aether crystals
+	for side_s: float in [-1.0, 1.0]:
+		var rail_off: Vector2 = nrm * (side_s * (half_wid - 2.6))
+		var parapet: PackedVector2Array = PackedVector2Array([
+			bridge_c - bridge_dir * (half_len + 1.5) + rail_off - nrm * 2.6,
+			bridge_c - bridge_dir * (half_len + 1.5) + rail_off + nrm * 2.6,
+			bridge_c + bridge_dir * (half_len + 1.5) + rail_off + nrm * 2.6,
+			bridge_c + bridge_dir * (half_len + 1.5) + rail_off - nrm * 2.6,
+		])
+		CcDraw.draw_grad_poly(_map_canvas, parapet, Color("#E2E8F0"), Color("#475569"))
+		_map_canvas.draw_polyline(CcDraw.close_polyline(parapet), Color("#09070F"), 1.3, true)
+
+		for end_s: float in [-1.0, 1.0]:
+			var pyl_c: Vector2 = bridge_c + bridge_dir * (end_s * (half_len + 0.5)) + rail_off
+			_map_canvas.draw_circle(pyl_c + Vector2(0.0, 1.8), 5.2, Color(0, 0, 0, 0.60))
+			_map_canvas.draw_circle(pyl_c, 4.8, Color("#334155"))
+			_map_canvas.draw_arc(pyl_c, 4.8, 0.0, TAU, 12, Color("#FACC15"), 1.3, true)
+			var rune_c: Color = Color("#34D399") if end_s < 0.0 else Color("#E879F9")
+			_map_canvas.draw_circle(pyl_c, 2.3, rune_c)
+			_map_canvas.draw_circle(pyl_c + Vector2(-0.5, -0.5), 0.9, Color("#FFFBEB"))
 
 
 func _draw_world_tree_landmark(c: Vector2, canvas_sz: Vector2, split_y: float, t_anim: float) -> void:
@@ -801,9 +1099,42 @@ func _draw_void_citadel_landmark(c: Vector2, canvas_sz: Vector2, split_y: float,
 	CcDraw.draw_grad_poly(_map_canvas, dais_pts, Color("#21113A"), Color("#07030E"))
 	_map_canvas.draw_polyline(CcDraw.close_polyline(dais_pts), Color(0.80, 0.42, 0.99, 0.46), 1.6, true)
 
-	# Gothic Void Portal Arch (radius 62px framing outside the 88x108 Boss medallion) & Swirling Abyssal Rift Core
+	# Gothic Void Portal Arch (radius 62px framing outside the 88x108 Boss medallion) & 6-Arm Swirling Abyssal Portal Vortex
 	var arch_r: float = 62.0
 	var arch_c: Vector2 = Vector2(c.x, maxf(c.y + 2.0, min_landmark_y + arch_r + 6.0))
+
+	# 6-Arm Swirling Abyssal Portal Vortex inside the Void Citadel Arch
+	_map_canvas.draw_circle(arch_c, 54.0, Color(0.03, 0.01, 0.08, 0.80))
+	_map_canvas.draw_circle(arch_c, 45.0, Color(0.46, 0.12, 0.78, 0.24))
+	for arm_i: int in range(6):
+		var base_a: float = float(arm_i) * (TAU / 6.0) - t_anim * 1.15
+		var is_alt: bool = (arm_i % 2 == 1)
+		var arm_col: Color = Color(0.96, 0.26, 0.48, 0.56) if is_alt else Color(0.84, 0.46, 0.99, 0.62)
+		var hi_col: Color = Color(0.99, 0.72, 0.82, 0.82) if is_alt else Color(0.96, 0.84, 1.0, 0.86)
+		var left_e: PackedVector2Array = PackedVector2Array()
+		var right_e: PackedVector2Array = PackedVector2Array()
+		var spine: PackedVector2Array = PackedVector2Array()
+		for st_i: int in range(9):
+			var u: float = float(st_i) / 8.0
+			var vr: float = lerpf(15.0, 53.0, u)
+			var va: float = base_a + u * 1.48
+			var dir_v: Vector2 = Vector2(cos(va), sin(va))
+			var perp_v: Vector2 = Vector2(-dir_v.y, dir_v.x)
+			var half_t: float = lerpf(1.4, 5.2, sin(u * PI))
+			var pt_c: Vector2 = arch_c + dir_v * vr
+			spine.append(pt_c)
+			left_e.append(pt_c + perp_v * half_t)
+			right_e.append(pt_c - perp_v * half_t)
+		var rib_poly: PackedVector2Array = PackedVector2Array()
+		for lp: Vector2 in left_e:
+			rib_poly.append(lp)
+		for ri_rev: int in range(right_e.size() - 1, -1, -1):
+			rib_poly.append(right_e[ri_rev])
+		_map_canvas.draw_colored_polygon(rib_poly, arm_col)
+		_map_canvas.draw_polyline(spine, hi_col, 1.6, true)
+		var mote_p: Vector2 = spine[6]
+		_map_canvas.draw_circle(mote_p, 2.2, hi_col)
+
 	_map_canvas.draw_arc(arch_c, arch_r, PI * 0.92, TAU + PI * 0.08, 32, Color("#0B0516"), 11.0, true)
 	_map_canvas.draw_arc(arch_c, arch_r, PI * 0.94, TAU + PI * 0.06, 32, Color(0.84, 0.44, 0.99, 0.68), 2.6, true)
 	_map_canvas.draw_arc(arch_c, 54.0, PI * 0.98, TAU + PI * 0.02, 28, Color(0.96, 0.36, 0.60, 0.54), 2.0, true)

@@ -441,6 +441,140 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 		cap_hb.add_child(nl)
 
 
+func _draw_wing_spark(ci: CanvasItem, center: Vector2, rad: float, col: Color) -> void:
+	ci.draw_circle(center, rad * 1.65, Color(col.r, col.g, col.b, col.a * 0.24))
+	var pts: PackedVector2Array = PackedVector2Array([
+		center + Vector2(0.0, -rad * 1.45),
+		center + Vector2(rad * 0.42, -rad * 0.42),
+		center + Vector2(rad * 1.45, 0.0),
+		center + Vector2(rad * 0.42, rad * 0.42),
+		center + Vector2(0.0, rad * 1.45),
+		center + Vector2(-rad * 0.42, rad * 0.42),
+		center + Vector2(-rad * 1.45, 0.0),
+		center + Vector2(-rad * 0.42, -rad * 0.42),
+	])
+	ci.draw_colored_polygon(pts, col)
+
+
+func _draw_left_wing_watermark(c: Vector2) -> void:
+	# Sapphire Valkyrie Eagle-Wing + Dawn Astrolabe Shield Watermark Crest
+	var cyan_line: Color = Color(0.22, 0.74, 0.97, 0.16)
+	var cyan_fill: Color = Color(0.16, 0.58, 0.92, 0.11)
+	var gold_line: Color = Color(0.99, 0.88, 0.38, 0.14)
+
+	# Concentric Dawn Astrolabe rings + 12 degree ticks + 4 cardinal pointers
+	_left_wing.draw_arc(c, 156.0, 0.0, TAU, 48, cyan_line, 2.2, true)
+	_left_wing.draw_arc(c, 134.0, 0.0, TAU, 48, gold_line, 1.4, true)
+	_left_wing.draw_arc(c, 98.0, 0.0, TAU, 36, cyan_line, 1.6, true)
+	for ti: int in range(12):
+		var tang: float = float(ti) * (TAU / 12.0)
+		var dir_t: Vector2 = Vector2(cos(tang), sin(tang))
+		var is_card: bool = (ti % 3 == 0)
+		_left_wing.draw_line(
+			c + dir_t * (126.0 if is_card else 134.0),
+			c + dir_t * (166.0 if is_card else 154.0),
+			gold_line if is_card else cyan_line,
+			2.4 if is_card else 1.4,
+			true,
+		)
+
+	# Twin Sweeping Valkyrie Eagle-Wings (5 layered primary pinion feathers per side)
+	for side_s: float in [-1.0, 1.0]:
+		for fi: int in range(5):
+			var u: float = float(fi) / 4.0
+			var root_p: Vector2 = c + Vector2(side_s * (36.0 + u * 16.0), -18.0 + u * 38.0)
+			var span_x: float = 192.0 - u * 44.0
+			var lift_y: float = -96.0 + u * 46.0
+			var tip_p: Vector2 = c + Vector2(side_s * span_x, lift_y)
+			var feather: PackedVector2Array = PackedVector2Array([
+				root_p,
+				root_p.lerp(tip_p, 0.52) + Vector2(0.0, -14.0 + u * 3.0),
+				tip_p,
+				root_p.lerp(tip_p, 0.58) + Vector2(-side_s * 8.0, 11.0),
+			])
+			_left_wing.draw_colored_polygon(feather, cyan_fill)
+			_left_wing.draw_polyline(CcDraw.close_polyline(feather), cyan_line, 1.4, true)
+
+	# Central Dawn Heater Shield + 8-Ray Rising Sun Crest
+	var sh_r: float = 64.0
+	var shield: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-sh_r * 0.82, -sh_r * 0.68),
+		c + Vector2(sh_r * 0.82, -sh_r * 0.68),
+		c + Vector2(sh_r * 0.72, sh_r * 0.28),
+		c + Vector2(0.0, sh_r * 0.96),
+		c + Vector2(-sh_r * 0.72, sh_r * 0.28),
+	])
+	_left_wing.draw_colored_polygon(shield, Color(0.05, 0.16, 0.34, 0.34))
+	_left_wing.draw_polyline(CcDraw.close_polyline(shield), gold_line, 2.4, true)
+	_left_wing.draw_circle(c + Vector2(0.0, -4.0), 16.0, gold_line)
+	for ri: int in range(8):
+		var rang: float = float(ri) * (TAU / 8.0)
+		var rdir: Vector2 = Vector2(cos(rang), sin(rang))
+		_left_wing.draw_line(c + Vector2(0.0, -4.0) + rdir * 20.0, c + Vector2(0.0, -4.0) + rdir * 38.0, gold_line, 2.0, true)
+
+
+func _draw_right_wing_watermark(c: Vector2, is_nm: bool) -> void:
+	# Crimson / Nightmare Abyssal War-Wheel + Dragon-Wing Citadel Crest Watermark
+	var rim_c: Color = Color(0.91, 0.47, 0.98, 0.16) if is_nm else Color(0.96, 0.28, 0.30, 0.16)
+	var fill_c: Color = Color(0.66, 0.22, 0.88, 0.11) if is_nm else Color(0.82, 0.16, 0.22, 0.11)
+	var acc_c: Color = Color(0.98, 0.72, 0.99, 0.14) if is_nm else Color(0.98, 0.75, 0.22, 0.13)
+
+	# 8-Spoke Spiked Abyssal War-Wheel
+	_right_wing.draw_arc(c, 150.0, 0.0, TAU, 48, rim_c, 2.4, true)
+	_right_wing.draw_arc(c, 118.0, 0.0, TAU, 40, acc_c, 1.5, true)
+	for wi: int in range(8):
+		var wang: float = float(wi) * (TAU / 8.0) + PI * 0.125
+		var wdir: Vector2 = Vector2(cos(wang), sin(wang))
+		var wperp: Vector2 = Vector2(-wdir.y, wdir.x)
+		_right_wing.draw_line(c + wdir * 56.0, c + wdir * 148.0, rim_c, 2.0, true)
+		var spike: PackedVector2Array = PackedVector2Array([
+			c + wdir * 146.0 - wperp * 9.0,
+			c + wdir * 174.0,
+			c + wdir * 146.0 + wperp * 9.0,
+		])
+		_right_wing.draw_colored_polygon(spike, fill_c)
+		_right_wing.draw_polyline(CcDraw.close_polyline(spike), rim_c, 1.4, true)
+
+	# Flanking Horned Dragon-Wing Membranes
+	for side_s: float in [-1.0, 1.0]:
+		var shoulder: Vector2 = c + Vector2(side_s * 42.0, -24.0)
+		var horn_elbow: Vector2 = c + Vector2(side_s * 124.0, -104.0)
+		var wing_tip: Vector2 = c + Vector2(side_s * 194.0, -48.0)
+		var mid_claw: Vector2 = c + Vector2(side_s * 154.0, 14.0)
+		var low_claw: Vector2 = c + Vector2(side_s * 96.0, 48.0)
+		var web: PackedVector2Array = PackedVector2Array([
+			shoulder,
+			horn_elbow,
+			wing_tip,
+			c + Vector2(side_s * 158.0, -22.0),
+			mid_claw,
+			c + Vector2(side_s * 116.0, 22.0),
+			low_claw,
+			c + Vector2(side_s * 46.0, 18.0),
+		])
+		_right_wing.draw_colored_polygon(web, fill_c)
+		_right_wing.draw_polyline(CcDraw.close_polyline(web), rim_c, 1.5, true)
+		_right_wing.draw_line(horn_elbow, mid_claw, acc_c, 1.3, true)
+		_right_wing.draw_line(horn_elbow, low_claw, acc_c, 1.3, true)
+
+	# Central 3-Spire Citadel Bastion Crest Shield
+	var cit_r: float = 64.0
+	var citadel: PackedVector2Array = PackedVector2Array([
+		c + Vector2(-cit_r * 0.78, -cit_r * 0.42),
+		c + Vector2(-cit_r * 0.56, -cit_r * 0.84),
+		c + Vector2(-cit_r * 0.28, -cit_r * 0.50),
+		c + Vector2(0.0, -cit_r * 1.02),
+		c + Vector2(cit_r * 0.28, -cit_r * 0.50),
+		c + Vector2(cit_r * 0.56, -cit_r * 0.84),
+		c + Vector2(cit_r * 0.78, -cit_r * 0.42),
+		c + Vector2(cit_r * 0.66, cit_r * 0.36),
+		c + Vector2(0.0, cit_r * 0.95),
+		c + Vector2(-cit_r * 0.66, cit_r * 0.36),
+	])
+	_right_wing.draw_colored_polygon(citadel, Color(0.22, 0.04, 0.12, 0.36))
+	_right_wing.draw_polyline(CcDraw.close_polyline(citadel), acc_c, 2.2, true)
+
+
 func _draw_left_wing() -> void:
 	var s: Vector2 = _left_wing.size
 	if s.x <= 1.0:
@@ -452,35 +586,162 @@ func _draw_left_wing() -> void:
 		Vector2(-32.0, s.y),
 	])
 	CcDraw.draw_grad_poly(_left_wing, poly, Color("#0C1E3EF2"), Color("#071228F5"))
+
+	# 5 Tapered Diagonal Energy Ribbons
+	for k: int in range(5):
+		var tx: float = 44.0 + float(k) * (s.x * 0.105)
+		var bx: float = tx - 135.0 - float(k % 2) * 18.0
+		var w_top: float = 10.0 + float(k % 3) * 7.0
+		var w_bot: float = 28.0 - float(k % 2) * 9.0
+		var rib: PackedVector2Array = PackedVector2Array([
+			Vector2(tx, 0.0),
+			Vector2(tx + w_top, 0.0),
+			Vector2(bx + w_bot, s.y),
+			Vector2(bx, s.y),
+		])
+		CcDraw.draw_grad_poly(_left_wing, rib, Color(0.22, 0.74, 0.97, 0.12), Color(0.99, 0.88, 0.38, 0.02))
+
+	# Heraldic Sapphire Valkyrie Eagle-Wing + Dawn Astrolabe Watermark Crest
+	_draw_left_wing_watermark(Vector2(s.x * 0.245, s.y * 0.52))
+
+	# 14 Deterministic Diamond Starlight Sparks across Left Wing
+	for sp_i: int in range(14):
+		var ux: float = 0.035 + float((sp_i * 37 + 11) % 43) * 0.01
+		var uy: float = 0.06 + float((sp_i * 53 + 7) % 86) * 0.01
+		var sp_col: Color = Color(0.99, 0.94, 0.54, 0.56) if sp_i % 3 == 0 else Color(0.73, 0.90, 0.99, 0.52)
+		var sp_r: float = 4.2 if sp_i % 4 == 0 else 2.8
+		_draw_wing_spark(_left_wing, Vector2(ux * s.x, uy * s.y), sp_r, sp_col)
+
+	# Top & Bottom Metallic Sapphire-Gold Border Rails + Forged Rivets
+	var rail_h: float = 10.0
+	var top_rail: PackedVector2Array = PackedVector2Array([
+		Vector2(-32.0, 0.0),
+		Vector2(s.x * 0.565, 0.0),
+		Vector2(s.x * 0.563, rail_h),
+		Vector2(-32.0, rail_h),
+	])
+	var bot_rail: PackedVector2Array = PackedVector2Array([
+		Vector2(-32.0, s.y - rail_h),
+		Vector2(s.x * 0.437, s.y - rail_h),
+		Vector2(s.x * 0.435, s.y),
+		Vector2(-32.0, s.y),
+	])
+	CcDraw.draw_grad_poly(_left_wing, top_rail, Color("#38BDF8"), Color("#0F264A"))
+	CcDraw.draw_grad_poly(_left_wing, bot_rail, Color("#0F264A"), Color("#38BDF8"))
+	_left_wing.draw_line(Vector2(-32.0, rail_h), Vector2(s.x * 0.563, rail_h), Color("#FACC15"), 1.6, true)
+	_left_wing.draw_line(Vector2(-32.0, s.y - rail_h), Vector2(s.x * 0.437, s.y - rail_h), Color("#FACC15"), 1.6, true)
+	for ri: int in range(6):
+		var rx_t: float = 36.0 + float(ri) * (s.x * 0.09)
+		if rx_t < s.x * 0.54:
+			CcDraw.draw_rivet(_left_wing, Vector2(rx_t, rail_h * 0.5), 2.4, true)
+		if rx_t < s.x * 0.41:
+			CcDraw.draw_rivet(_left_wing, Vector2(rx_t, s.y - rail_h * 0.5), 2.4, true)
+
 	# Royal sapphire diagonal edge highlight
+	_left_wing.draw_line(poly[1], poly[2], Color(0.22, 0.74, 0.97, 0.34), 10.0, true)
 	_left_wing.draw_line(poly[1], poly[2], Color("#38BDF8"), 4.5, true)
-	# Subtle arcane geometric sheen stripes
-	for k: int in range(3):
-		var ox: float = 90.0 + float(k) * 110.0
-		_left_wing.draw_line(Vector2(ox, 0.0), Vector2(ox - 120.0, s.y), Color(0.22, 0.74, 0.97, 0.07), 18.0, true)
 
 
 func _draw_right_wing() -> void:
 	var s: Vector2 = _right_wing.size
 	if s.x <= 1.0:
 		return
+	var is_nm: bool = (_enemy_mode_kind == "nightmare")
 	var poly: PackedVector2Array = PackedVector2Array([
 		Vector2(s.x * 0.565, 0.0),
 		Vector2(s.x + 32.0, 0.0),
 		Vector2(s.x + 32.0, s.y),
 		Vector2(s.x * 0.435, s.y),
 	])
-	CcDraw.draw_grad_poly(_right_wing, poly, Color("#2A0D18F2"), Color("#18060DF5"))
-	_right_wing.draw_line(poly[0], poly[3], Color("#EF4444"), 4.5, true)
-	for k: int in range(3):
-		var ox: float = s.x - 90.0 - float(k) * 110.0
-		_right_wing.draw_line(Vector2(ox, 0.0), Vector2(ox - 120.0, s.y), Color(0.94, 0.27, 0.27, 0.07), 18.0, true)
+	var bg_top: Color = Color("#2B0B2AF2") if is_nm else Color("#2A0D18F2")
+	var bg_bot: Color = Color("#160518F5") if is_nm else Color("#18060DF5")
+	CcDraw.draw_grad_poly(_right_wing, poly, bg_top, bg_bot)
+
+	# 5 Tapered Diagonal Energy Ribbons
+	var rib_hi: Color = Color(0.91, 0.47, 0.98, 0.12) if is_nm else Color(0.94, 0.27, 0.27, 0.12)
+	var rib_lo: Color = Color(0.96, 0.25, 0.37, 0.02) if is_nm else Color(0.98, 0.75, 0.14, 0.02)
+	for k: int in range(5):
+		var tx: float = s.x - 36.0 - float(k) * (s.x * 0.095)
+		var bx: float = tx - 132.0 + float(k % 2) * 16.0
+		var w_top: float = 26.0 - float(k % 3) * 6.0
+		var w_bot: float = 11.0 + float(k % 2) * 8.0
+		var rib: PackedVector2Array = PackedVector2Array([
+			Vector2(tx - w_top, 0.0),
+			Vector2(tx, 0.0),
+			Vector2(bx, s.y),
+			Vector2(bx - w_bot, s.y),
+		])
+		CcDraw.draw_grad_poly(_right_wing, rib, rib_hi, rib_lo)
+
+	# Heraldic Crimson/Nightmare Abyssal War-Wheel + Dragon-Wing Citadel Watermark Crest
+	_draw_right_wing_watermark(Vector2(s.x * 0.755, s.y * 0.52), is_nm)
+
+	# 14 Deterministic Diamond Starlight Sparks across Right Wing
+	for sp_i: int in range(14):
+		var ux: float = 0.56 + float((sp_i * 41 + 9) % 41) * 0.01
+		var uy: float = 0.06 + float((sp_i * 59 + 13) % 86) * 0.01
+		var sp_col: Color = (Color(0.96, 0.82, 0.99, 0.56) if is_nm else Color(0.99, 0.90, 0.48, 0.55)) if sp_i % 3 == 0 else Color(0.99, 0.70, 0.72, 0.52)
+		var sp_r: float = 4.2 if sp_i % 4 == 1 else 2.8
+		_draw_wing_spark(_right_wing, Vector2(ux * s.x, uy * s.y), sp_r, sp_col)
+
+	# Top & Bottom Metallic Crimson-Gold Border Rails + Forged Rivets
+	var rail_h: float = 10.0
+	var edge_c: Color = Color("#E879F9") if is_nm else Color("#EF4444")
+	var dark_rail: Color = Color("#3B0A2A") if is_nm else Color("#450A0A")
+	var trim_c: Color = Color("#F5D0FE") if is_nm else Color("#FACC15")
+	var top_rail: PackedVector2Array = PackedVector2Array([
+		Vector2(s.x * 0.565, 0.0),
+		Vector2(s.x + 32.0, 0.0),
+		Vector2(s.x + 32.0, rail_h),
+		Vector2(s.x * 0.563, rail_h),
+	])
+	var bot_rail: PackedVector2Array = PackedVector2Array([
+		Vector2(s.x * 0.437, s.y - rail_h),
+		Vector2(s.x + 32.0, s.y - rail_h),
+		Vector2(s.x + 32.0, s.y),
+		Vector2(s.x * 0.435, s.y),
+	])
+	CcDraw.draw_grad_poly(_right_wing, top_rail, edge_c, dark_rail)
+	CcDraw.draw_grad_poly(_right_wing, bot_rail, dark_rail, edge_c)
+	_right_wing.draw_line(Vector2(s.x * 0.563, rail_h), Vector2(s.x + 32.0, rail_h), trim_c, 1.6, true)
+	_right_wing.draw_line(Vector2(s.x * 0.437, s.y - rail_h), Vector2(s.x + 32.0, s.y - rail_h), trim_c, 1.6, true)
+	for ri: int in range(6):
+		var rx_r: float = s.x - 36.0 - float(ri) * (s.x * 0.09)
+		if rx_r > s.x * 0.585:
+			CcDraw.draw_rivet(_right_wing, Vector2(rx_r, rail_h * 0.5), 2.4, true)
+		if rx_r > s.x * 0.455:
+			CcDraw.draw_rivet(_right_wing, Vector2(rx_r, s.y - rail_h * 0.5), 2.4, true)
+
+	_right_wing.draw_line(poly[0], poly[3], Color(edge_c.r, edge_c.g, edge_c.b, 0.34), 10.0, true)
+	_right_wing.draw_line(poly[0], poly[3], edge_c, 4.5, true)
 
 
 func _draw_lightning_slash() -> void:
 	var s: Vector2 = _slash_ctrl.size
 	if s.x <= 1.0:
 		return
+	var c: Vector2 = s * 0.5
+
+	# 12 Radial Clash Wedges + Confrontation Shock-Rings radiating behind the central VS emblem
+	_slash_ctrl.draw_circle(c, 136.0, Color(0.98, 0.78, 0.14, 0.13))
+	for wi: int in range(12):
+		var wang: float = float(wi) * (TAU / 12.0) + 0.13
+		var wlen: float = 218.0 if wi % 2 == 0 else 156.0
+		var half_a: float = 0.068 if wi % 2 == 0 else 0.046
+		var wcol: Color = Color(0.99, 0.88, 0.32, 0.24)
+		if cos(wang) < -0.25 and wi % 2 == 1:
+			wcol = Color(0.22, 0.74, 0.97, 0.22)
+		elif cos(wang) > 0.25 and wi % 2 == 1:
+			wcol = Color(0.96, 0.32, 0.38, 0.22)
+		var wedge: PackedVector2Array = PackedVector2Array([
+			c,
+			c + Vector2(cos(wang - half_a), sin(wang - half_a)) * wlen,
+			c + Vector2(cos(wang + half_a), sin(wang + half_a)) * wlen,
+		])
+		_slash_ctrl.draw_colored_polygon(wedge, wcol)
+	_slash_ctrl.draw_arc(c, 118.0, 0.0, TAU, 48, Color(0.98, 0.82, 0.22, 0.52), 2.8, true)
+	_slash_ctrl.draw_arc(c, 156.0, 0.0, TAU, 48, Color(0.98, 0.96, 0.78, 0.28), 1.8, true)
+
 	var top_p: Vector2 = Vector2(s.x * 0.565, -8.0)
 	var bot_p: Vector2 = Vector2(s.x * 0.435, s.y + 8.0)
 	var bolt: PackedVector2Array = PackedVector2Array([
@@ -492,31 +753,44 @@ func _draw_lightning_slash() -> void:
 		top_p.lerp(bot_p, 0.84) + Vector2(9.0, 0.0),
 		bot_p,
 	])
-	_slash_ctrl.draw_polyline(bolt, Color("#09070F"), 10.0, true)
-	_slash_ctrl.draw_polyline(bolt, Color(0.96, 0.62, 0.04, 0.42), 18.0, true)
-	_slash_ctrl.draw_polyline(bolt, Color("#FACC15"), 6.5, true)
-	_slash_ctrl.draw_polyline(bolt, Color("#FEF9C3"), 2.4, true)
 
-	# Docked golden burst sparks & aura rings when QA static mode or post-slam
-	if _instant_qa:
-		var c: Vector2 = s * 0.5
-		_slash_ctrl.draw_circle(c, 132.0, Color(0.98, 0.78, 0.14, 0.12))
-		_slash_ctrl.draw_arc(c, 118.0, 0.0, TAU, 48, Color(0.98, 0.82, 0.22, 0.55), 3.0, true)
-		_slash_ctrl.draw_arc(c, 154.0, 0.0, TAU, 48, Color(0.98, 0.96, 0.78, 0.30), 2.0, true)
-		for i: int in range(SPARK_COUNT):
-			var a: float = float(i) * TAU / float(SPARK_COUNT) + 0.18
-			var dir: Vector2 = Vector2(cos(a), sin(a))
-			var dist: float = 104.0 + float((i * 29) % 58)
-			var sp: Vector2 = c + dir * dist
-			var perp: Vector2 = Vector2(-dir.y, dir.x)
-			var r_s: float = 6.5 if i % 2 == 0 else 4.5
-			var d_pts: PackedVector2Array = PackedVector2Array([
-				sp + dir * r_s * 1.9,
-				sp + perp * r_s * 0.7,
-				sp - dir * r_s * 1.4,
-				sp - perp * r_s * 0.7,
-			])
-			_slash_ctrl.draw_colored_polygon(d_pts, Color("#FEF9C3") if i % 2 == 0 else Color("#FACC15"))
+	# 6 Crackling Forked Sub-Arcs splitting off the main diagonal lightning trunk
+	var sub_arcs: Array[PackedVector2Array] = [
+		PackedVector2Array([bolt[1], bolt[1] + Vector2(-42.0, 26.0), bolt[1] + Vector2(-78.0, 18.0), bolt[1] + Vector2(-114.0, 44.0)]),
+		PackedVector2Array([bolt[1], bolt[1] + Vector2(46.0, 32.0), bolt[1] + Vector2(88.0, 24.0), bolt[1] + Vector2(124.0, 52.0)]),
+		PackedVector2Array([bolt[2], bolt[2] + Vector2(-54.0, -18.0), bolt[2] + Vector2(-96.0, -4.0), bolt[2] + Vector2(-138.0, -24.0)]),
+		PackedVector2Array([bolt[3], bolt[3] + Vector2(68.0, -24.0), bolt[3] + Vector2(114.0, -8.0), bolt[3] + Vector2(152.0, -28.0)]),
+		PackedVector2Array([bolt[4], bolt[4] + Vector2(-58.0, 24.0), bolt[4] + Vector2(-102.0, 14.0), bolt[4] + Vector2(-142.0, 38.0)]),
+		PackedVector2Array([bolt[5], bolt[5] + Vector2(48.0, -22.0), bolt[5] + Vector2(92.0, -12.0), bolt[5] + Vector2(128.0, -34.0)]),
+	]
+	for sa_idx: int in range(sub_arcs.size()):
+		var arc_pts: PackedVector2Array = sub_arcs[sa_idx]
+		var glow_c: Color = Color(0.22, 0.74, 0.97, 0.36) if sa_idx % 2 == 0 else Color(0.96, 0.42, 0.24, 0.36)
+		_slash_ctrl.draw_polyline(arc_pts, Color("#09070F"), 5.2, true)
+		_slash_ctrl.draw_polyline(arc_pts, glow_c, 9.5, true)
+		_slash_ctrl.draw_polyline(arc_pts, Color("#FACC15"), 2.8, true)
+		_slash_ctrl.draw_polyline(arc_pts, Color("#FEF9C3"), 1.3, true)
+
+	_slash_ctrl.draw_polyline(bolt, Color("#09070F"), 10.5, true)
+	_slash_ctrl.draw_polyline(bolt, Color(0.96, 0.62, 0.04, 0.44), 19.0, true)
+	_slash_ctrl.draw_polyline(bolt, Color("#FACC15"), 6.8, true)
+	_slash_ctrl.draw_polyline(bolt, Color("#FEF9C3"), 2.6, true)
+
+	# Docked golden burst sparks around clash center
+	for i: int in range(SPARK_COUNT):
+		var a: float = float(i) * TAU / float(SPARK_COUNT) + 0.18
+		var dir: Vector2 = Vector2(cos(a), sin(a))
+		var dist: float = 104.0 + float((i * 29) % 58)
+		var sp: Vector2 = c + dir * dist
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		var r_s: float = 6.5 if i % 2 == 0 else 4.5
+		var d_pts: PackedVector2Array = PackedVector2Array([
+			sp + dir * r_s * 1.9,
+			sp + perp * r_s * 0.7,
+			sp - dir * r_s * 1.4,
+			sp - perp * r_s * 0.7,
+		])
+		_slash_ctrl.draw_colored_polygon(d_pts, Color("#FEF9C3") if i % 2 == 0 else Color("#FACC15"))
 
 
 func _draw_vs_emblem() -> void:

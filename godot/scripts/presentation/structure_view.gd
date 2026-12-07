@@ -1,10 +1,13 @@
 class_name StructureView
 extends Node3D
 ## 3D Tower & Castle Core visual with floating rotating Arcane Turret Crystal,
-## firing muzzle-flash recoil, siege hit shake + floating damage numbers,
+## octagonal masonry plinths, bronze buttress ribs with emissive rune-channels,
+## heraldic team side pennants, firing muzzle-flash recoil, siege hit shake,
 ## progressive smoke/fire battle-damage states, and collapse sequence.
 
 const SH_CRYSTAL_CORE := "res://assets/shaders/vfx/crystal_core.gdshader"
+const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
+const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 
 var model: HeroModel
 var hp_bar: HpBar3D
@@ -14,6 +17,7 @@ var _struct_key: String = "tower"
 var _collapsed: bool = false
 var _half_damaged: bool = false
 var _core_low_danger: bool = false
+var _low_hp_danger: bool = false
 var _side: int = 0
 var _height: float = 4.2
 var _last_hp: float = -1.0
@@ -29,6 +33,10 @@ var _orb_shader_mat: ShaderMaterial = null
 var _halo_ring_a: MeshInstance3D = null
 var _halo_ring_b: MeshInstance3D = null
 var _core_plinth: Node3D = null
+var _buttress_root: Node3D = null
+var _rune_channel_mat: StandardMaterial3D = null
+var _banner_root: Node3D = null
+var _banner_pennants: Array[MeshInstance3D] = []
 var _base_ring: MeshInstance3D = null
 var _ring_mat: StandardMaterial3D = null
 var _smoke_particles: CPUParticles3D = null
@@ -36,6 +44,7 @@ var _fire_particles: CPUParticles3D = null
 var _crater_node: Node3D = null
 var _crack_node: Node3D = null
 var _recoil_tw: Tween = null
+var _rune_pulse_tw: Tween = null
 
 
 func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool) -> void:
@@ -47,19 +56,22 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_collapsed = false
 	_half_damaged = false
 	_core_low_danger = false
+	_low_hp_danger = false
+	_banner_pennants.clear()
 
 	model = HeroModel.new()
 	model.name = "Model"
 	add_child(model)
 	model.setup_structure(struct_key, p_side, target_height)
 
+	var is_core: bool = (struct_key == "core")
 	var team_col: Color = Color("#38BDF8") if p_side == 0 else Color("#EF4444")
 
-	# Bastion Ground Aura Ring around Tower/Core base
+	# Bastion Ground Aura Ring around Tower/Core masonry plinth base
 	_base_ring = MeshInstance3D.new()
 	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 1.28 if struct_key == "core" else 0.92
-	tm.outer_radius = 1.52 if struct_key == "core" else 1.10
+	tm.inner_radius = 1.82 if is_core else 1.18
+	tm.outer_radius = 2.02 if is_core else 1.36
 	_base_ring.mesh = tm
 	_base_ring.scale = Vector3(1.0, 0.14, 1.0)
 	_base_ring.position = Vector3(0.0, 0.035, 0.0)
@@ -75,13 +87,15 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	var fresnel_p: float = float(juice_cfg.get("crystalFresnelPower", 2.4))
 	var pulse_spd: float = float(juice_cfg.get("crystalPulseSpeed", 2.6))
 	var core_glow: float = float(juice_cfg.get("coreGlowEnergy", 2.2))
+	var tower_rune_glow: float = float(juice_cfg.get("towerRuneGlow", 1.75))
+	var banners_enabled: bool = bool(juice_cfg.get("towerBannersEnabled", true))
 
 	_turret_orb = Node3D.new()
 	_turret_orb.name = "CrystalTurretOrb"
 	_turret_orb.position = Vector3(0.0, target_height - 0.32, 0.0)
 	add_child(_turret_orb)
 
-	var orb_r: float = 0.44 if struct_key == "core" else 0.32
+	var orb_r: float = 0.44 if is_core else 0.32
 	var cone_h: float = orb_r * 1.55
 	var cone_m: CylinderMesh = CylinderMesh.new()
 	cone_m.radial_segments = 6
@@ -156,8 +170,15 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_halo_ring_b.material_override = halo_mat_b
 	_turret_orb.add_child(_halo_ring_b)
 
-	if struct_key == "core":
-		_build_core_octagonal_plinth()
+	# 8-sided stone & bronze collar masonry plinth on both Towers and Cores
+	_build_masonry_plinth(is_core)
+
+	# 4 vertical bronze buttress ribs + inset emissive team-colored masonry rune-channels
+	_build_buttress_ribs_and_rune_channels(is_core, team_col, tower_rune_glow)
+
+	# Bronze crossbar + 2 heraldic team side pennants on each Tower
+	if not is_core and banners_enabled:
+		_build_tower_banners(team_col)
 
 	# Progressive Battle-Damage Smoke (<65% HP) & Siege Fire (<35% HP)
 	_smoke_particles = _make_siege_particles(10, 1.1, Vector3(0, 1.8, 0), 0.22, Color(0.22, 0.20, 0.24, 0.78))
@@ -170,11 +191,30 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 
 	hp_bar = HpBar3D.new()
 	hp_bar.name = "HpBar"
-	var bar_y: float = (target_height + 0.42) if struct_key == "core" else (target_height + 0.34)
-	var bar_x: float = (0.6 if p_side == 0 else -0.6) if struct_key == "core" else 0.0
+	var bar_y: float = (target_height + 0.42) if is_core else (target_height + 0.34)
+	var bar_x: float = (0.6 if p_side == 0 else -0.6) if is_core else 0.0
 	hp_bar.position = Vector3(bar_x, bar_y, 0.0)
 	add_child(hp_bar)
-	hp_bar.setup(2.25 if struct_key == "core" else 1.85, 0.20, p_side, 0)
+	hp_bar.setup(2.25 if is_core else 1.85, 0.20, p_side, 0)
+
+
+func apply_config() -> void:
+	var juice: Dictionary = _juice_cfg()
+	var rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
+	var banners_enabled: bool = bool(juice.get("towerBannersEnabled", true))
+	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+
+	if _rune_channel_mat != null and not _collapsed:
+		if not _low_hp_danger:
+			_rune_channel_mat.albedo_color = team_col.lightened(0.26)
+			_rune_channel_mat.emission = team_col
+		_rune_channel_mat.emission_energy_multiplier = rune_glow
+
+	if _struct_key == "tower":
+		if _banner_root != null and is_instance_valid(_banner_root):
+			_banner_root.visible = banners_enabled and not _collapsed
+		elif banners_enabled and not _collapsed:
+			_build_tower_banners(team_col)
 
 
 func _process(delta: float) -> void:
@@ -183,7 +223,8 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	if _dot_fct_cd > 0.0:
 		_dot_fct_cd = maxf(0.0, _dot_fct_cd - delta)
-	var halo_spd: float = float(_juice_cfg().get("towerHaloSpeed", 1.4))
+	var juice: Dictionary = _juice_cfg()
+	var halo_spd: float = float(juice.get("towerHaloSpeed", 1.4))
 	if _halo_boost_t > 0.0:
 		_halo_boost_t = maxf(0.0, _halo_boost_t - delta)
 		halo_spd *= 2.8
@@ -209,6 +250,22 @@ func _process(delta: float) -> void:
 		if _halo_ring_b != null:
 			_halo_ring_b.rotation.y = -_halo_angle * 1.25
 
+	if _low_hp_danger and _rune_channel_mat != null:
+		var pulse_active: bool = (_rune_pulse_tw != null and _rune_pulse_tw.is_running())
+		if not pulse_active:
+			var r_pulse: float = 0.5 + 0.5 * sin(_time_acc * 8.5)
+			var team_base: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+			var danger_col: Color = team_base.lerp(Color("#F97316"), 0.72 + 0.28 * r_pulse)
+			var base_rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
+			_rune_channel_mat.albedo_color = danger_col.lightened(0.22)
+			_rune_channel_mat.emission = danger_col
+			_rune_channel_mat.emission_energy_multiplier = base_rune_glow * (1.12 + 0.36 * r_pulse)
+
+	for pi_idx: int in range(_banner_pennants.size()):
+		var pen: MeshInstance3D = _banner_pennants[pi_idx]
+		if pen != null and is_instance_valid(pen):
+			pen.rotation_degrees.x = -4.0 + sin(_time_acc * 2.6 + float(pi_idx) * 1.4) * 3.2
+
 
 func turret_muzzle_world_pos() -> Vector3:
 	return global_position + Vector3(0.0, _height - 0.32, 0.0)
@@ -217,7 +274,9 @@ func turret_muzzle_world_pos() -> Vector3:
 func play_fire_pulse() -> void:
 	if _collapsed or _turret_orb == null:
 		return
-	var base_glow: float = float(_juice_cfg().get("coreGlowEnergy", 2.2))
+	var juice: Dictionary = _juice_cfg()
+	var base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+	var rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
 	_halo_boost_t = 0.32
 	_turret_orb.scale = Vector3.ONE * 1.48
 	var tw: Tween = create_tween().set_parallel(true)
@@ -231,6 +290,14 @@ func play_fire_pulse() -> void:
 	elif _orb_mat != null:
 		_orb_mat.emission_energy_multiplier = 5.5
 		tw.tween_property(_orb_mat, "emission_energy_multiplier", base_glow, 0.22)
+
+	if _rune_channel_mat != null:
+		if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
+			_rune_pulse_tw.kill()
+		_rune_channel_mat.emission_energy_multiplier = 4.2
+		_rune_pulse_tw = create_tween()
+		_rune_pulse_tw.tween_property(_rune_channel_mat, "emission_energy_multiplier", rune_glow, 0.26).set_ease(Tween.EASE_OUT)
+
 	if vfx != null:
 		var team_c: Color = Color("#7DD3FC") if _side == 0 else Color("#FCA5A5")
 		vfx.spawn_ring(global_position + Vector3(0.0, 0.05, 0.0), team_c, 1.35, 0.28)
@@ -261,10 +328,15 @@ func update_hp(hp: float, max_hp: float) -> void:
 				_dot_fct_cd = 0.25
 	_last_hp = hp
 
-	if hp >= max_hp * 0.99 and (_half_damaged or _core_low_danger or _collapsed):
+	var juice: Dictionary = _juice_cfg()
+	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+	var tower_rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
+
+	if hp >= max_hp * 0.99 and (_half_damaged or _core_low_danger or _low_hp_danger or _collapsed):
 		_collapsed = false
 		_half_damaged = false
 		_core_low_danger = false
+		_low_hp_danger = false
 		if model != null:
 			model.position.y = 0.0
 			model.rotation.z = 0.0
@@ -277,10 +349,13 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_turret_orb.visible = true
 		if _base_ring != null:
 			_base_ring.visible = true
+		if _ring_mat != null:
+			_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
+		if _banner_root != null and is_instance_valid(_banner_root):
+			_banner_root.visible = bool(juice.get("towerBannersEnabled", true))
 		if hp_bar != null:
 			hp_bar.visible = true
-		var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
-		var base_glow: float = float(_juice_cfg().get("coreGlowEnergy", 2.2))
+		var base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
 		if _orb_shader_mat != null:
 			_orb_shader_mat.set_shader_parameter("core_color", team_col)
 			_orb_shader_mat.set_shader_parameter("glow_energy", base_glow)
@@ -288,14 +363,30 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_orb_mat.albedo_color = team_col.lightened(0.25)
 			_orb_mat.emission = team_col
 			_orb_mat.emission_energy_multiplier = base_glow
+		if _rune_channel_mat != null:
+			_rune_channel_mat.albedo_color = team_col.lightened(0.26)
+			_rune_channel_mat.emission = team_col
+			_rune_channel_mat.emission_energy_multiplier = tower_rune_glow
 
-	var juice: Dictionary = _juice_cfg()
 	var smoke_ratio: float = float(juice.get("towerSmokeHpRatio", 0.68))
 	var crack_ratio: float = float(juice.get("towerCrackHpRatio", 0.50))
 	var core_danger_ratio: float = float(juice.get("coreDangerHpRatio", 0.35))
 
 	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
-	_core_low_danger = (_struct_key == "core" and not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
+	var prev_danger: bool = _low_hp_danger
+	_low_hp_danger = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
+	_core_low_danger = (_struct_key == "core" and _low_hp_danger)
+
+	if _rune_channel_mat != null and not _collapsed and hp > 0.0:
+		if _low_hp_danger:
+			var ember_shift: Color = team_col.lerp(Color("#F97316"), 0.82)
+			_rune_channel_mat.albedo_color = ember_shift.lightened(0.22)
+			_rune_channel_mat.emission = ember_shift
+		elif prev_danger:
+			_rune_channel_mat.albedo_color = team_col.lightened(0.26)
+			_rune_channel_mat.emission = team_col
+			_rune_channel_mat.emission_energy_multiplier = tower_rune_glow
+
 	if not _collapsed and hp > 0.0 and ratio <= crack_ratio and not _half_damaged:
 		_half_damaged = true
 		if model != null:
@@ -305,9 +396,9 @@ func update_hp(hp: float, max_hp: float) -> void:
 			vfx.tower_collapse_debris(global_position, 4)
 		_show_half_damage_cracks()
 
-	if _smoke_particles != null:
+	if _smoke_particles != null and _smoke_particles.is_inside_tree():
 		_smoke_particles.emitting = (not _collapsed and hp > 0.0 and ratio < smoke_ratio)
-	if _fire_particles != null:
+	if _fire_particles != null and _fire_particles.is_inside_tree():
 		_fire_particles.emitting = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
 	if _ring_mat != null and not _collapsed and hp > 0.0:
 		if ratio < core_danger_ratio:
@@ -316,6 +407,13 @@ func update_hp(hp: float, max_hp: float) -> void:
 	if hp <= 0.0 and not _collapsed:
 		_collapsed = true
 		_core_low_danger = false
+		_low_hp_danger = false
+		if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
+			_rune_pulse_tw.kill()
+		if _rune_channel_mat != null:
+			_rune_channel_mat.emission_energy_multiplier = 0.0
+		if _banner_root != null and is_instance_valid(_banner_root):
+			_banner_root.visible = false
 		if _crack_node != null and is_instance_valid(_crack_node):
 			_crack_node.visible = false
 		if _smoke_particles != null:
@@ -423,11 +521,11 @@ func _show_half_damage_cracks() -> void:
 		_crack_node.add_child(crack)
 
 
-func _build_core_octagonal_plinth() -> void:
+func _build_masonry_plinth(is_core: bool) -> void:
 	if _core_plinth != null and is_instance_valid(_core_plinth):
 		return
 	_core_plinth = Node3D.new()
-	_core_plinth.name = "CoreOctagonalPlinth"
+	_core_plinth.name = "MasonryOctagonalPlinth"
 	add_child(_core_plinth)
 
 	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -442,24 +540,174 @@ func _build_core_octagonal_plinth() -> void:
 	var base_oct: MeshInstance3D = MeshInstance3D.new()
 	var om1: CylinderMesh = CylinderMesh.new()
 	om1.radial_segments = 8
-	om1.top_radius = 1.62
-	om1.bottom_radius = 1.84
-	om1.height = 0.38
+	om1.top_radius = 1.62 if is_core else 0.98
+	om1.bottom_radius = 1.84 if is_core else 1.16
+	om1.height = 0.38 if is_core else 0.30
 	base_oct.mesh = om1
-	base_oct.position = Vector3(0.0, 0.19, 0.0)
+	base_oct.position = Vector3(0.0, 0.19 if is_core else 0.15, 0.0)
 	base_oct.material_override = stone_mat
 	_core_plinth.add_child(base_oct)
 
 	var collar: MeshInstance3D = MeshInstance3D.new()
 	var om2: CylinderMesh = CylinderMesh.new()
 	om2.radial_segments = 8
-	om2.top_radius = 1.46
-	om2.bottom_radius = 1.56
-	om2.height = 0.14
+	om2.top_radius = 1.46 if is_core else 0.84
+	om2.bottom_radius = 1.56 if is_core else 0.94
+	om2.height = 0.14 if is_core else 0.12
 	collar.mesh = om2
-	collar.position = Vector3(0.0, 0.43, 0.0)
+	collar.position = Vector3(0.0, 0.43 if is_core else 0.34, 0.0)
 	collar.material_override = bronze_mat
 	_core_plinth.add_child(collar)
+
+	if is_core:
+		var pedestal: MeshInstance3D = MeshInstance3D.new()
+		var om3: CylinderMesh = CylinderMesh.new()
+		om3.radial_segments = 8
+		om3.top_radius = 0.96
+		om3.bottom_radius = 1.26
+		om3.height = 0.20
+		pedestal.mesh = om3
+		pedestal.position = Vector3(0.0, 0.56, 0.0)
+		pedestal.material_override = stone_mat
+		_core_plinth.add_child(pedestal)
+
+
+func _build_buttress_ribs_and_rune_channels(is_core: bool, team_col: Color, tower_rune_glow: float) -> void:
+	if _buttress_root != null and is_instance_valid(_buttress_root):
+		_buttress_root.queue_free()
+	_buttress_root = Node3D.new()
+	_buttress_root.name = "ButtressRuneChannels"
+	if model != null:
+		model.add_child(_buttress_root)
+	else:
+		add_child(_buttress_root)
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#9A6B3B")
+	bronze_mat.metallic = 0.64
+	bronze_mat.roughness = 0.34
+
+	_rune_channel_mat = StandardMaterial3D.new()
+	_rune_channel_mat.albedo_color = team_col.lightened(0.26)
+	_rune_channel_mat.emission_enabled = true
+	_rune_channel_mat.emission = team_col
+	_rune_channel_mat.emission_energy_multiplier = tower_rune_glow
+	_rune_channel_mat.metallic = 0.24
+	_rune_channel_mat.roughness = 0.22
+
+	var rib_r: float = 0.58 if is_core else 0.63
+	var rib_h: float = 2.86 if is_core else 2.32
+	var rib_y: float = 1.98 if is_core else 1.56
+	var taper_deg: float = 5.2 if is_core else 3.8
+
+	var spine_bm: BoxMesh = BoxMesh.new()
+	spine_bm.size = Vector3(0.20 if is_core else 0.16, rib_h, 0.26 if is_core else 0.20)
+	var spur_bm: BoxMesh = BoxMesh.new()
+	spur_bm.size = Vector3(0.28 if is_core else 0.24, 0.52 if is_core else 0.36, 0.38 if is_core else 0.28)
+	var rune_bm: BoxMesh = BoxMesh.new()
+	rune_bm.size = Vector3(0.088 if is_core else 0.072, rib_h - 0.24, 0.065 if is_core else 0.055)
+
+	for bi: int in range(4):
+		var ang: float = PI * 0.25 + float(bi) * (PI * 0.5)
+		var rib_piv: Node3D = Node3D.new()
+		rib_piv.rotation.y = ang
+		_buttress_root.add_child(rib_piv)
+
+		var spine: MeshInstance3D = MeshInstance3D.new()
+		spine.mesh = spine_bm
+		spine.position = Vector3(0.0, rib_y, rib_r)
+		spine.rotation_degrees.x = -taper_deg
+		spine.material_override = bronze_mat
+		rib_piv.add_child(spine)
+
+		var spur: MeshInstance3D = MeshInstance3D.new()
+		spur.mesh = spur_bm
+		spur.position = Vector3(0.0, 0.74 if is_core else 0.52, rib_r + (0.22 if is_core else 0.11))
+		spur.rotation_degrees.x = -20.0 if is_core else -14.0
+		spur.material_override = bronze_mat
+		rib_piv.add_child(spur)
+
+		var rune_strip: MeshInstance3D = MeshInstance3D.new()
+		rune_strip.mesh = rune_bm
+		rune_strip.position = Vector3(0.0, rib_y + 0.02, rib_r + (0.112 if is_core else 0.088))
+		rune_strip.rotation_degrees.x = -taper_deg
+		rune_strip.material_override = _rune_channel_mat
+		rib_piv.add_child(rune_strip)
+
+
+func _build_tower_banners(team_col: Color) -> void:
+	if _banner_root != null and is_instance_valid(_banner_root):
+		_banner_root.queue_free()
+	_banner_pennants.clear()
+	_banner_root = Node3D.new()
+	_banner_root.name = "TowerHeraldicBanners"
+	if model != null:
+		model.add_child(_banner_root)
+	else:
+		add_child(_banner_root)
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#9A6B3B")
+	bronze_mat.metallic = 0.65
+	bronze_mat.roughness = 0.34
+
+	var crossbar: MeshInstance3D = MeshInstance3D.new()
+	var bar_cm: CylinderMesh = CylinderMesh.new()
+	bar_cm.radial_segments = 8
+	bar_cm.top_radius = 0.042
+	bar_cm.bottom_radius = 0.042
+	bar_cm.height = 1.92
+	crossbar.mesh = bar_cm
+	crossbar.position = Vector3(0.0, 2.62, 0.16)
+	crossbar.rotation_degrees.z = 90.0
+	crossbar.material_override = bronze_mat
+	_banner_root.add_child(crossbar)
+
+	var clasp: MeshInstance3D = MeshInstance3D.new()
+	var clasp_bm: BoxMesh = BoxMesh.new()
+	clasp_bm.size = Vector3(0.34, 0.16, 0.24)
+	clasp.mesh = clasp_bm
+	clasp.position = Vector3(0.0, 2.62, 0.14)
+	clasp.material_override = bronze_mat
+	_banner_root.add_child(clasp)
+
+	var finial_cm: CylinderMesh = CylinderMesh.new()
+	finial_cm.radial_segments = 6
+	finial_cm.top_radius = 0.008
+	finial_cm.bottom_radius = 0.072
+	finial_cm.height = 0.16
+	for fx_sign: float in [-1.0, 1.0]:
+		var finial: MeshInstance3D = MeshInstance3D.new()
+		finial.mesh = finial_cm
+		finial.position = Vector3(fx_sign * 1.02, 2.62, 0.16)
+		finial.rotation_degrees.z = -fx_sign * 90.0
+		finial.material_override = bronze_mat
+		_banner_root.add_child(finial)
+
+	var tex_p: String = BANNER_BLUE if _side == 0 else BANNER_RED
+	var pen_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists(tex_p):
+		pen_mat.albedo_texture = load(tex_p) as Texture2D
+		pen_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		pen_mat.alpha_scissor_threshold = 0.35
+	else:
+		pen_mat.albedo_color = team_col
+	pen_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pen_mat.roughness = 0.60
+	pen_mat.emission_enabled = true
+	pen_mat.emission = team_col
+	pen_mat.emission_energy_multiplier = 0.18
+
+	var pen_qm: QuadMesh = QuadMesh.new()
+	pen_qm.size = Vector2(0.48, 1.12)
+	for sx_sign: float in [-1.0, 1.0]:
+		var pen: MeshInstance3D = MeshInstance3D.new()
+		pen.mesh = pen_qm
+		pen.position = Vector3(sx_sign * 0.74, 2.04, 0.18)
+		pen.rotation_degrees = Vector3(-4.0, -sx_sign * 18.0, 0.0)
+		pen.material_override = pen_mat
+		_banner_root.add_child(pen)
+		_banner_pennants.append(pen)
 
 
 func _play_hit_recoil(dmg: int) -> void:

@@ -62,22 +62,6 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	model.setup(hero_id, side, star)
 	model.set_feet_ring_external(true)
 
-	# Heavy Bastion Guard Ring beneath Guardian (Đỡ Đòn) heroes so tanks stand out immediately!
-	if role_id == "guardian":
-		_bastion_ring = MeshInstance3D.new()
-		var btm: TorusMesh = TorusMesh.new()
-		btm.inner_radius = 0.72
-		btm.outer_radius = 0.90
-		_bastion_ring.mesh = btm
-		_bastion_ring.scale = Vector3(1.0, 0.14, 1.0)
-		_bastion_ring.position = Vector3(0.0, 0.03, 0.0)
-		var bmat: StandardMaterial3D = StandardMaterial3D.new()
-		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bmat.albedo_color = Color(0.22, 0.74, 0.97, 0.52) if side == 0 else Color(0.98, 0.72, 0.22, 0.52)
-		_bastion_ring.material_override = bmat
-		add_child(_bastion_ring)
-
 	# Translucent Frost/Stun Crystal Cage for Crowd-Controlled state
 	_cc_prism = MeshInstance3D.new()
 	var cpm: PrismMesh = PrismMesh.new()
@@ -262,8 +246,9 @@ func sync(
 	if vfx != null and absf(cur_x - prev_x) > 1.35:
 		var old_p: Vector3 = Vector3(prev_x, 0.0, lane_z)
 		var new_p: Vector3 = Vector3(cur_x, 0.0, lane_z)
-		vfx.spawn_ring(old_p, Color("#A855F7"), 1.25, 0.35)
-		vfx.spawn_beam(old_p, new_p, Color("#E879F9"), 0.85, 0.22)
+		var b_pal: Dictionary = VfxPool.hero_palette(hero_id)
+		vfx.spawn_ring(old_p, b_pal.get("primary", Color("#A855F7")) as Color, 1.25, 0.35)
+		vfx.spawn_beam(old_p, new_p, b_pal.get("accent", Color("#E879F9")) as Color, 0.85, 0.22)
 
 	if not packed.is_empty():
 		position.x = float(packed.get("x", lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0))))
@@ -385,12 +370,24 @@ func sync(
 			model.play_state("idle")
 
 
+func refresh_from_config() -> void:
+	if GameData != null and hero_id != "":
+		var hd: Dictionary = GameData.get_hero(hero_id)
+		if not hd.is_empty():
+			role_id = str(hd.get("role", role_id))
+			unit_range = float(hd.get("range", unit_range))
+			max_skill_cd = maxf(1.0, float(hd.get("skillCooldown", max_skill_cd)))
+	if model != null and is_instance_valid(model):
+		model.set_team_ring(side)
+
+
 func _play_ultimate_motion() -> void:
 	if model == null:
 		return
 	if _motion_tw != null:
 		_motion_tw.kill()
-	model.flash_rim(VfxPool.origin_color_for_hero(hero_id), 0.16)
+	var pal: Dictionary = VfxPool.hero_palette(hero_id)
+	model.flash_rim(pal.get("accent", Color("#FACC15")) as Color, 0.16)
 	model.position = Vector3(0.0, 0.26, 0.0)
 	model.scale = Vector3.ONE * 1.18
 	_motion_tw = create_tween().set_parallel(true)
@@ -419,56 +416,74 @@ func _play_archetype_attack_motion(dir_s: float) -> void:
 		return
 	if _motion_tw != null:
 		_motion_tw.kill()
-	var o_col: Color = VfxPool.origin_color_for_hero(hero_id)
+	var pal: Dictionary = VfxPool.hero_palette(hero_id)
+	var c_pri: Color = pal.get("primary", Color("#FACC15")) as Color
+	var c_acc: Color = pal.get("accent", Color("#FEF08A")) as Color
+	var weapon: String = str(pal.get("weapon", "sword"))
 	var s_mult: float = 1.0 + float(star - 1) * 0.20
 	var now_ms: int = Time.get_ticks_msec()
 	if AudioBus != null and now_ms - _last_arch_sfx_ms >= 95:
 		_last_arch_sfx_ms = now_ms
 		AudioBus.play_archetype_sfx(role_id, 0.08, -9.0)
 
-	match role_id:
-		"guardian":
-			# Heavy Tank Shield/Maul Slam: weighty forward smash + ground shockwave!
-			model.position = Vector3(dir_s * 0.34, 0.0, 0.0)
-			model.scale = Vector3(1.14, 0.88, 1.14)
-			_motion_tw = create_tween().set_parallel(true)
-			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			if vfx != null:
-				vfx.guardian_slam(position, dir_s, o_col, s_mult)
-		"vanguard":
-			# Aggressive Melee Duelist / Assassin Lunge + Twin X-Slash or Broad Cleave!
-			model.position = Vector3(dir_s * 0.44, 0.06, 0.0)
-			model.rotation.z = -dir_s * 0.14
-			_motion_tw = create_tween().set_parallel(true)
-			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			_motion_tw.tween_property(model, "rotation:z", 0.0, 0.18)
-			if vfx != null:
-				vfx.vanguard_flurry(position, dir_s, hero_id, o_col, s_mult)
-		"ranger":
-			# Crisp Bow / Arcane Gauntlet Recoil Kickback + Muzzle Spark!
+	var is_melee: bool = (unit_range <= 2.0)
+	if is_melee:
+		match weapon:
+			"hammer":
+				# Weighty Maul Slam Squash + Tectonic Ground-Crack Cleave!
+				model.position = Vector3(dir_s * 0.36, 0.0, 0.0)
+				model.scale = Vector3(1.16, 0.85, 1.16)
+				model.rotation.z = 0.0
+				_motion_tw = create_tween().set_parallel(true)
+				_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			"daggers":
+				# High-velocity Assassin Lunge + Twin Cross-Slash Twist!
+				model.position = Vector3(dir_s * 0.46, 0.07, 0.0)
+				model.rotation.z = -dir_s * 0.16
+				model.scale = Vector3.ONE
+				_motion_tw = create_tween().set_parallel(true)
+				_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				_motion_tw.tween_property(model, "rotation:z", 0.0, 0.18)
+			_:
+				# Royal Broadsword / Vanguard Cleave Lunge!
+				var is_guard: bool = (role_id == "guardian")
+				model.position = Vector3(dir_s * (0.36 if is_guard else 0.42), 0.04, 0.0)
+				model.scale = Vector3(1.10, 0.92, 1.10) if is_guard else Vector3.ONE
+				model.rotation.z = -dir_s * (0.08 if is_guard else 0.13)
+				_motion_tw = create_tween().set_parallel(true)
+				_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_motion_tw.tween_property(model, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_motion_tw.tween_property(model, "rotation:z", 0.0, 0.20)
+		if vfx != null:
+			vfx.weapon_melee_attack(position, dir_s, hero_id, s_mult)
+		return
+
+	# Ranged basic attack motion (projectiles spawned via BattleController "projectile" event)
+	match weapon:
+		"bow":
 			model.position = Vector3(-dir_s * 0.20, 0.0, 0.0)
 			_motion_tw = create_tween()
 			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			if vfx != null:
-				vfx.hit_spark(position + Vector3(dir_s * 0.42, 0.15, 0.0), Color("#86EFAC"))
-		"mage":
-			# Arcane Levitation Float + Foot Casting Rune!
-			model.position = Vector3(0.0, 0.24, 0.0)
-			_motion_tw = create_tween()
-			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				vfx.hit_spark(position + Vector3(dir_s * 0.42, 0.15, 0.0), c_acc)
+		"hammer", "sword", "daggers":
+			# Overhead Forged Runic Maul / Weapon Hurl Snap (e.g. Orin)!
+			model.position = Vector3(dir_s * 0.24, 0.14, 0.0)
+			model.rotation.z = -dir_s * 0.12
+			_motion_tw = create_tween().set_parallel(true)
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_motion_tw.tween_property(model, "rotation:z", 0.0, 0.22)
 			if vfx != null:
-				vfx.spawn_ring(position, o_col, 0.95, 0.28)
-		"support":
-			# Celestial Harmonic Float + Golden Blessing Ripple!
-			model.position = Vector3(0.0, 0.18, 0.0)
-			_motion_tw = create_tween()
-			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			if vfx != null:
-				vfx.spawn_ring(position, Color("#FEF08A"), 1.05, 0.30)
+				vfx.spawn_ring(position, c_pri, 0.92, 0.26)
 		_:
-			if vfx != null and unit_range <= 2.05:
-				vfx.melee_slash(position, dir_s, o_col, s_mult)
+			# Staff Arcane Levitation Float + Foot Casting Rune!
+			var lift_y: float = 0.18 if role_id == "support" else 0.24
+			model.position = Vector3(0.0, lift_y, 0.0)
+			_motion_tw = create_tween()
+			_motion_tw.tween_property(model, "position", Vector3.ZERO, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if vfx != null:
+				vfx.spawn_ring(position, c_acc if role_id == "support" else c_pri, 1.0, 0.28)
 
 
 func die() -> void:

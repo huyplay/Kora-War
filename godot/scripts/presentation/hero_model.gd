@@ -5,6 +5,7 @@ extends Node3D
 const HERO_SCALE: float = 0.75
 const STAR_SCALES: Array[float] = [1.0, 1.15, 1.32]
 const SH_STATUS_OVERLAY := "res://assets/shaders/vfx/unit_status_overlay.gdshader"
+const SH_AURA_RING := "res://assets/shaders/vfx/unit_aura_ring.gdshader"
 
 var hero_id: String = ""
 var side: int = 0
@@ -17,6 +18,7 @@ var unresolved_clips: Array[String] = []
 
 static var _enemy_core_shader: Shader = null
 static var _status_overlay_shader: Shader = null
+static var _aura_ring_shader: Shader = null
 static var _contact_shadow_tex: Texture2D = null
 static var _contact_shadow_mat: StandardMaterial3D = null
 
@@ -24,12 +26,14 @@ var _facing_pivot: Node3D
 var _pivot: Node3D
 var _anim_player: AnimationPlayer
 var _ring_mesh: MeshInstance3D
+var _aura_ring_mat: ShaderMaterial = null
 var _contact_shadow: MeshInstance3D = null
 var _crown_piv: Node3D = null
 var feet_rune_ring: MeshInstance3D = null
 var _feet_ring_external: bool = false
 var _crown_t: float = 0.0
 var _crown_base_y: float = 1.65
+var _crown_base_pos: Vector3 = Vector3(0.0, 1.65, 0.0)
 var _head_skel: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _flash_tw: Tween = null
@@ -106,8 +110,6 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 
 	_build_contact_shadow(star_mult)
 	set_team_ring(side)
-	if star >= 2:
-		_build_feet_rune_ring()
 	if star >= 3:
 		_find_head_bone()
 		_build_star_crown()
@@ -119,9 +121,16 @@ static func _get_status_overlay_shader() -> Shader:
 	return _status_overlay_shader
 
 
+static func _get_aura_ring_shader() -> Shader:
+	if _aura_ring_shader == null and ResourceLoader.exists(SH_AURA_RING):
+		_aura_ring_shader = load(SH_AURA_RING) as Shader
+	return _aura_ring_shader
+
+
 static func clear_cached_shaders() -> void:
 	_enemy_core_shader = null
 	_status_overlay_shader = null
+	_aura_ring_shader = null
 	_contact_shadow_tex = null
 	_contact_shadow_mat = null
 
@@ -137,6 +146,8 @@ static func refresh_shared_materials() -> void:
 		_contact_shadow_mat.albedo_color = Color(1.0, 1.0, 1.0, alpha_cfg)
 	if _status_overlay_shader == null and ResourceLoader.exists(SH_STATUS_OVERLAY):
 		_status_overlay_shader = load(SH_STATUS_OVERLAY) as Shader
+	if _aura_ring_shader == null and ResourceLoader.exists(SH_AURA_RING):
+		_aura_ring_shader = load(SH_AURA_RING) as Shader
 
 
 static func star_scales_cfg() -> Array[float]:
@@ -217,10 +228,14 @@ func set_feet_ring_external(enabled: bool) -> void:
 
 func _process(delta: float) -> void:
 	_crown_t += delta
+	if _aura_ring_mat != null and _ring_mesh != null and is_instance_valid(_ring_mesh) and _ring_mesh.visible:
+		_aura_ring_mat.set_shader_parameter("phase_sec", 0.0 if (QA != null and QA.active) else _crown_t)
 	if _crown_piv != null and is_instance_valid(_crown_piv):
-		_update_crown_base_y()
-		_crown_piv.rotation.y = sin(_crown_t * 1.25) * 0.14
-		_crown_piv.position.y = _crown_base_y + sin(_crown_t * 3.0) * 0.04
+		_update_crown_base_pos()
+		var facing_yaw: float = _facing_pivot.rotation.y if (_facing_pivot != null and is_instance_valid(_facing_pivot)) else 0.0
+		var bob: float = sin(_crown_t * 3.0) * 0.04
+		_crown_piv.rotation.y = facing_yaw + sin(_crown_t * 1.25) * 0.14
+		_crown_piv.position = Vector3(_crown_base_pos.x, _crown_base_pos.y + bob, _crown_base_pos.z)
 		var ring_piv: Node3D = _crown_piv.get_node_or_null("CrownHaloRing") as Node3D
 		if ring_piv != null and is_instance_valid(ring_piv):
 			ring_piv.rotation.y = -_crown_t * 1.35
@@ -247,14 +262,17 @@ func set_boss_mode(enabled: bool) -> void:
 	var star_scales: Array[float] = star_scales_cfg()
 	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)] * mult
 	if _ring_mesh != null and is_instance_valid(_ring_mesh):
-		_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
+		_ring_mesh.scale = Vector3(ring_s, 1.0, ring_s)
 	if feet_rune_ring != null and is_instance_valid(feet_rune_ring):
 		feet_rune_ring.scale = Vector3(ring_s, 0.18, ring_s)
 	if _contact_shadow != null and is_instance_valid(_contact_shadow):
 		_contact_shadow.scale = Vector3.ONE * mult
 	if _crown_piv != null and is_instance_valid(_crown_piv):
-		_crown_base_y = _compute_target_crown_y()
-		_crown_piv.position.y = _crown_base_y
+		_crown_base_pos = _compute_target_crown_pos()
+		_crown_base_y = _crown_base_pos.y
+		_crown_piv.position = _crown_base_pos
+		if _facing_pivot != null and is_instance_valid(_facing_pivot):
+			_crown_piv.rotation.y = _facing_pivot.rotation.y
 		_crown_piv.scale = Vector3.ONE * (1.28 if enabled else 1.0)
 
 
@@ -348,29 +366,51 @@ func set_team_ring(p_side: int) -> void:
 	if _ring_mesh == null or not is_instance_valid(_ring_mesh):
 		_ring_mesh = MeshInstance3D.new()
 		_ring_mesh.name = "TeamRing"
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = 0.50
-		torus.outer_radius = 0.62
-		torus.rings = 24
-		torus.ring_segments = 8
-		_ring_mesh.mesh = torus
-		_ring_mesh.scale = Vector3(1.0, 0.25, 1.0)
-		_ring_mesh.position = Vector3(0.0, 0.03, 0.0)
+		var pm: PlaneMesh = PlaneMesh.new()
+		pm.size = Vector2(1.82, 1.82)
+		_ring_mesh.mesh = pm
+		_ring_mesh.position = Vector3(0.0, 0.032, 0.0)
 		add_child(_ring_mesh)
 
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	var col: Color = Color("#38BDF8") if side == 0 else Color("#FB7185")
-	if star == 3:
-		col = col.lerp(Color("#FACC15"), 0.55)
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 1.6 if star >= 2 else 1.1
-	mat.roughness = 0.3
-	_ring_mesh.material_override = mat
+	var fb_team: Color = Color("#38BDF8") if side == 0 else Color("#FB7185")
+	var team_col: Color = fb_team
+	var aura_int: float = 1.28
+	if GameData != null:
+		var vfx_d: Dictionary = GameData.vfx_cfg()
+		var raw_team: Variant = vfx_d.get("ally", "#38BDF8") if side == 0 else vfx_d.get("enemy", "#FB7185")
+		team_col = VfxPool.parse_admin_color(raw_team, fb_team)
+		var pres: Dictionary = GameData.presentation()
+		var juice_var: Variant = pres.get("juice", {})
+		if juice_var is Dictionary:
+			aura_int = clampf(float((juice_var as Dictionary).get("unitAuraIntensity", 1.28)), 0.25, 3.0)
+
+	var pal: Dictionary = VfxPool.hero_palette(hero_id)
+	var acc_col: Color = pal.get("accent", team_col) as Color
+	var is_guard: int = 1 if str(pal.get("role", "")) == "guardian" else 0
+
+	var ar_sh: Shader = _get_aura_ring_shader()
+	if ar_sh != null:
+		if _aura_ring_mat == null:
+			_aura_ring_mat = ShaderMaterial.new()
+		_aura_ring_mat.shader = ar_sh
+		_aura_ring_mat.set_shader_parameter("team_color", team_col)
+		_aura_ring_mat.set_shader_parameter("accent_color", acc_col)
+		_aura_ring_mat.set_shader_parameter("star_tier", star)
+		_aura_ring_mat.set_shader_parameter("is_guardian", is_guard)
+		_aura_ring_mat.set_shader_parameter("phase_sec", 0.0 if (QA != null and QA.active) else _crown_t)
+		_aura_ring_mat.set_shader_parameter("intensity", aura_int)
+		_ring_mesh.material_override = _aura_ring_mat
+	else:
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.72)
+		_ring_mesh.material_override = mat
+
 	var star_scales: Array[float] = star_scales_cfg()
-	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)]
-	_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
+	var mult: float = boss_visual_scale() if is_boss_unit else 1.0
+	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)] * mult
+	_ring_mesh.scale = Vector3(ring_s, 1.0, ring_s)
 
 
 func _find_head_bone() -> void:
@@ -404,28 +444,41 @@ func _find_head_bone() -> void:
 		_head_bone_idx = neck_idx
 
 
-func _compute_target_crown_y() -> float:
+func _compute_target_crown_pos() -> Vector3:
 	var scale_mult: float = boss_visual_scale() if is_boss_unit else 1.0
 	var hover_off: float = 0.24 * scale_mult
-	if _head_skel != null and is_instance_valid(_head_skel) and _head_bone_idx >= 0 and is_inside_tree():
-		var head_world: Vector3 = _head_skel.global_transform * _head_skel.get_bone_global_pose(_head_bone_idx).origin
-		var head_local: Vector3 = global_transform.affine_inverse() * head_world
+	if _head_skel != null and is_instance_valid(_head_skel) and _head_bone_idx >= 0:
+		var bone_origin: Vector3 = _head_skel.get_bone_global_pose(_head_bone_idx).origin
+		var head_local: Vector3 = (
+			global_transform.affine_inverse() * (_head_skel.global_transform * bone_origin)
+			if is_inside_tree()
+			else _local_transform_to(_head_skel, self) * bone_origin
+		)
 		if head_local.y > 0.1:
-			return head_local.y + hover_off
-	return resolved_height * 0.78 + 0.12
+			var horiz: Vector2 = Vector2(head_local.x, head_local.z).limit_length(0.45)
+			return Vector3(horiz.x, head_local.y + hover_off, horiz.y)
+	return Vector3(0.0, resolved_height * 0.78 + 0.12, 0.0)
 
 
-func _update_crown_base_y() -> void:
+func _compute_target_crown_y() -> float:
+	return _compute_target_crown_pos().y
+
+
+func _update_crown_base_pos() -> void:
 	if _current_state == "death":
 		return
-	_crown_base_y = _compute_target_crown_y()
+	_crown_base_pos = _compute_target_crown_pos()
+	_crown_base_y = _crown_base_pos.y
 
 
 func _build_star_crown() -> void:
-	_crown_base_y = _compute_target_crown_y()
+	_crown_base_pos = _compute_target_crown_pos()
+	_crown_base_y = _crown_base_pos.y
 	_crown_piv = Node3D.new()
 	_crown_piv.name = "StarCrownPivot"
-	_crown_piv.position = Vector3(0.0, _crown_base_y, 0.0)
+	_crown_piv.position = _crown_base_pos
+	if _facing_pivot != null and is_instance_valid(_facing_pivot):
+		_crown_piv.rotation.y = _facing_pivot.rotation.y
 	add_child(_crown_piv)
 
 	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -820,6 +873,7 @@ func _clear_children() -> void:
 	for ch: Node in get_children():
 		ch.queue_free()
 	_ring_mesh = null
+	_aura_ring_mat = null
 	_contact_shadow = null
 	_crown_piv = null
 	feet_rune_ring = null

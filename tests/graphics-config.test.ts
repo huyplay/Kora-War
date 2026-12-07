@@ -12,15 +12,28 @@ import {
   ENVIRONMENT_PRESETS,
   JUICE_PRESETS,
   normalizePresentation,
+  PRESENTATION_SCHEMA_VERSION,
   SPELL_VFX_IDS,
   upgradePresentation,
   validatePresentation,
 } from '../src/data/presentation';
-import { migrateRuleModule } from '../src/data/rule-modules';
+import { migrateRuleModule, RULE_MODULES } from '../src/data/rule-modules';
 
-test('presentation v4 validates defaults, spellVfx, combatUi, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
+test('presentation v5 validates defaults, v22 environment/juice fields, spellVfx, combatUi, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
+  assert.equal(PRESENTATION_SCHEMA_VERSION, 5);
+  assert.equal(RULE_MODULES.find((m) => m.id === 'presentation')?.schemaVersion, 5);
   const def = defaultPresentation();
   assert.doesNotThrow(() => validatePresentation(def));
+  assert.equal(def.environment.lavaBounceEnergy, 1.35);
+  assert.equal(def.environment.spawnPortalGlow, 1.55);
+  assert.equal(def.environment.vistaRuinsEnabled, true);
+  assert.equal(def.environment.sanctumWindowGlow, 1.35);
+  assert.equal(def.environment.sanctumGodRayIntensity, 1.0);
+  assert.equal(def.environment.sanctumCarpetColor, '#6D1D3A');
+  assert.equal(def.juice.towerRuneGlow, 1.75);
+  assert.equal(def.juice.towerBannersEnabled, true);
+  assert.equal(def.juice.unitAuraIntensity, 1.28);
+  assert.equal(def.juice.weaponVfxScale, 1.0);
   assert.equal(def.spellVfx.fire.launchArc, false);
   for (const id of SPELL_VFX_IDS) {
     if (id !== 'fire') assert.equal(def.spellVfx[id].launchArc, true);
@@ -65,15 +78,30 @@ test('presentation v4 validates defaults, spellVfx, combatUi, ENVIRONMENT_PRESET
   for (const [id, preset] of Object.entries(ENVIRONMENT_PRESETS)) {
     const p = defaultPresentation();
     p.environment = { ...p.environment, ...preset };
+    assert.equal(typeof preset.lavaBounceEnergy, 'number');
+    assert.equal(typeof preset.spawnPortalGlow, 'number');
+    assert.equal(preset.vistaRuinsEnabled, true);
+    assert.equal(typeof preset.sanctumWindowGlow, 'number');
+    assert.equal(typeof preset.sanctumGodRayIntensity, 'number');
+    assert.equal(typeof preset.sanctumCarpetColor, 'string');
     assert.doesNotThrow(() => validatePresentation(p), `ENVIRONMENT_PRESETS.${id} should be valid`);
   }
+  assert.equal(ENVIRONMENT_PRESETS.elyndra_sunlit.sanctumCarpetColor, '#1E3A8A');
+  assert.equal(ENVIRONMENT_PRESETS.void_nebula.sanctumCarpetColor, '#3B1554');
+  assert.equal(ENVIRONMENT_PRESETS.frost_aurora.sanctumCarpetColor, '#163E5C');
 
   for (const [id, preset] of Object.entries(JUICE_PRESETS)) {
     const p = defaultPresentation();
     p.camera = { ...p.camera, ...preset.camera };
     p.juice = { ...p.juice, ...preset.juice };
+    assert.equal(typeof preset.juice.towerRuneGlow, 'number');
+    assert.equal(typeof preset.juice.towerBannersEnabled, 'boolean');
+    assert.equal(typeof preset.juice.unitAuraIntensity, 'number');
+    assert.equal(typeof preset.juice.weaponVfxScale, 'number');
     assert.doesNotThrow(() => validatePresentation(p), `JUICE_PRESETS.${id} should be valid`);
   }
+  assert.equal(JUICE_PRESETS.cinematic.juice.towerBannersEnabled, true);
+  assert.equal(JUICE_PRESETS.esports_light.juice.towerBannersEnabled, false);
 
   const mutations: ((p: ReturnType<typeof defaultPresentation>) => void)[] = [
     (p) => {
@@ -179,6 +207,60 @@ test('presentation v4 validates defaults, spellVfx, combatUi, ENVIRONMENT_PRESET
     (p) => {
       (p.combatUi as unknown as { showSkillBars: unknown }).showSkillBars = 'yes';
     },
+    (p) => {
+      p.environment.lavaBounceEnergy = -0.1;
+    },
+    (p) => {
+      p.environment.lavaBounceEnergy = 4.1;
+    },
+    (p) => {
+      p.environment.spawnPortalGlow = -0.1;
+    },
+    (p) => {
+      p.environment.spawnPortalGlow = 4.1;
+    },
+    (p) => {
+      (p.environment as unknown as { vistaRuinsEnabled: unknown }).vistaRuinsEnabled = 'yes';
+    },
+    (p) => {
+      p.environment.sanctumWindowGlow = -0.1;
+    },
+    (p) => {
+      p.environment.sanctumWindowGlow = 4.5;
+    },
+    (p) => {
+      p.environment.sanctumGodRayIntensity = -0.05;
+    },
+    (p) => {
+      p.environment.sanctumGodRayIntensity = 2.6;
+    },
+    (p) => {
+      p.environment.sanctumCarpetColor = 'crimson';
+    },
+    (p) => {
+      p.environment.sanctumCarpetColor = '#12345';
+    },
+    (p) => {
+      p.juice.towerRuneGlow = -0.1;
+    },
+    (p) => {
+      p.juice.towerRuneGlow = 5.1;
+    },
+    (p) => {
+      (p.juice as unknown as { towerBannersEnabled: unknown }).towerBannersEnabled = 1;
+    },
+    (p) => {
+      p.juice.unitAuraIntensity = -0.1;
+    },
+    (p) => {
+      p.juice.unitAuraIntensity = 3.1;
+    },
+    (p) => {
+      p.juice.weaponVfxScale = 0.49;
+    },
+    (p) => {
+      p.juice.weaponVfxScale = 2.05;
+    },
   ];
   for (const mutate of mutations) {
     const p = defaultPresentation();
@@ -187,7 +269,7 @@ test('presentation v4 validates defaults, spellVfx, combatUi, ENVIRONMENT_PRESET
   }
 });
 
-test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfilling v19/v20/v21 keys', (t) => {
+test('presentation v1/v2/v3/v4 -> v5 migrations preserve custom fields while backfilling v19/v20/v21/v22 keys', (t) => {
   const v1 = {
     formation: {
       enabled: false,
@@ -199,14 +281,17 @@ test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfi
     },
   };
   const migrated = migrateRuleModule({ id: 'presentation', schemaVersion: 1, data: v1 });
-  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.schemaVersion, 5);
   const p = migrated.data as ReturnType<typeof defaultPresentation>;
   assert.deepEqual(p.formation, v1.formation);
   assert.equal(p.environment.themePreset, 'volcanic_citadel');
   assert.equal(p.environment.cliffBasaltColor, '#1C1720');
+  assert.equal(p.environment.lavaBounceEnergy, 1.35);
+  assert.equal(p.environment.sanctumCarpetColor, '#6D1D3A');
   assert.equal(p.camera.baseDistance, 24.0);
   assert.equal(p.juice.critThreshold, 85);
   assert.equal(p.juice.towerHaloSpeed, 1.4);
+  assert.equal(p.juice.unitAuraIntensity, 1.28);
   assert.deepEqual(p.campaign, {
     chapter1Tint: '#133429',
     chapter2Tint: '#170B24',
@@ -231,6 +316,12 @@ test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfi
   delete v2Env.sanctumCrestRimColor;
   delete v2Env.sanctumSpotColor;
   delete v2Env.sanctumSpotEnergy;
+  delete v2Env.lavaBounceEnergy;
+  delete v2Env.spawnPortalGlow;
+  delete v2Env.vistaRuinsEnabled;
+  delete v2Env.sanctumWindowGlow;
+  delete v2Env.sanctumGodRayIntensity;
+  delete v2Env.sanctumCarpetColor;
   const v2Juice = v2.juice as Record<string, unknown>;
   v2Juice.critThreshold = 120;
   delete v2Juice.towerHaloSpeed;
@@ -242,33 +333,90 @@ test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfi
   delete v2Juice.cardHoloStrength;
   delete v2Juice.cardFoilSpeed;
   delete v2Juice.star3AuraIntensity;
+  delete v2Juice.towerRuneGlow;
+  delete v2Juice.towerBannersEnabled;
+  delete v2Juice.unitAuraIntensity;
+  delete v2Juice.weaponVfxScale;
 
   const migratedV2 = migrateRuleModule({ id: 'presentation', schemaVersion: 2, data: v2 });
-  assert.equal(migratedV2.schemaVersion, 4);
+  assert.equal(migratedV2.schemaVersion, 5);
   const p2 = migratedV2.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p2.environment.sunEnergy, 1.77);
   assert.equal(p2.environment.cliffEmberGlow, 1.15);
+  assert.equal(p2.environment.sanctumGodRayIntensity, 1.0);
   assert.equal(p2.juice.critThreshold, 120);
   assert.equal(p2.juice.cardHoloStrength, 0.65);
+  assert.equal(p2.juice.towerRuneGlow, 1.75);
   assert.equal(p2.campaign.chapter2Tint, '#170B24');
   assert.equal(p2.spellVfx.lightning.trauma, 0.48);
   assert.equal(p2.combatUi.hpTickStep, 250);
   assert.doesNotThrow(() => validatePresentation(p2));
 
-  // v3 -> v4 migration preserves custom campaign/camera/environment while backfilling spellVfx & combatUi
+  // v3 -> v5 migration preserves custom campaign/camera/environment while backfilling spellVfx, combatUi & v22 keys
   const v3 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
   delete v3.spellVfx;
   delete v3.combatUi;
+  const v3Env = v3.environment as Record<string, unknown>;
+  delete v3Env.lavaBounceEnergy;
+  delete v3Env.spawnPortalGlow;
+  delete v3Env.vistaRuinsEnabled;
+  delete v3Env.sanctumWindowGlow;
+  delete v3Env.sanctumGodRayIntensity;
+  delete v3Env.sanctumCarpetColor;
+  const v3Juice = v3.juice as Record<string, unknown>;
+  delete v3Juice.towerRuneGlow;
+  delete v3Juice.towerBannersEnabled;
+  delete v3Juice.unitAuraIntensity;
+  delete v3Juice.weaponVfxScale;
   (v3.campaign as Record<string, unknown>).chapter1Tint = '#224433';
   (v3.camera as Record<string, unknown>).fovDeg = 44.5;
   const migratedV3 = migrateRuleModule({ id: 'presentation', schemaVersion: 3, data: v3 });
-  assert.equal(migratedV3.schemaVersion, 4);
+  assert.equal(migratedV3.schemaVersion, 5);
   const p3 = migratedV3.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p3.campaign.chapter1Tint, '#224433');
   assert.equal(p3.camera.fovDeg, 44.5);
   assert.deepEqual(p3.spellVfx, defaultPresentation().spellVfx);
   assert.deepEqual(p3.combatUi, defaultPresentation().combatUi);
+  assert.equal(p3.environment.sanctumCarpetColor, '#6D1D3A');
+  assert.equal(p3.juice.weaponVfxScale, 1.0);
   assert.doesNotThrow(() => validatePresentation(p3));
+
+  // v4 -> v5 migration preserves custom v4 fields and backfills theme-aware v22 environment & juice fields
+  const v4 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
+  const v4Env = v4.environment as Record<string, unknown>;
+  Object.assign(v4Env, structuredClone(ENVIRONMENT_PRESETS.void_nebula));
+  delete v4Env.lavaBounceEnergy;
+  delete v4Env.spawnPortalGlow;
+  delete v4Env.vistaRuinsEnabled;
+  delete v4Env.sanctumWindowGlow;
+  delete v4Env.sanctumGodRayIntensity;
+  delete v4Env.sanctumCarpetColor;
+  const v4Juice = v4.juice as Record<string, unknown>;
+  v4Juice.star3AuraIntensity = 2.4;
+  delete v4Juice.towerRuneGlow;
+  delete v4Juice.towerBannersEnabled;
+  delete v4Juice.unitAuraIntensity;
+  delete v4Juice.weaponVfxScale;
+  ((v4.spellVfx as Record<string, unknown>).fire as Record<string, unknown>).scale = 1.4;
+  (v4.combatUi as Record<string, unknown>).allyHpColor = '#0284C7';
+  const migratedV4 = migrateRuleModule({ id: 'presentation', schemaVersion: 4, data: v4 });
+  assert.equal(migratedV4.schemaVersion, 5);
+  const p4 = migratedV4.data as ReturnType<typeof defaultPresentation>;
+  assert.equal(p4.environment.themePreset, 'void_nebula');
+  assert.equal(p4.environment.lavaBounceEnergy, 1.55);
+  assert.equal(p4.environment.spawnPortalGlow, 1.75);
+  assert.equal(p4.environment.vistaRuinsEnabled, true);
+  assert.equal(p4.environment.sanctumWindowGlow, 1.6);
+  assert.equal(p4.environment.sanctumGodRayIntensity, 0.95);
+  assert.equal(p4.environment.sanctumCarpetColor, '#3B1554');
+  assert.equal(p4.juice.star3AuraIntensity, 2.4);
+  assert.equal(p4.juice.towerRuneGlow, 1.75);
+  assert.equal(p4.juice.towerBannersEnabled, true);
+  assert.equal(p4.juice.unitAuraIntensity, 1.28);
+  assert.equal(p4.juice.weaponVfxScale, 1.0);
+  assert.equal(p4.spellVfx.fire.scale, 1.4);
+  assert.equal(p4.combatUi.allyHpColor, '#0284C7');
+  assert.doesNotThrow(() => validatePresentation(p4));
 
   // Partial spellVfx & combatUi backfill via normalizePresentation
   const partialNorm = normalizePresentation({
@@ -282,14 +430,14 @@ test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfi
   assert.equal(partialNorm.combatUi.enemyHpColor, '#DC2626');
   assert.doesNotThrow(() => validatePresentation(partialNorm));
 
-  const dir = mkdtempSync(join(tmpdir(), 'kora-pres-v3-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kora-pres-v4-'));
   let db = new GameDatabase(dir, 'test-password');
   t.after(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
   const oldContent = defaultContent();
-  (oldContent as unknown as { presentation: unknown }).presentation = v3;
+  (oldContent as unknown as { presentation: unknown }).presentation = v4;
   (oldContent as unknown as { audio: unknown }).audio = {
     master: 0.55,
     effects: 0.8,
@@ -301,23 +449,25 @@ test('presentation v1/v2/v3 -> v4 migrations preserve custom fields while backfi
   const oldJson = JSON.stringify(oldContent);
   db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(oldJson, oldJson);
   db.db
-    .prepare("UPDATE rule_modules SET schema_version=3, payload=? WHERE module_id='presentation'")
-    .run(JSON.stringify(v3));
+    .prepare("UPDATE rule_modules SET schema_version=4, payload=? WHERE module_id='presentation'")
+    .run(JSON.stringify(v4));
   db.close();
 
   db = new GameDatabase(dir, 'test-password');
   const pub = db.config().published;
-  assert.equal(pub.presentation!.campaign.chapter1Tint, '#224433');
-  assert.equal(pub.presentation!.camera.fovDeg, 44.5);
-  assert.equal(pub.presentation!.environment.sunColor, '#FFF2D6');
-  assert.equal(pub.presentation!.environment.sanctumSpotEnergy, 4.6);
-  assert.equal(pub.presentation!.juice.star3AuraIntensity, 1.9);
-  assert.equal(pub.presentation!.spellVfx.lightning.hitStopSec, 0.06);
-  assert.equal(pub.presentation!.combatUi.heroCalloutMax, 4);
+  assert.equal(pub.presentation!.environment.themePreset, 'void_nebula');
+  assert.equal(pub.presentation!.environment.sanctumGodRayIntensity, 0.95);
+  assert.equal(pub.presentation!.environment.sanctumCarpetColor, '#3B1554');
+  assert.equal(pub.presentation!.environment.lavaBounceEnergy, 1.55);
+  assert.equal(pub.presentation!.juice.star3AuraIntensity, 2.4);
+  assert.equal(pub.presentation!.juice.unitAuraIntensity, 1.28);
+  assert.equal(pub.presentation!.juice.towerRuneGlow, 1.75);
+  assert.equal(pub.presentation!.spellVfx.fire.scale, 1.4);
+  assert.equal(pub.presentation!.combatUi.allyHpColor, '#0284C7');
   assert.equal(pub.audio!.master, 0.55);
   assert.equal(pub.audio!.bgmVolume, 0.7);
   assert.equal(pub.audio!.x2TempoMult, 1.25);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 4);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 5);
 });
 
 test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/upgradeContent, and export to content.json', () => {

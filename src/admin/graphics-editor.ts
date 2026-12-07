@@ -37,6 +37,9 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
     `--torch:${esc(e.torchFlameColor)}`,
     `--crystal-ally:${esc(e.crystalAllyColor)}`,
     `--crystal-enemy:${esc(e.crystalEnemyColor)}`,
+    `--sanctum-carpet:${esc(e.sanctumCarpetColor)}`,
+    `--lava-bounce:${e.lavaBounceEnergy}`,
+    `--portal-glow:${e.spawnPortalGlow}`,
   ].join(';');
 
   return `<article class="panel" id="graphics-presets">
@@ -111,15 +114,23 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${input('presentation.environment.torchFlameColor', 'Màu ngọn lửa đuốc', e.torchFlameColor, 'color')}
       ${rangeInput('presentation.environment.torchLightEnergy', 'Ánh sáng đuốc', e.torchLightEnergy, 0, 6, 0.05)}
       ${rangeInput('presentation.environment.torchEmberCount', 'Số tàn lửa bay', e.torchEmberCount, 0, 24, 1)}
+      ${rangeInput('presentation.environment.lavaBounceEnergy', 'Ánh hắt dung nham gầm cầu', e.lavaBounceEnergy, 0, 4, 0.05)}
+      ${rangeInput('presentation.environment.spawnPortalGlow', 'Độ sáng cổng Rune xuất quân', e.spawnPortalGlow, 0, 4, 0.05)}
     </div>
-    ${check('presentation.environment.battlementsEnabled', 'Hiển thị lỗ châu mai / tường thành cầu đá (battlementsEnabled)', e.battlementsEnabled)}
+    <div class="form-grid">
+      ${check('presentation.environment.battlementsEnabled', 'Hiển thị lỗ châu mai / tường thành cầu đá (battlementsEnabled)', e.battlementsEnabled)}
+      ${check('presentation.environment.vistaRuinsEnabled', 'Hiển thị phế tích cầu cổ đằng xa (vistaRuinsEnabled)', e.vistaRuinsEnabled)}
+    </div>
   </article>
   <article class="panel" id="graphics-sanctum"><h3>Thánh Điện Sảnh & Màn hình Kết Quả 3D</h3>
     <div class="form-grid rules-grid">
       ${input('presentation.environment.sanctumBgColor', 'Màu nền Thánh Điện', e.sanctumBgColor, 'color')}
       ${input('presentation.environment.sanctumPillarTint', 'Màu cột đá Thánh Điện', e.sanctumPillarTint, 'color')}
+      ${input('presentation.environment.sanctumCarpetColor', 'Màu thảm hoàng gia Thánh Điện', e.sanctumCarpetColor, 'color')}
       ${rangeInput('presentation.environment.sanctumRimEnergy', 'Đèn viền Thánh Điện', e.sanctumRimEnergy, 0, 3, 0.01)}
       ${rangeInput('presentation.environment.sanctumMedallionGlow', 'Ánh sáng huy hiệu Thánh Điện', e.sanctumMedallionGlow, 0, 4, 0.05)}
+      ${rangeInput('presentation.environment.sanctumWindowGlow', 'Độ sáng kính màu Gothic', e.sanctumWindowGlow, 0, 4, 0.05)}
+      ${rangeInput('presentation.environment.sanctumGodRayIntensity', 'Cường độ luồng sáng God-Ray', e.sanctumGodRayIntensity, 0, 2.5, 0.05)}
       ${input('presentation.environment.sanctumCrestGemColor', 'Màu ngọc gia huy', e.sanctumCrestGemColor, 'color')}
       ${input('presentation.environment.sanctumCrestRimColor', 'Màu viền gia huy', e.sanctumCrestRimColor, 'color')}
       ${input('presentation.environment.sanctumSpotColor', 'Màu đèn chiếu sân khấu', e.sanctumSpotColor, 'color')}
@@ -180,10 +191,14 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.cardHoloStrength', 'Độ óng ánh thẻ Holo', j.cardHoloStrength, 0, 1, 0.01)}
       ${rangeInput('presentation.juice.cardFoilSpeed', 'Tốc độ ánh kim thẻ bài', j.cardFoilSpeed, 0, 3, 0.05)}
       ${rangeInput('presentation.juice.star3AuraIntensity', 'Cường độ hào quang tướng 3★', j.star3AuraIntensity, 0, 5, 0.05)}
+      ${rangeInput('presentation.juice.towerRuneGlow', 'Độ sáng rãnh Rune thân trụ', j.towerRuneGlow, 0, 5, 0.05)}
+      ${rangeInput('presentation.juice.unitAuraIntensity', 'Độ sáng vòng hào quang chân tướng', j.unitAuraIntensity, 0, 3, 0.01)}
+      ${rangeInput('presentation.juice.weaponVfxScale', 'Tỷ lệ hiệu ứng đòn đánh vũ khí', j.weaponVfxScale, 0.5, 2.0, 0.05, '×')}
     </div>
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
       ${check('presentation.juice.cardFoilEpicEnabled', 'Bật hiệu ứng Foil/Holo trên thẻ sử thi (cardFoilEpicEnabled)', j.cardFoilEpicEnabled)}
+      ${check('presentation.juice.towerBannersEnabled', 'Hiển thị cờ hiệu & gờ đồng trên Trụ (towerBannersEnabled)', j.towerBannersEnabled)}
     </div>
   </article>
   <article class="panel" id="graphics-spell-vfx">

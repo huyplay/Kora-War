@@ -73,6 +73,15 @@ func bind_scene(p_arena: ArenaBuilder, p_units: Node3D, p_vfx: VfxPool, p_cam: C
 	units_root = p_units
 	vfx = p_vfx
 	camera_rig = p_cam
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	for uv_var: Variant in unit_views.values():
+		var uv: UnitView = uv_var as UnitView
+		if uv != null and is_instance_valid(uv):
+			uv.refresh_from_config()
 
 
 func start_match(
@@ -245,6 +254,8 @@ func _exit_tree() -> void:
 	_formation_points.clear()
 	if vfx != null and is_instance_valid(vfx):
 		vfx.clear_all_spell_zones()
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
 	if PvpClient != null and PvpClient.state_received.is_connected(_on_pvp_state_received):
 		PvpClient.state_received.disconnect(_on_pvp_state_received)
 
@@ -1087,7 +1098,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 					if AudioBus != null:
 						AudioBus.play_archetype_sfx("tower_shot", 0.06, -6.5)
 				else:
-					var p_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8"))
+					var pal: Dictionary = VfxPool.hero_palette(hero_id)
+					var p_col: Color = pal.get("primary", Color("#38BDF8")) as Color
 					vfx.ranged_projectile(pos, to_pos, hero_id, p_col)
 		"skill":
 			if vfx != null and hero_id != "":
@@ -1144,7 +1156,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 						m_uv.play_star_up_bounce(new_star)
 		"death":
 			if vfx != null:
-				vfx.death_soul_burst(pos, ev_side)
+				vfx.death_soul_burst(pos, ev_side, hero_id)
 		"tower":
 			if vfx != null:
 				vfx.big_burst(pos)

@@ -287,6 +287,54 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		var donate_cd_block: Dictionary = sess.call("donate_clan_card") as Dictionary
 		t.assert_true(donate_cd_block.is_empty(), "content_runtime: goodwill donate enforces cooldown")
 
+	# 6. v22 presentation v5 keys bundled in content.json + merge_remote_content() & hot-reload
+	var bnd_pres_v5: Dictionary = content_backup.get("presentation", {}) as Dictionary
+	var bnd_env_v5: Dictionary = bnd_pres_v5.get("environment", {}) as Dictionary
+	var bnd_juice_v5: Dictionary = bnd_pres_v5.get("juice", {}) as Dictionary
+	for env_k: String in ["lavaBounceEnergy", "spawnPortalGlow", "vistaRuinsEnabled", "sanctumWindowGlow", "sanctumGodRayIntensity", "sanctumCarpetColor"]:
+		t.assert_true(bnd_env_v5.has(env_k), "content_runtime: bundled presentation.environment has v5 key %s" % env_k)
+	for juice_k: String in ["towerRuneGlow", "towerBannersEnabled", "unitAuraIntensity", "weaponVfxScale"]:
+		t.assert_true(bnd_juice_v5.has(juice_k), "content_runtime: bundled presentation.juice has v5 key %s" % juice_k)
+
+	var v22_remote: Dictionary = v21_remote.duplicate(true)
+	var v22_pres: Dictionary = (v22_remote.get("presentation", {}) as Dictionary).duplicate(true)
+	var v22_env: Dictionary = (v22_pres.get("environment", {}) as Dictionary).duplicate(true)
+	v22_env["lavaBounceEnergy"] = 2.45
+	v22_env["spawnPortalGlow"] = 2.85
+	v22_env["vistaRuinsEnabled"] = false
+	v22_env["sanctumWindowGlow"] = 2.2
+	v22_env["sanctumGodRayIntensity"] = 1.75
+	v22_env["sanctumCarpetColor"] = "#1E3A8A"
+	v22_pres["environment"] = v22_env
+
+	var v22_juice: Dictionary = (v22_pres.get("juice", {}) as Dictionary).duplicate(true)
+	v22_juice["towerRuneGlow"] = 3.4
+	v22_juice["towerBannersEnabled"] = false
+	v22_juice["unitAuraIntensity"] = 2.15
+	v22_juice["weaponVfxScale"] = 1.35
+	v22_pres["juice"] = v22_juice
+	v22_remote["presentation"] = v22_pres
+
+	var v22_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v22_remote) as Dictionary
+	t.assert_true(not v22_merged.is_empty(), "content_runtime: merge_remote_content accepts presentation v5 keys")
+	gd.call("_apply_content", v22_merged)
+	gd.emit_signal("content_reloaded", 222)
+
+	var live_pres_v5: Dictionary = gd.call("presentation") as Dictionary
+	var live_env_v5: Dictionary = live_pres_v5.get("environment", {}) as Dictionary
+	var live_juice_v5: Dictionary = live_pres_v5.get("juice", {}) as Dictionary
+	t.assert_near(float(live_env_v5.get("lavaBounceEnergy", 0.0)), 2.45, 0.001, "content_runtime: presentation v5 merges lavaBounceEnergy")
+	t.assert_near(float(live_env_v5.get("spawnPortalGlow", 0.0)), 2.85, 0.001, "content_runtime: presentation v5 merges spawnPortalGlow")
+	t.assert_eq(bool(live_env_v5.get("vistaRuinsEnabled", true)), false, "content_runtime: presentation v5 merges vistaRuinsEnabled")
+	t.assert_near(float(live_env_v5.get("sanctumWindowGlow", 0.0)), 2.2, 0.001, "content_runtime: presentation v5 merges sanctumWindowGlow")
+	t.assert_near(float(live_env_v5.get("sanctumGodRayIntensity", 0.0)), 1.75, 0.001, "content_runtime: presentation v5 merges sanctumGodRayIntensity")
+	t.assert_eq(str(live_env_v5.get("sanctumCarpetColor", "")), "#1E3A8A", "content_runtime: presentation v5 merges sanctumCarpetColor")
+	t.assert_near(float((ArenaBuilder._env_cfg()).get("lavaBounceEnergy", 0.0)), 2.45, 0.001, "content_runtime: ArenaBuilder._env_cfg() sees reloaded lavaBounceEnergy")
+	t.assert_near(float(live_juice_v5.get("towerRuneGlow", 0.0)), 3.4, 0.001, "content_runtime: presentation v5 merges towerRuneGlow")
+	t.assert_eq(bool(live_juice_v5.get("towerBannersEnabled", true)), false, "content_runtime: presentation v5 merges towerBannersEnabled")
+	t.assert_near(float(live_juice_v5.get("unitAuraIntensity", 0.0)), 2.15, 0.001, "content_runtime: presentation v5 merges unitAuraIntensity")
+	t.assert_near(float(live_juice_v5.get("weaponVfxScale", 0.0)), 1.35, 0.001, "content_runtime: presentation v5 merges weaponVfxScale")
+
 	# Restore clean GameData.content & Session unconditionally
 	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)

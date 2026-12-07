@@ -3598,7 +3598,13 @@
       "sanctumCrestGemColor": "#38BDF8",
       "sanctumCrestRimColor": "#F59E0B",
       "sanctumSpotColor": "#FEF08A",
-      "sanctumSpotEnergy": 4.6
+      "sanctumSpotEnergy": 4.6,
+      "lavaBounceEnergy": 1.35,
+      "spawnPortalGlow": 1.55,
+      "vistaRuinsEnabled": true,
+      "sanctumWindowGlow": 1.35,
+      "sanctumGodRayIntensity": 1,
+      "sanctumCarpetColor": "#6D1D3A"
     },
     "camera": {
       "baseDistance": 24,
@@ -3637,7 +3643,11 @@
       "cardFoilEpicEnabled": true,
       "cardHoloStrength": 0.65,
       "cardFoilSpeed": 0.45,
-      "star3AuraIntensity": 1.9
+      "star3AuraIntensity": 1.9,
+      "towerRuneGlow": 1.75,
+      "towerBannersEnabled": true,
+      "unitAuraIntensity": 1.28,
+      "weaponVfxScale": 1
     },
     "campaign": {
       "chapter1Tint": "#133429",

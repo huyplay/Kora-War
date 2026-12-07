@@ -552,16 +552,31 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   }
   assert.ok(mapEnvHtml.includes('data-path="map.exposure"'));
   assert.ok(mapEnvHtml.includes('data-range-for="map.exposure"'));
-  for (const boolKey of ['fogEnabled', 'glowEnabled', 'battlementsEnabled']) {
+  for (const boolKey of ['fogEnabled', 'glowEnabled', 'battlementsEnabled', 'vistaRuinsEnabled']) {
     assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`));
   }
   assert.ok(mapEnvHtml.includes('id="arena-atmosphere-preview"'));
+  assert.ok(mapEnvHtml.includes('--sanctum-carpet:#6D1D3A'));
   for (const key of Object.keys(c.presentation!.environment)) {
-    if (['themePreset', 'fogEnabled', 'glowEnabled', 'battlementsEnabled'].includes(key)) continue;
+    if (['themePreset', 'fogEnabled', 'glowEnabled', 'battlementsEnabled', 'vistaRuinsEnabled'].includes(key))
+      continue;
     assert.ok(
       mapEnvHtml.includes(`data-path="presentation.environment.${key}"`),
       `missing environment field ${key}`,
     );
+  }
+  for (const label of [
+    'Ánh hắt dung nham gầm cầu',
+    'Độ sáng cổng Rune xuất quân',
+    'Hiển thị phế tích cầu cổ đằng xa',
+    'Độ sáng kính màu Gothic',
+    'Cường độ luồng sáng God-Ray',
+    'Màu thảm hoàng gia Thánh Điện',
+  ]) {
+    assert.ok(mapEnvHtml.includes(label), `missing v22 environment label "${label}"`);
+  }
+  for (const rangeKey of ['lavaBounceEnergy', 'spawnPortalGlow', 'sanctumWindowGlow', 'sanctumGodRayIntensity']) {
+    assert.ok(mapEnvHtml.includes(`data-range-for="presentation.environment.${rangeKey}"`));
   }
 
   const cjHtml = cameraAndJuiceEditor(c);
@@ -574,6 +589,7 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   }
   assert.ok(cjHtml.includes('data-bool="presentation.juice.contactShadowEnabled"'));
   assert.ok(cjHtml.includes('data-bool="presentation.juice.cardFoilEpicEnabled"'));
+  assert.ok(cjHtml.includes('data-bool="presentation.juice.towerBannersEnabled"'));
   for (const i of [0, 1, 2]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.starScales.${i}"`));
     assert.ok(cjHtml.includes(`data-range-for="presentation.juice.starScales.${i}"`));
@@ -596,8 +612,22 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'cardHoloStrength',
     'cardFoilSpeed',
     'star3AuraIntensity',
+    'towerRuneGlow',
+    'unitAuraIntensity',
+    'weaponVfxScale',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
+  }
+  for (const rangeKey of ['towerRuneGlow', 'unitAuraIntensity', 'weaponVfxScale']) {
+    assert.ok(cjHtml.includes(`data-range-for="presentation.juice.${rangeKey}"`));
+  }
+  for (const label of [
+    'Độ sáng rãnh Rune thân trụ',
+    'Hiển thị cờ hiệu &amp; gờ đồng trên Trụ',
+    'Độ sáng vòng hào quang chân tướng',
+    'Tỷ lệ hiệu ứng đòn đánh vũ khí',
+  ]) {
+    assert.ok(cjHtml.includes(label), `missing v22 juice label "${label}"`);
   }
   for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
     assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
@@ -781,15 +811,38 @@ test('audio, communication, hero, ability, map, vfx, and economy editors expose 
 test('presets, item->deal sync, and per-section resets produce valid ContentConfig', () => {
   const c = defaultContent();
 
-  applyEnvironmentPreset(c, 'frost_aurora');
-  assert.equal(c.presentation!.environment.themePreset, 'frost_aurora');
-  assert.equal(c.presentation!.environment.sunColor, ENVIRONMENT_PRESETS.frost_aurora.sunColor);
-  assert.doesNotThrow(() => validateContent(c));
+  for (const envPreset of ['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora'] as const) {
+    applyEnvironmentPreset(c, envPreset);
+    assert.equal(c.presentation!.environment.themePreset, envPreset);
+    assert.equal(c.presentation!.environment.sunColor, ENVIRONMENT_PRESETS[envPreset].sunColor);
+    assert.equal(
+      c.presentation!.environment.lavaBounceEnergy,
+      ENVIRONMENT_PRESETS[envPreset].lavaBounceEnergy,
+    );
+    assert.equal(
+      c.presentation!.environment.sanctumGodRayIntensity,
+      ENVIRONMENT_PRESETS[envPreset].sanctumGodRayIntensity,
+    );
+    assert.equal(
+      c.presentation!.environment.sanctumCarpetColor,
+      ENVIRONMENT_PRESETS[envPreset].sanctumCarpetColor,
+    );
+    assert.doesNotThrow(() => validateContent(c));
+  }
 
-  applyJuicePreset(c, 'esports_light');
-  assert.equal(c.presentation!.camera.shakeScale, JUICE_PRESETS.esports_light.camera.shakeScale);
-  assert.equal(c.presentation!.juice.hitStopScale, JUICE_PRESETS.esports_light.juice.hitStopScale);
-  assert.doesNotThrow(() => validateContent(c));
+  for (const juicePreset of ['cinematic', 'balanced', 'esports_light'] as const) {
+    applyJuicePreset(c, juicePreset);
+    assert.equal(c.presentation!.camera.shakeScale, JUICE_PRESETS[juicePreset].camera.shakeScale);
+    assert.equal(c.presentation!.juice.hitStopScale, JUICE_PRESETS[juicePreset].juice.hitStopScale);
+    assert.equal(c.presentation!.juice.towerRuneGlow, JUICE_PRESETS[juicePreset].juice.towerRuneGlow);
+    assert.equal(
+      c.presentation!.juice.towerBannersEnabled,
+      JUICE_PRESETS[juicePreset].juice.towerBannersEnabled,
+    );
+    assert.equal(c.presentation!.juice.unitAuraIntensity, JUICE_PRESETS[juicePreset].juice.unitAuraIntensity);
+    assert.equal(c.presentation!.juice.weaponVfxScale, JUICE_PRESETS[juicePreset].juice.weaponVfxScale);
+    assert.doesNotThrow(() => validateContent(c));
+  }
 
   delete c.gameplay!.arena!.pacing;
   for (const pacingId of ['blitz', 'classic', 'castle_crush'] as const) {

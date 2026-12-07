@@ -128,7 +128,7 @@ func setup(
 	if is_spell:
 		_spell_art = CcSpellArt.new(card_id)
 		_spell_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_spell_art.offset_bottom = (-1.0 if hide_name else -20.0) if not is_mini else (-1.0 if hide_name else -13.0)
+		_spell_art.offset_bottom = (-1.0 if hide_name else -22.0) if not is_mini else (-1.0 if hide_name else -13.0)
 		root_box.add_child(_spell_art)
 	else:
 		_portrait_rect = TextureRect.new()
@@ -136,7 +136,7 @@ func setup(
 		_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_portrait_rect.offset_bottom = (-1.0 if hide_name else -20.0) if not is_mini else (-1.0 if hide_name else -13.0)
+		_portrait_rect.offset_bottom = (-1.0 if hide_name else -22.0) if not is_mini else (-1.0 if hide_name else -13.0)
 		if ResourceLoader.exists(SHADER_PORTRAIT):
 			var sh: Shader = load(SHADER_PORTRAIT) as Shader
 			if sh != null:
@@ -150,77 +150,6 @@ func setup(
 			_portrait_rect.texture = Portraits.get_portrait(card_id)
 		root_box.add_child(_portrait_rect)
 
-	# Custom 3D Rarity Frame Corner Accents (Faceted Ruby Gems, Metallic Bevel & Inner Shadow Groove)
-	var fo: Control = Control.new()
-	_frame_overlay = fo
-	fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tier_cap: int = _rarity_tier
-	var bcol_cap: Color = _border_col
-	var spell_cap: bool = is_spell
-	var trait_cap: Color = trait_col
-	fo.draw.connect(func() -> void:
-		var s: Vector2 = fo.size
-		# Diagonal upper-left crystal glass sheen across portrait
-		if s.x >= 56.0:
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(3.0, 3.0),
-				Vector2(s.x * 0.62, 3.0),
-				Vector2(3.0, s.y * 0.44),
-			]), Color(1.0, 1.0, 1.0, 0.09))
-		# Inner shadow groove + bright metallic inner bevel
-		fo.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
-		fo.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
-		if spell_cap and s.x >= 56.0:
-			# Castle Crush Arcane Scroll / Crest inner filigree
-			var arc_col: Color = trait_cap.lightened(0.35)
-			arc_col.a = 0.56
-			var gold_hair: Color = Color(0.99, 0.90, 0.54, 0.42)
-			fo.draw_rect(Rect2(Vector2(4.5, 4.5), s - Vector2(9.0, 9.0)), arc_col, false, 1.3)
-			fo.draw_rect(Rect2(Vector2(6.5, 6.5), s - Vector2(13.0, 13.0)), gold_hair, false, 1.0)
-			var cx: float = s.x * 0.5
-			fo.draw_arc(Vector2(cx, 10.0), minf(18.0, s.x * 0.22), 0.15, PI - 0.15, 16, gold_hair, 1.4, true)
-			fo.draw_arc(Vector2(cx, s.y - 10.0), minf(18.0, s.x * 0.22), PI + 0.15, TAU - 0.15, 16, gold_hair, 1.4, true)
-			for c_pt: Vector2 in [Vector2(8.5, s.y - 8.5), Vector2(s.x - 8.5, s.y - 8.5)]:
-				var dp: PackedVector2Array = PackedVector2Array([
-					c_pt + Vector2(0.0, -3.5), c_pt + Vector2(3.5, 0.0), c_pt + Vector2(0.0, 3.5), c_pt + Vector2(-3.5, 0.0)
-				])
-				fo.draw_colored_polygon(dp, gold_hair)
-		if tier_cap >= 4 and s.x >= 68.0:
-			# Storm-Elemental Faceted 3D Ruby Corner Gems (top-right & bottom-left)
-			var tri: float = minf(26.0, s.x * 0.22)
-			# Top-Right Ruby
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(s.x - tri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, tri)
-			]), Color("#991B1B"))
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(s.x - tri * 0.82, 1.0), Vector2(s.x - 1.0, 1.0), Vector2(s.x - tri * 0.34, tri * 0.34)
-			]), Color("#F87171"))
-			fo.draw_line(Vector2(s.x - tri, 0.0), Vector2(s.x, tri), Color("#FEF08A"), 2.4)
-			# Bottom-Left Ruby
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(0.0, s.y - tri), Vector2(tri, s.y), Vector2(0.0, s.y)
-			]), Color("#991B1B"))
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(1.0, s.y - tri * 0.82), Vector2(tri * 0.34, s.y - tri * 0.34), Vector2(1.0, s.y - 1.0)
-			]), Color("#F87171"))
-			fo.draw_line(Vector2(0.0, s.y - tri), Vector2(tri, s.y), Color("#FEF08A"), 2.4)
-		elif tier_cap == 3 and s.x >= 68.0:
-			# Epic Amethyst corner bevel glints
-			var etri: float = minf(14.0, s.x * 0.13)
-			fo.draw_colored_polygon(PackedVector2Array([
-				Vector2(s.x - etri, 0.0), Vector2(s.x, 0.0), Vector2(s.x, etri)
-			]), Color("#E879F9"))
-			fo.draw_line(Vector2(s.x - etri, 0.0), Vector2(s.x, etri), Color("#FAE8FF"), 1.6)
-		elif tier_cap == 2 and s.x >= 68.0:
-			# Rare Gold corner rivets
-			CcDraw.draw_rivet(fo, Vector2(s.x - 6.0, 6.0), 2.8, true)
-			CcDraw.draw_rivet(fo, Vector2(6.0, s.y - 6.0), 2.8, true)
-	)
-	root_box.add_child(fo)
-
-	_apply_shine_state()
-
 	if not hide_name:
 		_name_bg = ColorRect.new()
 		_name_bg.color = Color("#0E0B16DF")
@@ -228,7 +157,8 @@ func setup(
 		_name_bg.anchor_top = 1.0
 		_name_bg.anchor_right = 1.0
 		_name_bg.anchor_bottom = 1.0
-		_name_bg.offset_top = -17.0 if is_mini else -24.0
+		_name_bg.offset_top = -17.0 if is_mini else -26.0
+		_name_bg.z_index = 2
 		root_box.add_child(_name_bg)
 
 		_name_label = Label.new()
@@ -239,8 +169,11 @@ func setup(
 		_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_name_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_name_label.offset_left = 2.0
-		_name_label.offset_right = -2.0
+		var pad_x: float = 8.0 if (not is_mini and _rarity_tier >= 3) else 3.0
+		_name_label.offset_left = pad_x
+		_name_label.offset_right = -pad_x
+		if not is_mini and _rarity_tier >= 3:
+			_name_label.offset_top = 4.0
 		var name_fs: int = 13
 		if is_mini:
 			name_fs = 9 if target_size.x < 68.0 else 10
@@ -249,23 +182,213 @@ func setup(
 			_name_label.add_theme_font_override("font", ThemeFactory.font_bold())
 		_name_bg.add_child(_name_label)
 
+	# Custom 3D Prestige Rarity Frame Ornaments (z_index = 4: above _name_bg & _marker_layer, below z_index = 5 top badges!)
+	var fo: Control = Control.new()
+	_frame_overlay = fo
+	fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fo.z_index = 4
+	var tier_cap: int = _rarity_tier
+	var bcol_cap: Color = _border_col
+	var spell_cap: bool = is_spell
+	var trait_cap: Color = trait_col
+	var has_name_cap: bool = not hide_name
+	var name_h_cap: float = (17.0 if is_mini else 26.0) if not hide_name else 0.0
+	var mini_cap: bool = is_mini
+	fo.draw.connect(func() -> void:
+		var s: Vector2 = fo.size
+		if s.x <= 8.0 or s.y <= 8.0:
+			return
+		var horizon_y: float = (s.y - name_h_cap) if has_name_cap else (s.y - 4.5)
+		# Diagonal upper-left crystal glass sheen across portrait
+		if s.x >= 56.0:
+			fo.draw_colored_polygon(PackedVector2Array([
+				Vector2(3.0, 3.0),
+				Vector2(s.x * 0.62, 3.0),
+				Vector2(3.0, minf(horizon_y - 2.0, s.y * 0.44)),
+			]), Color(1.0, 1.0, 1.0, 0.09))
+		# Inner shadow groove + bright metallic inner bevel
+		fo.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0, 0, 0, 0.55), false, 2.0)
+		fo.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), bcol_cap.lightened(0.32), false, 1.4)
+		if spell_cap and s.x >= 56.0:
+			# Castle Crush Arcane Scroll / Crest inner filigree
+			var arc_col: Color = trait_cap.lightened(0.35)
+			arc_col.a = 0.56
+			var gold_hair: Color = Color(0.99, 0.90, 0.54, 0.42)
+			fo.draw_rect(Rect2(Vector2(4.5, 4.5), Vector2(s.x - 9.0, maxf(12.0, horizon_y - 7.0))), arc_col, false, 1.3)
+			fo.draw_rect(Rect2(Vector2(6.5, 6.5), Vector2(s.x - 13.0, maxf(8.0, horizon_y - 11.0))), gold_hair, false, 1.0)
+			var cx_sp: float = s.x * 0.5
+			fo.draw_arc(Vector2(cx_sp, 10.0), minf(18.0, s.x * 0.22), 0.15, PI - 0.15, 16, gold_hair, 1.4, true)
+			fo.draw_arc(Vector2(cx_sp, horizon_y - 8.0), minf(18.0, s.x * 0.22), PI + 0.15, TAU - 0.15, 16, gold_hair, 1.4, true)
+
+		if tier_cap >= 4 and s.x >= 56.0:
+			# LEGENDARY (cost >= 5):
+			# 1. Shoulder Filigree Wing-Scroll Spurs (y = 30..44, completely clear of top badges!)
+			if not mini_cap and s.y >= 82.0:
+				for side_s: float in [-1.0, 1.0]:
+					var rx: float = 0.0 if side_s < 0.0 else s.x
+					var dir_in: float = 1.0 if side_s < 0.0 else -1.0
+					var spur: PackedVector2Array = PackedVector2Array([
+						Vector2(rx, 30.0),
+						Vector2(rx + dir_in * 8.2, 33.5),
+						Vector2(rx + dir_in * 5.2, 37.5),
+						Vector2(rx + dir_in * 7.0, 40.5),
+						Vector2(rx, 44.0),
+					])
+					fo.draw_colored_polygon(CcDraw.shift_poly(spur, Vector2(0.0, 1.6)), Color(0, 0, 0, 0.58))
+					CcDraw.draw_grad_poly(fo, spur, Color("#FEF9C3"), Color("#B45309"))
+					fo.draw_line(spur[0], spur[1], Color("#FFFFFF"), 1.3, true)
+					fo.draw_polyline(CcDraw.close_polyline(spur), Color("#09070F"), 1.3, true)
+					fo.draw_circle(Vector2(rx + dir_in * 3.4, 36.6), 1.4, Color("#EF4444"))
+
+			# 2. Forged Dragon-Gold Nameplate Horizon Bar + 7px 3D Faceted Solar Gem Crown
+			var cx_leg: float = s.x * 0.5
+			if has_name_cap:
+				fo.draw_line(Vector2(3.0, horizon_y + 1.2), Vector2(s.x - 3.0, horizon_y + 1.2), Color(0, 0, 0, 0.65), 2.2)
+				fo.draw_line(Vector2(3.0, horizon_y), Vector2(s.x - 3.0, horizon_y), Color("#B45309"), 2.4)
+				fo.draw_line(Vector2(4.0, horizon_y - 0.7), Vector2(s.x - 4.0, horizon_y - 0.7), Color("#FEF08A"), 1.2)
+			var solar_c: Vector2 = Vector2(cx_leg, (horizon_y - (1.2 if mini_cap else 2.2)) if has_name_cap else (s.y - 5.5))
+			var wing_w: float = 10.0 if mini_cap else 14.5
+			var bezel_h: float = 4.1 if mini_cap else 5.5
+			var collar: PackedVector2Array = PackedVector2Array([
+				solar_c + Vector2(-wing_w, 0.0),
+				solar_c + Vector2(-bezel_h, -bezel_h * 0.82),
+				solar_c + Vector2(0.0, -bezel_h * 1.05),
+				solar_c + Vector2(bezel_h, -bezel_h * 0.82),
+				solar_c + Vector2(wing_w, 0.0),
+				solar_c + Vector2(bezel_h, bezel_h * 0.82),
+				solar_c + Vector2(0.0, bezel_h * 1.05),
+				solar_c + Vector2(-bezel_h, bezel_h * 0.82),
+			])
+			fo.draw_colored_polygon(CcDraw.shift_poly(collar, Vector2(0.0, 1.6)), Color(0, 0, 0, 0.58))
+			CcDraw.draw_grad_poly(fo, collar, Color("#FEF9C3"), Color("#92400E"))
+			fo.draw_polyline(CcDraw.close_polyline(collar), Color("#09070F"), 1.3, true)
+			# 3D Faceted Solar Gem perched cleanly above nameplate text
+			CcDraw.draw_gem_3d(fo, solar_c, 2.6 if mini_cap else 3.4, Color("#F97316"))
+			fo.draw_circle(solar_c + Vector2(-0.6, -0.7), 1.0, Color("#FFFBEB"))
+
+			# 3. Forged Dragon-Gold Bottom Corner Clasps + Faceted Ruby Gems (both bottom corners)
+			var cl: float = minf(13.5 if mini_cap else 19.5, s.x * 0.18)
+			var arm_t: float = 4.6 if mini_cap else 6.6
+			for side_c: float in [-1.0, 1.0]:
+				var bx: float = 0.0 if side_c < 0.0 else s.x
+				var dx: float = 1.0 if side_c < 0.0 else -1.0
+				var clasp: PackedVector2Array = PackedVector2Array([
+					Vector2(bx, s.y - cl),
+					Vector2(bx + dx * arm_t, s.y - cl + 2.4),
+					Vector2(bx + dx * (arm_t + 2.2), s.y - arm_t - 2.2),
+					Vector2(bx + dx * (cl - 2.4), s.y - arm_t),
+					Vector2(bx + dx * cl, s.y),
+					Vector2(bx, s.y),
+				])
+				fo.draw_colored_polygon(CcDraw.shift_poly(clasp, Vector2(0.0, -0.8)), Color(0, 0, 0, 0.55))
+				CcDraw.draw_grad_poly(fo, clasp, Color("#FEF08A"), Color("#92400E"))
+				fo.draw_line(clasp[1], clasp[2], Color("#FFFBEB"), 1.2, true)
+				fo.draw_line(clasp[2], clasp[3], Color("#FFFBEB"), 1.2, true)
+				fo.draw_polyline(CcDraw.close_polyline(clasp), Color("#09070F"), 1.3, true)
+				var ruby_pos: Vector2 = Vector2(bx + dx * (4.4 if mini_cap else 6.0), s.y - (4.4 if mini_cap else 6.0))
+				CcDraw.draw_gem_3d(fo, ruby_pos, 2.8 if mini_cap else 3.9, Color("#EF4444"))
+
+		elif tier_cap == 3 and s.x >= 56.0:
+			# EPIC (cost == 4):
+			# 1. Badge-clear Mid-Rail Chevrons on Left & Right vertical rails (y = 33..43)
+			if not mini_cap and s.y >= 82.0:
+				for side_e: float in [-1.0, 1.0]:
+					var ex: float = 0.0 if side_e < 0.0 else s.x
+					var edin: float = 1.0 if side_e < 0.0 else -1.0
+					var chev: PackedVector2Array = PackedVector2Array([
+						Vector2(ex, 33.0),
+						Vector2(ex + edin * 6.4, 38.0),
+						Vector2(ex, 43.0),
+					])
+					fo.draw_colored_polygon(CcDraw.shift_poly(chev, Vector2(0.0, 1.4)), Color(0, 0, 0, 0.52))
+					CcDraw.draw_grad_poly(fo, chev, Color("#F8FAFC"), Color("#7E22CE"))
+					fo.draw_line(chev[0], chev[1], Color("#FAE8FF"), 1.2, true)
+					fo.draw_polyline(CcDraw.close_polyline(chev), Color("#09070F"), 1.2, true)
+
+			# 2. Silver-Amethyst Horizon Line + 5px Amethyst Nameplate Diamond
+			var cx_ep: float = s.x * 0.5
+			if has_name_cap:
+				fo.draw_line(Vector2(3.0, horizon_y + 1.0), Vector2(s.x - 3.0, horizon_y + 1.0), Color(0, 0, 0, 0.58), 1.8)
+				fo.draw_line(Vector2(3.0, horizon_y), Vector2(s.x - 3.0, horizon_y), Color("#A855F7"), 1.8)
+				fo.draw_line(Vector2(6.0, horizon_y - 0.6), Vector2(s.x - 6.0, horizon_y - 0.6), Color("#F5D0FE"), 1.0)
+			var dia_c: Vector2 = Vector2(cx_ep, (horizon_y - (1.2 if mini_cap else 2.2)) if has_name_cap else (s.y - 5.0))
+			var dr: float = 2.4 if mini_cap else 3.2
+			var bezel_d: PackedVector2Array = PackedVector2Array([
+				dia_c + Vector2(0.0, -dr - 1.5),
+				dia_c + Vector2(dr + 2.2, 0.0),
+				dia_c + Vector2(0.0, dr + 1.5),
+				dia_c + Vector2(-dr - 2.2, 0.0),
+			])
+			CcDraw.draw_grad_poly(fo, bezel_d, Color("#F8FAFC"), Color("#64748B"))
+			fo.draw_polyline(CcDraw.close_polyline(bezel_d), Color("#09070F"), 1.2, true)
+			# 5px Faceted Amethyst Diamond
+			var amy_pts: PackedVector2Array = PackedVector2Array([
+				dia_c + Vector2(0.0, -dr),
+				dia_c + Vector2(dr, 0.0),
+				dia_c + Vector2(0.0, dr),
+				dia_c + Vector2(-dr, 0.0),
+			])
+			fo.draw_colored_polygon(PackedVector2Array([dia_c, amy_pts[3], amy_pts[0]]), Color("#FAE8FF"))
+			fo.draw_colored_polygon(PackedVector2Array([dia_c, amy_pts[0], amy_pts[1]]), Color("#E879F9"))
+			fo.draw_colored_polygon(PackedVector2Array([dia_c, amy_pts[1], amy_pts[2]]), Color("#6B21A8"))
+			fo.draw_colored_polygon(PackedVector2Array([dia_c, amy_pts[2], amy_pts[3]]), Color("#9333EA"))
+			fo.draw_polyline(CcDraw.close_polyline(amy_pts), Color("#09070F"), 1.1, true)
+
+			# 3. Silver-Amethyst Bottom Corner Clasps
+			var ecl: float = minf(11.5 if mini_cap else 15.5, s.x * 0.15)
+			var earm: float = 4.0 if mini_cap else 5.2
+			for side_ec: float in [-1.0, 1.0]:
+				var ebx: float = 0.0 if side_ec < 0.0 else s.x
+				var edx: float = 1.0 if side_ec < 0.0 else -1.0
+				var eclasp: PackedVector2Array = PackedVector2Array([
+					Vector2(ebx, s.y - ecl),
+					Vector2(ebx + edx * earm, s.y - ecl + 2.0),
+					Vector2(ebx + edx * (earm + 1.6), s.y - earm - 1.6),
+					Vector2(ebx + edx * (ecl - 2.0), s.y - earm),
+					Vector2(ebx + edx * ecl, s.y),
+					Vector2(ebx, s.y),
+				])
+				CcDraw.draw_grad_poly(fo, eclasp, Color("#F8FAFC"), Color("#64748B"))
+				fo.draw_line(eclasp[1], eclasp[2], Color("#FFFFFF"), 1.1, true)
+				fo.draw_polyline(CcDraw.close_polyline(eclasp), Color("#09070F"), 1.2, true)
+				var amy_pos: Vector2 = Vector2(ebx + edx * (3.8 if mini_cap else 4.9), s.y - (3.8 if mini_cap else 4.9))
+				CcDraw.draw_gem_3d(fo, amy_pos, 2.2 if mini_cap else 3.0, Color("#D946EF"))
+
+		elif tier_cap == 2 and s.x >= 56.0:
+			# RARE (cost == 3): Burnished Gold Bottom Rivets + Gold Nameplate Hairline
+			if has_name_cap:
+				fo.draw_line(Vector2(3.0, horizon_y + 1.0), Vector2(s.x - 3.0, horizon_y + 1.0), Color(0, 0, 0, 0.55), 1.6)
+				fo.draw_line(Vector2(3.0, horizon_y), Vector2(s.x - 3.0, horizon_y), Color("#D97706"), 1.6)
+				fo.draw_line(Vector2(s.x * 0.22, horizon_y - 0.5), Vector2(s.x * 0.78, horizon_y - 0.5), Color("#FEF08A"), 1.0)
+			var riv_off: float = 5.2 if mini_cap else 6.4
+			var riv_r: float = 2.2 if mini_cap else 2.8
+			CcDraw.draw_rivet(fo, Vector2(riv_off, s.y - riv_off), riv_r, true)
+			CcDraw.draw_rivet(fo, Vector2(s.x - riv_off, s.y - riv_off), riv_r, true)
+	)
+	root_box.add_child(fo)
+
+	_apply_shine_state()
+
 	_cooldown_mask = ColorRect.new()
 	_cooldown_mask.color = Color(0.04, 0.03, 0.08, 0.74)
 	_cooldown_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cooldown_mask.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_cooldown_mask.anchor_bottom = 0.0
 	_cooldown_mask.visible = false
+	_cooldown_mask.z_index = 3
 	root_box.add_child(_cooldown_mask)
 
 	_marker_layer = Control.new()
 	_marker_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marker_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker_layer.z_index = 3
 	root_box.add_child(_marker_layer)
 
 	_merge_hint_layer = Control.new()
 	_merge_hint_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_merge_hint_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_merge_hint_layer.z_index = 5
+	_merge_hint_layer.z_index = 6
 	root_box.add_child(_merge_hint_layer)
 
 	# Protruding Top-Left 6-Sided Mana Crystal Badge (exact UI-baseline anatomy!)
@@ -274,7 +397,7 @@ func setup(
 	_mana_crystal.font_px = 12 if is_mini else 19
 	_mana_crystal.size = Vector2(hex_sz, hex_sz)
 	_mana_crystal.position = Vector2(-4.0 if is_mini else -7.0, -4.0 if is_mini else -7.0)
-	_mana_crystal.z_index = 4
+	_mana_crystal.z_index = 5
 	root_box.add_child(_mana_crystal)
 
 	# Top-Right 3D Combat Archetype Badge or Arcane Spell Emblem Badge
@@ -285,7 +408,7 @@ func setup(
 		sp_badge.offset_right = -2.0
 		sp_badge.offset_top = 2.0
 		sp_badge.offset_bottom = 26.0
-		sp_badge.z_index = 4
+		sp_badge.z_index = 5
 		sp_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sp_col_cap: Color = trait_col
 		sp_badge.draw.connect(func() -> void:
@@ -323,7 +446,7 @@ func setup(
 		role_badge.offset_right = -2.0
 		role_badge.offset_top = 2.0
 		role_badge.offset_bottom = 26.0
-		role_badge.z_index = 4
+		role_badge.z_index = 5
 		root_box.add_child(role_badge)
 
 
@@ -499,7 +622,7 @@ func set_marker(kind: String) -> void:
 		sw_ctrl.draw.connect(func() -> void:
 			var s: Vector2 = sw_ctrl.size
 			sw_ctrl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(0.98, 0.75, 0.14, 0.22), false, 2.0)
-			var pl_r: Rect2 = Rect2(Vector2(6.0, s.y - 48.0), Vector2(maxf(52.0, s.x - 12.0), 22.0))
+			var pl_r: Rect2 = Rect2(Vector2(6.0, s.y - 56.0), Vector2(maxf(52.0, s.x - 12.0), 22.0))
 			CcDraw.draw_beveled_octagon(sw_ctrl, pl_r, 5.0, Color("#DC2626"), Color("#FCA5A5"), Color("#7F1D1D"), Color("#FACC15"), 2.0)
 			var f: Font = ThemeFactory.font_bold()
 			if f != null:
@@ -515,10 +638,11 @@ func set_marker(kind: String) -> void:
 		var max_c: int = maxi(1, int(arena_cfg.get("spellCopies", 1)) if is_spell else int(arena_cfg.get("heroCopies", 3)))
 		var bar_ctrl: Control = Control.new()
 		bar_ctrl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		var name_h: float = 0.0 if _name_bg == null else (17.0 if is_mini else 24.0)
-		var bar_h: float = 15.0 if is_mini else 20.0
-		bar_ctrl.offset_top = -(bar_h + name_h)
-		bar_ctrl.offset_bottom = -name_h
+		var name_h: float = 0.0 if _name_bg == null else (17.0 if is_mini else 26.0)
+		var bar_lift: float = 3.0 if is_mini else 5.0
+		var bar_h: float = 15.0 if is_mini else 18.0
+		bar_ctrl.offset_top = -name_h - bar_lift - bar_h
+		bar_ctrl.offset_bottom = -name_h - bar_lift
 		bar_ctrl.offset_left = 1.0
 		bar_ctrl.offset_right = -1.0
 		bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -638,7 +762,7 @@ func set_merge_hint(next_star: int) -> void:
 			hint_ctrl.draw_circle(cpt, 3.0, hi_col)
 		var badge_w: float = minf(s.x - 12.0, 56.0 if not mini_cap else 44.0)
 		var badge_h: float = 20.0 if not mini_cap else 16.0
-		var bot_off: float = (22.0 if not mini_cap else 15.0) if has_name_cap else 4.0
+		var bot_off: float = (28.0 if not mini_cap else 16.0) if has_name_cap else 4.0
 		var br: Rect2 = Rect2(Vector2((s.x - badge_w) * 0.5, s.y - badge_h - bot_off), Vector2(badge_w, badge_h))
 		CcDraw.draw_beveled_octagon(hint_ctrl, br, 5.0, fill_top, hi_col, fill_bot, rim_col, 1.6)
 		var f: Font = ThemeFactory.font_bold()
@@ -664,12 +788,11 @@ func _ensure_shine_overlay() -> bool:
 	_shine_rect = ColorRect.new()
 	_shine_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shine_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shine_rect.z_index = 1
 	_shine_mat = ShaderMaterial.new()
 	_shine_mat.shader = sh
 	_shine_rect.material = _shine_mat
 	_root_box.add_child(_shine_rect)
-	if _frame_overlay != null and is_instance_valid(_frame_overlay) and _frame_overlay.get_parent() == _root_box:
-		_root_box.move_child(_shine_rect, _frame_overlay.get_index() + 1)
 	return true
 
 

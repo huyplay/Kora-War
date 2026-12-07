@@ -15,6 +15,10 @@ var _exiting: bool = false
 func _exit_tree() -> void:
 	_exiting = true
 	_queue.clear()
+	_cache.clear()
+	for ch: Node in get_children():
+		if is_instance_valid(ch):
+			ch.free()
 
 
 func get_portrait(hero_id: String) -> Texture2D:

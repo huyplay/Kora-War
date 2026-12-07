@@ -3,7 +3,7 @@ import { metaOf, type BossPhaseDef, type RewardBundle } from '../data/meta';
 import type { RuleModuleStatus } from '../data/rule-modules';
 import { deckCardsEditor } from './deck-editor';
 import { ruleModulesManifest, selectField } from './gameplay-editor';
-import { esc, input } from './html';
+import { esc, input, resetButton } from './html';
 
 const DIFFICULTIES: Record<string, string> = {
   story: 'Cốt truyện (story)',
@@ -60,7 +60,7 @@ export function metaEditor(c: ContentConfig, modules: RuleModuleStatus[] = []): 
   const m = metaOf(c);
   const heroOptions = Object.fromEntries(c.heroes.map((h) => [h.id, `${h.name} (${h.id})`]));
 
-  return `<article class="panel gameplay-intro"><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2><p>Chỉnh toàn bộ hồ sơ khởi đầu, cấp Thành chính, bậc xếp hạng, phần thưởng trận đấu, rương báu, kho tinh hoa, bang hội, sự kiện tuần, bản tin, lò rèn, bộ bài mẫu, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-starter">Hồ sơ khởi đầu</a><a href="#meta-castle">Thành chính</a><a href="#meta-ranks">Xếp hạng</a><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-vault">Kho Tinh Hoa</a><a href="#meta-clan">Bang hội</a><a href="#meta-events">Sự kiện</a><a href="#meta-news">Bản tin</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
+  return `<article class="panel gameplay-intro"><div class="section-title"><div><span class="eyebrow">DATABASE · META & CAMPAIGN</span><h2>Meta & Chiến dịch</h2></div>${resetButton('meta')}</div><p>Chỉnh toàn bộ hồ sơ khởi đầu, cấp Thành chính, bậc xếp hạng, phần thưởng trận đấu, rương báu, kho tinh hoa, bang hội, sự kiện tuần, bản tin, lò rèn, bộ bài mẫu, nhiệm vụ, 10 ải chiến dịch, chế độ Ác mộng, Thử thách ngày và thông số Boss.</p><nav class="gameplay-nav"><a href="#meta-starter">Hồ sơ khởi đầu</a><a href="#meta-castle">Thành chính</a><a href="#meta-ranks">Xếp hạng</a><a href="#meta-rewards">Thưởng trận</a><a href="#meta-chests">Rương báu</a><a href="#meta-vault">Kho Tinh Hoa</a><a href="#meta-clan">Bang hội</a><a href="#meta-events">Sự kiện</a><a href="#meta-news">Bản tin</a><a href="#meta-forge">Lò rèn</a><a href="#meta-presets">Bộ bài mẫu</a><a href="#meta-quests">Nhiệm vụ</a><a href="#meta-campaign">Chiến dịch (10 ải)</a><a href="#meta-nightmare">Ác mộng & Ngày</a><a href="#meta-boss">Boss</a></nav></article>
   ${ruleModulesManifest(modules)}
   <article class="panel" id="meta-starter"><h3>Hồ sơ khởi đầu người chơi mới</h3>
     <p class="muted">Tài nguyên và điểm xếp hạng mặc định khi khởi tạo hồ sơ người chơi mới.</p>

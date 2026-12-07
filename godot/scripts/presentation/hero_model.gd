@@ -15,11 +15,14 @@ var _base_resolved_height: float = 1.65
 var unresolved_clips: Array[String] = []
 
 static var _enemy_core_shader: Shader = null
+static var _contact_shadow_tex: Texture2D = null
+static var _contact_shadow_mat: StandardMaterial3D = null
 
 var _facing_pivot: Node3D
 var _pivot: Node3D
 var _anim_player: AnimationPlayer
 var _ring_mesh: MeshInstance3D
+var _contact_shadow: MeshInstance3D = null
 var _crown_piv: Node3D = null
 var feet_rune_ring: MeshInstance3D = null
 var _feet_ring_external: bool = false
@@ -67,8 +70,9 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 	if not loaded_real_glb:
 		_build_procedural_fallback()
 
-	var star_mult: float = STAR_SCALES[star - 1]
-	resolved_height = bind_height * HERO_SCALE * star_mult
+	var star_scales: Array[float] = star_scales_cfg()
+	var star_mult: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)]
+	resolved_height = bind_height * HERO_SCALE * model_scale_mult() * star_mult
 	_base_resolved_height = resolved_height
 	is_boss_unit = false
 	_normalize_pivot_bounds(resolved_height)
@@ -80,12 +84,91 @@ func setup(p_hero_id: String, p_side: int, p_star: int = 1) -> void:
 		if not _anim_player.animation_finished.is_connected(_on_animation_finished):
 			_anim_player.animation_finished.connect(_on_animation_finished)
 
+	_build_contact_shadow(star_mult)
 	set_team_ring(side)
 	if star >= 2:
 		_build_feet_rune_ring()
 	if star >= 3:
 		_find_head_bone()
 		_build_star_crown()
+
+
+static func clear_cached_shaders() -> void:
+	_enemy_core_shader = null
+	_contact_shadow_tex = null
+	_contact_shadow_mat = null
+
+
+static func star_scales_cfg() -> Array[float]:
+	var out: Array[float] = [STAR_SCALES[0], STAR_SCALES[1], STAR_SCALES[2]]
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		var juice: Dictionary = pres.get("juice", {}) as Dictionary
+		var arr_var: Variant = juice.get("starScales", null)
+		if arr_var is Array:
+			var arr: Array = arr_var as Array
+			if arr.size() >= 3:
+				out[0] = float(arr[0])
+				out[1] = float(arr[1])
+				out[2] = float(arr[2])
+	return out
+
+
+static func model_scale_mult() -> float:
+	if GameData == null:
+		return 1.0
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	var form: Dictionary = pres.get("formation", {}) as Dictionary
+	var ms: float = float(form.get("modelScale", 0.88))
+	return clampf(ms / 0.88, 0.5, 2.0)
+
+
+static func _get_contact_shadow_mat() -> StandardMaterial3D:
+	var alpha_cfg: float = 0.42
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		var juice: Dictionary = pres.get("juice", {}) as Dictionary
+		alpha_cfg = clampf(float(juice.get("contactShadowAlpha", 0.42)), 0.0, 1.0)
+	if _contact_shadow_tex == null:
+		var sz: int = 64
+		var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+		var half_s: float = float(sz - 1) * 0.5
+		for py: int in range(sz):
+			for px: int in range(sz):
+				var dx: float = (float(px) - half_s) / half_s
+				var dy: float = (float(py) - half_s) / half_s
+				var dist: float = sqrt(dx * dx + dy * dy)
+				var a: float = pow(clampf(1.0 - dist, 0.0, 1.0), 1.65)
+				img.set_pixel(px, py, Color(0.02, 0.02, 0.05, a))
+		_contact_shadow_tex = ImageTexture.create_from_image(img)
+	if _contact_shadow_mat == null:
+		_contact_shadow_mat = StandardMaterial3D.new()
+		_contact_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_contact_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_contact_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_contact_shadow_mat.albedo_texture = _contact_shadow_tex
+	_contact_shadow_mat.albedo_color = Color(1.0, 1.0, 1.0, alpha_cfg)
+	return _contact_shadow_mat
+
+
+func _build_contact_shadow(star_mult: float) -> void:
+	var enabled: bool = true
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		var juice: Dictionary = pres.get("juice", {}) as Dictionary
+		enabled = bool(juice.get("contactShadowEnabled", true))
+	if not enabled:
+		return
+	_contact_shadow = MeshInstance3D.new()
+	_contact_shadow.name = "ContactShadow"
+	var qm: QuadMesh = QuadMesh.new()
+	var s_dim: float = 1.44 * star_mult
+	qm.size = Vector2(s_dim, s_dim)
+	_contact_shadow.mesh = qm
+	_contact_shadow.rotation_degrees.x = -90.0
+	_contact_shadow.position = Vector3(0.0, 0.02, 0.0)
+	_contact_shadow.material_override = _get_contact_shadow_mat()
+	add_child(_contact_shadow)
 
 
 func set_feet_ring_external(enabled: bool) -> void:
@@ -121,11 +204,14 @@ func set_boss_mode(enabled: bool) -> void:
 	resolved_height = _base_resolved_height * mult
 	if _facing_pivot != null and is_instance_valid(_facing_pivot):
 		_facing_pivot.scale = Vector3.ONE * mult
-	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)] * mult
+	var star_scales: Array[float] = star_scales_cfg()
+	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)] * mult
 	if _ring_mesh != null and is_instance_valid(_ring_mesh):
 		_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
 	if feet_rune_ring != null and is_instance_valid(feet_rune_ring):
 		feet_rune_ring.scale = Vector3(ring_s, 0.18, ring_s)
+	if _contact_shadow != null and is_instance_valid(_contact_shadow):
+		_contact_shadow.scale = Vector3.ONE * mult
 	if _crown_piv != null and is_instance_valid(_crown_piv):
 		_crown_base_y = _compute_target_crown_y()
 		_crown_piv.position.y = _crown_base_y
@@ -242,7 +328,8 @@ func set_team_ring(p_side: int) -> void:
 	mat.emission_energy_multiplier = 1.6 if star >= 2 else 1.1
 	mat.roughness = 0.3
 	_ring_mesh.material_override = mat
-	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)]
+	var star_scales: Array[float] = star_scales_cfg()
+	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)]
 	_ring_mesh.scale = Vector3(ring_s, 0.25, ring_s)
 
 
@@ -375,7 +462,8 @@ func _build_feet_rune_ring() -> void:
 	gtm.rings = 24
 	gtm.ring_segments = 8
 	feet_rune_ring.mesh = gtm
-	var ring_s: float = STAR_SCALES[clampi(star - 1, 0, 2)]
+	var star_scales: Array[float] = star_scales_cfg()
+	var ring_s: float = star_scales[clampi(star - 1, 0, star_scales.size() - 1)]
 	feet_rune_ring.scale = Vector3(ring_s, 0.18, ring_s)
 	feet_rune_ring.position = Vector3(0.0, 0.036, 0.0)
 	var gmat: StandardMaterial3D = StandardMaterial3D.new()
@@ -634,6 +722,7 @@ func _clear_children() -> void:
 	for ch: Node in get_children():
 		ch.queue_free()
 	_ring_mesh = null
+	_contact_shadow = null
 	_crown_piv = null
 	feet_rune_ring = null
 	_head_skel = null

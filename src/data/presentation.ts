@@ -1,3 +1,12 @@
+export type EnvironmentPresetId =
+  | 'volcanic_citadel'
+  | 'elyndra_sunlit'
+  | 'void_nebula'
+  | 'frost_aurora'
+  | 'custom';
+
+export type JuicePresetId = 'cinematic' | 'balanced' | 'esports_light';
+
 export interface PresentationConfig {
   formation: {
     enabled: boolean;
@@ -7,24 +16,356 @@ export interface PresentationConfig {
     smoothing: number;
     modelScale: number;
   };
+  environment: {
+    themePreset: EnvironmentPresetId;
+    sunColor: string;
+    sunEnergy: number;
+    sunPitchDeg: number;
+    sunYawDeg: number;
+    rimColor: string;
+    rimEnergy: number;
+    ambientColor: string;
+    ambientEnergy: number;
+    skyEnergy: number;
+    fogEnabled: boolean;
+    fogColor: string;
+    fogDensity: number;
+    glowEnabled: boolean;
+    glowIntensity: number;
+    glowBloom: number;
+    glowHdrThreshold: number;
+    abyssBaseColor: string;
+    abyssFlowColor: string;
+    abyssEmission: number;
+    bridgeStoneTint: string;
+    laneStripTint: string;
+    cliffTint: string;
+    railBronzeColor: string;
+    railRuneColor: string;
+    railRuneSpeed: number;
+    railRuneIntensity: number;
+    crystalAllyColor: string;
+    crystalEnemyColor: string;
+    torchFlameColor: string;
+    torchLightEnergy: number;
+    torchEmberCount: number;
+    sanctumBgColor: string;
+    sanctumPillarTint: string;
+    sanctumRimEnergy: number;
+  };
+  camera: {
+    baseDistance: number;
+    pitchDeg: number;
+    fovDeg: number;
+    zoomMin: number;
+    zoomMax: number;
+    panLimitX: number;
+    autoFocusWeight: number;
+    shakeScale: number;
+    punchFovKickDeg: number;
+    victoryZoom: number;
+    victoryPitchDeg: number;
+  };
+  juice: {
+    hitStopScale: number;
+    critThreshold: number;
+    critColor: string;
+    floatingTextScale: number;
+    contactShadowEnabled: boolean;
+    contactShadowAlpha: number;
+    starScales: [number, number, number];
+    towerSmokeHpRatio: number;
+    towerCrackHpRatio: number;
+    coreDangerHpRatio: number;
+    spellEdgeTintAlpha: number;
+  };
 }
+
+export const ENVIRONMENT_PRESETS: Record<
+  Exclude<EnvironmentPresetId, 'custom'>,
+  Partial<PresentationConfig['environment']>
+> = {
+  volcanic_citadel: {
+    themePreset: 'volcanic_citadel',
+    sunColor: '#FFF2D6',
+    sunEnergy: 1.38,
+    sunPitchDeg: 50,
+    sunYawDeg: -30,
+    rimColor: '#7DD3FC',
+    rimEnergy: 0.48,
+    ambientColor: '#8B7EC8',
+    ambientEnergy: 0.85,
+    skyEnergy: 0.95,
+    fogEnabled: true,
+    fogColor: '#1A1124',
+    fogDensity: 0.0075,
+    glowEnabled: true,
+    glowIntensity: 0.48,
+    glowBloom: 0.16,
+    glowHdrThreshold: 0.88,
+    abyssBaseColor: '#140D14',
+    abyssFlowColor: '#EA580C',
+    abyssEmission: 1.25,
+    bridgeStoneTint: '#C4AC9A',
+    laneStripTint: '#D4BEA8',
+    cliffTint: '#4A3835',
+    railBronzeColor: '#9A6B3B',
+    railRuneColor: '#38BDF8',
+    railRuneSpeed: 1.2,
+    railRuneIntensity: 1.65,
+    crystalAllyColor: '#38BDF8',
+    crystalEnemyColor: '#FB7185',
+    torchFlameColor: '#FB923C',
+    torchLightEnergy: 2.2,
+    torchEmberCount: 5,
+    sanctumBgColor: '#120E1D',
+    sanctumPillarTint: '#6E5D88',
+    sanctumRimEnergy: 0.68,
+  },
+  elyndra_sunlit: {
+    themePreset: 'elyndra_sunlit',
+    sunColor: '#FFF6DE',
+    sunEnergy: 1.55,
+    sunPitchDeg: 54,
+    sunYawDeg: -26,
+    rimColor: '#38BDF8',
+    rimEnergy: 0.55,
+    ambientColor: '#98B4D4',
+    ambientEnergy: 0.95,
+    skyEnergy: 1.15,
+    fogEnabled: true,
+    fogColor: '#1D2C3A',
+    fogDensity: 0.0055,
+    glowEnabled: true,
+    glowIntensity: 0.42,
+    glowBloom: 0.14,
+    glowHdrThreshold: 0.92,
+    abyssBaseColor: '#0C4A6E',
+    abyssFlowColor: '#0EA5E9',
+    abyssEmission: 1.05,
+    bridgeStoneTint: '#D9C3B0',
+    laneStripTint: '#E7D5C3',
+    cliffTint: '#7A6354',
+    railBronzeColor: '#B88648',
+    railRuneColor: '#0EA5E9',
+    railRuneSpeed: 1.0,
+    railRuneIntensity: 1.5,
+    crystalAllyColor: '#38BDF8',
+    crystalEnemyColor: '#FB7185',
+    torchFlameColor: '#F59E0B',
+    torchLightEnergy: 1.85,
+    torchEmberCount: 4,
+    sanctumBgColor: '#142330',
+    sanctumPillarTint: '#8FA7BD',
+    sanctumRimEnergy: 0.72,
+  },
+  void_nebula: {
+    themePreset: 'void_nebula',
+    sunColor: '#E9D5FF',
+    sunEnergy: 1.22,
+    sunPitchDeg: 48,
+    sunYawDeg: -35,
+    rimColor: '#C084FC',
+    rimEnergy: 0.72,
+    ambientColor: '#7E5CAD',
+    ambientEnergy: 0.82,
+    skyEnergy: 0.85,
+    fogEnabled: true,
+    fogColor: '#120A22',
+    fogDensity: 0.009,
+    glowEnabled: true,
+    glowIntensity: 0.62,
+    glowBloom: 0.22,
+    glowHdrThreshold: 0.82,
+    abyssBaseColor: '#0B0716',
+    abyssFlowColor: '#9333EA',
+    abyssEmission: 1.45,
+    bridgeStoneTint: '#8F82A8',
+    laneStripTint: '#A698BF',
+    cliffTint: '#362A4D',
+    railBronzeColor: '#7C638F',
+    railRuneColor: '#C084FC',
+    railRuneSpeed: 1.45,
+    railRuneIntensity: 1.85,
+    crystalAllyColor: '#60A5FA',
+    crystalEnemyColor: '#F43F5E',
+    torchFlameColor: '#A855F7',
+    torchLightEnergy: 2.35,
+    torchEmberCount: 6,
+    sanctumBgColor: '#0F091B',
+    sanctumPillarTint: '#6B5294',
+    sanctumRimEnergy: 0.82,
+  },
+  frost_aurora: {
+    themePreset: 'frost_aurora',
+    sunColor: '#E0F2FE',
+    sunEnergy: 1.32,
+    sunPitchDeg: 46,
+    sunYawDeg: -22,
+    rimColor: '#BAE6FD',
+    rimEnergy: 0.65,
+    ambientColor: '#7EA8CC',
+    ambientEnergy: 0.92,
+    skyEnergy: 1.05,
+    fogEnabled: true,
+    fogColor: '#102436',
+    fogDensity: 0.0068,
+    glowEnabled: true,
+    glowIntensity: 0.52,
+    glowBloom: 0.18,
+    glowHdrThreshold: 0.86,
+    abyssBaseColor: '#0B1B2B',
+    abyssFlowColor: '#38BDF8',
+    abyssEmission: 1.3,
+    bridgeStoneTint: '#B8CBD8',
+    laneStripTint: '#CDE0EC',
+    cliffTint: '#465F73',
+    railBronzeColor: '#6E8BA3',
+    railRuneColor: '#38BDF8',
+    railRuneSpeed: 1.1,
+    railRuneIntensity: 1.75,
+    crystalAllyColor: '#38BDF8',
+    crystalEnemyColor: '#FB7185',
+    torchFlameColor: '#38BDF8',
+    torchLightEnergy: 2.05,
+    torchEmberCount: 5,
+    sanctumBgColor: '#0E1E2E',
+    sanctumPillarTint: '#7C9BB3',
+    sanctumRimEnergy: 0.74,
+  },
+};
+
+export const JUICE_PRESETS: Record<
+  JuicePresetId,
+  { camera: Partial<PresentationConfig['camera']>; juice: Partial<PresentationConfig['juice']> }
+> = {
+  cinematic: {
+    camera: {
+      shakeScale: 1.35,
+      punchFovKickDeg: 2.8,
+      autoFocusWeight: 0.28,
+    },
+    juice: {
+      hitStopScale: 1.35,
+      floatingTextScale: 1.15,
+      contactShadowAlpha: 0.48,
+      spellEdgeTintAlpha: 0.35,
+    },
+  },
+  balanced: {
+    camera: {
+      shakeScale: 1.0,
+      punchFovKickDeg: 1.8,
+      autoFocusWeight: 0.22,
+    },
+    juice: {
+      hitStopScale: 1.0,
+      floatingTextScale: 1.0,
+      contactShadowAlpha: 0.42,
+      spellEdgeTintAlpha: 0.26,
+    },
+  },
+  esports_light: {
+    camera: {
+      shakeScale: 0.35,
+      punchFovKickDeg: 0.5,
+      autoFocusWeight: 0.1,
+    },
+    juice: {
+      hitStopScale: 0.4,
+      floatingTextScale: 0.9,
+      contactShadowAlpha: 0.3,
+      spellEdgeTintAlpha: 0.14,
+    },
+  },
+};
+
 export function defaultPresentation(): PresentationConfig {
   return {
     formation: { enabled: true, radius: 0.6, laneRows: 3, spacing: 0.12, smoothing: 14, modelScale: 0.88 },
+    environment: {
+      ...(ENVIRONMENT_PRESETS.volcanic_citadel as PresentationConfig['environment']),
+    },
+    camera: {
+      baseDistance: 24.0,
+      pitchDeg: 52.0,
+      fovDeg: 40.0,
+      zoomMin: 0.8,
+      zoomMax: 1.2,
+      panLimitX: 5.0,
+      autoFocusWeight: 0.22,
+      shakeScale: 1.0,
+      punchFovKickDeg: 1.8,
+      victoryZoom: 0.8,
+      victoryPitchDeg: 45.0,
+    },
+    juice: {
+      hitStopScale: 1.0,
+      critThreshold: 85,
+      critColor: '#FDE047',
+      floatingTextScale: 1.0,
+      contactShadowEnabled: true,
+      contactShadowAlpha: 0.42,
+      starScales: [1.0, 1.15, 1.32],
+      towerSmokeHpRatio: 0.68,
+      towerCrackHpRatio: 0.5,
+      coreDangerHpRatio: 0.35,
+      spellEdgeTintAlpha: 0.26,
+    },
   };
 }
-export function presentationOf(content: { presentation?: PresentationConfig }) {
-  return content.presentation ?? defaultPresentation();
+
+/** Non-destructively backfill missing v19 environment, camera, and juice keys onto v1 PresentationConfig objects. */
+export function upgradePresentation(raw: unknown): PresentationConfig {
+  const def = defaultPresentation();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = structuredClone(raw) as Partial<PresentationConfig>;
+  return {
+    formation:
+      r.formation && typeof r.formation === 'object' ? { ...def.formation, ...r.formation } : def.formation,
+    environment:
+      r.environment && typeof r.environment === 'object'
+        ? { ...def.environment, ...r.environment }
+        : def.environment,
+    camera: r.camera && typeof r.camera === 'object' ? { ...def.camera, ...r.camera } : def.camera,
+    juice:
+      r.juice && typeof r.juice === 'object'
+        ? {
+            ...def.juice,
+            ...r.juice,
+            starScales: r.juice.starScales ?? def.juice.starScales,
+          }
+        : def.juice,
+  };
 }
+
+export function presentationOf(content: { presentation?: PresentationConfig }) {
+  return content.presentation ? upgradePresentation(content.presentation) : defaultPresentation();
+}
+
 export function validatePresentation(p: PresentationConfig) {
-  const f = p?.formation,
-    n = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max;
+  const fail = (): never => {
+    throw new Error('Cấu hình đội hình hiển thị không hợp lệ.');
+  };
+  const keys = (v: unknown, allowed: string[]) =>
+    !!v &&
+    typeof v === 'object' &&
+    !Array.isArray(v) &&
+    Object.keys(v).every((k) => allowed.includes(k)) &&
+    allowed.every((k) => Object.hasOwn(v, k));
+  const n = (v: unknown, min: number, max: number, integer = false) =>
+    typeof v === 'number' &&
+    Number.isFinite(v) &&
+    v >= min &&
+    v <= max &&
+    (!integer || Number.isInteger(v));
+  const hex = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
+
+  if (!keys(p, ['formation', 'environment', 'camera', 'juice'])) fail();
+
+  const f = p.formation;
   if (
-    !f ||
-    Object.keys(p).some((k) => k !== 'formation') ||
-    Object.keys(f).some(
-      (k) => !['enabled', 'radius', 'laneRows', 'spacing', 'smoothing', 'modelScale'].includes(k),
-    ) ||
+    !keys(f, ['enabled', 'radius', 'laneRows', 'spacing', 'smoothing', 'modelScale']) ||
     typeof f.enabled !== 'boolean' ||
     !n(f.radius, 0.35, 1) ||
     ![2, 3].includes(f.laneRows) ||
@@ -32,5 +373,145 @@ export function validatePresentation(p: PresentationConfig) {
     !n(f.smoothing, 1, 30) ||
     !n(f.modelScale, 0.6, 1.1)
   )
-    throw new Error('Cấu hình đội hình hiển thị không hợp lệ.');
+    fail();
+
+  const e = p.environment;
+  if (
+    !keys(e, [
+      'themePreset',
+      'sunColor',
+      'sunEnergy',
+      'sunPitchDeg',
+      'sunYawDeg',
+      'rimColor',
+      'rimEnergy',
+      'ambientColor',
+      'ambientEnergy',
+      'skyEnergy',
+      'fogEnabled',
+      'fogColor',
+      'fogDensity',
+      'glowEnabled',
+      'glowIntensity',
+      'glowBloom',
+      'glowHdrThreshold',
+      'abyssBaseColor',
+      'abyssFlowColor',
+      'abyssEmission',
+      'bridgeStoneTint',
+      'laneStripTint',
+      'cliffTint',
+      'railBronzeColor',
+      'railRuneColor',
+      'railRuneSpeed',
+      'railRuneIntensity',
+      'crystalAllyColor',
+      'crystalEnemyColor',
+      'torchFlameColor',
+      'torchLightEnergy',
+      'torchEmberCount',
+      'sanctumBgColor',
+      'sanctumPillarTint',
+      'sanctumRimEnergy',
+    ]) ||
+    !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
+      e.themePreset,
+    ) ||
+    !hex(e.sunColor) ||
+    !n(e.sunEnergy, 0.2, 4) ||
+    !n(e.sunPitchDeg, 15, 85) ||
+    !n(e.sunYawDeg, -180, 180) ||
+    !hex(e.rimColor) ||
+    !n(e.rimEnergy, 0, 3) ||
+    !hex(e.ambientColor) ||
+    !n(e.ambientEnergy, 0, 3) ||
+    !n(e.skyEnergy, 0.1, 3) ||
+    typeof e.fogEnabled !== 'boolean' ||
+    !hex(e.fogColor) ||
+    !n(e.fogDensity, 0, 0.08) ||
+    typeof e.glowEnabled !== 'boolean' ||
+    !n(e.glowIntensity, 0, 2.5) ||
+    !n(e.glowBloom, 0, 1) ||
+    !n(e.glowHdrThreshold, 0.2, 3) ||
+    !hex(e.abyssBaseColor) ||
+    !hex(e.abyssFlowColor) ||
+    !n(e.abyssEmission, 0, 4) ||
+    !hex(e.bridgeStoneTint) ||
+    !hex(e.laneStripTint) ||
+    !hex(e.cliffTint) ||
+    !hex(e.railBronzeColor) ||
+    !hex(e.railRuneColor) ||
+    !n(e.railRuneSpeed, 0, 5) ||
+    !n(e.railRuneIntensity, 0, 4) ||
+    !hex(e.crystalAllyColor) ||
+    !hex(e.crystalEnemyColor) ||
+    !hex(e.torchFlameColor) ||
+    !n(e.torchLightEnergy, 0, 6) ||
+    !n(e.torchEmberCount, 0, 24, true) ||
+    !hex(e.sanctumBgColor) ||
+    !hex(e.sanctumPillarTint) ||
+    !n(e.sanctumRimEnergy, 0, 3)
+  )
+    fail();
+
+  const cam = p.camera;
+  if (
+    !keys(cam, [
+      'baseDistance',
+      'pitchDeg',
+      'fovDeg',
+      'zoomMin',
+      'zoomMax',
+      'panLimitX',
+      'autoFocusWeight',
+      'shakeScale',
+      'punchFovKickDeg',
+      'victoryZoom',
+      'victoryPitchDeg',
+    ]) ||
+    !n(cam.baseDistance, 14, 38) ||
+    !n(cam.pitchDeg, 30, 75) ||
+    !n(cam.fovDeg, 25, 70) ||
+    !n(cam.zoomMin, 0.5, 1.0) ||
+    !n(cam.zoomMax, 1.0, 1.85) ||
+    cam.zoomMin > cam.zoomMax ||
+    !n(cam.panLimitX, 0, 12) ||
+    !n(cam.autoFocusWeight, 0, 0.8) ||
+    !n(cam.shakeScale, 0, 2.5) ||
+    !n(cam.punchFovKickDeg, 0, 6) ||
+    !n(cam.victoryZoom, 0.5, 1.1) ||
+    !n(cam.victoryPitchDeg, 25, 70)
+  )
+    fail();
+
+  const j = p.juice;
+  if (
+    !keys(j, [
+      'hitStopScale',
+      'critThreshold',
+      'critColor',
+      'floatingTextScale',
+      'contactShadowEnabled',
+      'contactShadowAlpha',
+      'starScales',
+      'towerSmokeHpRatio',
+      'towerCrackHpRatio',
+      'coreDangerHpRatio',
+      'spellEdgeTintAlpha',
+    ]) ||
+    !n(j.hitStopScale, 0, 2.5) ||
+    !n(j.critThreshold, 10, 1000, true) ||
+    !hex(j.critColor) ||
+    !n(j.floatingTextScale, 0.5, 2.0) ||
+    typeof j.contactShadowEnabled !== 'boolean' ||
+    !n(j.contactShadowAlpha, 0, 0.9) ||
+    !Array.isArray(j.starScales) ||
+    j.starScales.length !== 3 ||
+    !j.starScales.every((s) => n(s, 0.5, 2.5)) ||
+    !n(j.towerSmokeHpRatio, 0.1, 0.95) ||
+    !n(j.towerCrackHpRatio, 0.05, 0.9) ||
+    !n(j.coreDangerHpRatio, 0.05, 0.8) ||
+    !n(j.spellEdgeTintAlpha, 0, 0.75)
+  )
+    fail();
 }

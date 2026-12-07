@@ -3,6 +3,8 @@ extends Node3D
 ## Liên Quân / TFT Rank & LP progression bar, animated stat/DPS count-up, 3D MVP Hero
 ## with twin golden spotlight beams, and Emerald Bevel CTA.
 
+const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
+
 const RANK_TIERS: Array[Dictionary] = [
 	{ "name": "Đồng", "min": 0, "max": 200, "color": "#B45309" },
 	{ "name": "Bạc", "min": 200, "max": 400, "color": "#94A3B8" },
@@ -30,20 +32,65 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _exit_tree() -> void:
+	HeroModel.clear_cached_shaders()
+
+
 func _process(delta: float) -> void:
 	if _mvp_model != null:
 		_mvp_model.rotation.y += deg_to_rad(22.0) * delta
 
 
+func _env_cfg() -> Dictionary:
+	if GameData != null:
+		return GameData.presentation().get("environment", {}) as Dictionary
+	return {}
+
+
+func _is_low_quality() -> bool:
+	if Session != null:
+		return str(Session.get_settings().get("quality", "high")) == "low"
+	return false
+
+
 func _setup_env() -> void:
+	var env_cfg: Dictionary = _env_cfg()
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color("#120D1D")
+		env.background_color = Color(str(env_cfg.get("sanctumBgColor", "#120E1D")))
+		if env.sky == null:
+			env.sky = Sky.new()
+		if ResourceLoader.exists(HDRI_PATH):
+			var hdr_tex: Texture2D = load(HDRI_PATH) as Texture2D
+			if hdr_tex != null:
+				var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
+				pano.panorama = hdr_tex
+				env.sky.sky_material = pano
+			else:
+				env.sky.sky_material = ProceduralSkyMaterial.new()
+		else:
+			env.sky.sky_material = ProceduralSkyMaterial.new()
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color("#9B8CE0")
-		env.ambient_light_energy = 0.9
+		env.ambient_light_color = Color(str(env_cfg.get("ambientColor", "#9B8CE0")))
+		env.ambient_light_energy = 0.85
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.glow_enabled = true
+		env.glow_intensity = 0.44
+		env.glow_bloom = 0.14
+		env.glow_hdr_threshold = 0.88
+
+	var rim: DirectionalLight3D = get_node_or_null("SanctumRimLight") as DirectionalLight3D
+	if rim == null:
+		rim = DirectionalLight3D.new()
+		rim.name = "SanctumRimLight"
+		rim.shadow_enabled = false
+		add_child(rim)
+	rim.light_color = Color("#60A5FA")
+	rim.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68))
+	rim.rotation_degrees = Vector3(-34.0, 155.0, 0.0)
+
 	if cam != null:
 		cam.look_at_from_position(Vector3(1.55, 2.55, 6.4), Vector3(0.1, 1.25, 0.0), Vector3.UP)
 
@@ -110,7 +157,10 @@ func _resolve_result() -> Dictionary:
 
 
 func _build_3d() -> void:
-	# Torchlit Castle Victory Hall Floor, Columns & Braziers behind MVP Pedestal
+	var env_cfg: Dictionary = _env_cfg()
+	var low_q: bool = _is_low_quality()
+
+	# Torchlit Castle Victory Hall Floor, Gothic PBR Columns, Banners & Shader Braziers behind MVP Pedestal
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
 	var fpm: PlaneMesh = PlaneMesh.new()
 	fpm.size = Vector2(26.0, 18.0)
@@ -121,56 +171,145 @@ func _build_3d() -> void:
 	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-normal.webp"):
 		fmat.normal_enabled = true
 		fmat.normal_texture = load("res://assets/textures/arena/arena-stone-normal.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-roughness.webp"):
+		fmat.roughness_texture = load("res://assets/textures/arena/arena-stone-roughness.webp") as Texture2D
+	fmat.roughness = 0.85
 	fmat.albedo_color = Color("#463C58")
 	fmat.uv1_scale = Vector3(6.0, 4.0, 1.0)
 	floor_mi.material_override = fmat
 	stage.add_child(floor_mi)
 
 	var col_mat: StandardMaterial3D = StandardMaterial3D.new()
-	col_mat.albedo_color = Color("#241C38")
+	if ResourceLoader.exists("res://assets/textures/arena/arena-wall-diffuse.webp"):
+		col_mat.albedo_texture = load("res://assets/textures/arena/arena-wall-diffuse.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-normal.webp"):
+		col_mat.normal_enabled = true
+		col_mat.normal_texture = load("res://assets/textures/arena/arena-stone-normal.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-roughness.webp"):
+		col_mat.roughness_texture = load("res://assets/textures/arena/arena-stone-roughness.webp") as Texture2D
+	col_mat.albedo_color = Color(str(env_cfg.get("sanctumPillarTint", "#6E5D88")))
 	col_mat.roughness = 0.88
+	col_mat.uv1_scale = Vector3(2.0, 2.5, 1.0)
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#B47B38")
+	bronze_mat.metallic = 0.72
+	bronze_mat.roughness = 0.34
+
+	var banner_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/arena/arena-banner-blue.webp"):
+		banner_mat.albedo_texture = load("res://assets/textures/arena/arena-banner-blue.webp") as Texture2D
+	banner_mat.roughness = 0.78
+	banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
 	for cx_pos: float in [-4.4, -1.55, 1.4, 4.2]:
+		var plinth: MeshInstance3D = MeshInstance3D.new()
+		var pl_mesh: CylinderMesh = CylinderMesh.new()
+		pl_mesh.radial_segments = 8
+		pl_mesh.top_radius = 0.96
+		pl_mesh.bottom_radius = 1.06
+		pl_mesh.height = 0.65
+		plinth.mesh = pl_mesh
+		plinth.position = Vector3(cx_pos, 0.325, -4.8)
+		plinth.material_override = col_mat
+		stage.add_child(plinth)
+
+		var low_collar: MeshInstance3D = MeshInstance3D.new()
+		var lc_mesh: TorusMesh = TorusMesh.new()
+		lc_mesh.inner_radius = 0.76
+		lc_mesh.outer_radius = 0.90
+		low_collar.mesh = lc_mesh
+		low_collar.scale = Vector3(1.0, 0.45, 1.0)
+		low_collar.position = Vector3(cx_pos, 0.70, -4.8)
+		low_collar.material_override = bronze_mat
+		stage.add_child(low_collar)
+
 		var col_mi: MeshInstance3D = MeshInstance3D.new()
 		var ccm: CylinderMesh = CylinderMesh.new()
-		ccm.top_radius = 0.72
-		ccm.bottom_radius = 0.85
-		ccm.height = 6.2
+		ccm.radial_segments = 12
+		ccm.top_radius = 0.70
+		ccm.bottom_radius = 0.82
+		ccm.height = 5.4
 		col_mi.mesh = ccm
-		col_mi.position = Vector3(cx_pos, 2.8, -4.8)
+		col_mi.position = Vector3(cx_pos, 3.35, -4.8)
 		col_mi.material_override = col_mat
 		stage.add_child(col_mi)
 
-	var fire_mat: StandardMaterial3D = StandardMaterial3D.new()
-	fire_mat.albedo_color = Color("#FACC15")
-	fire_mat.emission_enabled = true
-	fire_mat.emission = Color("#F97316")
-	fire_mat.emission_energy_multiplier = 3.0
+		var hi_collar: MeshInstance3D = MeshInstance3D.new()
+		var hc_mesh: TorusMesh = TorusMesh.new()
+		hc_mesh.inner_radius = 0.68
+		hc_mesh.outer_radius = 0.84
+		hi_collar.mesh = hc_mesh
+		hi_collar.scale = Vector3(1.0, 0.45, 1.0)
+		hi_collar.position = Vector3(cx_pos, 5.85, -4.8)
+		hi_collar.material_override = bronze_mat
+		stage.add_child(hi_collar)
+
+		var cap: MeshInstance3D = MeshInstance3D.new()
+		var cap_mesh: CylinderMesh = CylinderMesh.new()
+		cap_mesh.radial_segments = 8
+		cap_mesh.top_radius = 1.08
+		cap_mesh.bottom_radius = 0.74
+		cap_mesh.height = 0.56
+		cap.mesh = cap_mesh
+		cap.position = Vector3(cx_pos, 6.20, -4.8)
+		cap.material_override = col_mat
+		stage.add_child(cap)
+
+		if cx_pos < 2.0:
+			var bar: MeshInstance3D = MeshInstance3D.new()
+			var bar_mesh: CylinderMesh = CylinderMesh.new()
+			bar_mesh.top_radius = 0.045
+			bar_mesh.bottom_radius = 0.045
+			bar_mesh.height = 1.12
+			bar.mesh = bar_mesh
+			bar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+			bar.position = Vector3(cx_pos, 4.55, -3.96)
+			bar.material_override = bronze_mat
+			stage.add_child(bar)
+
+			var banner: MeshInstance3D = MeshInstance3D.new()
+			var b_quad: QuadMesh = QuadMesh.new()
+			b_quad.size = Vector2(0.94, 2.15)
+			banner.mesh = b_quad
+			banner.position = Vector3(cx_pos, 3.45, -3.94)
+			banner.material_override = banner_mat
+			stage.add_child(banner)
+
+	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
+	var torch_energy: float = float(env_cfg.get("torchLightEnergy", 2.2))
+	var ember_cnt: int = clampi(int(env_cfg.get("torchEmberCount", 5)), 0, 10)
 	for bx: float in [-3.4, 0.35]:
 		var braz: MeshInstance3D = MeshInstance3D.new()
 		var bcm: CylinderMesh = CylinderMesh.new()
-		bcm.top_radius = 0.42
-		bcm.bottom_radius = 0.28
+		bcm.radial_segments = 10
+		bcm.top_radius = 0.44
+		bcm.bottom_radius = 0.30
 		bcm.height = 1.35
 		braz.mesh = bcm
 		braz.position = Vector3(bx, 0.68, -1.6)
 		braz.material_override = col_mat
 		stage.add_child(braz)
 
-		var flm: MeshInstance3D = MeshInstance3D.new()
-		var flcm: CylinderMesh = CylinderMesh.new()
-		flcm.top_radius = 0.05
-		flcm.bottom_radius = 0.32
-		flcm.height = 0.72
-		flm.mesh = flcm
-		flm.position = Vector3(bx, 1.65, -1.6)
-		flm.material_override = fire_mat
-		stage.add_child(flm)
+		var braz_rim: MeshInstance3D = MeshInstance3D.new()
+		var brm: TorusMesh = TorusMesh.new()
+		brm.inner_radius = 0.34
+		brm.outer_radius = 0.46
+		braz_rim.mesh = brm
+		braz_rim.scale = Vector3(1.0, 0.42, 1.0)
+		braz_rim.position = Vector3(bx, 1.34, -1.6)
+		braz_rim.material_override = bronze_mat
+		stage.add_child(braz_rim)
+
+		var flame_node: Node3D = ArenaBuilder.make_torch_flame_node(torch_col, 1.15, not low_q, ember_cnt)
+		flame_node.position = Vector3(bx, 1.30, -1.6)
+		stage.add_child(flame_node)
 
 		var tl: OmniLight3D = OmniLight3D.new()
-		tl.position = Vector3(bx, 2.2, -1.1)
-		tl.light_color = Color("#FB923C")
-		tl.light_energy = 1.9
-		tl.omni_range = 6.5
+		tl.position = Vector3(bx, 2.15, -1.1)
+		tl.light_color = torch_col
+		tl.light_energy = torch_energy
+		tl.omni_range = 7.0
 		stage.add_child(tl)
 
 	var ped: MeshInstance3D = MeshInstance3D.new()

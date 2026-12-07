@@ -10,6 +10,9 @@ const STONE_ROUGH := "res://assets/textures/arena/arena-stone-roughness.webp"
 const WALL_DIFF := "res://assets/textures/arena/arena-wall-diffuse.webp"
 const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
 const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
+const SH_ABYSS_LAVA := "res://assets/shaders/env/abyss_lava.gdshader"
+const SH_LANE_CONDUIT := "res://assets/shaders/env/lane_conduit.gdshader"
+const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
 
 var tower_views: Dictionary = {}
 var core_views: Dictionary = {}
@@ -62,27 +65,116 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_build_structures(board, vfx)
 
 
+static func _env_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	return pres.get("environment", {}) as Dictionary
+
+
+static func make_torch_flame_node(
+	flame_color: Color = Color("#FB923C"),
+	scale_factor: float = 1.0,
+	with_embers: bool = true,
+	ember_count: int = 4,
+) -> Node3D:
+	var root: Node3D = Node3D.new()
+	root.name = "TorchFlame"
+
+	var sh: Shader = load(SH_TORCH_FLAME) as Shader if ResourceLoader.exists(SH_TORCH_FLAME) else null
+	var mat: Material = null
+	if sh != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("flame_color", Color(flame_color.r, flame_color.g, flame_color.b, 1.0))
+		sm.set_shader_parameter("time_offset", randf_range(0.0, 6.283))
+		sm.set_shader_parameter("intensity", 1.95)
+		mat = sm
+	else:
+		var fallback: StandardMaterial3D = StandardMaterial3D.new()
+		fallback.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fallback.albedo_color = flame_color
+		fallback.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fallback.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat = fallback
+
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2(0.95 * scale_factor, 1.38 * scale_factor)
+	for qi: int in range(2):
+		var quad: MeshInstance3D = MeshInstance3D.new()
+		quad.mesh = qm
+		quad.position = Vector3(0.0, 0.56 * scale_factor, 0.0)
+		quad.rotation_degrees.y = 45.0 + float(qi) * 90.0
+		quad.material_override = mat
+		root.add_child(quad)
+
+	if with_embers and ember_count > 0:
+		var cp: CPUParticles3D = CPUParticles3D.new()
+		cp.amount = maxi(1, ember_count)
+		cp.lifetime = 0.78
+		cp.one_shot = false
+		cp.explosiveness = 0.15
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		cp.emission_sphere_radius = 0.24 * scale_factor
+		cp.direction = Vector3(0.0, 1.0, 0.0)
+		cp.spread = 22.0
+		cp.initial_velocity_min = 0.9 * scale_factor
+		cp.initial_velocity_max = 1.7 * scale_factor
+		cp.gravity = Vector3(0.0, 1.1 * scale_factor, 0.0)
+		var em_mesh: SphereMesh = SphereMesh.new()
+		em_mesh.radius = 0.045 * scale_factor
+		em_mesh.height = 0.09 * scale_factor
+		var em_mat: StandardMaterial3D = StandardMaterial3D.new()
+		em_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		em_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		em_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		em_mat.albedo_color = Color("#FEF08A")
+		em_mesh.material = em_mat
+		cp.mesh = em_mesh
+		cp.position = Vector3(0.0, 0.35 * scale_factor, 0.0)
+		cp.emitting = true
+		root.add_child(cp)
+	return root
+
+
 func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
-	# Dark volcanic canyon abyss around the 3-lane castle bridge (matching UI-baseline Battle!)
+	var env: Dictionary = _env_cfg()
+	var abyss_base: Color = Color(str(env.get("abyssBaseColor", "#140D14")))
+	var abyss_flow: Color = Color(str(env.get("abyssFlowColor", "#EA580C")))
+	var abyss_emis: float = float(env.get("abyssEmission", 1.25))
+	var cliff_tint: Color = Color(str(env.get("cliffTint", "#4A3835")))
+	var bridge_tint: Color = Color(str(env.get("bridgeStoneTint", "#C4AC9A")))
+	var crys_ally: Color = Color(str(env.get("crystalAllyColor", "#38BDF8")))
+	var crys_enemy: Color = Color(str(env.get("crystalEnemyColor", "#FB7185")))
+
+	# Volcanic canyon abyss around the 3-lane castle bridge with animated FBM magma/aether shader
 	var abyss: MeshInstance3D = MeshInstance3D.new()
 	abyss.name = "VolcanicAbyss"
 	var apm: PlaneMesh = PlaneMesh.new()
 	apm.size = Vector2(56.0, 38.0)
 	abyss.mesh = apm
 	abyss.position = Vector3(0.0, -0.55, 0.0)
-	var amat: StandardMaterial3D = StandardMaterial3D.new()
-	amat.albedo_color = Color("#1B1218")
-	amat.emission_enabled = true
-	amat.emission = Color("#431407")
-	amat.emission_energy_multiplier = 0.55
-	amat.roughness = 0.95
-	abyss.material_override = amat
+	var abyss_sh: Shader = load(SH_ABYSS_LAVA) as Shader if ResourceLoader.exists(SH_ABYSS_LAVA) else null
+	if abyss_sh != null:
+		var amat_sh: ShaderMaterial = ShaderMaterial.new()
+		amat_sh.shader = abyss_sh
+		amat_sh.set_shader_parameter("base_color", abyss_base)
+		amat_sh.set_shader_parameter("flow_color", abyss_flow)
+		amat_sh.set_shader_parameter("emission_strength", abyss_emis)
+		abyss.material_override = amat_sh
+	else:
+		var amat: StandardMaterial3D = StandardMaterial3D.new()
+		amat.albedo_color = abyss_base
+		amat.emission_enabled = true
+		amat.emission = abyss_flow
+		amat.emission_energy_multiplier = 0.55 * abyss_emis
+		amat.roughness = 0.95
+		abyss.material_override = amat
 	add_child(abyss)
 
-	# Distant dark rocky cliffs behind top edge & foreground volcanic rocks along bottom edge (behind hand!)
-	var rock_mat: StandardMaterial3D = StandardMaterial3D.new()
-	rock_mat.albedo_color = Color("#342220")
-	rock_mat.roughness = 0.90
+	# PBR rocky cliffs behind top edge & foreground volcanic rocks along bottom edge
+	var rock_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint, Vector3(2.4, 2.0, 1.0))
 	for rx: float in [-14.0, -7.5, 0.0, 7.5, 14.0]:
 		var crag: MeshInstance3D = MeshInstance3D.new()
 		var cmesh: PrismMesh = PrismMesh.new()
@@ -103,19 +195,72 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		fg_rock.material_override = rock_mat
 		add_child(fg_rock)
 
+	# 4 carved stone support arches/pillars descending from front bridge edge into the chasm
+	var pier_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.12), Vector3(1.5, 2.2, 1.0))
+	var pier_bm: BoxMesh = BoxMesh.new()
+	pier_bm.size = Vector3(1.55, 3.2, 1.45)
+	var cap_bm: BoxMesh = BoxMesh.new()
+	cap_bm.size = Vector3(2.45, 0.55, 1.65)
+	for px: float in [-9.5, -3.2, 3.2, 9.5]:
+		var pier: MeshInstance3D = MeshInstance3D.new()
+		pier.mesh = pier_bm
+		pier.position = Vector3(px, -1.75, 6.95)
+		pier.material_override = pier_mat
+		add_child(pier)
+		var cap: MeshInstance3D = MeshInstance3D.new()
+		cap.mesh = cap_bm
+		cap.position = Vector3(px, -0.32, 6.95)
+		cap.material_override = pier_mat
+		add_child(cap)
+
+	# 8 faceted glowing Aether crystal clusters along the chasm edges catching bloom
+	var ally_cmat: StandardMaterial3D = _crystal_mat(crys_ally)
+	var enemy_cmat: StandardMaterial3D = _crystal_mat(crys_enemy)
+	var crystal_spots: Array[Dictionary] = [
+		{ "x": -12.4, "z": -8.25, "side": 0 },
+		{ "x": -5.8, "z": -8.40, "side": 0 },
+		{ "x": 5.8, "z": -8.40, "side": 1 },
+		{ "x": 12.4, "z": -8.25, "side": 1 },
+		{ "x": -12.2, "z": 8.15, "side": 0 },
+		{ "x": -5.6, "z": 8.05, "side": 0 },
+		{ "x": 5.6, "z": 8.05, "side": 1 },
+		{ "x": 12.2, "z": 8.15, "side": 1 },
+	]
+	for spot: Dictionary in crystal_spots:
+		var sx: float = float(spot["x"])
+		var sz: float = float(spot["z"])
+		var cmat: StandardMaterial3D = ally_cmat if int(spot["side"]) == 0 else enemy_cmat
+		for ci: int in range(3):
+			var shard: MeshInstance3D = MeshInstance3D.new()
+			var pm_c: PrismMesh = PrismMesh.new()
+			var sc_h: float = 1.45 if ci == 0 else (1.05 if ci == 1 else 0.78)
+			pm_c.size = Vector3(0.48, sc_h, 0.42)
+			shard.mesh = pm_c
+			shard.position = Vector3(sx + float(ci - 1) * 0.34, 0.25 + sc_h * 0.25, sz + (0.18 if ci == 1 else -0.10))
+			shard.rotation_degrees = Vector3((12.0 if sz < 0.0 else -12.0) + float(ci) * 6.0, float(ci) * 35.0, float(ci - 1) * 18.0)
+			shard.material_override = cmat
+			add_child(shard)
+
 	# Main Stone Bridge Deck
 	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
 	floor_mesh.name = "StoneBridgeDeck"
 	var pm: PlaneMesh = PlaneMesh.new()
 	pm.size = Vector2(33.0, 14.4)
 	floor_mesh.mesh = pm
-	floor_mesh.material_override = _stone_mat(Color("#B89F8D"), Vector3(9.5, 4.2, 1.0))
+	floor_mesh.material_override = _stone_mat(bridge_tint, Vector3(9.5, 4.2, 1.0))
 	add_child(floor_mesh)
 
 
 func _build_lanes_and_ember_rails(board: Dictionary) -> void:
+	var env: Dictionary = _env_cfg()
+	var lane_tint: Color = Color(str(env.get("laneStripTint", "#D4BEA8")))
+	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var rune_col: Color = Color(str(env.get("railRuneColor", "#38BDF8")))
+	var rune_spd: float = float(env.get("railRuneSpeed", 1.2))
+	var rune_int: float = float(env.get("railRuneIntensity", 1.65))
+
 	var half_w: float = float(board.get("halfWidth", 1.55))
-	var lane_mat: StandardMaterial3D = _stone_mat(Color("#C9B09A"), Vector3(8.5, 1.05, 1.0))
+	var lane_mat: StandardMaterial3D = _stone_mat(lane_tint, Vector3(8.5, 1.05, 1.0))
 	lane_mat.roughness = 0.76
 	for i: int in range(LaneSpace.LANES.size()):
 		var lane_z: float = LaneSpace.LANES[i]
@@ -128,17 +273,35 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 		strip.material_override = lane_mat
 		add_child(strip)
 
-	# 4 Raised Bronze-and-Glowing-Ember Divider Rails (exact Castle Crush lane rails!)
+	# 4 Raised Bronze-and-Glowing-Rune Divider Rails + periodic bronze rivet studs
 	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bronze_mat.albedo_color = Color("#473325")
-	bronze_mat.metallic = 0.45
-	bronze_mat.roughness = 0.48
+	bronze_mat.albedo_color = bronze_col
+	bronze_mat.metallic = 0.55
+	bronze_mat.roughness = 0.44
 
-	var ember_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ember_mat.albedo_color = Color("#F97316")
-	ember_mat.emission_enabled = true
-	ember_mat.emission = Color("#FB923C")
-	ember_mat.emission_energy_multiplier = 2.1
+	var conduit_mat: Material = null
+	var conduit_sh: Shader = load(SH_LANE_CONDUIT) as Shader if ResourceLoader.exists(SH_LANE_CONDUIT) else null
+	if conduit_sh != null:
+		var csm: ShaderMaterial = ShaderMaterial.new()
+		csm.shader = conduit_sh
+		csm.set_shader_parameter("bronze_color", bronze_col)
+		csm.set_shader_parameter("rune_color", rune_col)
+		csm.set_shader_parameter("rune_speed", rune_spd)
+		csm.set_shader_parameter("rune_intensity", rune_int)
+		conduit_mat = csm
+	else:
+		var ember_mat: StandardMaterial3D = StandardMaterial3D.new()
+		ember_mat.albedo_color = rune_col
+		ember_mat.emission_enabled = true
+		ember_mat.emission = rune_col
+		ember_mat.emission_energy_multiplier = 2.0
+		conduit_mat = ember_mat
+
+	var stud_mesh: CylinderMesh = CylinderMesh.new()
+	stud_mesh.top_radius = 0.14
+	stud_mesh.bottom_radius = 0.17
+	stud_mesh.height = 0.10
+	stud_mesh.radial_segments = 6
 
 	var rail_zs: Array[float] = [-6.85, -2.4, 2.4, 6.85]
 	for rz: float in rail_zs:
@@ -155,8 +318,15 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 		sbm.size = Vector3(29.2, 0.08, 0.14)
 		seam.mesh = sbm
 		seam.position = Vector3(0.0, 0.29, rz)
-		seam.material_override = ember_mat
+		seam.material_override = conduit_mat
 		add_child(seam)
+
+		for sx: float in [-12.0, -7.2, -2.4, 2.4, 7.2, 12.0]:
+			var stud: MeshInstance3D = MeshInstance3D.new()
+			stud.mesh = stud_mesh
+			stud.position = Vector3(sx, 0.31, rz)
+			stud.material_override = bronze_mat
+			add_child(stud)
 
 	# Subtle glowing Aether center line across the 3 lanes (x = 0)
 	var center_line: MeshInstance3D = MeshInstance3D.new()
@@ -212,17 +382,17 @@ func _build_deploy_stone_arrows() -> void:
 
 
 func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
+	var env: Dictionary = _env_cfg()
+	var torch_col: Color = Color(str(env.get("torchFlameColor", "#FB923C")))
+	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
+	var ember_cnt: int = int(env.get("torchEmberCount", 5))
+	var low_q: bool = Session != null and str(Session.get_settings().get("quality", "high")) == "low"
+
 	var wall_mat: StandardMaterial3D = StandardMaterial3D.new()
 	if ResourceLoader.exists(WALL_DIFF):
 		wall_mat.albedo_texture = load(WALL_DIFF) as Texture2D
 	wall_mat.albedo_color = Color("#574842")
 	wall_mat.roughness = 0.85
-
-	var fire_mat: StandardMaterial3D = StandardMaterial3D.new()
-	fire_mat.albedo_color = Color("#FB923C")
-	fire_mat.emission_enabled = true
-	fire_mat.emission = Color("#F97316")
-	fire_mat.emission_energy_multiplier = 3.0
 
 	for side_dir: float in [-1.0, 1.0]:
 		var wall: MeshInstance3D = MeshInstance3D.new()
@@ -233,7 +403,7 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 		wall.material_override = wall_mat
 		add_child(wall)
 
-		# Crenellated Castle Gate Pillars & Blazing Braziers along lane entrances
+		# Crenellated Castle Gate Pillars & Animated Blazing Braziers along lane entrances
 		for bz: float in [-6.85, -2.4, 2.4, 6.85]:
 			var bowl: MeshInstance3D = MeshInstance3D.new()
 			var cm: CylinderMesh = CylinderMesh.new()
@@ -245,21 +415,15 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 			bowl.material_override = wall_mat
 			add_child(bowl)
 
-			var coals: MeshInstance3D = MeshInstance3D.new()
-			var coal_m: CylinderMesh = CylinderMesh.new()
-			coal_m.top_radius = 0.08
-			coal_m.bottom_radius = 0.54
-			coal_m.height = 0.85
-			coals.mesh = coal_m
-			coals.position = Vector3(side_dir * 14.55, 2.55, bz)
-			coals.material_override = fire_mat
-			add_child(coals)
+			var flame_node: Node3D = make_torch_flame_node(torch_col, 1.0, not low_q, ember_cnt)
+			flame_node.position = Vector3(side_dir * 14.55, 2.18, bz)
+			add_child(flame_node)
 
 		for lbz: float in [-6.8, 6.8]:
 			var torch_light: OmniLight3D = OmniLight3D.new()
 			torch_light.position = Vector3(side_dir * 13.6, 3.4, lbz)
-			torch_light.light_color = Color("#FB923C")
-			torch_light.light_energy = 2.15
+			torch_light.light_color = torch_col
+			torch_light.light_energy = torch_energy
 			torch_light.omni_range = 9.5
 			add_child(torch_light)
 
@@ -751,4 +915,32 @@ static func _stone_mat(tint: Color, uv_scale: Vector3) -> StandardMaterial3D:
 		mat.normal_enabled = true
 		mat.normal_texture = load(STONE_NORM) as Texture2D
 	mat.uv1_scale = uv_scale
+	return mat
+
+
+static func _wall_pbr_mat(tint: Color, uv_scale: Vector3) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.roughness = 0.88
+	if ResourceLoader.exists(WALL_DIFF):
+		mat.albedo_texture = load(WALL_DIFF) as Texture2D
+	elif ResourceLoader.exists(STONE_DIFF):
+		mat.albedo_texture = load(STONE_DIFF) as Texture2D
+	if ResourceLoader.exists(STONE_ROUGH):
+		mat.roughness_texture = load(STONE_ROUGH) as Texture2D
+	if ResourceLoader.exists(STONE_NORM):
+		mat.normal_enabled = true
+		mat.normal_texture = load(STONE_NORM) as Texture2D
+	mat.uv1_scale = uv_scale
+	return mat
+
+
+static func _crystal_mat(col: Color) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = col.lightened(0.28)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.3
+	mat.metallic = 0.22
+	mat.roughness = 0.18
 	return mat

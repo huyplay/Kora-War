@@ -32,6 +32,7 @@ var _last_skill_at: float = -10.0
 var _last_hp: float = -1.0
 var _dying: bool = false
 var _anim_clock: float = 0.0
+var _pack_scale: float = 1.0
 static var _last_arch_sfx_ms: int = 0
 
 
@@ -196,7 +197,7 @@ static func z_jitter(id_val: int) -> float:
 	return float(((id_val * 37) % 7) - 3) * 0.18
 
 
-func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float = -1.0) -> void:
+func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float = -1.0, packed: Dictionary = {}) -> void:
 	if _dying:
 		return
 	var prev_x: float = float(unit.get("previousX", unit.get("x", 0.0)))
@@ -211,8 +212,17 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float =
 		vfx.spawn_ring(old_p, Color("#A855F7"), 1.25, 0.35)
 		vfx.spawn_beam(old_p, new_p, Color("#E879F9"), 0.85, 0.22)
 
-	position.x = lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0))
-	position.z = lane_z
+	if not packed.is_empty():
+		position.x = float(packed.get("x", lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0))))
+		position.z = float(packed.get("z", lane_z))
+		var new_ps: float = float(packed.get("scale", 1.0))
+		if absf(new_ps - _pack_scale) > 0.005:
+			_pack_scale = new_ps
+			if not _drop_animating:
+				scale = Vector3.ONE * _pack_scale
+	else:
+		position.x = lerpf(prev_x, cur_x, clampf(alpha, 0.0, 1.0))
+		position.z = lane_z
 	if not _drop_animating:
 		position.y = 0.0
 
@@ -254,8 +264,8 @@ func sync(unit: Dictionary, alpha: float, lanes: Array[float], sim_time: float =
 			# Metallic Bastion Block Ring when a Guardian tank absorbs a blow!
 			vfx.spawn_ring(position, Color("#7DD3FC"), 0.95, 0.22)
 		if not _drop_animating:
-			scale = Vector3(1.09, 0.91, 1.09)
-			create_tween().tween_property(self, "scale", Vector3.ONE, 0.11)
+			scale = Vector3(1.09, 0.91, 1.09) * _pack_scale
+			create_tween().tween_property(self, "scale", Vector3.ONE * _pack_scale, 0.11)
 	_last_hp = cur_hp
 
 	var atk_at: float = float(unit.get("attackAt", -10.0))

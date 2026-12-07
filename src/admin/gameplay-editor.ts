@@ -1,7 +1,7 @@
 import type { ContentConfig } from '../data/content';
 import { gameplayOf } from '../data/gameplay';
 import { ORIGINS, ROLES } from '../data/traits';
-import { esc, input } from './html';
+import { esc, input, resetButton } from './html';
 import { deckCardsEditor } from './deck-editor';
 import type { RuleModuleStatus } from '../data/rule-modules';
 
@@ -141,7 +141,7 @@ export function gameplayEditor(c: ContentConfig, modules: RuleModuleStatus[] = [
       .join(
         '',
       )}<button type="button" data-config-add="${prefix}" data-effect-type="${spell ? 'spell' : 'buff'}">+ Hiệu ứng</button>`;
-  return `<article class="panel gameplay-intro"><span class="eyebrow">DATABASE · CONTENT REVISION</span><h2>Cấu hình gameplay</h2><p>Luật hiện hành lấy từ bản phát hành trong database. Lưu nháp để chuẩn bị; phát hành áp dụng cho trận mới. Trận đang chạy và replay giữ cấu hình đã chụp đầu trận.</p><p class="muted">Ba lane, tick 20 Hz và giới hạn GPU 100 quân là ranh giới engine. Mana đầu trận dùng trường ở đây; startingMana trong rules cũ chỉ phục vụ replay legacy.</p><nav class="gameplay-nav"><a href="#config-deck">Deck</a><a href="#config-spells">Phép</a><a href="#config-synergies">Hệ/tộc</a><a href="#config-arena">Arena v2</a><a href="#config-ai">AI</a><a href="#config-match">PvP</a></nav></article>
+  return `<article class="panel gameplay-intro"><div class="section-title"><div><span class="eyebrow">DATABASE · CONTENT REVISION</span><h2>Cấu hình gameplay</h2></div>${resetButton('gameplay')}</div><p>Luật hiện hành lấy từ bản phát hành trong database. Lưu nháp để chuẩn bị; phát hành áp dụng cho trận mới. Trận đang chạy và replay giữ cấu hình đã chụp đầu trận.</p><p class="muted">Ba lane, tick 20 Hz và giới hạn GPU 100 quân là ranh giới engine. Mana đầu trận dùng trường ở đây; startingMana trong rules cũ chỉ phục vụ replay legacy.</p><nav class="gameplay-nav"><a href="#config-deck">Deck</a><a href="#config-spells">Phép</a><a href="#config-synergies">Hệ/tộc</a><a href="#config-arena">Arena v2</a><a href="#config-ai">AI</a><a href="#config-match">PvP</a></nav></article>
   ${manifest}<article class="panel" id="config-deck"><h3>Deck, tay bài & đổi bài</h3>${numeric('gameplay.deck', g.deck)}${check('gameplay.deck.shuffle', 'Xáo trước trận theo seed', g.deck.shuffle)}${check('gameplay.deck.recycle', 'Xáo các thẻ đã dùng khi hết chồng rút', g.deck.recycle)}<div class="columns">${(['defaultCards', 'aiCards'] as const).map((k) => deckCardsEditor(`gameplay.deck.${k}`, k === 'defaultCards' ? 'Deck mặc định người chơi' : 'Deck AI', g.deck[k], c, false)).join('')}</div></article>
   <article class="panel"><h3>Mana, trụ, lõi & quá tải</h3>${input('gameplay.startingMana', labels.startingMana, g.startingMana)}${numeric('rules', Object.fromEntries(Object.entries(c.rules).filter(([k]) => !['tickRate', 'startingMana'].includes(k))))}</article>
   <article class="panel" id="config-spells"><h3>Phép thuật · mục tiêu và chuỗi hiệu ứng</h3><p class="muted">Vùng có thời lượng &gt; 0: damage/heal/shield/push tính theo giây. Slow/weaken là hệ số 0–1; haste là hệ số tốc độ. Khiên không đặt cap sẽ không có giới hạn.</p>${Object.entries(

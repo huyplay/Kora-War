@@ -1,5 +1,13 @@
-import { upgradeContent, validateContent, type ContentConfig } from '../data/content';
+import { defaultContent, upgradeContent, validateContent, type ContentConfig } from '../data/content';
 import { defaultAudio } from '../data/media';
+import {
+  ENVIRONMENT_PRESETS,
+  JUICE_PRESETS,
+  presentationOf,
+  type EnvironmentPresetId,
+  type JuicePresetId,
+} from '../data/presentation';
+import { defaultMeta } from '../data/meta';
 import { esc } from './html';
 
 export interface DiffEntry {
@@ -117,6 +125,89 @@ export function extractImportedContent(raw: unknown, fallback: ContentConfig): C
   const upgraded = upgradeContent(candidate as unknown as ContentConfig);
   validateContent(upgraded);
   return upgraded;
+}
+
+/** Applies a 3D environment theme preset onto `draft.presentation.environment`. */
+export function applyEnvironmentPreset(
+  draft: ContentConfig,
+  presetId: Exclude<EnvironmentPresetId, 'custom'>,
+) {
+  const pres = (draft.presentation = presentationOf(draft));
+  Object.assign(pres.environment, structuredClone(ENVIRONMENT_PRESETS[presetId]));
+  pres.environment.themePreset = presetId;
+}
+
+/** Applies a camera & combat juice preset onto `draft.presentation`. */
+export function applyJuicePreset(draft: ContentConfig, presetId: JuicePresetId) {
+  const pres = (draft.presentation = presentationOf(draft));
+  const preset = JUICE_PRESETS[presetId];
+  Object.assign(pres.camera, structuredClone(preset.camera));
+  Object.assign(pres.juice, structuredClone(preset.juice));
+}
+
+/** Copies the first 3 shop items into `meta.forge.dailyDeals`. */
+export function syncItemsToDailyDeals(draft: ContentConfig): number {
+  const meta = (draft.meta ??= defaultMeta());
+  const nextDeals = draft.items.slice(0, 3).map((item) => ({
+    heroId: item.heroId,
+    goldCost: item.price,
+    xpGain: item.copies * 30,
+  }));
+  if (!nextDeals.length) return 0;
+  meta.forge.dailyDeals = nextDeals;
+  return nextDeals.length;
+}
+
+/** Resets a studio section (or single hero + ability) back to `defaultContent()`. */
+export function applySectionReset(draft: ContentConfig, target: string): boolean {
+  const def = defaultContent();
+  if (target.startsWith('heroes:')) {
+    const heroId = target.slice('heroes:'.length);
+    const defHero = def.heroes.find((h) => h.id === heroId);
+    const idx = draft.heroes.findIndex((h) => h.id === heroId);
+    if (!defHero || idx < 0 || !def.abilities[heroId]) return false;
+    draft.heroes[idx] = structuredClone(defHero);
+    draft.abilities[heroId] = structuredClone(def.abilities[heroId]);
+    return true;
+  }
+  if (target === 'map') {
+    draft.map = structuredClone(def.map);
+    const pres = (draft.presentation = presentationOf(draft));
+    pres.environment = structuredClone(def.presentation!.environment);
+    return true;
+  }
+  if (target === 'vfx') {
+    draft.vfx = structuredClone(def.vfx);
+    const pres = (draft.presentation = presentationOf(draft));
+    pres.camera = structuredClone(def.presentation!.camera);
+    pres.juice = structuredClone(def.presentation!.juice);
+    return true;
+  }
+  if (target === 'audio') {
+    draft.audio = structuredClone(def.audio);
+    return true;
+  }
+  if (target === 'communication') {
+    draft.communication = structuredClone(def.communication);
+    const pres = (draft.presentation = presentationOf(draft));
+    pres.formation = structuredClone(def.presentation!.formation);
+    return true;
+  }
+  if (target === 'gameplay') {
+    draft.gameplay = structuredClone(def.gameplay);
+    draft.rules = structuredClone(def.rules);
+    return true;
+  }
+  if (target === 'meta') {
+    draft.meta = structuredClone(def.meta);
+    return true;
+  }
+  if (target === 'economy') {
+    draft.economy = structuredClone(def.economy);
+    draft.items = structuredClone(def.items);
+    return true;
+  }
+  return false;
 }
 
 /** Renders the power-user search + diff + Godot export/import + discard toolbar. */

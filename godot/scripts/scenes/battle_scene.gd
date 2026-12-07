@@ -18,10 +18,13 @@ var battle_paused: bool = false
 var _perf_samples: PackedFloat64Array = PackedFloat64Array()
 var _perf_last_usec: int = 0
 var _perf_reported: bool = false
+var _rim_light: DirectionalLight3D = null
 
 
 func _ready() -> void:
 	_setup_environment()
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 	if AudioBus != null:
 		AudioBus.play_bgm("battle")
 	card_drag = CardDrag.new()
@@ -86,7 +89,26 @@ func set_battle_paused(paused: bool) -> void:
 	battle_paused = paused
 
 
+func _exit_tree() -> void:
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+	HeroModel.clear_cached_shaders()
+
+
+func _on_content_reloaded() -> void:
+	_setup_environment()
+	if camera_rig != null:
+		camera_rig.apply_config()
+
+
 func _setup_environment() -> void:
+	var env_cfg: Dictionary = {}
+	var map_cfg: Dictionary = {}
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		env_cfg = pres.get("environment", {}) as Dictionary
+		map_cfg = GameData.content.get("map", {}) as Dictionary
+
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
 		if ResourceLoader.exists(HDRI_PATH):
@@ -100,9 +122,40 @@ func _setup_environment() -> void:
 		else:
 			env.sky.sky_material = ProceduralSkyMaterial.new()
 
-	if sun != null and Session != null:
-		var low_q: bool = str(Session.get_settings().get("quality", "high")) == "low"
-		sun.shadow_enabled = not low_q
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(map_cfg.get("exposure", 1.25))
+		env.background_energy_multiplier = float(env_cfg.get("skyEnergy", 0.95))
+		env.ambient_light_color = Color(str(env_cfg.get("ambientColor", "#8B7EC8")))
+		env.ambient_light_energy = float(env_cfg.get("ambientEnergy", 0.85))
+		env.fog_enabled = bool(env_cfg.get("fogEnabled", true))
+		env.fog_light_color = Color(str(env_cfg.get("fogColor", "#1A1124")))
+		env.fog_density = float(env_cfg.get("fogDensity", 0.0075))
+		env.fog_sky_affect = 0.22
+		env.glow_enabled = bool(env_cfg.get("glowEnabled", true))
+		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.48))
+		env.glow_bloom = float(env_cfg.get("glowBloom", 0.16))
+		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
+
+	var sun_pitch: float = float(env_cfg.get("sunPitchDeg", 50.0))
+	var sun_yaw: float = float(env_cfg.get("sunYawDeg", -30.0))
+	if sun != null:
+		sun.light_color = Color(str(env_cfg.get("sunColor", "#FFF2D6")))
+		sun.light_energy = float(env_cfg.get("sunEnergy", 1.38))
+		sun.rotation_degrees = Vector3(-absf(sun_pitch), sun_yaw, 0.0)
+		if Session != null:
+			var low_q: bool = str(Session.get_settings().get("quality", "high")) == "low"
+			sun.shadow_enabled = not low_q
+
+	if _rim_light == null:
+		_rim_light = get_node_or_null("SkyRimLight") as DirectionalLight3D
+	if _rim_light == null:
+		_rim_light = DirectionalLight3D.new()
+		_rim_light.name = "SkyRimLight"
+		_rim_light.shadow_enabled = false
+		add_child(_rim_light)
+	_rim_light.light_color = Color(str(env_cfg.get("rimColor", "#7DD3FC")))
+	_rim_light.light_energy = float(env_cfg.get("rimEnergy", 0.48))
+	_rim_light.rotation_degrees = Vector3(-25.0, sun_yaw + 180.0, 0.0)
 
 
 func _setup_qa_scenario(scen: String) -> void:

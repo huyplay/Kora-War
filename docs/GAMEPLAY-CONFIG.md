@@ -64,15 +64,22 @@ Database chính đã được sao lưu bằng SQLite backup API trước migrati
 
 ---
 
-## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16`–`v18` — 04/12/2026)
+## Cấu hình đầy đủ từ Web Admin & Đồng bộ Godot (`v16`–`v19` — 07/12/2026)
 
-Toàn bộ thông số cân bằng trận đấu và tiến trình Meta/Chiến dịch/Kho Tinh Hoa/Bang hội/Sự kiện/Xếp hạng đều chỉnh được trực tiếp từ `/admin` (không còn hằng số bị khóa cứng trong client Godot):
+Toàn bộ thông số cân bằng trận đấu, Đồ hoạ 3D, Ánh sáng/Shader môi trường, Camera, Cảm giác chiến đấu, Âm thanh và tiến trình Meta/Chiến dịch đều chỉnh được trực tiếp và trực quan từ `/admin` bằng thanh trượt (`rangeInput`), bộ chọn màu, và Preset 1 chạm (không cần sửa mã hay gõ JSON thủ công):
 
-### 1. Bộ công cụ Power-User trên `/admin` & `Gameplay` → `Arena & Phép thuật`
-- **Thanh công cụ nhanh (`src/admin/studio-tools.ts`, `src/admin/deck-editor.ts`):**
+### 1. Bộ công cụ Power-User & Đồ hoạ / Âm thanh / Tướng trên `/admin`
+- **Thanh công cụ nhanh (`src/admin/studio-tools.ts`, `src/admin/deck-editor.ts`, `src/admin/html.ts`):**
   - **Tìm kiếm thời gian thực (`#studio-search`):** Lọc nhanh mọi ô nhập, tướng, phép, nhiệm vụ, ải và tự mở thẻ `<details>` khớp từ khóa.
-  - **So sánh Bản nháp vs Bản Live (`#toggle-diff` / `#diff-drawer`):** Hiển thị chính xác danh sách các đường dẫn thay đổi (`path: cũ → mới`) trước khi bấm `Phát hành ↗`, kèm nút `↺ Hủy nháp`.
-  - **Xuất / Nhập JSON 1 chạm (`#export-godot`, `#import-json-btn`):** Tải xuống tệp `content.json` chuẩn Godot (dùng chung `buildGodotContentPayload()` với `tools/export-godot-data.ts`, hỗ trợ cả cờ `--from-db`) hoặc nhập lại tệp JSON đã kiểm tra hợp lệ.
+  - **So sánh Bản nháp vs Bản Live (`#toggle-diff` / `#diff-drawer`):** Hiển thị chính xác danh sách các đường dẫn thay đổi (`path: cũ → mới`) trước khi bấm `Phát hành ↗`, kèm nút `↺ Hủy nháp` và nút **`↺ Khôi phục mặc định`** riêng cho từng mục (`heroes:<id>`, `map`, `vfx`, `audio`, `communication`, `gameplay`, `meta`, `economy`).
+  - **Xuất / Nhập JSON 1 chạm (`#export-godot`, `#import-json-btn`):** Tải xuống tệp `content.json` chuẩn Godot (dùng chung `buildGodotContentPayload()` với `tools/export-godot-data.ts`, bao gồm cả `presentation` v2 và `audio`) hoặc nhập lại tệp JSON đã kiểm tra hợp lệ.
+  - **Trình chỉnh Đồ hoạ 3D, Camera & Juice (`src/admin/graphics-editor.ts` trong tab `Màn chơi` & `Hiệu ứng`):**
+    - **4 Preset Bầu không khí 3D 1 chạm (`ENVIRONMENT_PRESETS`):** `volcanic_citadel` (*Thành Cổ Dung Nham*), `elyndra_sunlit` (*Thánh Địa Bình Minh*), `void_nebula` (*Đêm Hư Không*), `frost_aurora` (*Cực Quang Băng Giá*), điều khiển đồng bộ ánh sáng Mặt trời/Rim Light, Sương mù, AgX Bloom, shader Vực Aether (`abyss_lava.gdshader`), thanh phân làn Rune (`lane_conduit.gdshader`), đuốc lửa động (`torch_flame.gdshader`), tinh thể Aether và Thánh điện 3D Sảnh/Kết quả (`presentation.environment`, `schemaVersion = 2`).
+    - **3 Preset Camera & Cảm giác Chiến đấu 1 chạm (`JUICE_PRESETS`):** `cinematic`, `balanced`, `esports_light`, điều khiển đầy đủ `presentation.camera` (`baseDistance`, `pitchDeg`, `fovDeg`, `zoomMin`, `zoomMax`, `panLimitX`, `autoFocusWeight`, `shakeScale`, `punchFovKickDeg`, `victoryZoom`, `victoryPitchDeg`) và `presentation.juice` (`hitStopScale`, `critThreshold`, `critColor`, `floatingTextScale`, `contactShadowEnabled`, `contactShadowAlpha`, `starScales`, ngưỡng khói/nứt Trụ & báo nguy Lõi, `spellEdgeTintAlpha`).
+  - **Trình chỉnh Tướng, Kỹ năng & Âm thanh trực quan (`views.ts`, `ability-editor.ts`, `audio-editor.ts`):**
+    - Lọc nhanh 20 tướng theo tên/Tộc, chỉnh danh hiệu `title` và màu sắc `color`/`accent` bằng bảng chọn màu (`data-int-color`).
+    - Chuỗi kỹ năng tự ẩn/hiện trường theo `effect.kind`, hỗ trợ sắp xếp `↑` / `↓` và `⧉ Nhân bản` hiệu ứng không cần sửa JSON.
+    - Bàn trộn `AudioProfile` điều khiển trực tiếp `AudioBus` trên Godot (`master`, `effects`, `ui`, `bgmVolume`, `voiceVolume`, `maxVoices`, `x2TempoMult`, `duckDipDb`, `duckHoldSec`, `announcerCooldownMs`, `ttsPitch`, `ttsRate`).
   - **Trình dựng bộ bài dùng chung (`deckCardsEditor`):** Kèm huy hiệu kiểm tra trực tiếp số bản sao, tỷ lệ Tướng/Phép và trung bình Mana cho cả `gameplay.deck` và `meta`.
 - **Pacing (`gameplay.arena.pacing.phases`):** Thêm/xoá/chỉnh trực tiếp từng giai đoạn thời gian (`fromSec`, `manaPerSecond`, `cardCooldown`, `id`, `label`).
 - **Hệ số sát thương công trình (`gameplay.arena.spellStructureMultiplier`)** và **bảng ghi đè phép (`gameplay.arena.spells`)**: Chỉnh riêng từng phép cho `arena-v2` (kế thừa từ `gameplay.spells` khi để trống, hỗ trợ `enabled` kế thừa/bật/tắt, `#hex` màu, bán kính/cảnh báo/thời lượng, và `effects` với `percentMaxHp`, `capPercentMaxHp`).

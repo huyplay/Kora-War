@@ -1,17 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultContent } from '../src/data/content';
+import { defaultContent, validateContent } from '../src/data/content';
 import { buildGodotContentPayload } from '../src/data/godot-export';
 import { DAILY_MODIFIER_IDS } from '../src/data/meta';
+import { ENVIRONMENT_PRESETS, JUICE_PRESETS } from '../src/data/presentation';
 import { RULE_MODULES } from '../src/data/rule-modules';
 import { SPELLS } from '../src/data/spells';
+import { abilityEditor } from '../src/admin/ability-editor';
+import { audioEditor } from '../src/admin/audio-editor';
+import { communicationEditor } from '../src/admin/communication-editor';
 import { gameplayEditor } from '../src/admin/gameplay-editor';
+import { cameraAndJuiceEditor, mapEnvironmentEditor } from '../src/admin/graphics-editor';
+import { intColorInput, rangeInput, resetButton } from '../src/admin/html';
 import { metaEditor } from '../src/admin/meta-editor';
 import {
+  applyEnvironmentPreset,
+  applyJuicePreset,
+  applySectionReset,
   computeDraftDiff,
   extractImportedContent,
   renderDiffDrawer,
   renderStudioToolbar,
+  syncItemsToDailyDeals,
 } from '../src/admin/studio-tools';
 import { sections, type State } from '../src/admin/types';
 import { renderStudioPage } from '../src/admin/views';
@@ -378,4 +388,203 @@ test('studio-tools computes structural diffs, renders toolbar/drawer safely, and
   assert.equal(importedFull.meta!.news.length, draft.meta!.news.length);
 
   assert.throws(() => extractImportedContent('not-an-object', live), /không hợp lệ/);
+});
+
+test('html primitives render synced rangeInput, 24-bit intColorInput, and section resetButton', () => {
+  const slider = rangeInput('presentation.camera.fovDeg', 'FOV', 40, 25, 70, 0.5, '°');
+  assert.ok(slider.includes('type="range" data-range-for="presentation.camera.fovDeg"'));
+  assert.ok(slider.includes('type="number" data-path="presentation.camera.fovDeg"'));
+  assert.ok(slider.includes('min="25" max="70" step="0.5"'));
+
+  const picker = intColorInput('heroes.0.color', 'Màu', 0xfacc15);
+  assert.ok(picker.includes('type="color" data-int-color="heroes.0.color" value="#facc15"'));
+
+  const reset = resetButton('map');
+  assert.ok(reset.includes('data-reset-section="map"'));
+});
+
+test('graphics-editor renders all 3D environment presets/fields, camera sliders, and juice sliders', () => {
+  const c = defaultContent();
+  const mapEnvHtml = mapEnvironmentEditor(c);
+  for (const presetId of ['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora'] as const) {
+    assert.ok(mapEnvHtml.includes(`data-env-preset="${presetId}"`), `missing env preset ${presetId}`);
+  }
+  assert.ok(mapEnvHtml.includes('data-path="map.exposure"'));
+  assert.ok(mapEnvHtml.includes('data-range-for="map.exposure"'));
+  for (const boolKey of ['fogEnabled', 'glowEnabled']) {
+    assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`));
+  }
+  for (const key of Object.keys(c.presentation!.environment)) {
+    if (['themePreset', 'fogEnabled', 'glowEnabled'].includes(key)) continue;
+    assert.ok(
+      mapEnvHtml.includes(`data-path="presentation.environment.${key}"`),
+      `missing environment field ${key}`,
+    );
+  }
+
+  const cjHtml = cameraAndJuiceEditor(c);
+  for (const presetId of ['cinematic', 'balanced', 'esports_light'] as const) {
+    assert.ok(cjHtml.includes(`data-juice-preset="${presetId}"`), `missing juice preset ${presetId}`);
+  }
+  for (const key of Object.keys(c.presentation!.camera)) {
+    assert.ok(cjHtml.includes(`data-path="presentation.camera.${key}"`), `missing camera field ${key}`);
+    assert.ok(cjHtml.includes(`data-range-for="presentation.camera.${key}"`), `missing camera slider ${key}`);
+  }
+  assert.ok(cjHtml.includes('data-bool="presentation.juice.contactShadowEnabled"'));
+  for (const i of [0, 1, 2]) {
+    assert.ok(cjHtml.includes(`data-path="presentation.juice.starScales.${i}"`));
+    assert.ok(cjHtml.includes(`data-range-for="presentation.juice.starScales.${i}"`));
+  }
+  for (const key of [
+    'hitStopScale',
+    'critThreshold',
+    'critColor',
+    'floatingTextScale',
+    'contactShadowAlpha',
+    'towerSmokeHpRatio',
+    'towerCrackHpRatio',
+    'coreDangerHpRatio',
+    'spellEdgeTintAlpha',
+  ]) {
+    assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
+  }
+});
+
+test('audio, communication, hero, ability, map, vfx, and economy editors expose v19 controls and conditional fields', () => {
+  const c = defaultContent();
+  const state: State = {
+    version: 1,
+    revision: 1,
+    draft: c,
+    published: structuredClone(c),
+    assets: [],
+    players: [],
+    audit: [],
+    revisions: [],
+  };
+
+  // Audio BGM, ducking, and TTS
+  const audioHtml = audioEditor(state);
+  assert.ok(audioHtml.includes('data-reset-section="audio"'));
+  for (const k of [
+    'master',
+    'effects',
+    'ui',
+    'maxVoices',
+    'bgmVolume',
+    'x2TempoMult',
+    'duckDipDb',
+    'duckHoldSec',
+    'voiceVolume',
+    'announcerCooldownMs',
+    'ttsPitch',
+    'ttsRate',
+  ]) {
+    assert.ok(audioHtml.includes(`data-path="audio.${k}"`), `missing audio.${k}`);
+    assert.ok(audioHtml.includes(`data-range-for="audio.${k}"`), `missing audio slider ${k}`);
+  }
+
+  // Communication formation sliders + reset
+  const commHtml = communicationEditor(c);
+  assert.ok(commHtml.includes('data-reset-section="communication"'));
+  for (const k of ['radius', 'laneRows', 'spacing', 'smoothing', 'modelScale']) {
+    assert.ok(commHtml.includes(`data-range-for="presentation.formation.${k}"`));
+  }
+
+  // Heroes tab: filter, origin pills, intColor, title, reset, immutable identity fields
+  const heroesHtml = renderStudioPage(state, 'heroes', 'solan', '');
+  assert.ok(heroesHtml.includes('id="hero-filter"'));
+  assert.ok(heroesHtml.includes('data-hero-origin="dawn"'));
+  assert.ok(heroesHtml.includes('data-reset-section="heroes:solan"'));
+  assert.ok(heroesHtml.includes('data-int-color="heroes.0.color"'));
+  assert.ok(heroesHtml.includes('data-int-color="heroes.0.accent"'));
+  assert.ok(heroesHtml.includes('data-path="heroes.0.title"'));
+  assert.ok(!heroesHtml.includes('data-path="heroes.0.name"'));
+  assert.ok(!heroesHtml.includes('data-path="heroes.0.origin"'));
+
+  // Map, VFX, Economy tabs
+  const mapHtml = renderStudioPage(state, 'map', 'solan', '');
+  assert.ok(mapHtml.includes('data-reset-section="map"'));
+  assert.ok(mapHtml.includes('data-env-preset="volcanic_citadel"'));
+  assert.equal(mapHtml.match(/data-path="map\.exposure"/g)?.length ?? 0, 1);
+
+  const vfxHtml = renderStudioPage(state, 'vfx', 'solan', '');
+  assert.ok(vfxHtml.includes('data-reset-section="vfx"'));
+  assert.ok(vfxHtml.includes('data-range-for="vfx.intensity"'));
+  assert.ok(vfxHtml.includes('data-juice-preset="cinematic"'));
+
+  const econHtml = renderStudioPage(state, 'economy', 'solan', '');
+  assert.ok(econHtml.includes('data-reset-section="economy"'));
+  assert.ok(econHtml.includes('id="sync-items-deals"'));
+
+  // Ability conditional fields & reorder/duplicate buttons
+  const dmgConfig = structuredClone(c);
+  dmgConfig.abilities.solan.trigger = 'enemy';
+  dmgConfig.abilities.solan.effects = [{ kind: 'damage', amount: 85, targets: { group: 'nearEnemies' } }];
+  const dmgHtml = abilityEditor(dmgConfig, 'solan');
+  assert.ok(dmgHtml.includes('data-move-effect-up="0"'));
+  assert.ok(dmgHtml.includes('data-move-effect-down="0"'));
+  assert.ok(dmgHtml.includes('data-dup-effect="0"'));
+  assert.ok(!dmgHtml.includes('abilities.solan.missingHp'));
+  assert.ok(dmgHtml.includes('abilities.solan.effects.0.amount'));
+  assert.ok(!dmgHtml.includes('abilities.solan.effects.0.duration'));
+  assert.ok(!dmgHtml.includes('abilities.solan.effects.0.cap'));
+
+  const shieldStunConfig = structuredClone(c);
+  shieldStunConfig.abilities.solan.trigger = 'woundedAllies';
+  shieldStunConfig.abilities.solan.effects = [
+    { kind: 'shield', amount: 70, cap: 140, targets: { group: 'allies' } },
+    { kind: 'stun', amount: 0, duration: 1.2, targets: { group: 'nearEnemies' } },
+  ];
+  const shieldStunHtml = abilityEditor(shieldStunConfig, 'solan');
+  assert.ok(shieldStunHtml.includes('abilities.solan.missingHp'));
+  assert.ok(shieldStunHtml.includes('abilities.solan.effects.0.cap'));
+  assert.ok(!shieldStunHtml.includes('abilities.solan.effects.1.amount'));
+  assert.ok(shieldStunHtml.includes('abilities.solan.effects.1.duration'));
+});
+
+test('presets, item->deal sync, and per-section resets produce valid ContentConfig', () => {
+  const c = defaultContent();
+
+  applyEnvironmentPreset(c, 'frost_aurora');
+  assert.equal(c.presentation!.environment.themePreset, 'frost_aurora');
+  assert.equal(c.presentation!.environment.sunColor, ENVIRONMENT_PRESETS.frost_aurora.sunColor);
+  assert.doesNotThrow(() => validateContent(c));
+
+  applyJuicePreset(c, 'esports_light');
+  assert.equal(c.presentation!.camera.shakeScale, JUICE_PRESETS.esports_light.camera.shakeScale);
+  assert.equal(c.presentation!.juice.hitStopScale, JUICE_PRESETS.esports_light.juice.hitStopScale);
+  assert.doesNotThrow(() => validateContent(c));
+
+  c.items[0].price = 444;
+  c.items[0].copies = 4;
+  assert.equal(syncItemsToDailyDeals(c), 3);
+  assert.equal(c.meta!.forge.dailyDeals[0].goldCost, 444);
+  assert.equal(c.meta!.forge.dailyDeals[0].xpGain, 120);
+  assert.doesNotThrow(() => validateContent(c));
+
+  c.heroes[0].hp = 9999;
+  c.abilities.solan.effects[0].amount = 999;
+  c.map.name = 'Custom';
+  c.vfx.intensity = 2.5;
+  c.audio!.master = 0.1;
+  c.communication!.cooldownSeconds = 9;
+  c.gameplay!.startingMana = 7;
+  c.meta!.vault.title = 'Edited';
+  c.economy.winGold = 999;
+
+  for (const key of ['heroes:solan', 'map', 'vfx', 'audio', 'communication', 'gameplay', 'meta', 'economy']) {
+    assert.equal(applySectionReset(c, key), true, `reset failed for ${key}`);
+    assert.doesNotThrow(() => validateContent(c), `validation failed after reset ${key}`);
+  }
+  const def = defaultContent();
+  assert.equal(c.heroes[0].hp, def.heroes[0].hp);
+  assert.equal(c.abilities.solan.effects[0].amount, def.abilities.solan.effects[0].amount);
+  assert.equal(c.map.name, def.map.name);
+  assert.equal(c.vfx.intensity, def.vfx.intensity);
+  assert.equal(c.audio!.master, def.audio!.master);
+  assert.equal(c.communication!.cooldownSeconds, def.communication!.cooldownSeconds);
+  assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);
+  assert.equal(c.meta!.vault.title, def.meta!.vault.title);
+  assert.equal(c.economy.winGold, def.economy.winGold);
 });

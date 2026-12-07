@@ -17,6 +17,7 @@ var _bgm_player: AudioStreamPlayer
 var _bgm_player_alt: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
+var _max_voices: int = 12
 var _last_announce_ms: int = -10000
 
 const ANNOUNCE_MAP := {
@@ -48,15 +49,55 @@ func _ready() -> void:
 	_bgm_player_alt.bus = BUS_BGM
 	add_child(_bgm_player_alt)
 
-	for i: int in range(12):
+	_sync_audio_profile()
+
+	if Session != null:
+		Session.settings_changed.connect(_apply_volumes)
+	if GameData != null and GameData.has_signal("content_reloaded"):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+	_apply_volumes()
+
+
+func _exit_tree() -> void:
+	if _bgm_duck_tw != null and _bgm_duck_tw.is_valid():
+		_bgm_duck_tw.kill()
+	if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+		_bgm_xfade_tw.kill()
+	if _bgm_player != null and is_instance_valid(_bgm_player):
+		_bgm_player.stop()
+		_bgm_player.stream = null
+	if _bgm_player_alt != null and is_instance_valid(_bgm_player_alt):
+		_bgm_player_alt.stop()
+		_bgm_player_alt.stream = null
+	for p: AudioStreamPlayer in _sfx_pool:
+		if p != null and is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	_sfx_cache.clear()
+	_synth_cache.clear()
+	_bgm_cache.clear()
+
+
+func _audio_cfg() -> Dictionary:
+	if GameData != null and GameData.has_method("audio_cfg"):
+		return GameData.call("audio_cfg") as Dictionary
+	return {}
+
+
+func _sync_audio_profile() -> void:
+	var cfg: Dictionary = _audio_cfg()
+	_max_voices = clampi(int(cfg.get("maxVoices", 12)), 4, 32)
+	while _sfx_pool.size() < _max_voices:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
-		p.name = "SFX_%d" % i
+		p.name = "SFX_%d" % _sfx_pool.size()
 		p.bus = BUS_SFX
 		add_child(p)
 		_sfx_pool.append(p)
 
-	if Session != null:
-		Session.settings_changed.connect(_apply_volumes)
+
+func _on_content_reloaded(_revision: int) -> void:
+	_bgm_cache.clear()
+	_sync_audio_profile()
 	_apply_volumes()
 
 
@@ -70,13 +111,16 @@ func _ensure_buses() -> void:
 
 
 func _apply_volumes() -> void:
-	if Session == null:
-		return
-	var s: Dictionary = Session.get_settings()
-	_set_bus_linear(&"Master", float(s.get("masterVolume", 0.9)))
-	_set_bus_linear(BUS_SFX, float(s.get("sfxVolume", 0.9)))
-	_set_bus_linear(BUS_BGM, float(s.get("bgmVolume", 0.7)))
-	_set_bus_linear(BUS_VOICE, float(s.get("voiceVolume", 0.85)))
+	var cfg: Dictionary = _audio_cfg()
+	var s: Dictionary = Session.get_settings() if Session != null else {}
+	var master_scale: float = clampf(float(cfg.get("master", 0.7)) / 0.7, 0.0, 2.0)
+	var sfx_scale: float = clampf(float(cfg.get("effects", 0.8)) / 0.8, 0.0, 2.0)
+	var bgm_scale: float = clampf(float(cfg.get("bgmVolume", 0.7)) / 0.7, 0.0, 2.0)
+	var voice_scale: float = clampf(float(cfg.get("voiceVolume", 0.85)) / 0.85, 0.0, 2.0)
+	_set_bus_linear(&"Master", float(s.get("masterVolume", cfg.get("master", 0.9))) * master_scale)
+	_set_bus_linear(BUS_SFX, float(s.get("sfxVolume", cfg.get("effects", 0.9))) * sfx_scale)
+	_set_bus_linear(BUS_BGM, float(s.get("bgmVolume", cfg.get("bgmVolume", 0.7))) * bgm_scale)
+	_set_bus_linear(BUS_VOICE, float(s.get("voiceVolume", cfg.get("voiceVolume", 0.85))) * voice_scale)
 
 
 func _set_bus_linear(bus_name: StringName, linear: float) -> void:
@@ -132,9 +176,11 @@ func announce(key: String) -> void:
 	if not bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)):
 		return
 
+	var cfg: Dictionary = _audio_cfg()
 	var now_ms: int = Time.get_ticks_msec()
 	var urgent: bool = (key == "victory" or key == "defeat")
-	if not urgent and now_ms - _last_announce_ms < 800:
+	var cooldown_ms: int = clampi(int(cfg.get("announcerCooldownMs", 800)), 100, 5000)
+	if not urgent and now_ms - _last_announce_ms < cooldown_ms:
 		return
 	_last_announce_ms = now_ms
 
@@ -149,32 +195,44 @@ func announce(key: String) -> void:
 		else:
 			var lin: float = db_to_linear(AudioServer.get_bus_volume_db(v_idx))
 			vol = clampi(int(round(lin * 100.0)), 0, 100)
+	var pitch: float = clampf(float(cfg.get("ttsPitch", 1.0)), 0.5, 2.0)
+	var rate: float = clampf(float(cfg.get("ttsRate", 1.05)), 0.5, 2.0)
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text_vi, voices[0], vol, 1.0, 1.05)
+	DisplayServer.tts_speak(text_vi, voices[0], vol, pitch, rate)
 
 
 func _play_pooled_stream(stream: AudioStream, pitch_jitter: float, volume_db: float) -> void:
 	if _sfx_pool.is_empty():
 		return
-	var player: AudioStreamPlayer = _sfx_pool[_pool_idx]
-	_pool_idx = (_pool_idx + 1) % _sfx_pool.size()
+	var active_cap: int = mini(_max_voices, _sfx_pool.size())
+	if active_cap <= 0:
+		return
+	var player: AudioStreamPlayer = _sfx_pool[_pool_idx % active_cap]
+	_pool_idx = (_pool_idx + 1) % active_cap
+	var ui_scale_db: float = 0.0
+	if stream.resource_path != "" and stream.resource_path.get_file().begins_with("ui_"):
+		var ui_lin: float = clampf(float(_audio_cfg().get("ui", 0.6)) / 0.6, 0.01, 2.0)
+		ui_scale_db = linear_to_db(ui_lin)
 	player.stream = stream
-	player.volume_db = volume_db
+	player.volume_db = volume_db + ui_scale_db
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
 
 
-func duck_bgm(dip_db: float = -6.5, hold_sec: float = 0.32) -> void:
+func duck_bgm(dip_db: float = INF, hold_sec: float = INF) -> void:
 	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
 		return
 	if _bgm_player == null or not _bgm_player.playing:
 		return
+	var cfg: Dictionary = _audio_cfg()
+	var eff_dip: float = float(cfg.get("duckDipDb", -6.5)) if is_inf(dip_db) else dip_db
+	var eff_hold: float = float(cfg.get("duckHoldSec", 0.32)) if is_inf(hold_sec) else hold_sec
 	if _bgm_duck_tw != null and _bgm_duck_tw.is_valid():
 		_bgm_duck_tw.kill()
-	var target_low: float = _bgm_base_db + dip_db
+	var target_low: float = _bgm_base_db + eff_dip
 	_bgm_duck_tw = create_tween()
 	_bgm_duck_tw.tween_property(_bgm_player, "volume_db", target_low, 0.04)
-	_bgm_duck_tw.tween_interval(hold_sec)
+	_bgm_duck_tw.tween_interval(eff_hold)
 	_bgm_duck_tw.tween_property(_bgm_player, "volume_db", _bgm_base_db, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
@@ -203,7 +261,8 @@ func play_bgm(track: String, volume_db: float = -10.0) -> void:
 		if track.begins_with("res://") and ResourceLoader.exists(track):
 			stream = load(track) as AudioStream
 		else:
-			stream = _build_procedural_bgm(track.begins_with("battle"), intensity_val)
+			var tempo_mult: float = clampf(float(_audio_cfg().get("x2TempoMult", 1.25)), 1.0, 1.75)
+			stream = _build_procedural_bgm(track.begins_with("battle"), intensity_val, tempo_mult)
 		if stream != null:
 			_bgm_cache[track] = stream
 	if stream == null:
@@ -229,7 +288,8 @@ func set_bgm_intensity(level: int) -> void:
 
 	var stream: AudioStream = _bgm_cache.get(target_track, null) as AudioStream
 	if stream == null:
-		stream = _build_procedural_bgm(true, lvl)
+		var tempo_mult: float = clampf(float(_audio_cfg().get("x2TempoMult", 1.25)), 1.0, 1.75)
+		stream = _build_procedural_bgm(true, lvl, tempo_mult)
 		if stream != null:
 			_bgm_cache[target_track] = stream
 	if stream == null:
@@ -505,7 +565,7 @@ static func _build_archetype_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 
-static func _build_procedural_bgm(combat: bool, intensity: int = 0) -> AudioStreamWAV:
+static func _build_procedural_bgm(combat: bool, intensity: int = 0, x2_tempo_mult: float = 1.25) -> AudioStreamWAV:
 	var mix_rate: int = 11025
 	var duration_s: int = 4
 	var total_samples: int = mix_rate * duration_s
@@ -537,19 +597,20 @@ static func _build_procedural_bgm(combat: bool, intensity: int = 0) -> AudioStre
 				s += sin(TAU * cyc * norm_t) * w
 			s *= lfo * pulse
 		elif lvl == 1:
-			# MANA X2: ~1.25x tempo (10 beats/4s), energetic arpeggio + driving percussion layer
-			var lfo1: float = 0.76 + 0.24 * sin(TAU * 2.5 * norm_t)
-			var pulse1: float = 0.68 + 0.32 * maxf(0.0, sin(TAU * 10.0 * norm_t))
+			# MANA X2: ~1.25x tempo (scaled by x2TempoMult), energetic arpeggio + driving percussion layer
+			var tempo_scale: float = clampf(x2_tempo_mult / 1.25, 0.5, 2.0)
+			var lfo1: float = 0.76 + 0.24 * sin(TAU * 2.5 * tempo_scale * norm_t)
+			var pulse1: float = 0.68 + 0.32 * maxf(0.0, sin(TAU * 10.0 * tempo_scale * norm_t))
 			for fi: int in range(freqs.size()):
 				var cyc1: float = round(freqs[fi] * float(duration_s))
 				s += sin(TAU * cyc1 * norm_t) * (0.30 / float(fi + 1))
-			var step_idx: int = int(floor(norm_t * 20.0)) % arp_x2.size()
-			var step_t: float = fmod(t, 0.20)
+			var step_idx: int = int(floor(norm_t * 20.0 * tempo_scale)) % arp_x2.size()
+			var step_t: float = fmod(t * tempo_scale, 0.20)
 			var arp_cyc: float = round(arp_x2[step_idx] * float(duration_s))
 			s += sin(TAU * arp_cyc * norm_t) * exp(-step_t * 14.0) * 0.28
-			var beat_t1: float = fmod(t, 0.40)
+			var beat_t1: float = fmod(t * tempo_scale, 0.40)
 			var kick1: float = sin(TAU * lerpf(110.0, 46.0, clampf(beat_t1 / 0.14, 0.0, 1.0)) * beat_t1) * exp(-beat_t1 * 18.0) * 0.42
-			var hat_t1: float = fmod(t + 0.20, 0.40)
+			var hat_t1: float = fmod(t * tempo_scale + 0.20, 0.40)
 			var hat1: float = wn * exp(-hat_t1 * 48.0) * 0.22
 			s = s * lfo1 * pulse1 + kick1 + hat1
 		else:

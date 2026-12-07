@@ -6,6 +6,7 @@ const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 const CcVsIntro := preload("res://scripts/ui/widgets/cc_vs_intro.gd")
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var sun: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
 @onready var cam: Camera3D = $Camera3D
 @onready var arena: ArenaBuilder = $Arena
 @onready var root_ui: Control = $UILayer/RootUI
@@ -26,10 +27,13 @@ var _tooltip: CardTooltip
 var _toast_lbl: Label
 var _toast_tw: Tween
 var _orbit_t: float = 0.0
+var _rim_light: DirectionalLight3D = null
 
 
 func _ready() -> void:
 	_setup_env()
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 	_ensure_battle()
 	var gp: Dictionary = GameData.content.get("gameplay", {}) as Dictionary
 	var board: Dictionary = gp.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
@@ -65,9 +69,27 @@ func _process(delta: float) -> void:
 		confirm()
 
 
+func _exit_tree() -> void:
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+	HeroModel.clear_cached_shaders()
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	_setup_env()
+
+
 func _setup_env() -> void:
+	var env_cfg: Dictionary = {}
+	var map_cfg: Dictionary = {}
+	if GameData != null:
+		env_cfg = GameData.presentation().get("environment", {}) as Dictionary
+		map_cfg = GameData.map_cfg()
+
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
+		if env.sky == null:
+			env.sky = Sky.new()
 		if ResourceLoader.exists(HDRI_PATH):
 			var hdr_tex: Texture2D = load(HDRI_PATH) as Texture2D
 			if hdr_tex != null:
@@ -78,6 +100,41 @@ func _setup_env() -> void:
 				env.sky.sky_material = ProceduralSkyMaterial.new()
 		else:
 			env.sky.sky_material = ProceduralSkyMaterial.new()
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(map_cfg.get("exposure", 1.25))
+		env.background_energy_multiplier = float(env_cfg.get("skyEnergy", 0.95))
+		env.ambient_light_color = Color(str(env_cfg.get("ambientColor", "#8B7EC8")))
+		env.ambient_light_energy = float(env_cfg.get("ambientEnergy", 0.85))
+		env.fog_enabled = bool(env_cfg.get("fogEnabled", true))
+		env.fog_light_color = Color(str(env_cfg.get("fogColor", "#1A1124")))
+		env.fog_density = float(env_cfg.get("fogDensity", 0.0075))
+		env.fog_sky_affect = 0.22
+		env.glow_enabled = bool(env_cfg.get("glowEnabled", true))
+		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.48))
+		env.glow_bloom = float(env_cfg.get("glowBloom", 0.16))
+		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
+
+	var sun_pitch: float = float(env_cfg.get("sunPitchDeg", 50.0))
+	var sun_yaw: float = float(env_cfg.get("sunYawDeg", -30.0))
+	if sun != null:
+		sun.light_color = Color(str(env_cfg.get("sunColor", "#FFF2D6")))
+		sun.light_energy = float(env_cfg.get("sunEnergy", 1.38))
+		sun.rotation_degrees = Vector3(-absf(sun_pitch), sun_yaw, 0.0)
+		if Session != null:
+			var low_q: bool = str(Session.get_settings().get("quality", "high")) == "low"
+			sun.shadow_enabled = not low_q
+
+	if _rim_light == null:
+		_rim_light = get_node_or_null("SkyRimLight") as DirectionalLight3D
+	if _rim_light == null:
+		_rim_light = DirectionalLight3D.new()
+		_rim_light.name = "SkyRimLight"
+		_rim_light.shadow_enabled = false
+		add_child(_rim_light)
+	_rim_light.light_color = Color(str(env_cfg.get("rimColor", "#7DD3FC")))
+	_rim_light.light_energy = float(env_cfg.get("rimEnergy", 0.48))
+	_rim_light.rotation_degrees = Vector3(-25.0, sun_yaw + 180.0, 0.0)
+
 	if cam != null:
 		cam.look_at_from_position(Vector3(0.0, 20.0, 16.0), Vector3(0.0, 0.0, 1.0), Vector3.UP)
 

@@ -16,6 +16,7 @@ const ALLOWED_REMOTE_KEYS: Array[String] = [
 	"presentation",
 	"vfx",
 	"map",
+	"audio",
 ]
 
 signal content_reloaded(revision: int)
@@ -204,6 +205,8 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 		return {}
 	if remote.has("map") and not (remote["map"] is Dictionary):
 		return {}
+	if remote.has("audio") and not (remote["audio"] is Dictionary):
+		return {}
 
 	var out: Dictionary = base.duplicate(true)
 	for key: String in ALLOWED_REMOTE_KEYS:
@@ -266,6 +269,46 @@ func economy() -> Dictionary:
 	var bnd_econ: Variant = _bundled_content.get("economy", null)
 	if bnd_econ is Dictionary:
 		return bnd_econ as Dictionary
+	return {}
+
+
+func presentation() -> Dictionary:
+	var cur_pres: Variant = content.get("presentation", null)
+	if cur_pres is Dictionary and not (cur_pres as Dictionary).is_empty():
+		return cur_pres as Dictionary
+	var bnd_pres: Variant = _bundled_content.get("presentation", null)
+	if bnd_pres is Dictionary:
+		return bnd_pres as Dictionary
+	return {}
+
+
+func map_cfg() -> Dictionary:
+	var cur_map: Variant = content.get("map", null)
+	if cur_map is Dictionary and not (cur_map as Dictionary).is_empty():
+		return cur_map as Dictionary
+	var bnd_map: Variant = _bundled_content.get("map", null)
+	if bnd_map is Dictionary:
+		return bnd_map as Dictionary
+	return {}
+
+
+func vfx_cfg() -> Dictionary:
+	var cur_vfx: Variant = content.get("vfx", null)
+	if cur_vfx is Dictionary and not (cur_vfx as Dictionary).is_empty():
+		return cur_vfx as Dictionary
+	var bnd_vfx: Variant = _bundled_content.get("vfx", null)
+	if bnd_vfx is Dictionary:
+		return bnd_vfx as Dictionary
+	return {}
+
+
+func audio_cfg() -> Dictionary:
+	var cur_audio: Variant = content.get("audio", null)
+	if cur_audio is Dictionary and not (cur_audio as Dictionary).is_empty():
+		return cur_audio as Dictionary
+	var bnd_audio: Variant = _bundled_content.get("audio", null)
+	if bnd_audio is Dictionary:
+		return bnd_audio as Dictionary
 	return {}
 
 

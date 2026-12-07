@@ -1,0 +1,143 @@
+import type { ContentConfig } from '../data/content';
+import {
+  ENVIRONMENT_PRESETS,
+  presentationOf,
+  type EnvironmentPresetId,
+  type JuicePresetId,
+} from '../data/presentation';
+import { esc, input, rangeInput } from './html';
+
+const ENV_PRESET_META: { id: Exclude<EnvironmentPresetId, 'custom'>; label: string }[] = [
+  { id: 'volcanic_citadel', label: '🌋 Thành Cổ Dung Nham' },
+  { id: 'elyndra_sunlit', label: '☀️ Thánh Địa Bình Minh' },
+  { id: 'void_nebula', label: '🌌 Đêm Hư Không' },
+  { id: 'frost_aurora', label: '❄️ Cực Quang Băng Giá' },
+];
+
+const JUICE_PRESET_META: { id: JuicePresetId; label: string; desc: string }[] = [
+  { id: 'cinematic', label: '🎬 Điện Ảnh', desc: 'Rung mạnh, hit-stop dày, FOV kick sâu' },
+  { id: 'balanced', label: '⚖️ Cân Bằng', desc: 'Mức chuẩn cho PvP và Chiến dịch' },
+  { id: 'esports_light', label: '⚡ Máy Yếu / Esports', desc: 'Tối giản rung lắc, giữ khung hình rõ' },
+];
+
+const check = (path: string, label: string, value: boolean) =>
+  `<label class="checkbox"><input type="checkbox" data-bool="${esc(path)}" ${value ? 'checked' : ''}>${esc(label)}</label>`;
+
+/** Renders 3D theme presets, lighting, fog/bloom, arena bridge/abyss, and sanctum controls for Map tab. */
+export function mapEnvironmentEditor(c: ContentConfig): string {
+  const e = presentationOf(c).environment;
+  return `<article class="panel" id="graphics-presets">
+    <div class="section-title">
+      <div><h3>Chủ đề 3D & Ánh sáng Sân đấu</h3><p class="muted">Preset áp dụng trực tiếp vào Godot 3D mà không cần upload asset ngoài. Hiện tại: <code id="env-preset-badge">${esc(e.themePreset)}</code></p></div>
+    </div>
+    <div class="preset-bar">${ENV_PRESET_META.map((p) => {
+      const preset = ENVIRONMENT_PRESETS[p.id];
+      const swatches = [
+        preset.sunColor,
+        preset.abyssFlowColor,
+        preset.railRuneColor,
+        preset.torchFlameColor,
+        preset.fogColor,
+      ]
+        .filter(Boolean)
+        .map((hex) => `<i style="background:${esc(hex)}"></i>`)
+        .join('');
+      return `<button type="button" class="preset-btn ${e.themePreset === p.id ? 'active' : ''}" data-env-preset="${p.id}"><span>${esc(p.label)}</span><span class="preset-swatches">${swatches}</span></button>`;
+    }).join('')}</div>
+  </article>
+  <article class="panel" id="graphics-lighting"><h3>Ánh sáng Mặt trời, Đèn Rim, Sương mù & AgX Bloom</h3>
+    <div class="form-grid rules-grid">
+      ${input('presentation.environment.sunColor', 'Màu mặt trời (sunColor)', e.sunColor, 'color')}
+      ${rangeInput('presentation.environment.sunEnergy', 'Cường độ mặt trời', e.sunEnergy, 0.2, 4, 0.01)}
+      ${rangeInput('presentation.environment.sunPitchDeg', 'Góc nghiêng mặt trời', e.sunPitchDeg, 15, 85, 0.5, '°')}
+      ${rangeInput('presentation.environment.sunYawDeg', 'Góc xoay mặt trời', e.sunYawDeg, -180, 180, 1, '°')}
+      ${input('presentation.environment.rimColor', 'Màu đèn Rim (rimColor)', e.rimColor, 'color')}
+      ${rangeInput('presentation.environment.rimEnergy', 'Cường độ đèn Rim', e.rimEnergy, 0, 3, 0.01)}
+      ${input('presentation.environment.ambientColor', 'Màu ánh sáng môi trường', e.ambientColor, 'color')}
+      ${rangeInput('presentation.environment.ambientEnergy', 'Cường độ môi trường', e.ambientEnergy, 0, 3, 0.01)}
+      ${rangeInput('presentation.environment.skyEnergy', 'Độ sáng bầu trời (skyEnergy)', e.skyEnergy, 0.1, 3, 0.01)}
+      ${rangeInput('map.exposure', 'Exposure (AgX)', c.map.exposure, 0.2, 3, 0.01)}
+      ${input('presentation.environment.fogColor', 'Màu sương mù (fogColor)', e.fogColor, 'color')}
+      ${rangeInput('presentation.environment.fogDensity', 'Mật độ sương mù', e.fogDensity, 0, 0.08, 0.0005)}
+      ${rangeInput('presentation.environment.glowIntensity', 'Cường độ Glow/Bloom', e.glowIntensity, 0, 2.5, 0.01)}
+      ${rangeInput('presentation.environment.glowBloom', 'Độ loá Bloom', e.glowBloom, 0, 1, 0.01)}
+      ${rangeInput('presentation.environment.glowHdrThreshold', 'Ngưỡng HDR Bloom', e.glowHdrThreshold, 0.2, 3, 0.01)}
+    </div>
+    <div class="form-grid">
+      ${check('presentation.environment.fogEnabled', 'Bật sương mù chiều sâu (fogEnabled)', e.fogEnabled)}
+      ${check('presentation.environment.glowEnabled', 'Bật hiệu ứng phát sáng AgX Glow (glowEnabled)', e.glowEnabled)}
+    </div>
+  </article>
+  <article class="panel" id="graphics-arena"><h3>Sân đấu Cầu Đá, Vực Aether, Thanh Phân Làn Rune & Đuốc Lửa</h3>
+    <div class="form-grid rules-grid">
+      ${input('presentation.environment.abyssBaseColor', 'Màu đáy vực Aether', e.abyssBaseColor, 'color')}
+      ${input('presentation.environment.abyssFlowColor', 'Màu dòng chảy vực', e.abyssFlowColor, 'color')}
+      ${rangeInput('presentation.environment.abyssEmission', 'Phát sáng vực Aether', e.abyssEmission, 0, 4, 0.05)}
+      ${input('presentation.environment.bridgeStoneTint', 'Màu đá cầu đấu trường', e.bridgeStoneTint, 'color')}
+      ${input('presentation.environment.laneStripTint', 'Màu dải đường 3 làn', e.laneStripTint, 'color')}
+      ${input('presentation.environment.cliffTint', 'Màu vách đá bên vực', e.cliffTint, 'color')}
+      ${input('presentation.environment.railBronzeColor', 'Màu đồng lan can cầu', e.railBronzeColor, 'color')}
+      ${input('presentation.environment.railRuneColor', 'Màu chữ Rune phân làn', e.railRuneColor, 'color')}
+      ${rangeInput('presentation.environment.railRuneSpeed', 'Tốc độ chạy Rune', e.railRuneSpeed, 0, 5, 0.05)}
+      ${rangeInput('presentation.environment.railRuneIntensity', 'Độ sáng Rune', e.railRuneIntensity, 0, 4, 0.05)}
+      ${input('presentation.environment.crystalAllyColor', 'Màu pha lê Đồng minh', e.crystalAllyColor, 'color')}
+      ${input('presentation.environment.crystalEnemyColor', 'Màu pha lê Địch', e.crystalEnemyColor, 'color')}
+      ${input('presentation.environment.torchFlameColor', 'Màu ngọn lửa đuốc', e.torchFlameColor, 'color')}
+      ${rangeInput('presentation.environment.torchLightEnergy', 'Ánh sáng đuốc', e.torchLightEnergy, 0, 6, 0.05)}
+      ${rangeInput('presentation.environment.torchEmberCount', 'Số tàn lửa bay', e.torchEmberCount, 0, 24, 1)}
+    </div>
+  </article>
+  <article class="panel" id="graphics-sanctum"><h3>Thánh Điện Sảnh & Màn hình Kết Quả 3D</h3>
+    <div class="form-grid rules-grid">
+      ${input('presentation.environment.sanctumBgColor', 'Màu nền Thánh Điện', e.sanctumBgColor, 'color')}
+      ${input('presentation.environment.sanctumPillarTint', 'Màu cột đá Thánh Điện', e.sanctumPillarTint, 'color')}
+      ${rangeInput('presentation.environment.sanctumRimEnergy', 'Đèn viền Thánh Điện', e.sanctumRimEnergy, 0, 3, 0.01)}
+    </div>
+  </article>`;
+}
+
+/** Renders Camera & Combat Juice presets and sliders for the VFX tab. */
+export function cameraAndJuiceEditor(c: ContentConfig): string {
+  const p = presentationOf(c);
+  const cam = p.camera;
+  const j = p.juice;
+  return `<article class="panel" id="graphics-juice-presets">
+    <h3>Preset Camera & Cảm giác Chiến đấu (Juice)</h3>
+    <div class="preset-bar">${JUICE_PRESET_META.map(
+      (pr) =>
+        `<button type="button" class="preset-btn" data-juice-preset="${pr.id}"><span>${esc(pr.label)}</span><small class="muted">${esc(pr.desc)}</small></button>`,
+    ).join('')}</div>
+  </article>
+  <article class="panel" id="graphics-camera"><h3>Camera Chiến Trường 3D</h3>
+    <div class="form-grid rules-grid">
+      ${rangeInput('presentation.camera.baseDistance', 'Khoảng cách camera gốc', cam.baseDistance, 14, 38, 0.5, 'm')}
+      ${rangeInput('presentation.camera.pitchDeg', 'Góc chúc camera', cam.pitchDeg, 30, 75, 0.5, '°')}
+      ${rangeInput('presentation.camera.fovDeg', 'Góc nhìn (FOV)', cam.fovDeg, 25, 70, 0.5, '°')}
+      ${rangeInput('presentation.camera.zoomMin', 'Zoom gần nhất', cam.zoomMin, 0.5, 1.0, 0.01, '×')}
+      ${rangeInput('presentation.camera.zoomMax', 'Zoom xa nhất', cam.zoomMax, 1.0, 1.85, 0.01, '×')}
+      ${rangeInput('presentation.camera.panLimitX', 'Giới hạn kéo ngang X', cam.panLimitX, 0, 12, 0.1, 'm')}
+      ${rangeInput('presentation.camera.autoFocusWeight', 'Độ bám giao tranh tự động', cam.autoFocusWeight, 0, 0.8, 0.01)}
+      ${rangeInput('presentation.camera.shakeScale', 'Cường độ rung màn hình', cam.shakeScale, 0, 2.5, 0.05, '×')}
+      ${rangeInput('presentation.camera.punchFovKickDeg', 'Độ giật FOV khi tung đòn', cam.punchFovKickDeg, 0, 6, 0.1, '°')}
+      ${rangeInput('presentation.camera.victoryZoom', 'Zoom kết thúc trận', cam.victoryZoom, 0.5, 1.1, 0.01, '×')}
+      ${rangeInput('presentation.camera.victoryPitchDeg', 'Góc camera kết thúc trận', cam.victoryPitchDeg, 25, 70, 0.5, '°')}
+    </div>
+  </article>
+  <article class="panel" id="graphics-juice"><h3>Cảm Giác Chiến Đấu, Bóng Chân & Nứt Trụ</h3>
+    <div class="form-grid rules-grid">
+      ${rangeInput('presentation.juice.hitStopScale', 'Hit-stop khi ra đòn mạnh', j.hitStopScale, 0, 2.5, 0.05, '×')}
+      ${rangeInput('presentation.juice.critThreshold', 'Ngưỡng sát thương Chí mạng', j.critThreshold, 10, 1000, 1, 'HP')}
+      ${input('presentation.juice.critColor', 'Màu số Chí mạng', j.critColor, 'color')}
+      ${rangeInput('presentation.juice.floatingTextScale', 'Kích thước số sát thương nổi', j.floatingTextScale, 0.5, 2.0, 0.05, '×')}
+      ${rangeInput('presentation.juice.contactShadowAlpha', 'Độ đậm bóng chân tướng', j.contactShadowAlpha, 0, 0.9, 0.01)}
+      ${rangeInput('presentation.juice.starScales.0', 'Tỷ lệ kích thước 1★', j.starScales[0], 0.5, 2.5, 0.01, '×')}
+      ${rangeInput('presentation.juice.starScales.1', 'Tỷ lệ kích thước 2★', j.starScales[1], 0.5, 2.5, 0.01, '×')}
+      ${rangeInput('presentation.juice.starScales.2', 'Tỷ lệ kích thước 3★', j.starScales[2], 0.5, 2.5, 0.01, '×')}
+      ${rangeInput('presentation.juice.towerSmokeHpRatio', 'Ngưỡng HP trụ bốc khói', j.towerSmokeHpRatio, 0.1, 0.95, 0.01)}
+      ${rangeInput('presentation.juice.towerCrackHpRatio', 'Ngưỡng HP trụ nứt vỡ', j.towerCrackHpRatio, 0.05, 0.9, 0.01)}
+      ${rangeInput('presentation.juice.coreDangerHpRatio', 'Ngưỡng HP lõi báo nguy', j.coreDangerHpRatio, 0.05, 0.8, 0.01)}
+      ${rangeInput('presentation.juice.spellEdgeTintAlpha', 'Độ đậm viền màn hình khi niệm phép', j.spellEdgeTintAlpha, 0, 0.75, 0.01)}
+    </div>
+    ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
+  </article>`;
+}

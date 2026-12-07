@@ -70,7 +70,17 @@ export class GameDatabase {
       existing.draft.meta.news === undefined ||
       existing.published.meta.news === undefined ||
       existing.draft.meta.events?.seasonId === undefined ||
-      existing.published.meta.events?.seasonId === undefined
+      existing.published.meta.events?.seasonId === undefined ||
+      (existing.draft.presentation &&
+        (!existing.draft.presentation.environment ||
+          !existing.draft.presentation.camera ||
+          !existing.draft.presentation.juice)) ||
+      (existing.published.presentation &&
+        (!existing.published.presentation.environment ||
+          !existing.published.presentation.camera ||
+          !existing.published.presentation.juice)) ||
+      (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
+      (existing.published.audio && existing.published.audio.bgmVolume === undefined)
     ) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),

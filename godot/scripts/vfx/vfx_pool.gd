@@ -29,6 +29,7 @@ var _soul_pool: Array[CPUParticles3D] = []
 var _spell_zones: Dictionary = {}
 var _transient_spell_fx: Array[Node3D] = []
 var _active_callouts: Array[Dictionary] = []
+var _active_tweens: Array[Tween] = []
 
 var _bold_font: Font = null
 var _sh_slash: Shader = null
@@ -48,6 +49,48 @@ func _ready() -> void:
 	_init_pools()
 
 
+func _vfx_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	return GameData.content.get("vfx", {}) as Dictionary
+
+
+func _juice_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	return pres.get("juice", {}) as Dictionary
+
+
+func _track_tween(tw: Tween) -> Tween:
+	var kept: Array[Tween] = []
+	for t: Tween in _active_tweens:
+		if t != null and t.is_valid() and t.is_running():
+			kept.append(t)
+	_active_tweens = kept
+	if tw != null:
+		_active_tweens.append(tw)
+	return tw
+
+
+func _exit_tree() -> void:
+	for t: Tween in _active_tweens:
+		if t != null and t.is_valid():
+			t.kill()
+	_active_tweens.clear()
+	for zid: Variant in _spell_zones.keys():
+		var rec: Dictionary = _spell_zones[zid] as Dictionary
+		var holder: Node3D = rec.get("node", null) as Node3D
+		if holder != null and is_instance_valid(holder) and not holder.is_queued_for_deletion():
+			holder.free()
+	_spell_zones.clear()
+	for fx: Node3D in _transient_spell_fx:
+		if fx != null and is_instance_valid(fx) and not fx.is_queued_for_deletion():
+			fx.free()
+	_transient_spell_fx.clear()
+	_active_callouts.clear()
+
+
 func _quality_mult() -> float:
 	if Session != null:
 		var s: Dictionary = Session.get_settings()
@@ -57,9 +100,11 @@ func _quality_mult() -> float:
 
 
 func _flash_scale() -> float:
+	var base: float = 1.0
 	if Session != null and bool(Session.get_settings().get("reduceFlash", false)):
-		return 0.58
-	return 1.0
+		base = 0.58
+	var cfg_int: float = clampf(float(_vfx_cfg().get("intensity", 1.0)), 0.25, 2.5)
+	return base * cfg_int
 
 
 func _init_pools() -> void:
@@ -300,9 +345,16 @@ static func origin_color_for_hero(hero_id: String, fallback: Color = Color("#FAC
 func damage_number(pos: Vector3, value: int, kind: String = "damage") -> void:
 	if _num_pool.is_empty():
 		return
+	var juice: Dictionary = _juice_cfg()
+	var vfx_d: Dictionary = _vfx_cfg()
+	var crit_thresh: int = int(juice.get("critThreshold", 85))
+	var crit_col: Color = Color(str(juice.get("critColor", "#FDE047")))
+	var heal_col: Color = Color(str(vfx_d.get("heal", "#4ADE80")))
+	var txt_scale: float = clampf(float(juice.get("floatingTextScale", 1.0)), 0.5, 2.0)
+
 	var lbl: Label3D = _num_pool.pop_back()
 	lbl.visible = true
-	var is_crit: bool = (kind == "crit") or (kind == "damage" and value >= 85)
+	var is_crit: bool = (kind == "crit") or (kind == "damage" and value >= crit_thresh)
 	if kind == "heal":
 		lbl.text = "+%d" % value
 	elif is_crit:
@@ -311,15 +363,15 @@ func damage_number(pos: Vector3, value: int, kind: String = "damage") -> void:
 		lbl.text = str(value)
 	var col: Color = Color("#FFFFFF")
 	if kind == "heal":
-		col = Color("#4ADE80")
+		col = heal_col
 	elif kind == "core" or is_crit:
-		col = Color("#FDE047")
+		col = crit_col
 	var base_font: int = clampi(42 + value / 12, 42, 68)
 	lbl.font_size = clampi(int(round(float(base_font) * 1.26)), 54, 86) if is_crit else base_font
 	lbl.outline_size = 6 if lbl.font_size < 54 else 9
 	lbl.modulate = Color(col.r, col.g, col.b, 1.0)
 	lbl.outline_modulate = Color(0.035, 0.027, 0.06, 1.0)
-	lbl.pixel_size = 0.0054
+	lbl.pixel_size = 0.0054 * txt_scale
 	var start_p: Vector3 = pos + Vector3(randf_range(-0.24, 0.24), 1.45, randf_range(-0.14, 0.14))
 	lbl.position = start_p
 	lbl.scale = Vector3.ONE * (1.48 if is_crit else 1.0)
@@ -328,7 +380,7 @@ func damage_number(pos: Vector3, value: int, kind: String = "damage") -> void:
 		lbl.modulate = Color(col.r, col.g, col.b, a)
 		lbl.outline_modulate = Color(0.035, 0.027, 0.06, a)
 
-	var tw: Tween = create_tween().set_parallel(true)
+	var tw: Tween = _track_tween(create_tween().set_parallel(true))
 	if is_crit:
 		var dx: float = randf_range(-0.48, 0.48)
 		tw.tween_property(lbl, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -437,6 +489,11 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 	if cam != null:
 		for step: int in range(10):
 			var sp: Vector2 = cam.unproject_position(Vector3(cand_x, cand_y, pos.z))
+			if sp.y < 106.0:
+				var nudge_dir: float = 1.0 if (step % 2 == 0) else -1.0
+				cand_x = clampf(pos.x + nudge_dir * 1.35 * float((step / 2) + 1), -12.5, 12.5)
+				cand_y = maxf(1.5, cand_y - 0.48)
+				continue
 			var overlaps: bool = false
 			for c_rec2: Dictionary in kept_callouts:
 				var cp: Vector3 = c_rec2.get("pos", Vector3.ZERO) as Vector3
@@ -446,9 +503,16 @@ func skill_callout(pos: Vector3, skill_name: String, side: int, y_offset: float 
 					break
 			if not overlaps:
 				break
-			cand_y += 0.56
-			if step >= 1:
-				cand_x = pos.x + (0.48 if step % 2 == 0 else -0.48)
+			var next_y: float = cand_y + 0.56
+			var next_sp: Vector2 = cam.unproject_position(Vector3(cand_x, next_y, pos.z))
+			if next_sp.y < 106.0:
+				var nudge_dir2: float = 1.0 if (step % 2 == 0) else -1.0
+				cand_x = clampf(pos.x + nudge_dir2 * 1.35 * float((step / 2) + 1), -12.5, 12.5)
+				cand_y = maxf(1.5, cand_y - 0.48)
+			else:
+				cand_y = next_y
+				if step >= 1:
+					cand_x = pos.x + (0.48 if step % 2 == 0 else -0.48)
 	else:
 		var stack_idx: int = 0
 		for _step: int in range(6):
@@ -859,6 +923,7 @@ func _spawn_sky_sword(pos: Vector3, col: Color, hold_dur: float = 0.24) -> void:
 	var holder: Node3D = Node3D.new()
 	holder.position = Vector3(pos.x, 5.2, pos.z)
 	add_child(holder)
+	_register_transient_spell_fx(holder)
 
 	var blade: MeshInstance3D = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
@@ -879,13 +944,16 @@ func _spawn_sky_sword(pos: Vector3, col: Color, hold_dur: float = 0.24) -> void:
 	tw.tween_property(holder, "position:y", 1.35, 0.14).set_ease(Tween.EASE_IN)
 	tw.tween_interval(hold_dur)
 	tw.tween_property(holder, "scale", Vector3(0.1, 1.4, 0.1), 0.18)
-	tw.tween_callback(holder.queue_free)
+	tw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(holder)
+	)
 
 
 func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int, hold_dur: float = 0.28) -> void:
 	var holder: Node3D = Node3D.new()
 	holder.position = pos
 	add_child(holder)
+	_register_transient_spell_fx(holder)
 	var mat: Material = _make_beam_mat(col, 2.5)
 	for i: int in range(count):
 		var ang: float = float(i) * TAU / float(maxi(1, count))
@@ -903,7 +971,9 @@ func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int, hold_dur: float
 	tw.tween_property(holder, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(hold_dur)
 	tw.tween_property(holder, "scale:y", 0.05, 0.18)
-	tw.tween_callback(holder.queue_free)
+	tw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(holder)
+	)
 
 
 func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
@@ -1048,6 +1118,7 @@ func tower_collapse_debris(pos: Vector3, chip_count: int = 9) -> void:
 		var start_p: Vector3 = pos + Vector3(randf_range(-0.55, 0.55), randf_range(0.9, 2.2), randf_range(-0.55, 0.55))
 		chunk.position = start_p
 		add_child(chunk)
+		_register_transient_spell_fx(chunk)
 		var ang: float = float(i) * TAU / float(count) + randf_range(-0.25, 0.25)
 		var dist: float = randf_range(1.1, 2.5)
 		var end_p: Vector3 = Vector3(pos.x + cos(ang) * dist, 0.14, pos.z + sin(ang) * dist)
@@ -1063,7 +1134,9 @@ func tower_collapse_debris(pos: Vector3, chip_count: int = 9) -> void:
 		tw.tween_property(chunk, "rotation", rot_target, dur)
 		tw.chain().tween_interval(0.75)
 		tw.chain().tween_property(chunk, "scale", Vector3.ZERO, 0.25).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(chunk.queue_free)
+		tw.chain().tween_callback(func() -> void:
+			_cleanup_transient_spell_fx(chunk)
+		)
 
 
 func star_burst(pos: Vector3, dur_mult: float = 1.0) -> void:
@@ -1434,7 +1507,7 @@ func spell_telegraph(
 			cpuff.material_override = sc_mat
 			storm_node.add_child(cpuff)
 
-		var spark_mat: StandardMaterial3D = _make_beam_mat(Color("#FEF08A"), 3.0 * _flash_scale())
+		var spark_mat: Material = _make_beam_mat(Color("#FEF08A"), 3.0 * _flash_scale())
 		var spark_bm: BoxMesh = BoxMesh.new()
 		spark_bm.size = Vector3(0.09, 0.85, 0.09)
 		for si: int in range(3):
@@ -1567,6 +1640,7 @@ func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float
 	var cloud: Node3D = Node3D.new()
 	cloud.position = pos + Vector3(0.0, 4.4, 0.0)
 	add_child(cloud)
+	_register_transient_spell_fx(cloud)
 	var cmat: StandardMaterial3D = StandardMaterial3D.new()
 	cmat.albedo_color = Color(0.118, 0.161, 0.231, 0.84)
 	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1593,7 +1667,9 @@ func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float
 	var ctw: Tween = cloud.create_tween()
 	ctw.tween_interval(0.55 * dm)
 	ctw.tween_property(cloud, "scale", Vector3(0.2, 0.2, 0.2), 0.25 * dm)
-	ctw.tween_callback(cloud.queue_free)
+	ctw.tween_callback(func() -> void:
+		_cleanup_transient_spell_fx(cloud)
+	)
 
 	# 3 jagged electric golden-cyan lightning bolts slamming down
 	for bi: int in range(-1, 2):
@@ -1698,6 +1774,7 @@ func _spawn_heal_crosses(pos: Vector3, rad: float, dm: float) -> void:
 		var cr: Node3D = Node3D.new()
 		cr.position = pos + Vector3(cos(ang) * r, randf_range(0.4, 1.1), sin(ang) * r)
 		add_child(cr)
+		_register_transient_spell_fx(cr)
 		var vm: MeshInstance3D = MeshInstance3D.new()
 		vm.mesh = v_bm
 		vm.material_override = cross_mat
@@ -1711,7 +1788,9 @@ func _spawn_heal_crosses(pos: Vector3, rad: float, dm: float) -> void:
 		tw.tween_property(cr, "position:y", cr.position.y + 1.85, dur).set_ease(Tween.EASE_OUT)
 		tw.tween_property(cr, "rotation:y", PI * 1.5, dur)
 		tw.tween_property(cr, "scale", Vector3(0.2, 0.2, 0.2), dur * 0.4).set_delay(dur * 0.6)
-		tw.chain().tween_callback(cr.queue_free)
+		tw.chain().tween_callback(func() -> void:
+			_cleanup_transient_spell_fx(cr)
+		)
 
 
 func _spawn_shield_bubbles(pos: Vector3, rad: float, dm: float) -> void:

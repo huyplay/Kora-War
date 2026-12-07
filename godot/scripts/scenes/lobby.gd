@@ -5,6 +5,10 @@ extends Node3D
 const STONE_DIFF := "res://assets/textures/arena/arena-stone-diffuse.webp"
 const STONE_NORM := "res://assets/textures/arena/arena-stone-normal.webp"
 const STONE_ROUGH := "res://assets/textures/arena/arena-stone-roughness.webp"
+const WALL_DIFF := "res://assets/textures/arena/arena-wall-diffuse.webp"
+const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
+const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
+const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 const CHEST_SLOT_TIERS: Array[String] = ["silver", "gold", "magic"]
 const CHEST_RESET_SECS: Array[int] = [7200, 10800, 14400]
 
@@ -36,6 +40,9 @@ var _showcase_models: Array[HeroModel] = []
 var _showcase_ids: Array[String] = []
 var _showcase_base_yaws: Array[float] = []
 var _torch_lights: Array[OmniLight3D] = []
+var _rim_light: DirectionalLight3D = null
+var _torch_base_energy: float = 2.2
+var _last_quality: String = ""
 var _time_acc: float = 0.0
 var _pedestal_yaw: float = 0.0
 var _pedestal_target_yaw: float = 0.0
@@ -60,10 +67,11 @@ func _ready() -> void:
 	if AudioBus != null:
 		AudioBus.play_bgm("lobby")
 	if Session != null:
+		_last_quality = str(Session.get_settings().get("quality", "high"))
 		if not Session.deck_changed.is_connected(_refresh_data):
 			Session.deck_changed.connect(_refresh_data)
-		if not Session.settings_changed.is_connected(_refresh_data):
-			Session.settings_changed.connect(_refresh_data)
+		if not Session.settings_changed.is_connected(_on_settings_changed):
+			Session.settings_changed.connect(_on_settings_changed)
 		if not Session.stats_changed.is_connected(_refresh_data):
 			Session.stats_changed.connect(_refresh_data)
 	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
@@ -106,7 +114,7 @@ func _process(delta: float) -> void:
 	for i: int in range(_torch_lights.size()):
 		var tl: OmniLight3D = _torch_lights[i]
 		if is_instance_valid(tl):
-			tl.light_energy = 1.85 + sin(_time_acc * 9.5 + float(i) * 2.1) * 0.28 + sin(_time_acc * 17.0) * 0.10
+			tl.light_energy = _torch_base_energy + sin(_time_acc * 9.5 + float(i) * 2.1) * 0.28 + sin(_time_acc * 17.0) * 0.10
 	if btn_quick != null and not btn_quick.button_pressed:
 		var pulse: float = 1.0 + sin(_time_acc * 3.4) * 0.022
 		btn_quick.scale = Vector2(pulse, pulse)
@@ -126,23 +134,73 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	HeroModel.clear_cached_shaders()
 	if Session != null and (QA == null or not QA.active):
 		Session.save_to_disk()
 
 
+func _pres_env_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	return GameData.presentation().get("environment", {}) as Dictionary
+
+
+func _is_low_quality() -> bool:
+	return Session != null and str(Session.get_settings().get("quality", "high")) == "low"
+
+
+func _on_settings_changed() -> void:
+	_setup_env()
+	var cur_q: String = str(Session.get_settings().get("quality", "high")) if Session != null else "high"
+	if cur_q != _last_quality:
+		_last_quality = cur_q
+		_build_3d_stage()
+	_refresh_data()
+
+
 func _setup_env() -> void:
+	var env_cfg: Dictionary = _pres_env_cfg()
+	var low_q: bool = _is_low_quality()
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		# Moody dark gothic castle midnight backdrop matching UI-baseline Lobby!
+		if env.sky == null:
+			env.sky = Sky.new()
+		if ResourceLoader.exists(HDRI_PATH):
+			var hdr_tex: Texture2D = load(HDRI_PATH) as Texture2D
+			if hdr_tex != null:
+				var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
+				pano.panorama = hdr_tex
+				env.sky.sky_material = pano
+			else:
+				env.sky.sky_material = ProceduralSkyMaterial.new()
+		else:
+			env.sky.sky_material = ProceduralSkyMaterial.new()
+		# Moody dark gothic castle midnight backdrop with HDRI IBL metallic reflections
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color("#120E1D")
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.background_color = Color(str(env_cfg.get("sanctumBgColor", "#120E1D")))
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.ambient_light_color = Color("#8B7EC8")
 		env.ambient_light_energy = 0.85
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.glow_enabled = bool(env_cfg.get("glowEnabled", true)) and not low_q
+		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.42))
+		env.glow_bloom = float(env_cfg.get("glowBloom", 0.16))
+		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
 	if sun != null:
 		sun.light_color = Color("#FFE8C2")
 		sun.light_energy = 1.45
+		sun.shadow_enabled = not low_q
+	if _rim_light == null:
+		_rim_light = get_node_or_null("SanctumRimLight") as DirectionalLight3D
+	if _rim_light == null:
+		_rim_light = DirectionalLight3D.new()
+		_rim_light.name = "SanctumRimLight"
+		_rim_light.shadow_enabled = false
+		add_child(_rim_light)
+	_rim_light.light_color = Color("#60A5FA")
+	_rim_light.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68))
+	_rim_light.rotation_degrees = Vector3(-28.0, 155.0, 0.0)
 	if cam != null:
 		cam.look_at_from_position(Vector3(0.0, 2.95, 7.8), Vector3(0.0, 1.15, 0.0), Vector3.UP)
 
@@ -173,21 +231,118 @@ func _build_3d_stage() -> void:
 	floor_mi.material_override = fmat
 	stage.add_child(floor_mi)
 
-	# Gothic castle silhouette towers, central archway & flaming iron braziers in background
+	var env_cfg: Dictionary = _pres_env_cfg()
+	var low_q: bool = _is_low_quality()
+
+	# Gothic PBR Stone Pillars, Octagonal Plinths, Bronze Collars, Capitals & Heraldic Banners
+	var pillar_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists(WALL_DIFF):
+		pillar_mat.albedo_texture = load(WALL_DIFF) as Texture2D
+	if ResourceLoader.exists(STONE_NORM):
+		pillar_mat.normal_enabled = true
+		pillar_mat.normal_texture = load(STONE_NORM) as Texture2D
+	if ResourceLoader.exists(STONE_ROUGH):
+		pillar_mat.roughness_texture = load(STONE_ROUGH) as Texture2D
+	pillar_mat.albedo_color = Color(str(env_cfg.get("sanctumPillarTint", "#6E5D88")))
+	pillar_mat.roughness = 0.84
+	pillar_mat.uv1_scale = Vector3(2.0, 3.0, 1.0)
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#B47B38")
+	bronze_mat.metallic = 0.78
+	bronze_mat.roughness = 0.32
+
 	var sil_mat: StandardMaterial3D = StandardMaterial3D.new()
 	sil_mat.albedo_color = Color("#241C38")
 	sil_mat.roughness = 0.88
+
+	var banner_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists(BANNER_BLUE):
+		banner_mat.albedo_texture = load(BANNER_BLUE) as Texture2D
+	else:
+		banner_mat.albedo_color = Color("#2563EB")
+	banner_mat.roughness = 0.78
+	banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
 	for tx: float in [-4.8, -2.1, 2.1, 4.8]:
+		var r: float = 0.95 if absf(tx) < 2.6 else 1.32
+		var h: float = 6.8 if absf(tx) < 2.6 else 5.5
+
 		var tw_mi: MeshInstance3D = MeshInstance3D.new()
 		var cyl: CylinderMesh = CylinderMesh.new()
-		var r: float = 0.95 if absf(tx) < 2.6 else 1.32
+		cyl.radial_segments = 16
 		cyl.top_radius = r
 		cyl.bottom_radius = r * 1.14
-		cyl.height = 6.8 if absf(tx) < 2.6 else 5.5
+		cyl.height = h
 		tw_mi.mesh = cyl
-		tw_mi.position = Vector3(tx, cyl.height * 0.5 - 0.5, -5.8)
-		tw_mi.material_override = sil_mat
+		tw_mi.position = Vector3(tx, h * 0.5 - 0.5, -5.8)
+		tw_mi.material_override = pillar_mat
 		stage.add_child(tw_mi)
+
+		# Octagonal stone base plinth
+		var plinth: MeshInstance3D = MeshInstance3D.new()
+		var plm: CylinderMesh = CylinderMesh.new()
+		plm.radial_segments = 8
+		plm.top_radius = r * 1.24
+		plm.bottom_radius = r * 1.34
+		plm.height = 0.55
+		plinth.mesh = plm
+		plinth.position = Vector3(tx, 0.22, -5.8)
+		plinth.material_override = pillar_mat
+		stage.add_child(plinth)
+
+		# Metallic bronze collar bands
+		for band_y: float in [0.58, h - 1.15]:
+			var collar: MeshInstance3D = MeshInstance3D.new()
+			var clm: CylinderMesh = CylinderMesh.new()
+			clm.radial_segments = 16
+			clm.top_radius = r * 1.14
+			clm.bottom_radius = r * 1.17
+			clm.height = 0.16
+			collar.mesh = clm
+			collar.position = Vector3(tx, band_y, -5.8)
+			collar.material_override = bronze_mat
+			stage.add_child(collar)
+
+		# Carved stone capital + bronze necking
+		var cap_trim: MeshInstance3D = MeshInstance3D.new()
+		var ctm: BoxMesh = BoxMesh.new()
+		ctm.size = Vector3(r * 2.24, 0.12, r * 2.24)
+		cap_trim.mesh = ctm
+		cap_trim.position = Vector3(tx, h - 0.72, -5.8)
+		cap_trim.material_override = bronze_mat
+		stage.add_child(cap_trim)
+
+		var capital: MeshInstance3D = MeshInstance3D.new()
+		var cpm_p: BoxMesh = BoxMesh.new()
+		cpm_p.size = Vector3(r * 2.52, 0.42, r * 2.52)
+		capital.mesh = cpm_p
+		capital.position = Vector3(tx, h - 0.45, -5.8)
+		capital.material_override = pillar_mat
+		stage.add_child(capital)
+
+		# Royal heraldic banners hung on the flanking pillars
+		var banner_z: float = -5.8 + r * 1.08 + 0.08
+		var banner_w: float = 1.05 if absf(tx) < 2.6 else 1.28
+		var banner_h: float = 2.35 if absf(tx) < 2.6 else 2.65
+		var rod: MeshInstance3D = MeshInstance3D.new()
+		var rdm: CylinderMesh = CylinderMesh.new()
+		rdm.top_radius = 0.045
+		rdm.bottom_radius = 0.045
+		rdm.height = banner_w + 0.24
+		rod.mesh = rdm
+		rod.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		rod.position = Vector3(tx, 3.85, banner_z)
+		rod.material_override = bronze_mat
+		stage.add_child(rod)
+
+		var banner: MeshInstance3D = MeshInstance3D.new()
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2(banner_w, banner_h)
+		banner.mesh = qm
+		banner.position = Vector3(tx, 3.85 - banner_h * 0.5, banner_z)
+		banner.material_override = banner_mat
+		stage.add_child(banner)
 
 	# Gothic castle gate lintel + Sculpted 3D Crossed-Greatswords & Royal League Crest Monument
 	var arch_lintel: MeshInstance3D = MeshInstance3D.new()
@@ -195,8 +350,16 @@ func _build_3d_stage() -> void:
 	abm.size = Vector3(5.2, 0.9, 0.9)
 	arch_lintel.mesh = abm
 	arch_lintel.position = Vector3(0.0, 4.2, -5.6)
-	arch_lintel.material_override = sil_mat
+	arch_lintel.material_override = pillar_mat
 	stage.add_child(arch_lintel)
+
+	var arch_trim: MeshInstance3D = MeshInstance3D.new()
+	var atm: BoxMesh = BoxMesh.new()
+	atm.size = Vector3(5.32, 0.14, 0.98)
+	arch_trim.mesh = atm
+	arch_trim.position = Vector3(0.0, 3.78, -5.6)
+	arch_trim.material_override = bronze_mat
+	stage.add_child(arch_trim)
 
 	var monument: Node3D = Node3D.new()
 	monument.position = Vector3(0.0, 1.92, -1.85)
@@ -316,12 +479,10 @@ func _build_3d_stage() -> void:
 	crest_light.omni_range = 3.8
 	monument.add_child(crest_light)
 
-	# Flanking Flaming Castle Braziers casting warm firelight onto stone & heroes
-	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	flame_mat.albedo_color = Color("#FACC15")
-	flame_mat.emission_enabled = true
-	flame_mat.emission = Color("#F97316")
-	flame_mat.emission_energy_multiplier = 3.2
+	# Flanking Flaming Castle Braziers with animated shader flames + embers
+	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
+	_torch_base_energy = float(env_cfg.get("torchLightEnergy", 2.2))
+	var ember_cnt: int = clampi(int(env_cfg.get("torchEmberCount", 5)), 0, 12)
 	for bx: float in [-3.15, 3.15]:
 		var stand: MeshInstance3D = MeshInstance3D.new()
 		var scm: CylinderMesh = CylinderMesh.new()
@@ -330,23 +491,27 @@ func _build_3d_stage() -> void:
 		scm.height = 1.45
 		stand.mesh = scm
 		stand.position = Vector3(bx, 0.72, -1.5)
-		stand.material_override = sil_mat
+		stand.material_override = pillar_mat
 		stage.add_child(stand)
 
-		var flame: MeshInstance3D = MeshInstance3D.new()
-		var fcm: CylinderMesh = CylinderMesh.new()
-		fcm.top_radius = 0.04
-		fcm.bottom_radius = 0.34
-		fcm.height = 0.78
-		flame.mesh = fcm
-		flame.position = Vector3(bx, 1.75, -1.5)
-		flame.material_override = flame_mat
-		stage.add_child(flame)
+		var brazier_rim: MeshInstance3D = MeshInstance3D.new()
+		var brm: CylinderMesh = CylinderMesh.new()
+		brm.top_radius = 0.50
+		brm.bottom_radius = 0.46
+		brm.height = 0.12
+		brazier_rim.mesh = brm
+		brazier_rim.position = Vector3(bx, 1.44, -1.5)
+		brazier_rim.material_override = bronze_mat
+		stage.add_child(brazier_rim)
+
+		var flame_node: Node3D = ArenaBuilder.make_torch_flame_node(torch_col, 1.05, not low_q, ember_cnt)
+		flame_node.position = Vector3(bx, 1.42, -1.5)
+		stage.add_child(flame_node)
 
 		var t_light: OmniLight3D = OmniLight3D.new()
 		t_light.position = Vector3(bx, 2.2, -1.1)
-		t_light.light_color = Color("#FB923C")
-		t_light.light_energy = 1.85
+		t_light.light_color = torch_col
+		t_light.light_energy = _torch_base_energy
 		t_light.omni_range = 6.2
 		stage.add_child(t_light)
 		_torch_lights.append(t_light)
@@ -822,6 +987,8 @@ func _refresh_data() -> void:
 
 
 func _on_content_reloaded(_rev: int) -> void:
+	_setup_env()
+	_build_3d_stage()
 	_refresh_data()
 
 

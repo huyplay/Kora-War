@@ -5,10 +5,11 @@ import { isSpell, type SpellId } from './spells';
 import type { Hero } from './types';
 import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
-import { defaultPresentation, validatePresentation, type PresentationConfig } from './presentation';
+import { defaultPresentation, upgradePresentation, validatePresentation, type PresentationConfig } from './presentation';
 import { defaultMeta, upgradeMeta, validateMeta, type MetaConfig } from './meta';
 import {
   defaultAudio,
+  upgradeAudio,
   SOUND_CUES,
   VFX_EVENTS,
   type AudioProfile,
@@ -127,8 +128,9 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
     c.gameplay.arena.spells ??= structuredClone(defArena.spells);
   }
   c.communication ??= defaultCommunication();
-  c.presentation ??= defaultPresentation();
+  c.presentation = upgradePresentation(c.presentation);
   c.meta = upgradeMeta(c.meta);
+  if (c.audio) c.audio = upgradeAudio(c.audio);
   if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {
     const def = defaultContent();
     for (const hero of def.heroes) if (!c.heroes.some((h) => h.id === hero.id)) c.heroes.push(hero);
@@ -304,6 +306,15 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
       ![a.master, a.effects, a.ui].every((v) => num(v, 0, 1)) ||
       !Number.isInteger(a.maxVoices) ||
       !num(a.maxVoices, 1, 24) ||
+      (a.bgmVolume !== undefined && !num(a.bgmVolume, 0, 1)) ||
+      (a.voiceVolume !== undefined && !num(a.voiceVolume, 0, 1)) ||
+      (a.duckDipDb !== undefined && !num(a.duckDipDb, -24, 0)) ||
+      (a.duckHoldSec !== undefined && !num(a.duckHoldSec, 0.05, 2)) ||
+      (a.x2TempoMult !== undefined && !num(a.x2TempoMult, 1.0, 1.75)) ||
+      (a.announcerCooldownMs !== undefined &&
+        (!Number.isInteger(a.announcerCooldownMs) || !num(a.announcerCooldownMs, 100, 5000))) ||
+      (a.ttsPitch !== undefined && !num(a.ttsPitch, 0.5, 2.0)) ||
+      (a.ttsRate !== undefined && !num(a.ttsRate, 0.5, 2.0)) ||
       !a.cues ||
       !a.heroes
     )

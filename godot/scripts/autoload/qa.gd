@@ -35,5 +35,8 @@ func _run_qa() -> void:
 		var img: Image = get_viewport().get_texture().get_image()
 		if img != null:
 			img.save_png(out_path)
+	if get_tree().current_scene != null:
+		get_tree().current_scene.free()
+	await get_tree().process_frame
 	get_tree().quit(0)
 

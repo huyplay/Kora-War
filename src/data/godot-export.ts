@@ -8,6 +8,7 @@ import { communicationOf } from './communication';
 import type { ContentConfig } from './content';
 import { COMPAT_GAMEPLAY, LEGACY_GAMEPLAY } from './gameplay/defaults';
 import { LANES } from './map';
+import { defaultAudio, upgradeAudio } from './media';
 import { metaOf } from './meta';
 import { presentationOf } from './presentation';
 import { STEP } from './rules';
@@ -38,6 +39,7 @@ export function buildGodotContentPayload(content: ContentConfig) {
     communication: communicationOf(content),
     presentation: presentationOf(content),
     items: content.items,
+    audio: content.audio ? upgradeAudio(content.audio) : defaultAudio(),
     vfx: content.vfx,
     map: content.map,
     economy: content.economy,

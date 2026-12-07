@@ -58,6 +58,9 @@ var _has_swift_foes: bool = false
 var _tracked_spell_zones: Dictionary = {}
 var _prev_ally_synergy_tiers: Dictionary = {}
 var _synergy_seeded: bool = false
+var _formation_rows: Dictionary = {}
+var _formation_anchors: Dictionary = {}
+var _formation_points: Dictionary = {}
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
@@ -95,6 +98,9 @@ func start_match(
 	_tracked_spell_zones.clear()
 	_prev_ally_synergy_tiers.clear()
 	_synergy_seeded = false
+	_formation_rows.clear()
+	_formation_anchors.clear()
+	_formation_points.clear()
 	recorded_commands.clear()
 	_replay_commands.clear()
 	_replay_cmd_idx = 0
@@ -231,6 +237,14 @@ func advance(delta: float) -> void:
 func _exit_tree() -> void:
 	_hit_stop_id += 1
 	Engine.time_scale = 1.0
+	unit_views.clear()
+	_tracked_spell_zones.clear()
+	_prev_ally_synergy_tiers.clear()
+	_formation_rows.clear()
+	_formation_anchors.clear()
+	_formation_points.clear()
+	if vfx != null and is_instance_valid(vfx):
+		vfx.clear_all_spell_zones()
 	if PvpClient != null and PvpClient.state_received.is_connected(_on_pvp_state_received):
 		PvpClient.state_received.disconnect(_on_pvp_state_received)
 
@@ -239,18 +253,22 @@ func sync_views(alpha: float) -> void:
 	if sim == null:
 		return
 	if units_root != null:
+		_update_formation_layout(sim.step_dt)
 		var active_ids: Dictionary = {}
 		for u: Dictionary in sim.units:
 			var uid: int = int(u.get("id", 0))
 			active_ids[uid] = true
+			var packed: Dictionary = _formation_points.get(uid, {}) as Dictionary
 			if not unit_views.has(uid):
 				var uv: UnitView = UnitView.new()
 				uv.name = "Unit_%d" % uid
 				units_root.add_child(uv)
 				uv.bind(u, vfx)
+				if not packed.is_empty():
+					uv.sync(u, alpha, sim.lanes, sim.time, packed)
 				unit_views[uid] = uv
 			else:
-				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time)
+				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time, packed)
 
 		for existing_id: Variant in unit_views.keys():
 			if not active_ids.has(existing_id):
@@ -284,6 +302,152 @@ func sync_views(alpha: float) -> void:
 				cv.update_hp(sim.cores[side], sim.max_core)
 
 	_sync_spell_zones()
+
+
+func _update_formation_layout(dt: float) -> void:
+	_formation_points.clear()
+	if sim == null or GameData == null:
+		return
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	var form: Dictionary = pres.get("formation", {}) as Dictionary
+	if not bool(form.get("enabled", true)):
+		return
+
+	var lane_rows: int = maxi(2, int(form.get("laneRows", 3)))
+	var radius: float = float(form.get("radius", 0.6))
+	var spacing: float = float(form.get("spacing", 0.12))
+	var smoothing: float = float(form.get("smoothing", 14.0))
+	var board: Dictionary = sim.gameplay.get("board", LaneSpace.DEFAULT_SPACE) as Dictionary
+	var half_w: float = float(board.get("halfWidth", 1.55))
+	var min_x: float = float(board.get("minX", -14.0)) + 0.25
+	var max_x: float = float(board.get("maxX", 14.0)) - 0.25
+	var center_x: float = (min_x + max_x) * 0.5
+	var blend: float = 1.0 - exp(-smoothing * maxf(0.0, dt))
+
+	var alive: Dictionary = {}
+	for u_a: Dictionary in sim.units:
+		if float(u_a.get("hp", 0.0)) > 0.0:
+			alive[int(u_a.get("id", -1))] = true
+	for k: Variant in _formation_rows.keys():
+		if not alive.has(k):
+			_formation_rows.erase(k)
+			_formation_anchors.erase(k)
+
+	for lane_idx: int in range(sim.lanes.size()):
+		var lane_z: float = sim.lanes[lane_idx]
+		var members: Array[Dictionary] = []
+		for u_m: Dictionary in sim.units:
+			if int(u_m.get("lane", -1)) == lane_idx and float(u_m.get("hp", 0.0)) > 0.0:
+				members.append(u_m)
+		if members.is_empty():
+			continue
+		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return int(a.get("id", 0)) < int(b.get("id", 0))
+		)
+
+		var counts: Array[int] = []
+		counts.resize(lane_rows)
+		counts.fill(0)
+		for u_r: Dictionary in members:
+			var uid: int = int(u_r.get("id", 0))
+			if _formation_rows.has(uid):
+				var r_idx: int = int(_formation_rows[uid])
+				if r_idx >= 0 and r_idx < lane_rows:
+					counts[r_idx] += 1
+				else:
+					_formation_rows.erase(uid)
+
+		for u_init: Dictionary in members:
+			var uid: int = int(u_init.get("id", 0))
+			if not _formation_rows.has(uid):
+				var least: int = counts[0]
+				var best_r: int = 0
+				for ri: int in range(1, lane_rows):
+					if counts[ri] < least:
+						least = counts[ri]
+						best_r = ri
+				_formation_rows[uid] = best_r
+				counts[best_r] += 1
+			var ux: float = float(u_init.get("x", 0.0))
+			if _formation_anchors.has(uid):
+				var old_a: float = float(_formation_anchors[uid])
+				_formation_anchors[uid] = old_a + (ux - old_a) * blend
+			else:
+				_formation_anchors[uid] = ux
+
+		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ax: float = float(_formation_anchors.get(int(a.get("id", 0)), 0.0))
+			var bx: float = float(_formation_anchors.get(int(b.get("id", 0)), 0.0))
+			if not is_equal_approx(ax, bx):
+				return ax < bx
+			var aside: int = int(a.get("side", 0))
+			var bside: int = int(b.get("side", 0))
+			if aside != bside:
+				return aside < bside
+			var aid: int = int(a.get("id", 0))
+			var bid: int = int(b.get("id", 0))
+			return (aid > bid) if aside == 0 else (aid < bid)
+		)
+
+		var z_span: float = maxf(0.1, half_w - 0.3)
+		var z_offsets: Array[float] = []
+		z_offsets.resize(members.size())
+		for mi: int in range(members.size()):
+			var r_val: int = int(_formation_rows.get(int(members[mi].get("id", 0)), 0))
+			z_offsets[mi] = (float(r_val) / float(lane_rows - 1) - 0.5) * 2.0 * z_span
+
+		var compression: float = 1.0
+		var packed_xs: Array[float] = []
+		for _attempt: int in range(24):
+			var gap: float = (radius * 2.0 + spacing) * compression
+			var forward: Array[float] = []
+			var backward: Array[float] = []
+			forward.resize(members.size())
+			backward.resize(members.size())
+			for mi: int in range(members.size()):
+				var anch: float = float(_formation_anchors.get(int(members[mi].get("id", 0)), 0.0))
+				var dx_pos: float = center_x + (anch - center_x) * compression
+				forward[mi] = dx_pos
+				backward[mi] = dx_pos
+
+			for i: int in range(members.size()):
+				for j: int in range(i):
+					var dz: float = z_offsets[i] - z_offsets[j]
+					var sq: float = gap * gap - dz * dz
+					if sq > 0.0:
+						forward[i] = maxf(forward[i], forward[j] + sqrt(sq))
+			for i: int in range(members.size() - 1, -1, -1):
+				for j: int in range(i + 1, members.size()):
+					var dz: float = z_offsets[i] - z_offsets[j]
+					var sq: float = gap * gap - dz * dz
+					if sq > 0.0:
+						backward[i] = minf(backward[i], backward[j] - sqrt(sq))
+
+			packed_xs.resize(members.size())
+			var p_min: float = INF
+			var p_max: float = -INF
+			for mi: int in range(members.size()):
+				var px: float = (forward[mi] + backward[mi]) * 0.5
+				packed_xs[mi] = px
+				p_min = minf(p_min, px)
+				p_max = maxf(p_max, px)
+			if p_max - p_min <= max_x - min_x:
+				break
+			compression *= 0.9
+
+		var min_px: float = INF
+		var max_px: float = -INF
+		for px: float in packed_xs:
+			min_px = minf(min_px, px)
+			max_px = maxf(max_px, px)
+		var shift: float = maxf(min_x - min_px, minf(max_x - max_px, 0.0))
+		for mi: int in range(members.size()):
+			var uid: int = int(members[mi].get("id", 0))
+			_formation_points[uid] = {
+				"x": packed_xs[mi] + shift,
+				"z": lane_z + z_offsets[mi],
+				"scale": compression,
+			}
 
 
 func _sync_spell_zones() -> void:
@@ -838,7 +1002,10 @@ func _dispatch_event(ev: Dictionary) -> void:
 	var lane_z: float = sim.lanes[ev_lane]
 	var pos: Vector3 = Vector3(float(ev.get("x", 0.0)), 0.0, lane_z)
 	var hero_id: String = str(ev.get("heroId", ""))
-	var team_col: Color = Color("#38BDF8") if ev_side == 0 else Color("#FB7185")
+	var vfx_cfg: Dictionary = GameData.content.get("vfx", {}) as Dictionary if GameData != null else {}
+	var ally_col: Color = Color(str(vfx_cfg.get("ally", "#38BDF8")))
+	var enemy_col: Color = Color(str(vfx_cfg.get("enemy", "#FB7185")))
+	var team_col: Color = ally_col if ev_side == 0 else enemy_col
 
 	match kind:
 		"spawn":
@@ -970,10 +1137,18 @@ func _trigger_hit_stop(dur: float) -> void:
 		return
 	if not is_inside_tree():
 		return
+	var hs_scale: float = 1.0
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		var juice: Dictionary = pres.get("juice", {}) as Dictionary
+		hs_scale = float(juice.get("hitStopScale", 1.0))
+	var eff_dur: float = dur * clampf(hs_scale, 0.0, 2.5)
+	if eff_dur <= 0.005:
+		return
 	_hit_stop_id += 1
 	var my_id: int = _hit_stop_id
 	Engine.time_scale = 0.05
-	await get_tree().create_timer(dur, true, false, true).timeout
+	await get_tree().create_timer(eff_dur, true, false, true).timeout
 	if is_inside_tree() and my_id == _hit_stop_id:
 		Engine.time_scale = 1.0
 
@@ -1308,6 +1483,9 @@ func sandbox_clear_units() -> void:
 	_tracked_spell_zones.clear()
 	_prev_ally_synergy_tiers.clear()
 	_synergy_seeded = false
+	_formation_rows.clear()
+	_formation_anchors.clear()
+	_formation_points.clear()
 	_clear_unit_views()
 	if vfx != null:
 		vfx.clear_all_spell_zones()

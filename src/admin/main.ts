@@ -2,17 +2,27 @@ import { validateContent } from '../data/content';
 import { DEFAULT_ENGAGE } from '../data/abilities';
 import { defaultArena } from '../data/gameplay';
 import { buildGodotContentPayload } from '../data/godot-export';
+import { upgradeAudio } from '../data/media';
 import { defaultMeta } from '../data/meta';
+import {
+  presentationOf,
+  type EnvironmentPresetId,
+  type JuicePresetId,
+} from '../data/presentation';
 import type { SpellId } from '../data/spells';
 import { api } from '../services/api';
 import { formatDeckBadgeText, summarizeDeck } from './deck-editor';
 import { esc } from './html';
 import { AssetPreview } from './preview';
 import {
+  applyEnvironmentPreset,
+  applyJuicePreset,
+  applySectionReset,
   computeDraftDiff,
   extractImportedContent,
   renderDiffDrawer,
   renderStudioToolbar,
+  syncItemsToDailyDeals,
 } from './studio-tools';
 import './studio.css';
 import { type State, sections } from './types';
@@ -25,6 +35,8 @@ let state: State,
   dirty = false,
   diffOpen = false,
   searchQuery = '',
+  heroFilterText = '',
+  heroOriginFilter = 'all',
   preview: AssetPreview | undefined;
 function render() {
   document.querySelector<HTMLAudioElement>('#sound-preview')?.pause();
@@ -43,11 +55,15 @@ function render() {
     (el) =>
       (el.onchange = () => {
         try {
+          const path = el.dataset.path!;
           readField(el);
-          if (el.dataset.path!.startsWith('abilities.')) syncAbilityJSON();
+          syncPairedRange(path, el.value);
+          maybeMarkEnvCustom(path);
+          if (path.startsWith('abilities.')) syncAbilityJSON();
           markDirty();
-          if (el.dataset.path!.startsWith('models.') && state.draft.models[hero])
+          if (path.startsWith('models.') && state.draft.models[hero])
             void task(() => preview!.show(structuredClone(state.draft.models[hero])));
+          if (handleAbilityStructureChange(path)) return;
         } catch (e) {
           notice(e);
         }
@@ -88,10 +104,39 @@ function render() {
   );
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path]').forEach((el) => {
     el.oninput = () => {
+      const path = el.dataset.path!;
       readField(el);
-      if (el.dataset.path!.startsWith('abilities.')) syncAbilityJSON();
+      syncPairedRange(path, el.value);
+      maybeMarkEnvCustom(path);
+      if (path.startsWith('abilities.')) syncAbilityJSON();
       markDirty();
     };
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-range-for]').forEach((rangeEl) => {
+    const syncRange = () => {
+      const path = rangeEl.dataset.rangeFor!;
+      const numEl = document.querySelector<HTMLInputElement>(`[data-path="${path}"]`);
+      if (numEl) {
+        numEl.value = rangeEl.value;
+        readField(numEl);
+      } else {
+        setPath(path, Number(rangeEl.value));
+      }
+      maybeMarkEnvCustom(path);
+      markDirty();
+    };
+    rangeEl.oninput = syncRange;
+    rangeEl.onchange = syncRange;
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-int-color]').forEach((colorEl) => {
+    const syncIntColor = () => {
+      const parsed = Number.parseInt(colorEl.value.slice(1), 16);
+      if (!Number.isFinite(parsed)) return;
+      setPath(colorEl.dataset.intColor!, parsed);
+      markDirty();
+    };
+    colorEl.oninput = syncIntColor;
+    colorEl.onchange = syncIntColor;
   });
   document.querySelectorAll<HTMLSelectElement>('[data-opt-bool]').forEach((el) => {
     el.onchange = () => {
@@ -143,6 +188,11 @@ function getPath(path: string): unknown {
     );
 }
 function setPath(path: string, value: unknown) {
+  if (path.startsWith('presentation.') && !state.draft.presentation?.environment) {
+    state.draft.presentation = presentationOf(state.draft);
+  } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {
+    state.draft.audio = upgradeAudio(state.draft.audio);
+  }
   const keys = path.split('.');
   const remove = value === '' || value === undefined;
   let target: unknown = state.draft;
@@ -157,6 +207,37 @@ function setPath(path: string, value: unknown) {
   if (!target) return;
   if (remove) delete (target as Record<string, unknown>)[keys.at(-1)!];
   else (target as Record<string, unknown>)[keys.at(-1)!] = value;
+}
+function syncPairedRange(path: string, value: string) {
+  const range = document.querySelector<HTMLInputElement>(`[data-range-for="${path}"]`);
+  if (range && value !== '') range.value = value;
+}
+function maybeMarkEnvCustom(path: string) {
+  if (!path.startsWith('presentation.environment.') || path === 'presentation.environment.themePreset') return;
+  const pres = (state.draft.presentation = presentationOf(state.draft));
+  if (pres.environment.themePreset !== 'custom') {
+    pres.environment.themePreset = 'custom';
+    const badge = document.querySelector<HTMLElement>('#env-preset-badge');
+    if (badge) badge.textContent = 'custom';
+    document.querySelectorAll<HTMLButtonElement>('[data-env-preset]').forEach((b) => b.classList.remove('active'));
+  }
+}
+function handleAbilityStructureChange(path: string): boolean {
+  if (path === `abilities.${hero}.trigger`) {
+    render();
+    return true;
+  }
+  const match = path.match(/^abilities\.([^.]+)\.effects\.(\d+)\.kind$/);
+  if (match && match[1] === hero) {
+    const eff = state.draft.abilities[hero].effects[Number(match[2])];
+    if (eff) {
+      if ((eff.kind === 'slow' || eff.kind === 'stun') && eff.duration === undefined) eff.duration = 1.0;
+      if (eff.kind === 'slow' && eff.amount > 1) eff.amount = 0.5;
+    }
+    render();
+    return true;
+  }
+  return false;
 }
 function syncAbilityJSON() {
   const field = document.querySelector<HTMLTextAreaElement>(`[data-json="abilities.${hero}"]`);
@@ -275,6 +356,10 @@ async function load() {
 }
 async function save() {
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-path]').forEach(readField);
+  document.querySelectorAll<HTMLInputElement>('[data-int-color]').forEach((el) => {
+    const parsed = Number.parseInt(el.value.slice(1), 16);
+    if (Number.isFinite(parsed)) setPath(el.dataset.intColor!, parsed);
+  });
   document
     .querySelectorAll<HTMLInputElement>('[data-bool]')
     .forEach((el) => setPath(el.dataset.bool!, el.checked));
@@ -420,6 +505,70 @@ function wire() {
         notice('Đã hủy nháp và khôi phục về bản Live.');
       });
     };
+  document.querySelectorAll<HTMLButtonElement>('[data-reset-section]').forEach((button) => {
+    button.onclick = () => {
+      if (!window.confirm('Khôi phục toàn bộ thông số mục này về mặc định?')) return;
+      if (applySectionReset(state.draft, button.dataset.resetSection!)) {
+        dirty = true;
+        render();
+        notice('Đã khôi phục mặc định cho mục này.');
+      }
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-env-preset]').forEach((button) => {
+    button.onclick = () => {
+      applyEnvironmentPreset(
+        state.draft,
+        button.dataset.envPreset as Exclude<EnvironmentPresetId, 'custom'>,
+      );
+      dirty = true;
+      render();
+      notice(`Đã áp dụng chủ đề 3D "${button.textContent?.trim() ?? button.dataset.envPreset}".`);
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-juice-preset]').forEach((button) => {
+    button.onclick = () => {
+      applyJuicePreset(state.draft, button.dataset.juicePreset as JuicePresetId);
+      dirty = true;
+      render();
+      notice(`Đã áp dụng preset Camera & Juice "${button.dataset.juicePreset}".`);
+    };
+  });
+  const syncItemsBtn = document.querySelector<HTMLButtonElement>('#sync-items-deals');
+  if (syncItemsBtn)
+    syncItemsBtn.onclick = () => {
+      const count = syncItemsToDailyDeals(state.draft);
+      dirty = true;
+      render();
+      notice(`Đã đồng bộ ${count} vật phẩm đầu sang Ưu đãi Ngày (Meta).`);
+    };
+  const applyHeroFilters = () => {
+    const q = heroFilterText.trim().toLowerCase();
+    document.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((b) => {
+      const nameOk = !q || (b.dataset.heroName || '').includes(q) || b.dataset.hero!.includes(q);
+      const originOk = heroOriginFilter === 'all' || b.dataset.origin === heroOriginFilter;
+      b.hidden = !(nameOk && originOk);
+    });
+  };
+  const heroFilterInput = document.querySelector<HTMLInputElement>('#hero-filter');
+  if (heroFilterInput) {
+    heroFilterInput.value = heroFilterText;
+    heroFilterInput.oninput = () => {
+      heroFilterText = heroFilterInput.value;
+      applyHeroFilters();
+    };
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-hero-origin]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.heroOrigin === heroOriginFilter);
+    b.onclick = () => {
+      heroOriginFilter = b.dataset.heroOrigin!;
+      document
+        .querySelectorAll<HTMLButtonElement>('[data-hero-origin]')
+        .forEach((pill) => pill.classList.toggle('active', pill.dataset.heroOrigin === heroOriginFilter));
+      applyHeroFilters();
+    };
+  });
+  if (heroFilterInput) applyHeroFilters();
   const addEngage = document.querySelector<HTMLButtonElement>('#add-engage');
   if (addEngage)
     addEngage.onclick = () => {
@@ -803,7 +952,7 @@ function wire() {
           (value: unknown, key) => (value as Record<string, unknown>)[key],
           state.draft,
         ) as import('../data/media').SoundBinding;
-      const profile = state.draft.audio!;
+      const profile = upgradeAudio(state.draft.audio);
       const cue = el.dataset.listenPath!.split('.').at(-1)!;
       audio.volume = Math.max(
         0,
@@ -836,6 +985,7 @@ function wire() {
     (el) =>
       (el.onchange = () => {
         setPath(el.dataset.bool!, el.checked);
+        maybeMarkEnvCustom(el.dataset.bool!);
         syncAbilityJSON();
         markDirty();
       }),
@@ -843,7 +993,9 @@ function wire() {
   const addEffect = $('#add-effect');
   if (addEffect)
     addEffect.onclick = () => {
-      state.draft.abilities[hero].effects.push({
+      const effects = state.draft.abilities[hero].effects;
+      if (effects.length >= 10) return;
+      effects.push({
         kind: 'damage',
         amount: 25,
         targets: { group: 'nearEnemies' },
@@ -851,10 +1003,45 @@ function wire() {
       dirty = true;
       render();
     };
+  document.querySelectorAll<HTMLElement>('[data-move-effect-up]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const effects = state.draft.abilities[hero].effects;
+        const idx = Number(b.dataset.moveEffectUp);
+        if (idx <= 0 || idx >= effects.length) return;
+        [effects[idx - 1], effects[idx]] = [effects[idx], effects[idx - 1]];
+        dirty = true;
+        render();
+      }),
+  );
+  document.querySelectorAll<HTMLElement>('[data-move-effect-down]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const effects = state.draft.abilities[hero].effects;
+        const idx = Number(b.dataset.moveEffectDown);
+        if (idx < 0 || idx >= effects.length - 1) return;
+        [effects[idx], effects[idx + 1]] = [effects[idx + 1], effects[idx]];
+        dirty = true;
+        render();
+      }),
+  );
+  document.querySelectorAll<HTMLElement>('[data-dup-effect]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const effects = state.draft.abilities[hero].effects;
+        const idx = Number(b.dataset.dupEffect);
+        if (effects.length >= 10 || !effects[idx]) return;
+        effects.splice(idx + 1, 0, structuredClone(effects[idx]));
+        dirty = true;
+        render();
+      }),
+  );
   document.querySelectorAll<HTMLElement>('[data-remove-effect]').forEach(
     (b) =>
       (b.onclick = () => {
-        state.draft.abilities[hero].effects.splice(Number(b.dataset.removeEffect), 1);
+        const effects = state.draft.abilities[hero].effects;
+        if (effects.length <= 1) return;
+        effects.splice(Number(b.dataset.removeEffect), 1);
         dirty = true;
         render();
       }),

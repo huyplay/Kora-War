@@ -2724,8 +2724,13 @@ func _open_qa_ult_splash() -> void:
 
 
 func _on_spell_impacted(_spell_id: String, color: Color, _side: int) -> void:
+	var juice_cfg: Dictionary = {}
+	if GameData != null:
+		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		juice_cfg = pres.get("juice", {}) as Dictionary
+	var max_a: float = clampf(float(juice_cfg.get("spellEdgeTintAlpha", 0.26)), 0.0, 0.75)
 	_spell_edge_col = color
-	_spell_edge_alpha = 0.10 if _is_reduce_flash() else 0.26
+	_spell_edge_alpha = max_a * (0.38 if _is_reduce_flash() else 1.0)
 	if _edge_vignette != null:
 		_edge_vignette.queue_redraw()
 
@@ -3128,7 +3133,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer.offset_left = -420.0
 	_sandbox_drawer.offset_right = -8.0
 	_sandbox_drawer.offset_top = 66.0
-	_sandbox_drawer.offset_bottom = 548.0
+	_sandbox_drawer.offset_bottom = 516.0
 	_sandbox_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	parent.add_child(_sandbox_drawer)
 
@@ -3140,7 +3145,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer.add_child(sb_pad)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	vb.add_theme_constant_override("separation", 2)
 	sb_pad.add_child(vb)
 
 	var hdr_hb: HBoxContainer = HBoxContainer.new()
@@ -3148,9 +3153,9 @@ func _build_sandbox_console(parent: Control) -> void:
 	vb.add_child(hdr_hb)
 	var rib: CcRibbonHeader = CcRibbonHeader.new("🎯 TẬP LUYỆN SANDBOX 3D", "gold")
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rib.custom_minimum_size = Vector2(210.0, 28.0)
+	rib.custom_minimum_size = Vector2(210.0, 26.0)
 	hdr_hb.add_child(rib)
-	hdr_hb.add_child(ThemeFactory.make_close_button(func() -> void: _sandbox_drawer.visible = false, Vector2(28.0, 28.0)))
+	hdr_hb.add_child(ThemeFactory.make_close_button(func() -> void: _sandbox_drawer.visible = false, Vector2(26.0, 26.0)))
 
 	# Star Selector (1*, 2*, 3*) + Side Selector (Ta / Địch)
 	var row1: HBoxContainer = HBoxContainer.new()
@@ -3161,7 +3166,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	var star_btns: Array[CcBevelButton] = []
 	for st_i: int in [1, 2, 3]:
 		var sb: CcBevelButton = CcBevelButton.new("★".repeat(st_i), "amber" if st_i == _sandbox_star else "stone", 6.0)
-		sb.custom_minimum_size = Vector2(54.0, 26.0)
+		sb.custom_minimum_size = Vector2(54.0, 24.0)
 		sb.add_theme_font_size_override("font_size", 11)
 		star_btns.append(sb)
 		var cap_st: int = st_i
@@ -3173,7 +3178,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		row1.add_child(sb)
 
 	var side_btn: CcBevelButton = CcBevelButton.new("PHE TA", "blue", 6.0)
-	side_btn.custom_minimum_size = Vector2(78.0, 26.0)
+	side_btn.custom_minimum_size = Vector2(78.0, 24.0)
 	side_btn.add_theme_font_size_override("font_size", 11)
 	side_btn.pressed.connect(func() -> void:
 		_sandbox_side = 1 - _sandbox_side
@@ -3183,7 +3188,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	row1.add_child(side_btn)
 
 	_sandbox_ai_btn = CcBevelButton.new("AI: TẮT", "stone", 6.0)
-	_sandbox_ai_btn.custom_minimum_size = Vector2(68.0, 26.0)
+	_sandbox_ai_btn.custom_minimum_size = Vector2(68.0, 24.0)
 	_sandbox_ai_btn.add_theme_font_size_override("font_size", 11)
 	_sandbox_ai_btn.pressed.connect(func() -> void:
 		if controller != null:
@@ -3203,7 +3208,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	for ln_i: int in range(3):
 		var lb: CcBevelButton = CcBevelButton.new(lane_names[ln_i], "purple" if ln_i == _sandbox_lane else "stone", 6.0)
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.custom_minimum_size = Vector2(88.0, 24.0)
+		lb.custom_minimum_size = Vector2(88.0, 22.0)
 		lb.add_theme_font_size_override("font_size", 11)
 		lane_btns.append(lb)
 		var cap_ln: int = ln_i
@@ -3232,7 +3237,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		var t_lbl: String = str(t_pair[1])
 		var tb: CcBevelButton = CcBevelButton.new(t_lbl, "amber" if t_id == _sandbox_target_mode else "stone", 5.0)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(54.0, 22.0)
+		tb.custom_minimum_size = Vector2(54.0, 21.0)
 		tb.add_theme_font_size_override("font_size", 10)
 		target_btns.append(tb)
 		var cap_tid: String = t_id
@@ -3251,7 +3256,7 @@ func _build_sandbox_console(parent: Control) -> void:
 
 	var scroll_vb: VBoxContainer = VBoxContainer.new()
 	scroll_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_vb.add_theme_constant_override("separation", 4)
+	scroll_vb.add_theme_constant_override("separation", 3)
 	scroll_sb.add_child(scroll_vb)
 
 	var grid_sb: GridContainer = GridContainer.new()
@@ -3267,7 +3272,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		var hcost: int = int(h_dict.get("cost", 3))
 		var bcol: Color = CardView.border_for_rarity(CardView.rarity_for_cost(hcost))
 		var cell_b: Button = Button.new()
-		cell_b.custom_minimum_size = Vector2(62.0, 42.0)
+		cell_b.custom_minimum_size = Vector2(62.0, 38.0)
 		cell_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell_b.add_theme_stylebox_override("normal", ThemeFactory._bevel_box(Color("#241D38"), bcol, Color("#120E1D"), 2, 6, 3, 2))
 		cell_b.add_theme_stylebox_override("hover", ThemeFactory._bevel_box(Color("#352B52"), Color("#FEF08A"), Color("#191329"), 2, 6, 3, 2))
@@ -3275,14 +3280,14 @@ func _build_sandbox_console(parent: Control) -> void:
 		cvb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		cvb.offset_left = 3.0
 		cvb.offset_right = -3.0
-		cvb.offset_top = 3.0
-		cvb.offset_bottom = -3.0
+		cvb.offset_top = 2.0
+		cvb.offset_bottom = -2.0
 		cvb.add_theme_constant_override("separation", 1)
 		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell_b.add_child(cvb)
 		var p_slot: ColorRect = ColorRect.new()
 		p_slot.color = Color("#0F172A")
-		p_slot.custom_minimum_size = Vector2(50.0, 26.0)
+		p_slot.custom_minimum_size = Vector2(50.0, 22.0)
 		p_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		p_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(p_slot)
@@ -3324,7 +3329,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	spells_grid.columns = 4
 	spells_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spells_grid.add_theme_constant_override("h_separation", 4)
-	spells_grid.add_theme_constant_override("v_separation", 3)
+	spells_grid.add_theme_constant_override("v_separation", 2)
 	scroll_vb.add_child(spells_grid)
 
 	var spells_map: Dictionary = ((GameData.content.get("gameplay", {}) as Dictionary).get("spells", {})) as Dictionary
@@ -3340,7 +3345,7 @@ func _build_sandbox_console(parent: Control) -> void:
 		var sp_col: Color = Color(str(sp_d.get("color", "#38BDF8")))
 		var sb_sp: Button = Button.new()
 		sb_sp.text = "%s (%d⚡)" % [sp_name, sp_cost]
-		sb_sp.custom_minimum_size = Vector2(80.0, 24.0)
+		sb_sp.custom_minimum_size = Vector2(80.0, 22.0)
 		sb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb_sp.clip_text = true
 		sb_sp.add_theme_font_size_override("font_size", 9)
@@ -3376,7 +3381,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	vb.add_child(util_hb)
 
 	var dum_b: CcBevelButton = CcBevelButton.new("🪵 CỌC ĐAM", "amber", 6.0)
-	dum_b.custom_minimum_size = Vector2(82.0, 30.0)
+	dum_b.custom_minimum_size = Vector2(82.0, 26.0)
 	dum_b.add_theme_font_size_override("font_size", 10)
 	dum_b.pressed.connect(func() -> void:
 		if controller != null:
@@ -3385,7 +3390,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	util_hb.add_child(dum_b)
 
 	var rst_b: CcBevelButton = CcBevelButton.new("🏰 HỒI TRỤ", "green", 6.0)
-	rst_b.custom_minimum_size = Vector2(78.0, 32.0)
+	rst_b.custom_minimum_size = Vector2(78.0, 26.0)
 	rst_b.add_theme_font_size_override("font_size", 10)
 	rst_b.pressed.connect(func() -> void:
 		if controller != null:
@@ -3394,7 +3399,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	util_hb.add_child(rst_b)
 
 	var clr_b: CcBevelButton = CcBevelButton.new("🧹 XOÁ SÂN", "stone", 6.0)
-	clr_b.custom_minimum_size = Vector2(78.0, 32.0)
+	clr_b.custom_minimum_size = Vector2(78.0, 26.0)
 	clr_b.add_theme_font_size_override("font_size", 10)
 	clr_b.pressed.connect(func() -> void:
 		if controller != null:
@@ -3405,7 +3410,7 @@ func _build_sandbox_console(parent: Control) -> void:
 	util_hb.add_child(clr_b)
 
 	var out_b: CcBevelButton = CcBevelButton.new("⏹ SẢNH", "crimson", 6.0)
-	out_b.custom_minimum_size = Vector2(68.0, 32.0)
+	out_b.custom_minimum_size = Vector2(68.0, 26.0)
 	out_b.add_theme_font_size_override("font_size", 10)
 	out_b.pressed.connect(func() -> void:
 		if Session != null:

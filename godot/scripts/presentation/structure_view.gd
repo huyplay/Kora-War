@@ -135,6 +135,13 @@ func play_fire_pulse() -> void:
 		vfx.spawn_ring(global_position + Vector3(0.0, 0.05, 0.0), team_c, 1.35, 0.28)
 
 
+static func _juice_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+	return pres.get("juice", {}) as Dictionary
+
+
 func update_hp(hp: float, max_hp: float) -> void:
 	if hp_bar != null:
 		hp_bar.set_values(hp, max_hp, 0.0)
@@ -177,9 +184,14 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_orb_mat.emission = team_col
 			_orb_mat.emission_energy_multiplier = 2.2
 
+	var juice: Dictionary = _juice_cfg()
+	var smoke_ratio: float = float(juice.get("towerSmokeHpRatio", 0.68))
+	var crack_ratio: float = float(juice.get("towerCrackHpRatio", 0.50))
+	var core_danger_ratio: float = float(juice.get("coreDangerHpRatio", 0.35))
+
 	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
-	_core_low_danger = (_struct_key == "core" and not _collapsed and hp > 0.0 and ratio < 0.35)
-	if not _collapsed and hp > 0.0 and ratio <= 0.50 and not _half_damaged:
+	_core_low_danger = (_struct_key == "core" and not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
+	if not _collapsed and hp > 0.0 and ratio <= crack_ratio and not _half_damaged:
 		_half_damaged = true
 		if model != null:
 			model.rotation.z = 0.065 if _side == 0 else -0.065
@@ -189,11 +201,11 @@ func update_hp(hp: float, max_hp: float) -> void:
 		_show_half_damage_cracks()
 
 	if _smoke_particles != null:
-		_smoke_particles.emitting = (not _collapsed and hp > 0.0 and ratio < 0.68)
+		_smoke_particles.emitting = (not _collapsed and hp > 0.0 and ratio < smoke_ratio)
 	if _fire_particles != null:
-		_fire_particles.emitting = (not _collapsed and hp > 0.0 and ratio < 0.36)
+		_fire_particles.emitting = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
 	if _ring_mat != null and not _collapsed and hp > 0.0:
-		if ratio < 0.36:
+		if ratio < core_danger_ratio:
 			_ring_mat.albedo_color = Color(0.98, 0.35, 0.15, 0.82)
 
 	if hp <= 0.0 and not _collapsed:

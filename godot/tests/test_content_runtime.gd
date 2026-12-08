@@ -476,6 +476,107 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_eq(int(live_cui_v7.get("deckGridColumns", -1)), 5, "content_runtime: combat_ui() merges deckGridColumns")
 	t.assert_near(float(live_cui_v7.get("mobileTouchScale", 0.0)), 1.2, 0.001, "content_runtime: combat_ui() merges mobileTouchScale")
 
+	# 9. v25 presentation v8 keys bundled in content.json, GameData.default_presentation(), partial deep-merge & hot-reload
+	var def_pres_v8: Dictionary = gd_script.call("default_presentation") as Dictionary
+	var def_env_v8: Dictionary = def_pres_v8.get("environment", {}) as Dictionary
+	var def_juice_v8: Dictionary = def_pres_v8.get("juice", {}) as Dictionary
+	var def_camp_v8: Dictionary = def_pres_v8.get("campaign", {}) as Dictionary
+	var def_cui_v8: Dictionary = def_pres_v8.get("combatUi", {}) as Dictionary
+	var bnd_camp_v8: Dictionary = bnd_pres_v5.get("campaign", {}) as Dictionary
+
+	for src_pair: Array in [["default_presentation", def_env_v8, def_juice_v8, def_camp_v8, def_cui_v8], ["bundled content.json", bnd_env_v5, bnd_juice_v5, bnd_camp_v8, bnd_cui_v6]]:
+		var src_lbl: String = str(src_pair[0])
+		var s_env: Dictionary = src_pair[1] as Dictionary
+		var s_juice: Dictionary = src_pair[2] as Dictionary
+		var s_camp: Dictionary = src_pair[3] as Dictionary
+		var s_cui: Dictionary = src_pair[4] as Dictionary
+		t.assert_near(float(s_env.get("draftTableGlow", -1.0)), 1.15, 0.001, "content_runtime: %s env.draftTableGlow == 1.15" % src_lbl)
+		t.assert_near(float(s_env.get("draftTableSpeed", -1.0)), 1.0, 0.001, "content_runtime: %s env.draftTableSpeed == 1.0" % src_lbl)
+		t.assert_near(float(s_env.get("resultPodiumGlow", -1.0)), 1.25, 0.001, "content_runtime: %s env.resultPodiumGlow == 1.25" % src_lbl)
+		t.assert_near(float(s_juice.get("cardFlipEdgeThickness", -1.0)), 0.032, 0.0005, "content_runtime: %s juice.cardFlipEdgeThickness == 0.032" % src_lbl)
+		t.assert_near(float(s_juice.get("cardFlipLiftPx", -1.0)), 10.0, 0.001, "content_runtime: %s juice.cardFlipLiftPx == 10.0" % src_lbl)
+		t.assert_near(float(s_juice.get("cardTiltStrength", -1.0)), 0.2, 0.001, "content_runtime: %s juice.cardTiltStrength == 0.2" % src_lbl)
+		t.assert_near(float(s_juice.get("mergeAscensionIntensity", -1.0)), 1.25, 0.001, "content_runtime: %s juice.mergeAscensionIntensity == 1.25" % src_lbl)
+		t.assert_near(float(s_juice.get("overtimeEdgeIntensity", -1.0)), 1.25, 0.001, "content_runtime: %s juice.overtimeEdgeIntensity == 1.25" % src_lbl)
+		t.assert_near(float(s_camp.get("riverGlow", -1.0)), 1.15, 0.001, "content_runtime: %s campaign.riverGlow == 1.15" % src_lbl)
+		t.assert_near(float(s_camp.get("portalVortexSpeed", -1.0)), 1.15, 0.001, "content_runtime: %s campaign.portalVortexSpeed == 1.15" % src_lbl)
+		t.assert_eq(bool(s_cui.get("cancelZoneEnabled", false)), true, "content_runtime: %s combatUi.cancelZoneEnabled == true" % src_lbl)
+		t.assert_near(float(s_cui.get("longPressPreviewSec", -1.0)), 0.42, 0.001, "content_runtime: %s combatUi.longPressPreviewSec == 0.42" % src_lbl)
+		t.assert_near(float(s_cui.get("ultCutinCooldownSec", -1.0)), 4.5, 0.001, "content_runtime: %s combatUi.ultCutinCooldownSec == 4.5" % src_lbl)
+
+	# Partial remote sync preserves all 13 v8 defaults, even if base had a legacy v7 presentation dict
+	var legacy_v7_base: Dictionary = content_backup.duplicate(true)
+	var legacy_pres: Dictionary = (legacy_v7_base.get("presentation", {}) as Dictionary).duplicate(true)
+	(legacy_pres["environment"] as Dictionary).erase("draftTableGlow")
+	(legacy_pres["environment"] as Dictionary).erase("draftTableSpeed")
+	(legacy_pres["environment"] as Dictionary).erase("resultPodiumGlow")
+	(legacy_pres["juice"] as Dictionary).erase("cardFlipEdgeThickness")
+	(legacy_pres["juice"] as Dictionary).erase("cardFlipLiftPx")
+	(legacy_pres["juice"] as Dictionary).erase("cardTiltStrength")
+	(legacy_pres["juice"] as Dictionary).erase("mergeAscensionIntensity")
+	(legacy_pres["juice"] as Dictionary).erase("overtimeEdgeIntensity")
+	(legacy_pres["campaign"] as Dictionary).erase("riverGlow")
+	(legacy_pres["campaign"] as Dictionary).erase("portalVortexSpeed")
+	(legacy_pres["combatUi"] as Dictionary).erase("cancelZoneEnabled")
+	(legacy_pres["combatUi"] as Dictionary).erase("longPressPreviewSec")
+	(legacy_pres["combatUi"] as Dictionary).erase("ultCutinCooldownSec")
+	legacy_v7_base["presentation"] = legacy_pres
+	var backfilled_v8: Dictionary = gd_script.call("merge_remote_content", legacy_v7_base, partial_pres_remote) as Dictionary
+	var bf_pres: Dictionary = backfilled_v8.get("presentation", {}) as Dictionary
+	t.assert_near(float((bf_pres.get("environment", {}) as Dictionary).get("draftTableGlow", 0.0)), 1.15, 0.001, "content_runtime: _merge_presentation backfills v8 draftTableGlow from default_presentation()")
+	t.assert_near(float((bf_pres.get("juice", {}) as Dictionary).get("cardFlipEdgeThickness", 0.0)), 0.032, 0.0005, "content_runtime: _merge_presentation backfills v8 cardFlipEdgeThickness from default_presentation()")
+	t.assert_near(float((bf_pres.get("campaign", {}) as Dictionary).get("riverGlow", 0.0)), 1.15, 0.001, "content_runtime: _merge_presentation backfills v8 riverGlow from default_presentation()")
+	t.assert_near(float((bf_pres.get("combatUi", {}) as Dictionary).get("longPressPreviewSec", 0.0)), 0.42, 0.001, "content_runtime: _merge_presentation backfills v8 longPressPreviewSec from default_presentation()")
+
+	# Live hot-reload propagation of all 13 v8 fields via merge_remote_content
+	var v25_override_remote: Dictionary = {
+		"presentation": {
+			"environment": {
+				"draftTableGlow": 2.1,
+				"draftTableSpeed": 1.8,
+				"resultPodiumGlow": 2.75,
+			},
+			"juice": {
+				"cardFlipEdgeThickness": 0.064,
+				"cardFlipLiftPx": 18.5,
+				"cardTiltStrength": 0.36,
+				"mergeAscensionIntensity": 2.2,
+				"overtimeEdgeIntensity": 2.4,
+			},
+			"campaign": {
+				"riverGlow": 2.05,
+				"portalVortexSpeed": 2.6,
+			},
+			"combatUi": {
+				"cancelZoneEnabled": false,
+				"longPressPreviewSec": 0.65,
+				"ultCutinCooldownSec": 7.5,
+			},
+		},
+	}
+	var v25_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v25_override_remote) as Dictionary
+	t.assert_true(not v25_merged.is_empty(), "content_runtime: merge_remote_content accepts all 13 presentation v8 keys")
+	gd.call("_apply_content", v25_merged)
+	gd.emit_signal("content_reloaded", 250)
+	var live_pres_v8: Dictionary = gd.call("presentation") as Dictionary
+	var live_env_v8: Dictionary = live_pres_v8.get("environment", {}) as Dictionary
+	var live_juice_v8: Dictionary = live_pres_v8.get("juice", {}) as Dictionary
+	var live_camp_v8: Dictionary = live_pres_v8.get("campaign", {}) as Dictionary
+	var live_cui_v8: Dictionary = gd.call("combat_ui") as Dictionary
+	t.assert_near(float(live_env_v8.get("draftTableGlow", 0.0)), 2.1, 0.001, "content_runtime: presentation v8 merges draftTableGlow")
+	t.assert_near(float(live_env_v8.get("draftTableSpeed", 0.0)), 1.8, 0.001, "content_runtime: presentation v8 merges draftTableSpeed")
+	t.assert_near(float(live_env_v8.get("resultPodiumGlow", 0.0)), 2.75, 0.001, "content_runtime: presentation v8 merges resultPodiumGlow")
+	t.assert_near(float(live_juice_v8.get("cardFlipEdgeThickness", 0.0)), 0.064, 0.0005, "content_runtime: presentation v8 merges cardFlipEdgeThickness")
+	t.assert_near(float(live_juice_v8.get("cardFlipLiftPx", 0.0)), 18.5, 0.001, "content_runtime: presentation v8 merges cardFlipLiftPx")
+	t.assert_near(float(live_juice_v8.get("cardTiltStrength", 0.0)), 0.36, 0.001, "content_runtime: presentation v8 merges cardTiltStrength")
+	t.assert_near(float(live_juice_v8.get("mergeAscensionIntensity", 0.0)), 2.2, 0.001, "content_runtime: presentation v8 merges mergeAscensionIntensity")
+	t.assert_near(float(live_juice_v8.get("overtimeEdgeIntensity", 0.0)), 2.4, 0.001, "content_runtime: presentation v8 merges overtimeEdgeIntensity")
+	t.assert_near(float(live_camp_v8.get("riverGlow", 0.0)), 2.05, 0.001, "content_runtime: presentation v8 merges riverGlow")
+	t.assert_near(float(live_camp_v8.get("portalVortexSpeed", 0.0)), 2.6, 0.001, "content_runtime: presentation v8 merges portalVortexSpeed")
+	t.assert_eq(bool(live_cui_v8.get("cancelZoneEnabled", true)), false, "content_runtime: combat_ui() merges cancelZoneEnabled")
+	t.assert_near(float(live_cui_v8.get("longPressPreviewSec", 0.0)), 0.65, 0.001, "content_runtime: combat_ui() merges longPressPreviewSec")
+	t.assert_near(float(live_cui_v8.get("ultCutinCooldownSec", 0.0)), 7.5, 0.001, "content_runtime: combat_ui() merges ultCutinCooldownSec")
+
 	# Restore clean GameData.content & Session unconditionally
 	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)

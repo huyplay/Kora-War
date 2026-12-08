@@ -3608,7 +3608,10 @@
       "bastionPortalGlow": 1.45,
       "bastionTurretsEnabled": true,
       "sanctumVaultArchesEnabled": true,
-      "chest3dCeremonyEnabled": true
+      "chest3dCeremonyEnabled": true,
+      "draftTableGlow": 1.15,
+      "draftTableSpeed": 1,
+      "resultPodiumGlow": 1.25
     },
     "camera": {
       "baseDistance": 24,
@@ -3658,13 +3661,20 @@
       "portraitBackdropVignette": 0.48,
       "cardFlipSpeed": 1,
       "cardFlipPerspective": 0.38,
-      "cardFlipFoilIntensity": 0.78
+      "cardFlipFoilIntensity": 0.78,
+      "cardFlipEdgeThickness": 0.032,
+      "cardFlipLiftPx": 10,
+      "cardTiltStrength": 0.2,
+      "mergeAscensionIntensity": 1.25,
+      "overtimeEdgeIntensity": 1.25
     },
     "campaign": {
       "chapter1Tint": "#133429",
       "chapter2Tint": "#170B24",
       "leyLineSpeed": 1.2,
-      "bossAuraIntensity": 1
+      "bossAuraIntensity": 1,
+      "riverGlow": 1.15,
+      "portalVortexSpeed": 1.15
     },
     "spellVfx": {
       "wind": {
@@ -3763,7 +3773,10 @@
       "manaBarGlow": 1.15,
       "sidePillarDetail": 1,
       "deckGridColumns": 0,
-      "mobileTouchScale": 1
+      "mobileTouchScale": 1,
+      "cancelZoneEnabled": true,
+      "longPressPreviewSec": 0.42,
+      "ultCutinCooldownSec": 4.5
     }
   },
   "items": [

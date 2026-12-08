@@ -52,6 +52,11 @@ var _ally_portal_mats: Array[Material] = []
 var _enemy_portal_mats: Array[Material] = []
 var _ally_portal_core_mat: StandardMaterial3D = null
 var _enemy_portal_core_mat: StandardMaterial3D = null
+var _center_line_mat: StandardMaterial3D = null
+var _clash_seal_reticle_mat: Material = null
+var _clash_seal_gem_mat: StandardMaterial3D = null
+var _match_phase_id: String = "opening"
+var _match_is_overtime: bool = false
 
 var _spell_ring: MeshInstance3D
 var _spell_disc: MeshInstance3D
@@ -109,6 +114,11 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_enemy_turret_slit_mat = null
 	_ally_portal_core_mat = null
 	_enemy_portal_core_mat = null
+	_center_line_mat = null
+	_clash_seal_reticle_mat = null
+	_clash_seal_gem_mat = null
+	_match_phase_id = "opening"
+	_match_is_overtime = false
 	_holo_root = null
 	_holo_model = null
 	_holo_hero_id = ""
@@ -138,6 +148,14 @@ static func _combat_ui_cfg() -> Dictionary:
 	var pres: Dictionary = GameData.presentation()
 	var cui: Variant = pres.get("combatUi", {})
 	return cui as Dictionary if cui is Dictionary else {}
+
+
+static func _juice_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	var pres: Dictionary = GameData.presentation()
+	var j: Variant = pres.get("juice", {})
+	return j as Dictionary if j is Dictionary else {}
 
 
 static func _parse_reticle_color(raw: String, def_alpha: float) -> Color:
@@ -291,6 +309,119 @@ func apply_config() -> void:
 	var lh_col: Color = _parse_reticle_color(str(cui.get("laneHighlightColor", "#FACC15")), 0.38)
 	for lhm_i: Material in _lane_highlight_mats:
 		_set_reticle_mat_color(lhm_i, lh_col)
+
+	set_match_intensity(_match_phase_id, _match_is_overtime)
+
+
+func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
+	_match_phase_id = phase_id
+	_match_is_overtime = is_overtime
+
+	var env: Dictionary = _env_cfg()
+	var juice: Dictionary = _juice_cfg()
+	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var base_rune_col: Color = Color(str(env.get("railRuneColor", "#38BDF8")))
+	var base_rune_spd: float = float(env.get("railRuneSpeed", 1.2))
+	var base_rune_int: float = float(env.get("railRuneIntensity", 1.65))
+	var crys_ally: Color = Color(str(env.get("crystalAllyColor", "#38BDF8")))
+	var crys_enemy: Color = Color(str(env.get("crystalEnemyColor", "#FB7185")))
+	var spawn_portal_glow: float = float(env.get("spawnPortalGlow", 1.55))
+	var ot_edge_int: float = clampf(float(juice.get("overtimeEdgeIntensity", 1.25)), 0.0, 3.0)
+	var ot_norm: float = ot_edge_int / 1.25
+
+	var conduit_col: Color = base_rune_col
+	var conduit_spd: float = base_rune_spd
+	var conduit_int: float = base_rune_int
+	var seal_ret_col: Color = Color(0.98, 0.80, 0.22, 0.52)
+	var seal_ret_int: float = 1.35
+	var seal_gem_col: Color = base_rune_col
+	var seal_gem_int: float = 1.85
+	var cline_col: Color = Color(0.98, 0.78, 0.30, 0.48)
+	var portal_mult: float = 1.0
+	var ally_p_tint: Color = crys_ally
+	var enemy_p_tint: Color = crys_enemy
+
+	if is_overtime or phase_id == "overtime":
+		var eff_ot: float = maxf(0.25, ot_norm)
+		conduit_col = Color("#F97316").lerp(Color("#EF4444"), 0.46)
+		conduit_spd = base_rune_spd * 2.2
+		conduit_int = clampf(base_rune_int * 1.38 * eff_ot, 0.25, 5.8)
+		seal_ret_col = Color(0.937, 0.267, 0.267, clampf(0.74 * eff_ot, 0.25, 0.92))
+		seal_ret_int = clampf(1.85 * eff_ot, 0.45, 3.0)
+		seal_gem_col = Color("#F97316")
+		seal_gem_int = 2.55 * eff_ot
+		cline_col = Color(0.976, 0.451, 0.086, clampf(0.64 * eff_ot, 0.20, 0.88))
+		portal_mult = 1.40 * eff_ot
+		ally_p_tint = crys_ally.lerp(Color("#F97316"), 0.62)
+		enemy_p_tint = Color("#EF4444")
+	elif phase_id == "double":
+		conduit_col = base_rune_col.lerp(Color("#FACC15"), 0.46)
+		conduit_spd = base_rune_spd * 1.65
+		conduit_int = clampf(base_rune_int * 1.28, 0.25, 5.8)
+		seal_ret_col = Color(0.988, 0.878, 0.278, 0.68)
+		seal_ret_int = 1.72
+		seal_gem_col = base_rune_col.lerp(Color("#FACC15"), 0.55)
+		seal_gem_int = 2.35
+		cline_col = Color(0.42, 0.88, 0.99, 0.58)
+		portal_mult = 1.25
+		ally_p_tint = crys_ally.lerp(Color("#FDE047"), 0.34)
+		enemy_p_tint = crys_enemy.lerp(Color("#FACC15"), 0.28)
+
+	if _rail_conduit_mat is ShaderMaterial:
+		var csm: ShaderMaterial = _rail_conduit_mat as ShaderMaterial
+		csm.set_shader_parameter("bronze_color", bronze_col)
+		csm.set_shader_parameter("rune_color", conduit_col)
+		csm.set_shader_parameter("rune_speed", conduit_spd)
+		csm.set_shader_parameter("rune_intensity", conduit_int)
+	elif _rail_conduit_mat is StandardMaterial3D:
+		var em_mat: StandardMaterial3D = _rail_conduit_mat as StandardMaterial3D
+		em_mat.albedo_color = conduit_col
+		em_mat.emission = conduit_col
+		em_mat.emission_energy_multiplier = conduit_int * 1.2
+
+	if _center_line_mat != null:
+		_center_line_mat.albedo_color = cline_col
+
+	if _clash_seal_reticle_mat is ShaderMaterial:
+		var ssm: ShaderMaterial = _clash_seal_reticle_mat as ShaderMaterial
+		ssm.set_shader_parameter("reticle_color", seal_ret_col)
+		ssm.set_shader_parameter("intensity", seal_ret_int)
+	elif _clash_seal_reticle_mat is StandardMaterial3D:
+		(_clash_seal_reticle_mat as StandardMaterial3D).albedo_color = seal_ret_col
+
+	if _clash_seal_gem_mat != null:
+		_clash_seal_gem_mat.albedo_color = seal_gem_col.lightened(0.25)
+		_clash_seal_gem_mat.emission = seal_gem_col
+		_clash_seal_gem_mat.emission_energy_multiplier = seal_gem_int
+
+	var ally_pcol: Color = Color(ally_p_tint.r, ally_p_tint.g, ally_p_tint.b, 0.62 if portal_mult <= 1.01 else 0.72)
+	var ally_pint: float = clampf(spawn_portal_glow * portal_mult, 0.4, 3.0)
+	for apm_i: Material in _ally_portal_mats:
+		if apm_i is ShaderMaterial:
+			var apsm: ShaderMaterial = apm_i as ShaderMaterial
+			apsm.set_shader_parameter("reticle_color", ally_pcol)
+			apsm.set_shader_parameter("intensity", ally_pint)
+		elif apm_i is StandardMaterial3D:
+			(apm_i as StandardMaterial3D).albedo_color = Color(ally_p_tint.r, ally_p_tint.g, ally_p_tint.b, 0.38)
+
+	var enemy_pcol: Color = Color(enemy_p_tint.r, enemy_p_tint.g, enemy_p_tint.b, 0.46 if portal_mult <= 1.01 else 0.58)
+	var enemy_pint: float = clampf(spawn_portal_glow * 0.65 * portal_mult, 0.4, 3.0)
+	for epm_i: Material in _enemy_portal_mats:
+		if epm_i is ShaderMaterial:
+			var epsm: ShaderMaterial = epm_i as ShaderMaterial
+			epsm.set_shader_parameter("reticle_color", enemy_pcol)
+			epsm.set_shader_parameter("intensity", enemy_pint)
+		elif epm_i is StandardMaterial3D:
+			(epm_i as StandardMaterial3D).albedo_color = Color(enemy_p_tint.r, enemy_p_tint.g, enemy_p_tint.b, 0.26)
+
+	if _ally_portal_core_mat != null:
+		_ally_portal_core_mat.albedo_color = ally_p_tint.lightened(0.28)
+		_ally_portal_core_mat.emission = ally_p_tint
+		_ally_portal_core_mat.emission_energy_multiplier = 1.45 * spawn_portal_glow * portal_mult
+	if _enemy_portal_core_mat != null:
+		_enemy_portal_core_mat.albedo_color = enemy_p_tint.lightened(0.15)
+		_enemy_portal_core_mat.emission = enemy_p_tint
+		_enemy_portal_core_mat.emission_energy_multiplier = 1.45 * spawn_portal_glow * 0.65 * portal_mult
 
 
 static func _set_reticle_mat_color(mat: Material, col: Color) -> void:
@@ -931,6 +1062,7 @@ func _build_lanes_and_ember_rails(board: Dictionary) -> void:
 	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	center_line.material_override = cl_mat
+	_center_line_mat = cl_mat
 	add_child(center_line)
 
 	_build_mid_bridge_clash_seal(bronze_mat, rune_col)
@@ -997,6 +1129,14 @@ func _build_mid_bridge_clash_seal(bronze_mat: StandardMaterial3D, rune_col: Colo
 		rsm.set_shader_parameter("dir_sign", 0.0)
 		rsm.set_shader_parameter("intensity", 1.35)
 		rune_disc.material_override = rsm
+		_clash_seal_reticle_mat = rsm
+	else:
+		var rfb: StandardMaterial3D = StandardMaterial3D.new()
+		rfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rfb.albedo_color = Color(0.98, 0.80, 0.22, 0.52)
+		rune_disc.material_override = rfb
+		_clash_seal_reticle_mat = rfb
 	seal.add_child(rune_disc)
 
 	# Central carved Aether diamond star crest flush on the stone
@@ -1007,6 +1147,7 @@ func _build_mid_bridge_clash_seal(bronze_mat: StandardMaterial3D, rune_col: Colo
 	gem_mat.emission_energy_multiplier = 1.85
 	gem_mat.metallic = 0.35
 	gem_mat.roughness = 0.18
+	_clash_seal_gem_mat = gem_mat
 
 	var center_gem: MeshInstance3D = MeshInstance3D.new()
 	var gsm: CylinderMesh = CylinderMesh.new()

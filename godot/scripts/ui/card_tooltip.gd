@@ -6,6 +6,7 @@ extends Control
 signal card_forged(card_id: String, new_level: int)
 
 var header_ref: CcHeaderBar = null
+var allow_forge: bool = true
 var current_card_id: String = ""
 var is_showing_back: bool = false
 var big_card: CardView = null
@@ -14,6 +15,10 @@ var flip_btn: CcBevelButton = null
 var prev_btn: CcBevelButton = null
 var next_btn: CcBevelButton = null
 var close_btn: CcBevelButton = null
+var forge_btn: CcBevelButton = null
+var dismiss_btn: CcBevelButton = null
+
+var _touch_scale: float = 1.0
 
 var _backdrop: ColorRect
 var _outer_hb: HBoxContainer
@@ -32,8 +37,11 @@ var _dlg_swipe_start: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	z_index = 90
+	if z_index == 0:
+		z_index = 90
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_touch_scale = _get_touch_scale()
+	var nav_sz: float = maxf(46.0, roundf(46.0 * _touch_scale))
 
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color(0.04, 0.03, 0.08, 0.74)
@@ -53,7 +61,7 @@ func _ready() -> void:
 	center.add_child(_outer_hb)
 
 	prev_btn = CcBevelButton.new("‹", "stone", 10.0)
-	prev_btn.custom_minimum_size = Vector2(46.0, 46.0)
+	prev_btn.custom_minimum_size = Vector2(nav_sz, nav_sz)
 	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev_btn.add_theme_font_size_override("font_size", 26)
 	prev_btn.pressed.connect(func() -> void: navigate_relative(-1))
@@ -72,7 +80,7 @@ func _ready() -> void:
 	_dialog.add_child(_content_vb)
 
 	next_btn = CcBevelButton.new("›", "stone", 10.0)
-	next_btn.custom_minimum_size = Vector2(46.0, 46.0)
+	next_btn.custom_minimum_size = Vector2(nav_sz, nav_sz)
 	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	next_btn.add_theme_font_size_override("font_size", 26)
 	next_btn.pressed.connect(func() -> void: navigate_relative(1))
@@ -89,6 +97,10 @@ func hide_modal() -> void:
 	_flipping = false
 	_dlg_swiping = false
 	visible = false
+
+
+func hide_tooltip() -> void:
+	hide_modal()
 
 
 func _on_backdrop_gui_input(ev: InputEvent) -> void:
@@ -266,6 +278,12 @@ func _render_card(card_id: String, nav_dir: float, start_on_back: bool, play_mod
 		next_btn.queue_redraw()
 
 	var touch_scale: float = _get_touch_scale()
+	_touch_scale = touch_scale
+	var nav_sz: float = maxf(46.0, roundf(46.0 * touch_scale))
+	if prev_btn != null:
+		prev_btn.custom_minimum_size = Vector2(nav_sz, nav_sz)
+	if next_btn != null:
+		next_btn.custom_minimum_size = Vector2(nav_sz, nav_sz)
 	var is_sp: bool = DrawDeck.is_spell_id(card_id)
 	var cost: int = 3
 	var title_txt: String = card_id
@@ -413,7 +431,8 @@ func _render_card(card_id: String, nav_dir: float, start_on_back: bool, play_mod
 	r_lbl.add_theme_color_override("font_color", rarity_col)
 	title_vb.add_child(r_lbl)
 
-	close_btn = ThemeFactory.make_close_button(hide_modal, Vector2(46.0, 46.0))
+	var close_sz: float = maxf(46.0, roundf(46.0 * _touch_scale))
+	close_btn = ThemeFactory.make_close_button(hide_tooltip, Vector2(close_sz, close_sz))
 	top_hb.add_child(close_btn)
 
 	# Body Split: Interactive 3D Flip-able Hero/Spell Card (left) + Beveled Stat Rows (right)
@@ -576,15 +595,17 @@ func _render_card(card_id: String, nav_dir: float, start_on_back: bool, play_mod
 	var at_max_lv: bool = cur_lv >= max_lv
 	var can_afford_forge: bool = (not at_max_lv) and (Session == null or int(Session.save_data.get("gold", 7320)) >= forge_cost)
 	var forge_txt: String = ("ĐÃ ĐẠT CẤP TỐI ĐA (%d)" % max_lv) if at_max_lv else ("⚒ RÈN CẤP %d → %d\n%d VÀNG" % [cur_lv, cur_lv + 1, forge_cost])
-	var forge_btn: CcBevelButton = CcBevelButton.new(forge_txt, "green" if can_afford_forge else "silver", 12.0)
-	forge_btn.disabled = at_max_lv
-	if can_afford_forge:
+	forge_btn = CcBevelButton.new(forge_txt, "green" if can_afford_forge else "silver", 12.0)
+	forge_btn.disabled = at_max_lv or (not allow_forge)
+	if can_afford_forge and allow_forge:
 		forge_btn.set_sparkle(true)
 		forge_btn.set_sheen(true)
-	forge_btn.custom_minimum_size = Vector2(226.0, maxf(54.0, roundf(54.0 * touch_scale)))
+	forge_btn.custom_minimum_size = Vector2(226.0, maxf(54.0, roundf(54.0 * _touch_scale)))
 	forge_btn.add_theme_font_size_override("font_size", 15)
 	var keep_back_on_forge: bool = is_showing_back
 	forge_btn.pressed.connect(func() -> void:
+		if not allow_forge:
+			return
 		if not at_max_lv and Session != null and Session.forge_card(card_id, forge_cost, xp_reward):
 			var nlv: int = Session.get_card_level(card_id)
 			var card_center: Vector2 = big_card.global_position + big_card.size * 0.5
@@ -600,6 +621,17 @@ func _render_card(card_id: String, nav_dir: float, start_on_back: bool, play_mod
 			forge_btn.configure("silver")
 	)
 	footer_hb.add_child(forge_btn)
+	xp_vb.visible = allow_forge
+	forge_btn.visible = allow_forge
+
+	if not allow_forge:
+		dismiss_btn = CcBevelButton.new("✓ ĐÃ HIỂU · ĐÓNG", "blue", 12.0)
+		dismiss_btn.custom_minimum_size = Vector2(220.0, maxf(48.0, roundf(48.0 * _touch_scale)))
+		dismiss_btn.add_theme_font_size_override("font_size", 15)
+		dismiss_btn.pressed.connect(hide_tooltip)
+		footer_hb.add_child(dismiss_btn)
+	else:
+		dismiss_btn = null
 
 	visible = true
 	var is_qa: bool = (QA != null and QA.active)

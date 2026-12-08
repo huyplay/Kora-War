@@ -75,7 +75,24 @@ func _ready() -> void:
 	add_child(gold_btn)
 	if Session != null and not Session.stats_changed.is_connected(_on_session_stats_changed):
 		Session.stats_changed.connect(_on_session_stats_changed)
+	if GameData != null and GameData.has_signal("content_reloaded") and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 	_layout_buttons()
+
+
+func _exit_tree() -> void:
+	if Session != null and Session.stats_changed.is_connected(_on_session_stats_changed):
+		Session.stats_changed.disconnect(_on_session_stats_changed)
+	if GameData != null and GameData.has_signal("content_reloaded") and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_layout_buttons):
+		vp.size_changed.disconnect(_layout_buttons)
+
+
+func _on_content_reloaded(_rev: int = -1) -> void:
+	_layout_buttons()
+	refresh_from_session(center_title if is_subscreen else "")
 
 
 func _on_session_stats_changed() -> void:
@@ -106,7 +123,9 @@ func refresh_from_session(override_title: String = "") -> void:
 		gold_count = int(d.get("gold", int(sp.get("gold", 7320))))
 	if override_title != "":
 		center_title = override_title
-	queue_redraw()
+	if is_inside_tree():
+		_layout_buttons()
+		queue_redraw()
 
 
 func gold_target_pos() -> Vector2:
@@ -118,7 +137,7 @@ func gems_target_pos() -> Vector2:
 
 
 func xp_target_pos() -> Vector2:
-	return global_position + Vector2(165.0, 28.0)
+	return global_position + Vector2(_pad_left() + 107.0, 28.0)
 
 
 func pulse_well(kind: String) -> void:
@@ -135,27 +154,73 @@ func pulse_well(kind: String) -> void:
 
 
 func _effective_w() -> float:
-	return size.x if size.x > 200.0 else get_viewport_rect().size.x
+	return size.x if size.x > 200.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
+
+
+func _mobile_touch_scale() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		var cui: Dictionary = GameData.combat_ui()
+		return clampf(float(cui.get("mobileTouchScale", 1.0)), 0.85, 1.35)
+	return 1.0
+
+
+func _safe_area_inset_x() -> Vector2:
+	if not OS.has_feature("mobile"):
+		return Vector2.ZERO
+	var safe_r: Rect2 = Rect2(DisplayServer.get_display_safe_area())
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	if win_sz.x <= 1 or win_sz.y <= 1 or safe_r.size.x <= 1.0:
+		return Vector2.ZERO
+	var win_r: Rect2 = Rect2(Vector2(DisplayServer.window_get_position()), Vector2(win_sz))
+	var inner: Rect2 = safe_r.intersection(win_r)
+	if inner.size.x <= 1.0:
+		return Vector2.ZERO
+	var sx: float = _effective_w() / float(win_sz.x)
+	var left_in: float = clampf((inner.position.x - win_r.position.x) * sx, 0.0, 96.0)
+	var right_in: float = clampf((win_r.end.x - inner.end.x) * sx, 0.0, 96.0)
+	return Vector2(left_in, right_in)
+
+
+func _pad_left() -> float:
+	return maxf(58.0, _safe_area_inset_x().x + 16.0)
+
+
+func _pad_right() -> float:
+	return maxf(58.0, _safe_area_inset_x().y + 16.0)
 
 
 func _layout_buttons() -> void:
 	var w: float = _effective_w()
-	var pad_x: float = 58.0
+	var pad_l: float = _pad_left()
+	var pad_r: float = _pad_right()
+	var touch_scale: float = _mobile_touch_scale()
+	var slot_w: float = clampf(w * 0.115, 122.0, 146.0)
+	var pill_h: float = maxf(44.0, roundf(44.0 * touch_scale))
+	var pill_y: float = 8.0 if pill_h <= 50.0 else clampf(roundf(30.5 - pill_h * 0.5), 2.0, 8.0)
+	var left_w: float = maxf(56.0, roundf(56.0 * touch_scale))
+	var left_h: float = maxf(52.0, roundf(52.0 * touch_scale))
+	var left_y: float = 4.0 if left_h <= 56.0 else clampf(roundf(30.0 - left_h * 0.5), 1.0, 4.0)
 	if left_btn != null:
-		left_btn.position = Vector2(pad_x + 12.0, 4.0)
-		left_btn.size = Vector2(56.0, 52.0)
+		left_btn.position = Vector2(roundf(pad_l + 38.0 - left_w * 0.5), left_y)
+		left_btn.custom_minimum_size = Vector2(left_w, left_h)
+		left_btn.size = Vector2(left_w, left_h)
+	var gold_x: float = w - pad_r - slot_w - 20.0
+	var gems_x: float = gold_x - slot_w - 28.0
 	if gold_btn != null:
-		gold_btn.position = Vector2(w - pad_x - 160.0, 8.0)
-		gold_btn.size = Vector2(148.0, 40.0)
+		gold_btn.position = Vector2(gold_x - 6.0, pill_y)
+		gold_btn.custom_minimum_size = Vector2(slot_w + 18.0, pill_h)
+		gold_btn.size = Vector2(slot_w + 18.0, pill_h)
 	if gems_btn != null:
-		gems_btn.position = Vector2(w - pad_x - 318.0, 8.0)
-		gems_btn.size = Vector2(146.0, 40.0)
+		gems_btn.position = Vector2(gems_x - 6.0, pill_y)
+		gems_btn.custom_minimum_size = Vector2(slot_w + 14.0, pill_h)
+		gems_btn.size = Vector2(slot_w + 14.0, pill_h)
 	queue_redraw()
 
 
 func _draw() -> void:
 	var w: float = _effective_w()
-	var pad_x: float = 58.0
+	var pad_l: float = _pad_left()
+	var pad_r: float = _pad_right()
 	var wing_h: float = 62.0
 	var arch_h: float = 44.0
 	var plaque_w: float = clampf(w * 0.27, 256.0, 356.0)
@@ -164,29 +229,29 @@ func _draw() -> void:
 
 	# 1. Stepped 45-degree Gothic Bronze-and-Gold Beam (exact UI-baseline architecture!)
 	var beam_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(pad_x, 0.0),
-		Vector2(w - pad_x, 0.0),
-		Vector2(w - pad_x, wing_h),
+		Vector2(pad_l, 0.0),
+		Vector2(w - pad_r, 0.0),
+		Vector2(w - pad_r, wing_h),
 		Vector2(arch_r + 18.0, wing_h),
 		Vector2(arch_r, arch_h),
 		Vector2(arch_l, arch_h),
 		Vector2(arch_l - 18.0, wing_h),
-		Vector2(pad_x, wing_h),
+		Vector2(pad_l, wing_h),
 	])
 	draw_colored_polygon(CcDraw.shift_poly(beam_pts, Vector2(0.0, 5.0)), Color(0.01, 0.01, 0.04, 0.62))
 	CcDraw.draw_grad_poly(self, beam_pts, Color("#6E5239"), Color("#2E1F14"))
 	# Top bevel metallic sheen
-	draw_rect(Rect2(pad_x, 0.0, w - pad_x * 2.0, 5.0), Color("#9C7650"))
-	draw_line(Vector2(pad_x, 1.5), Vector2(w - pad_x, 1.5), Color("#FDE68A"), 1.5)
+	draw_rect(Rect2(pad_l, 0.0, maxf(10.0, w - pad_l - pad_r), 5.0), Color("#9C7650"))
+	draw_line(Vector2(pad_l, 1.5), Vector2(w - pad_r, 1.5), Color("#FDE68A"), 1.5)
 
 	# Stepped metallic gold bottom rim polyline
 	var bottom_rim: PackedVector2Array = PackedVector2Array([
-		Vector2(pad_x, wing_h),
+		Vector2(pad_l, wing_h),
 		Vector2(arch_l - 18.0, wing_h),
 		Vector2(arch_l, arch_h),
 		Vector2(arch_r, arch_h),
 		Vector2(arch_r + 18.0, wing_h),
-		Vector2(w - pad_x, wing_h),
+		Vector2(w - pad_r, wing_h),
 	])
 	draw_polyline(bottom_rim, Color("#09070F"), 5.5, true)
 	draw_polyline(bottom_rim, Color("#FDE047"), 2.8, true)
@@ -196,7 +261,7 @@ func _draw() -> void:
 	var f_bold: Font = ThemeFactory.font_bold()
 
 	# 2. Left 3D Sculpted Golden Gear or Back Arrow at (96, 30)
-	var lc: Vector2 = Vector2(pad_x + 38.0, 30.0)
+	var lc: Vector2 = Vector2(pad_l + 38.0, 30.0)
 	if is_subscreen:
 		var arr: PackedVector2Array = PackedVector2Array([
 			lc + Vector2(-19.0, 0.0),
@@ -228,7 +293,7 @@ func _draw() -> void:
 
 	# 3. Castle Crown Shield + Recessed XP Progress Well
 	var xp_w: float = clampf(w * 0.15, 148.0, 202.0)
-	var xp_rect: Rect2 = Rect2(pad_x + 98.0, 16.0, xp_w, 28.0)
+	var xp_rect: Rect2 = Rect2(pad_l + 98.0, 16.0, xp_w, 28.0)
 	var xp_poly: PackedVector2Array = CcDraw.chamfer_poly(xp_rect, 9.0)
 	draw_colored_polygon(CcDraw.shift_poly(xp_poly, Vector2(0, 2)), Color(0, 0, 0, 0.55))
 	CcDraw.draw_grad_poly(self, xp_poly, Color("#07060D"), Color("#181429"))
@@ -283,13 +348,13 @@ func _draw() -> void:
 
 	# 5. Right Currency Wells: Faceted 8-Cut Emerald & 3D Crown-Stamped Gold Coin + Diamond Plus
 	var slot_w: float = clampf(w * 0.115, 122.0, 146.0)
-	var gold_r: Rect2 = Rect2(w - pad_x - slot_w - 20.0, 14.0, slot_w, 33.0)
+	var gold_r: Rect2 = Rect2(w - pad_r - slot_w - 20.0, 14.0, slot_w, 33.0)
 	var gems_r: Rect2 = Rect2(gold_r.position.x - slot_w - 28.0, 14.0, slot_w - 4.0, 33.0)
 	_draw_currency_slot(gems_r, str(gems_count), true, f_bold)
 	_draw_currency_slot(gold_r, _format_num(gold_count), false, f_bold)
 
 	if _pulse_alpha > 0.02:
-		var p_rect: Rect2 = gold_r if _pulse_kind == "gold" else (gems_r if _pulse_kind == "gem" else Rect2(pad_x + 76.0, 14.0, 166.0, 32.0))
+		var p_rect: Rect2 = gold_r if _pulse_kind == "gold" else (gems_r if _pulse_kind == "gem" else Rect2(pad_l + 76.0, 14.0, 166.0, 32.0))
 		var p_col: Color = Color("#FDE047") if _pulse_kind == "gold" else (Color("#4ADE80") if _pulse_kind == "gem" else Color("#C084FC"))
 		p_col.a = _pulse_alpha * 0.85
 		draw_rect(p_rect.grow(4.0 * (1.2 - _pulse_alpha * 0.5)), p_col, false, 3.2)

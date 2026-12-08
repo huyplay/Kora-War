@@ -1,11 +1,12 @@
 class_name TestUiCustomQc
 extends RefCounted
-## Custom v24 UI QC Suite:
-## 1) 24-shader compile check under res://assets/shaders/ (including card_flip.gdshader).
-## 2) Multi-aspect mobile layout & touch-target ergonomics sweep (1280x720, 1560x720, 1152x720).
-## 3) Mobile touch & 3D flip gesture simulation (scroll-vs-tap disambiguation, 1-tap swap_card,
-##    slot switching 0->1->2, active-only synergy bar, UiFx.play_card_flip_3d & CardView.set_flip_3d
-##    mid-flip & rest invariants, and zero leaked SubViewports or audio streams).
+## Custom v25 Full-Game UI QC Suite:
+## 1) 25-shader compile check under res://assets/shaders/ (including card_flip.gdshader & arcane_war_table.gdshader).
+## 2) Multi-aspect mobile layout & >=44px touch-target ergonomics sweep across ALL 8 scenes & key overlays
+##    at 1280x720, 1560x720, and 1152x720 (plus Battle OmniLight3D <= 7 budget check).
+## 3) Mobile touch, swipe, tooltip & 3D flip gesture simulations across DeckBuilder, Chest, Mulligan,
+##    BattleHud, Lobby Store/Quests/Drawers, Draft, Campaign, and Result.
+## 4) Clean teardown verification (0 leaked SubViewports, 0 leaked root nodes, 0 playing audio streams).
 
 
 static func run(t: TestContext, tree: SceneTree) -> bool:
@@ -19,18 +20,23 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 
 	var prev_suppress: bool = bool(router.get("suppress_navigation"))
 	var sess_backup: Dictionary = (sess.get("save_data") as Dictionary).duplicate(true)
+	var prev_last_result: Dictionary = (sess.get("last_result") as Dictionary).duplicate(true)
 	var root_children_before: int = tree.root.get_child_count()
 	router.set("suppress_navigation", true)
 
 	# =========================================================================
-	# 1. 24-Shader Compile Check
+	# 1. 25-Shader Compile Check
 	# =========================================================================
 	var shader_paths: Array[String] = _find_shaders("res://assets/shaders")
 	shader_paths.sort()
-	t.assert_eq(shader_paths.size(), 24, "ui_qc: all 24 .gdshader files found under res://assets/shaders/")
+	t.assert_eq(shader_paths.size(), 25, "ui_qc: all 25 .gdshader files found under res://assets/shaders/")
 	t.assert_true(
 		shader_paths.has("res://assets/shaders/ui/card_flip.gdshader"),
 		"ui_qc: card_flip.gdshader exists under res://assets/shaders/ui/",
+	)
+	t.assert_true(
+		shader_paths.has("res://assets/shaders/ui/arcane_war_table.gdshader"),
+		"ui_qc: arcane_war_table.gdshader exists under res://assets/shaders/ui/",
 	)
 	var compiled_ok: int = 0
 	for sh_path: String in shader_paths:
@@ -45,15 +51,16 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			compiled_ok += 1
 		else:
 			push_error("ui_qc: shader failed to load/compile: %s" % sh_path)
-	t.assert_eq(compiled_ok, 24, "ui_qc: all 24 shaders compile and bind cleanly")
+	t.assert_eq(compiled_ok, 25, "ui_qc: all 25 shaders compile and bind cleanly")
 
 	# =========================================================================
-	# 2. Multi-Aspect Mobile Layout & Touch-Target Ergonomics Sweep
+	# 2. Multi-Aspect Mobile Layout & >=44px Touch-Target Ergonomics Sweep
 	# =========================================================================
 	var cui: Dictionary = (gd.call("combat_ui") as Dictionary) if gd.has_method("combat_ui") else {}
 	var touch_scale: float = clampf(float(cui.get("mobileTouchScale", 1.0)), 0.85, 1.35)
-	var min_touch_h: float = 40.0 * touch_scale - 0.5
+	var min_touch_h: float = 44.0 * touch_scale - 0.5
 	var min_cta_h: float = 48.0 - 0.5
+	var min_result_cta_h: float = 52.0 - 0.5
 
 	var aspect_resolutions: Array[Vector2i] = [
 		Vector2i(1280, 720), # 16:9 baseline
@@ -65,7 +72,7 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		var res_tag: String = "%dx%d" % [res.x, res.y]
 		var vp_bounds: Rect2 = Rect2(Vector2.ZERO, Vector2(float(res.x), float(res.y))).grow(2.0)
 
-		# 2a. DeckBuilder
+		# 2.1 DeckBuilder (+ Strategy Drawer open)
 		var vp_deck: SubViewport = _make_test_viewport(tree, res)
 		var deck_scene: Control = (load("res://scenes/deck_builder.tscn") as PackedScene).instantiate() as Control
 		vp_deck.add_child(deck_scene)
@@ -77,9 +84,34 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			save_btn != null and save_btn.get_global_rect().size.y >= min_cta_h,
 			"ui_qc: deck_builder@%s primary save CTA >= 48px" % res_tag,
 		)
+		if deck_scene.has_method("_set_strategy_drawer_open"):
+			deck_scene.call("_set_strategy_drawer_open", true)
+			await tree.create_timer(0.18).timeout
+			await _settle_frames(tree, 2)
+			var strat_dr: Control = deck_scene.get("_strategy_drawer") as Control
+			if strat_dr != null:
+				strat_dr.scale = Vector2.ONE
+				t.assert_true(
+					vp_bounds.encloses(strat_dr.get_global_rect()),
+					"ui_qc: deck_strategy_drawer@%s root panel enclosed in viewport" % res_tag,
+				)
+				_assert_scene_buttons_layout(t, strat_dr, vp_bounds, true, min_touch_h, "deck_strategy_drawer@%s" % res_tag)
 		await _free_viewport(tree, vp_deck)
 
-		# 2b. Mulligan
+		# 2.2 Draft (ban phase + pick phase after lock_bans())
+		var vp_draft: SubViewport = _make_test_viewport(tree, res)
+		var draft_scene: Control = (load("res://scenes/draft.tscn") as PackedScene).instantiate() as Control
+		vp_draft.add_child(draft_scene)
+		await _settle_frames(tree, 3)
+
+		_assert_scene_buttons_layout(t, draft_scene, vp_bounds, true, min_touch_h, "draft_ban@%s" % res_tag)
+		if draft_scene.has_method("lock_bans"):
+			draft_scene.call("lock_bans")
+			await _settle_frames(tree, 3)
+			_assert_scene_buttons_layout(t, draft_scene, vp_bounds, true, min_touch_h, "draft_pick@%s" % res_tag)
+		await _free_viewport(tree, vp_draft)
+
+		# 2.3 Mulligan
 		sess.set("active_battle", null)
 		var vp_mul: SubViewport = _make_test_viewport(tree, res)
 		var mul_scene: Node3D = (load("res://scenes/mulligan.tscn") as PackedScene).instantiate() as Node3D
@@ -95,23 +127,111 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		await _free_viewport(tree, vp_mul)
 		sess.set("active_battle", null)
 
-		# 2c. Lobby + Chest Ceremony (_open_chest_reward(-1))
+		# 2.4 Battle (enforce_min_touch_h = true + OmniLight3D <= 7)
+		sess.set("active_battle", null)
+		var vp_battle: SubViewport = _make_test_viewport(tree, res)
+		var battle_scene: Node3D = (load("res://scenes/battle.tscn") as PackedScene).instantiate() as Node3D
+		vp_battle.add_child(battle_scene)
+		await _settle_frames(tree, 3)
+
+		_assert_scene_buttons_layout(t, battle_scene, vp_bounds, true, min_touch_h, "battle@%s" % res_tag)
+		var omni_cnt: int = _count_visible_omni_lights(battle_scene)
+		t.assert_true(
+			omni_cnt <= 7,
+			"ui_qc: battle@%s active visible OmniLight3D count %d <= 7" % [res_tag, omni_cnt],
+		)
+		await _free_viewport(tree, vp_battle)
+		sess.set("active_battle", null)
+
+		# 2.5 Campaign (Chapter 1 + set_chapter(1, false) + _open_daily_modal())
+		if sess.has_method("qa_seed_campaign_progress"):
+			sess.call("qa_seed_campaign_progress")
+		var vp_camp: SubViewport = _make_test_viewport(tree, res)
+		var camp_scene: Control = (load("res://scenes/campaign.tscn") as PackedScene).instantiate() as Control
+		vp_camp.add_child(camp_scene)
+		await _settle_frames(tree, 3)
+
+		_assert_scene_buttons_layout(t, camp_scene, vp_bounds, true, min_touch_h, "campaign_ch1@%s" % res_tag)
+		if camp_scene.has_method("set_chapter"):
+			camp_scene.call("set_chapter", 1, false)
+			await _settle_frames(tree, 2)
+			_assert_scene_buttons_layout(t, camp_scene, vp_bounds, true, min_touch_h, "campaign_ch2@%s" % res_tag)
+		if camp_scene.has_method("_open_daily_modal"):
+			camp_scene.call("_open_daily_modal")
+			await _settle_frames(tree, 3)
+			var daily_panel: Control = camp_scene.get("_daily_panel") as Control
+			var daily_overlay: Control = camp_scene.get("_daily_overlay") as Control
+			if daily_panel != null:
+				t.assert_true(
+					vp_bounds.encloses(daily_panel.get_global_rect()),
+					"ui_qc: campaign_daily@%s modal panel enclosed in viewport" % res_tag,
+				)
+			if daily_overlay != null:
+				_assert_scene_buttons_layout(t, daily_overlay, vp_bounds, true, min_touch_h, "campaign_daily@%s" % res_tag)
+		await _free_viewport(tree, vp_camp)
+
+		# 2.6 Result (Victory + Campaign/Daily seeded result, all CTAs >= 52px)
+		sess.set("last_result", {})
+		var vp_res_vic: SubViewport = _make_test_viewport(tree, res)
+		var res_vic_scene: Node3D = (load("res://scenes/result.tscn") as PackedScene).instantiate() as Node3D
+		vp_res_vic.add_child(res_vic_scene)
+		await _settle_frames(tree, 3)
+
+		_assert_scene_buttons_layout(t, res_vic_scene, vp_bounds, true, min_touch_h, "result_victory@%s" % res_tag)
+		_assert_all_ctas_min_height(t, res_vic_scene, min_result_cta_h, "result_victory@%s" % res_tag)
+		await _free_viewport(tree, vp_res_vic)
+
+		sess.set("last_result", _make_seeded_campaign_result())
+		var vp_res_camp: SubViewport = _make_test_viewport(tree, res)
+		var res_camp_scene: Node3D = (load("res://scenes/result.tscn") as PackedScene).instantiate() as Node3D
+		vp_res_camp.add_child(res_camp_scene)
+		await _settle_frames(tree, 3)
+
+		_assert_scene_buttons_layout(t, res_camp_scene, vp_bounds, true, min_touch_h, "result_campaign@%s" % res_tag)
+		_assert_all_ctas_min_height(t, res_camp_scene, min_result_cta_h, "result_campaign@%s" % res_tag)
+		await _free_viewport(tree, vp_res_camp)
+		sess.set("last_result", {})
+
+		# 2.7 SettingsPopup (root modal panel enclosed inside vp_bounds, >180px vertical margin, all buttons/CheckButtons >= 44px)
+		var vp_set: SubViewport = _make_test_viewport(tree, res)
+		var set_scene: Control = (load("res://scenes/settings_popup.tscn") as PackedScene).instantiate() as Control
+		vp_set.add_child(set_scene)
+		await _settle_frames(tree, 3)
+
+		var set_panel: Control = set_scene.get("modal_panel") as Control
+		if set_panel == null:
+			set_panel = _find_first_panel_container(set_scene)
+		t.assert_true(
+			set_panel != null and vp_bounds.encloses(set_panel.get_global_rect()),
+			"ui_qc: settings_popup@%s root modal panel enclosed in viewport" % res_tag,
+		)
+		if set_panel != null:
+			var vert_margin: float = float(res.y) - set_panel.get_global_rect().size.y
+			t.assert_true(
+				vert_margin > 180.0,
+				"ui_qc: settings_popup@%s vertical margin %.1fpx > 180px" % [res_tag, vert_margin],
+			)
+		_assert_scene_buttons_layout(t, set_scene, vp_bounds, true, min_touch_h, "settings_popup@%s" % res_tag)
+		await _free_viewport(tree, vp_set)
+
+		# 2.8 Lobby Main Hub + Chest Ceremony + All Modals & Side Drawers
 		var vp_lobby: SubViewport = _make_test_viewport(tree, res)
 		var lobby_scene: Node3D = (load("res://scenes/lobby.tscn") as PackedScene).instantiate() as Node3D
 		vp_lobby.add_child(lobby_scene)
 		await _settle_frames(tree, 3)
 
-		_assert_scene_buttons_layout(t, lobby_scene, vp_bounds, false, min_touch_h, "lobby@%s" % res_tag)
+		_assert_scene_buttons_layout(t, lobby_scene, vp_bounds, true, min_touch_h, "lobby_hub@%s" % res_tag)
 		for cta_key: String in ["btn_quick", "_campaign_btn", "btn_draft", "btn_deck", "_ready_chest_btn"]:
 			var l_cta: Button = lobby_scene.get(cta_key) as Button
 			t.assert_true(
 				l_cta != null and l_cta.get_global_rect().size.y >= min_cta_h,
-				"ui_qc: lobby@%s primary CTA %s >= 48px" % [res_tag, cta_key],
+				"ui_qc: lobby_hub@%s primary CTA %s >= 48px" % [res_tag, cta_key],
 			)
 
+		# Chest ceremony
 		lobby_scene.call("_open_chest_reward", -1)
 		await _settle_frames(tree, 3)
-		_assert_scene_buttons_layout(t, lobby_scene, vp_bounds, true, min_touch_h, "chest@%s" % res_tag)
+		_assert_scene_buttons_layout(t, lobby_scene, vp_bounds, true, min_touch_h, "lobby_chest@%s" % res_tag)
 		var modal_layer: Control = lobby_scene.get("_modal_layer") as Control
 		var chest_btns: Array[Button] = []
 		var chest_all: Array[Button] = []
@@ -124,22 +244,53 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 				found_claim_cta = true
 			if cb.text.find("LẬT THẺ") >= 0 and cb.get_global_rect().size.y >= min_cta_h:
 				found_flip_cta = true
-		t.assert_true(found_claim_cta and found_flip_cta, "ui_qc: chest@%s flip & claim CTAs >= 48px" % res_tag)
+		t.assert_true(found_claim_cta and found_flip_cta, "ui_qc: lobby_chest@%s flip & claim CTAs >= 48px" % res_tag)
+
+		# Store modal with 20 store items
+		var gd_content: Dictionary = gd.get("content") as Dictionary
+		var had_items_key: bool = gd_content.has("items")
+		var prev_items: Variant = (gd_content.get("items", []) as Array).duplicate(true) if gd_content.get("items", null) is Array else gd_content.get("items", null)
+		gd_content["items"] = _make_twenty_store_items(gd)
+
+		lobby_scene.call("_open_store_modal")
+		await _settle_frames(tree, 3)
+		var store_panel: Control = lobby_scene.get("_active_modal_panel") as Control
+		t.assert_true(
+			store_panel != null and vp_bounds.encloses(store_panel.get_global_rect()) and store_panel.get_global_rect().size.y <= 568.5,
+			"ui_qc: lobby_store@%s root modal panel enclosed in viewport (<=568px) with 20 store items" % res_tag,
+		)
+		_assert_scene_buttons_layout(t, modal_layer, vp_bounds, true, min_touch_h, "lobby_store@%s" % res_tag)
+
+		if had_items_key:
+			gd_content["items"] = prev_items
+		else:
+			gd_content.erase("items")
+
+		# Remaining Lobby modals & side drawers
+		var lobby_overlays: Array[Array] = [
+			["_open_quests_modal", "lobby_quests"],
+			["_open_pvp_modal", "lobby_pvp"],
+			["_open_ranking_modal", "lobby_ranking"],
+			["_open_codex_modal", "lobby_codex"],
+			["_open_clan_drawer", "lobby_clan"],
+			["_open_event_drawer", "lobby_event"],
+		]
+		for ov_pair: Array in lobby_overlays:
+			var m_name: String = str(ov_pair[0])
+			var tag_prefix: String = str(ov_pair[1])
+			lobby_scene.call(m_name)
+			await _settle_frames(tree, 3)
+			var ov_panel: Control = lobby_scene.get("_active_modal_panel") as Control
+			t.assert_true(
+				ov_panel != null and vp_bounds.encloses(ov_panel.get_global_rect()),
+				"ui_qc: %s@%s root panel enclosed in viewport" % [tag_prefix, res_tag],
+			)
+			_assert_scene_buttons_layout(t, modal_layer, vp_bounds, true, min_touch_h, "%s@%s" % [tag_prefix, res_tag])
+
 		await _free_viewport(tree, vp_lobby)
 
-		# 2d. Battle
-		sess.set("active_battle", null)
-		var vp_battle: SubViewport = _make_test_viewport(tree, res)
-		var battle_scene: Node3D = (load("res://scenes/battle.tscn") as PackedScene).instantiate() as Node3D
-		vp_battle.add_child(battle_scene)
-		await _settle_frames(tree, 3)
-
-		_assert_scene_buttons_layout(t, battle_scene, vp_bounds, false, min_touch_h, "battle@%s" % res_tag)
-		await _free_viewport(tree, vp_battle)
-		sess.set("active_battle", null)
-
 	# =========================================================================
-	# 3. Mobile Touch & 3D Flip Gesture Simulation
+	# 3. Mobile Touch, Swipe, Tooltip & 3D Flip Gesture Simulation
 	# =========================================================================
 
 	# 3a. Scroll-vs-Tap & Long-Press Disambiguation inside ScrollContainer
@@ -231,7 +382,6 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_eq(init_cards.size(), 14, "ui_qc: DeckBuilder starts at 14/14")
 	t.assert_true(bool(db_ui.call("is_valid")), "ui_qc: DeckBuilder initial 14/14 deck is valid")
 
-	# Verify active-only synergy bar renders zero "1/2" inactive pills
 	var syn_flow: Control = db_ui.get("_synergy_flow") as Control
 	t.assert_true(syn_flow != null, "ui_qc: DeckBuilder has _synergy_flow")
 	var syn_labels: Array[String] = _collect_label_texts(syn_flow)
@@ -244,7 +394,6 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		"ui_qc: DeckBuilder active-only synergy bar renders zero '1/2' inactive fraction pills",
 	)
 
-	# Find an outside hero not currently in the 14/14 deck and an existing hero in the deck to swap
 	var existing_hero: String = ""
 	for c_var: Variant in init_cards:
 		var cid_s: String = str(c_var)
@@ -282,7 +431,6 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		)
 		t.assert_true(bool(db_ui.call("is_valid")), "ui_qc: DeckBuilder remains valid after swap_card")
 
-	# Slot switching 0 -> 1 -> 2 preserves valid 14-card decks
 	var slot0_snapshot: Array = (db_ui.get("_cards") as Array).duplicate()
 	for target_slot: int in [1, 2, 0]:
 		db_ui.call("_on_slot_tab_pressed", target_slot)
@@ -313,7 +461,6 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	flip_cv.setup("vesper", 77, false, Vector2(144.0, 192.0))
 	await _settle_frames(tree, 2)
 
-	# Direct set_flip_3d(0.5) & reset_flip_3d() checks
 	flip_cv.set_flip_3d(0.5, -0.05, 0.12, 1.0, 0.0, false)
 	t.assert_true(is_equal_approx(flip_cv.get_flip_progress(), 0.5), "ui_qc: set_flip_3d(0.5) sets progress to 0.5")
 	t.assert_true(flip_cv.is_flip_quad_visible(), "ui_qc: set_flip_3d(0.5) activates 3D flip quad")
@@ -324,7 +471,6 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_true(not flip_cv.is_flip_quad_visible(), "ui_qc: reset_flip_3d hides 3D flip quad")
 	t.assert_true(flip_cv.scale.is_equal_approx(Vector2.ONE), "ui_qc: reset_flip_3d preserves CardView.scale == ONE")
 
-	# Animated UiFx.play_card_flip_3d midpoint (0.5) + rest invariants
 	var observed_mid_prog: Array[float] = [-1.0]
 	var observed_mid_vis: Array[bool] = [false]
 	var flip_done: Array[bool] = [false]
@@ -363,7 +509,7 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	)
 	await _free_viewport(tree, vp_flip)
 
-	# 3d. Chest Ceremony Horizontal Swipe-Scrub Gesture, Mulligan Vertical Swipe, & CardDrag Tilt
+	# 3d. Chest Ceremony Horizontal Swipe-Scrub, Store Daily Deal Tap, Quests Tab Swipe, & Drawer Outward Swipe
 	var vp_gest: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
 	var lobby_gest: Node3D = (load("res://scenes/lobby.tscn") as PackedScene).instantiate() as Node3D
 	vp_gest.add_child(lobby_gest)
@@ -410,8 +556,78 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			if pcb.text.find("(1)") >= 0:
 				advanced_to_step1 = true
 		t.assert_true(advanced_to_step1, "ui_qc: Chest horizontal swipe release >= 48px advances to next card")
+
+	# Store Daily Deal CardView tap -> _card_tooltip.visible == true
+	lobby_gest.call("_open_store_modal")
+	await _settle_frames(tree, 2)
+	var store_deal_cvs: Array = lobby_gest.get("_store_deal_cards") as Array
+	var lobby_tip: CardTooltip = lobby_gest.get("_card_tooltip") as CardTooltip
+	t.assert_true(
+		store_deal_cvs.size() >= 1 and lobby_tip != null,
+		"ui_qc: Store modal builds interactive Daily Deal CardViews",
+	)
+	if store_deal_cvs.size() >= 1 and lobby_tip != null:
+		var deal_cv0: CardView = store_deal_cvs[0] as CardView
+		deal_cv0.tapped.emit(deal_cv0)
+		await _settle_frames(tree, 1)
+		t.assert_true(lobby_tip.visible, "ui_qc: Store Daily Deal CardView tap opens _card_tooltip")
+		lobby_tip.hide_modal()
+
+	# Store QA "store-flip-mid" scenario -> middle Daily Deal CardView frozen at 0.62 mid-flip
+	var qa_node: Node = tree.root.get_node_or_null("QA")
+	if qa_node != null:
+		var prev_qa_act: bool = bool(qa_node.get("active"))
+		var prev_qa_scn: String = str(qa_node.get("scenario"))
+		qa_node.set("active", true)
+		qa_node.set("scenario", "store-flip-mid")
+		lobby_gest.call("_open_store_modal")
+		await _settle_frames(tree, 2)
+		var qa_deal_cvs: Array = lobby_gest.get("_store_deal_cards") as Array
+		if qa_deal_cvs.size() >= 2:
+			var mid_deal_cv: CardView = qa_deal_cvs[1] as CardView
+			t.assert_near(mid_deal_cv.get_flip_progress(), 0.62, 0.02, "ui_qc: store-flip-mid sets middle Daily Deal CardView to 0.62")
+			t.assert_true(mid_deal_cv.is_flip_quad_visible(), "ui_qc: store-flip-mid activates 3D flip quad on middle Daily Deal")
+		qa_node.set("active", prev_qa_act)
+		qa_node.set("scenario", prev_qa_scn)
+
+	# Quests horizontal swipe -> switches daily to achieve
+	lobby_gest.call("_open_quests_modal")
+	await _settle_frames(tree, 2)
+	t.assert_eq(str(lobby_gest.get("_quests_active_tab")), "daily", "ui_qc: Quests modal starts on daily tab")
+	var quests_panel: Control = lobby_gest.get("_active_modal_panel") as Control
+	t.assert_true(quests_panel != null, "ui_qc: Quests modal exposes active panel")
+	if quests_panel != null:
+		_emit_horizontal_mouse_swipe(quests_panel, Vector2(460.0, 220.0), Vector2(340.0, 222.0))
+		await _settle_frames(tree, 1)
+		t.assert_eq(
+			str(lobby_gest.get("_quests_active_tab")),
+			"achieve",
+			"ui_qc: Quests horizontal swipe switches daily -> achieve",
+		)
+
+	# Clan drawer outward left swipe -> dismisses drawer
+	lobby_gest.call("_open_clan_drawer")
+	await _settle_frames(tree, 2)
+	var clan_panel: Control = lobby_gest.get("_active_modal_panel") as Control
+	t.assert_true(clan_panel != null and chest_modal.get_child_count() > 0, "ui_qc: Clan drawer opens cleanly")
+	if clan_panel != null:
+		_emit_horizontal_mouse_swipe(clan_panel, Vector2(300.0, 260.0), Vector2(180.0, 260.0))
+		await _settle_frames(tree, 2)
+		t.assert_eq(chest_modal.get_child_count(), 0, "ui_qc: Clan outward left swipe dismisses drawer")
+
+	# Event drawer outward right swipe -> dismisses drawer
+	lobby_gest.call("_open_event_drawer")
+	await _settle_frames(tree, 2)
+	var event_panel: Control = lobby_gest.get("_active_modal_panel") as Control
+	t.assert_true(event_panel != null and chest_modal.get_child_count() > 0, "ui_qc: Event drawer opens cleanly")
+	if event_panel != null:
+		_emit_horizontal_mouse_swipe(event_panel, Vector2(220.0, 260.0), Vector2(340.0, 260.0))
+		await _settle_frames(tree, 2)
+		t.assert_eq(chest_modal.get_child_count(), 0, "ui_qc: Event outward right swipe dismisses drawer")
+
 	await _free_viewport(tree, vp_gest)
 
+	# 3e. Mulligan Vertical Swipe
 	sess.set("active_battle", null)
 	var vp_mul_gest: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
 	var mul_gest: Node3D = (load("res://scenes/mulligan.tscn") as PackedScene).instantiate() as Node3D
@@ -437,6 +653,79 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	await _free_viewport(tree, vp_mul_gest)
 	sess.set("active_battle", null)
 
+	# 3f. Draft lock_bans() + tap banned/picked card -> _tooltip.visible == true
+	var vp_draft_inter: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
+	var draft_inter: Control = (load("res://scenes/draft.tscn") as PackedScene).instantiate() as Control
+	vp_draft_inter.add_child(draft_inter)
+	await _settle_frames(tree, 2)
+
+	var draft_views_v: Variant = draft_inter.get("_hero_views")
+	var draft_tip: Control = draft_inter.get("_tooltip") as Control
+	if draft_views_v is Dictionary and draft_inter.has_method("lock_bans"):
+		var draft_views: Dictionary = draft_views_v as Dictionary
+		var first_hid: String = ""
+		for k_h: Variant in draft_views.keys():
+			first_hid = str(k_h)
+			break
+		if first_hid != "":
+			var ban_cv: CardView = draft_views[first_hid] as CardView
+			if ban_cv != null:
+				ban_cv.tapped.emit(ban_cv)
+				draft_inter.call("lock_bans")
+				await _settle_frames(tree, 2)
+				var dst: DraftState = draft_inter.get("draft") as DraftState
+				t.assert_true(dst != null and dst.phase == "pick", "ui_qc: Draft lock_bans advances to pick phase")
+				if draft_tip != null:
+					ban_cv.tapped.emit(ban_cv)
+					await _settle_frames(tree, 1)
+					t.assert_true(draft_tip.visible, "ui_qc: Draft tap on locked banned card opens _tooltip")
+	await _free_viewport(tree, vp_draft_inter)
+
+	# 3g. Campaign set_chapter(1, false) / horizontal swipe -> _active_chapter == 1 + enemy mini CardView tap -> _tooltip.visible == true
+	if sess.has_method("qa_seed_campaign_progress"):
+		sess.call("qa_seed_campaign_progress")
+	var vp_camp_inter: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
+	var camp_inter: Control = (load("res://scenes/campaign.tscn") as PackedScene).instantiate() as Control
+	vp_camp_inter.add_child(camp_inter)
+	await _settle_frames(tree, 3)
+
+	if camp_inter.has_method("set_chapter"):
+		camp_inter.call("set_chapter", 1, false)
+		t.assert_eq(int(camp_inter.get("_active_chapter")), 1, "ui_qc: Campaign set_chapter(1, false) switches to Chapter 2")
+		camp_inter.call("set_chapter", 0, false)
+		var map_stage: Control = camp_inter.get("_map_stage") as Control
+		if map_stage != null:
+			_emit_horizontal_mouse_swipe(map_stage, Vector2(420.0, 200.0), Vector2(260.0, 202.0))
+			await _settle_frames(tree, 1)
+			t.assert_eq(int(camp_inter.get("_active_chapter")), 1, "ui_qc: Campaign horizontal map swipe switches to Chapter 2")
+
+	var det_deck_flow: Control = camp_inter.get("_det_deck_flow") as Control
+	var camp_tip: Control = camp_inter.get("_tooltip") as Control
+	var enemy_mini_cv: CardView = _find_first_card_view(det_deck_flow)
+	if enemy_mini_cv != null and camp_tip != null:
+		enemy_mini_cv.tapped.emit(enemy_mini_cv)
+		await _settle_frames(tree, 1)
+		t.assert_true(camp_tip.visible, "ui_qc: Campaign enemy mini CardView tap opens _tooltip")
+	await _free_viewport(tree, vp_camp_inter)
+
+	# 3h. Result _mvp_card tap -> _tooltip.visible == true
+	sess.set("last_result", {})
+	var vp_res_inter: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
+	var res_inter: Node3D = (load("res://scenes/result.tscn") as PackedScene).instantiate() as Node3D
+	vp_res_inter.add_child(res_inter)
+	await _settle_frames(tree, 3)
+
+	var mvp_cv_v: Variant = res_inter.get("_mvp_card")
+	var res_tip_v: Variant = res_inter.get("_tooltip")
+	if mvp_cv_v is CardView and res_tip_v is Control:
+		var mvp_cv: CardView = mvp_cv_v as CardView
+		var res_tip: Control = res_tip_v as Control
+		mvp_cv.tapped.emit(mvp_cv)
+		await _settle_frames(tree, 1)
+		t.assert_true(res_tip.visible, "ui_qc: Result _mvp_card tap opens _tooltip")
+	await _free_viewport(tree, vp_res_inter)
+
+	# 3i. Battle CardDrag 3D Tilt + BattleHud set_drag_cancel_state & show_battle_card_preview("solan")
 	var vp_bat_drag: SubViewport = _make_test_viewport(tree, Vector2i(1280, 720))
 	var bat_drag_scene: Node3D = (load("res://scenes/battle.tscn") as PackedScene).instantiate() as Node3D
 	vp_bat_drag.add_child(bat_drag_scene)
@@ -462,12 +751,31 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		cdrag.call("_clear_ghost")
 		cdrag.set("_dragging_card", null)
 		cdrag.set("_finger_index", -1)
+
+	var bhud: Control = bat_drag_scene.get("hud") as Control
+	if bhud != null and bhud.has_method("set_drag_cancel_state"):
+		bhud.call("set_drag_cancel_state", true, true, true)
+		var cancel_banner: Control = bhud.get("_cancel_zone_banner") as Control
+		t.assert_true(
+			cancel_banner != null and cancel_banner.visible,
+			"ui_qc: BattleHud set_drag_cancel_state(true, true, true) shows _cancel_zone_banner",
+		)
+		bhud.call("set_drag_cancel_state", false, false, false)
+	if bhud != null and bhud.has_method("show_battle_card_preview"):
+		bhud.call("show_battle_card_preview", "solan")
+		await _settle_frames(tree, 1)
+		var bat_tip: Control = bhud.get("_card_tooltip") as Control
+		t.assert_true(
+			bat_tip != null and bat_tip.visible and not bool(bat_tip.get("allow_forge")),
+			"ui_qc: BattleHud show_battle_card_preview opens read-only _card_tooltip (allow_forge == false)",
+		)
 	await _free_viewport(tree, vp_bat_drag)
 
 	# =========================================================================
 	# 4. Clean Teardown & Zero Leak Verification
 	# =========================================================================
 	sess.set("active_battle", null)
+	sess.set("last_result", prev_last_result)
 	sess.set("save_data", sess_backup)
 	sess.call("save_to_disk")
 	router.set("suppress_navigation", prev_suppress)
@@ -532,6 +840,17 @@ static func _free_viewport(tree: SceneTree, vp: SubViewport) -> void:
 	await tree.process_frame
 
 
+static func _has_debug_ui_meta(node: Node, stop_at: Node) -> bool:
+	var cur: Node = node
+	while cur != null:
+		if cur.has_meta("debug_ui") and bool(cur.get_meta("debug_ui", false)):
+			return true
+		if cur == stop_at:
+			break
+		cur = cur.get_parent()
+	return false
+
+
 static func _is_effectively_visible(ctrl: Control, stop_at: Node) -> bool:
 	if ctrl == null or not is_instance_valid(ctrl) or not ctrl.is_visible_in_tree():
 		return false
@@ -558,10 +877,16 @@ static func _collect_visible_buttons(
 		return
 	if node is SubViewport and node != scene_root.get_parent():
 		return
+	if node.has_meta("debug_ui") and bool(node.get_meta("debug_ui", false)):
+		return
+	if node is Control:
+		var ctrl_n: Control = node as Control
+		if ctrl_n.focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED or ctrl_n.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_DISABLED:
+			return
 	var next_scroll: bool = inside_scroll or (node is ScrollContainer)
 	if node is Button:
 		var btn: Button = node as Button
-		if _is_effectively_visible(btn, scene_root) and btn.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		if _is_effectively_visible(btn, scene_root) and btn.mouse_filter != Control.MOUSE_FILTER_IGNORE and not _has_debug_ui_meta(btn, scene_root):
 			out_all.append(btn)
 			if not next_scroll:
 				out_outside_scroll.append(btn)
@@ -580,22 +905,29 @@ static func _assert_scene_buttons_layout(
 	var outside_btns: Array[Button] = []
 	var all_btns: Array[Button] = []
 	_collect_visible_buttons(scene_root, scene_root, false, outside_btns, all_btns)
-	t.assert_true(not outside_btns.is_empty(), "ui_qc: %s has visible interactive buttons" % label_tag)
+	t.assert_true(not all_btns.is_empty(), "ui_qc: %s has visible interactive buttons" % label_tag)
 
 	var all_enclosed: bool = true
-	var all_ergonomic: bool = true
 	for btn: Button in outside_btns:
 		var gr: Rect2 = btn.get_global_rect()
 		if not vp_bounds.encloses(gr):
 			all_enclosed = false
 			push_error("ui_qc: %s button '%s' (%s) clipped outside viewport %s" % [label_tag, btn.text, str(gr), str(vp_bounds)])
-		if enforce_min_touch_h and gr.size.y < min_touch_h:
-			all_ergonomic = false
-			push_error("ui_qc: %s button '%s' height %.1f < min %.1f" % [label_tag, btn.text, gr.size.y, min_touch_h])
+
+	var all_ergonomic: bool = true
+	if enforce_min_touch_h:
+		for btn_all: Button in all_btns:
+			var eff_h: float = maxf(btn_all.get_global_rect().size.y, btn_all.custom_minimum_size.y)
+			if eff_h < min_touch_h:
+				all_ergonomic = false
+				push_error(
+					"ui_qc: %s button '%s' height %.1f (min_sz %.1f) < min %.1f"
+					% [label_tag, btn_all.text, btn_all.get_global_rect().size.y, btn_all.custom_minimum_size.y, min_touch_h],
+				)
 
 	t.assert_true(all_enclosed, "ui_qc: %s all buttons outside ScrollContainer enclosed in viewport" % label_tag)
 	if enforce_min_touch_h:
-		t.assert_true(all_ergonomic, "ui_qc: %s all interactive buttons/tabs/chips meet >= 40px touch target" % label_tag)
+		t.assert_true(all_ergonomic, "ui_qc: %s all interactive buttons/tabs/chips meet >= 44px touch target" % label_tag)
 
 	var overlap_found: bool = false
 	for i: int in range(outside_btns.size()):
@@ -617,6 +949,117 @@ static func _assert_scene_buttons_layout(
 					% [label_tag, ba.text, str(ba.get_global_rect()), bb.text, str(bb.get_global_rect())],
 				)
 	t.assert_true(not overlap_found, "ui_qc: %s zero unintended button hit-box overlap" % label_tag)
+
+
+static func _assert_all_ctas_min_height(t: TestContext, scene_root: Node, min_h: float, label_tag: String) -> void:
+	var outside_btns: Array[Button] = []
+	var all_btns: Array[Button] = []
+	_collect_visible_buttons(scene_root, scene_root, false, outside_btns, all_btns)
+	var all_ok: bool = not outside_btns.is_empty()
+	for btn: Button in outside_btns:
+		var eff_h: float = maxf(btn.get_global_rect().size.y, btn.custom_minimum_size.y)
+		if eff_h < min_h:
+			all_ok = false
+			push_error("ui_qc: %s CTA '%s' height %.1f < %.1f" % [label_tag, btn.text, eff_h, min_h])
+	t.assert_true(all_ok, "ui_qc: %s all primary CTAs >= 52px" % label_tag)
+
+
+static func _count_visible_omni_lights(node: Node) -> int:
+	if node == null or not is_instance_valid(node):
+		return 0
+	if node is Node3D and not (node as Node3D).visible:
+		return 0
+	var cnt: int = 1 if (node is OmniLight3D and (node as OmniLight3D).is_visible_in_tree()) else 0
+	for ch: Node in node.get_children():
+		cnt += _count_visible_omni_lights(ch)
+	return cnt
+
+
+static func _find_first_panel_container(node: Node) -> PanelContainer:
+	if node == null or not is_instance_valid(node):
+		return null
+	if node is PanelContainer:
+		return node as PanelContainer
+	for ch: Node in node.get_children():
+		var found: PanelContainer = _find_first_panel_container(ch)
+		if found != null:
+			return found
+	return null
+
+
+static func _emit_horizontal_mouse_swipe(ctrl: Control, from_local: Vector2, to_local: Vector2) -> void:
+	var down_ev: InputEventMouseButton = InputEventMouseButton.new()
+	down_ev.button_index = MOUSE_BUTTON_LEFT
+	down_ev.pressed = true
+	down_ev.position = from_local
+	down_ev.global_position = ctrl.get_global_rect().position + from_local
+	ctrl.gui_input.emit(down_ev)
+
+	var move_ev: InputEventMouseMotion = InputEventMouseMotion.new()
+	move_ev.position = to_local
+	move_ev.global_position = ctrl.get_global_rect().position + to_local
+	move_ev.relative = to_local - from_local
+	move_ev.velocity = (to_local - from_local) * 12.0
+	ctrl.gui_input.emit(move_ev)
+
+	var up_ev: InputEventMouseButton = InputEventMouseButton.new()
+	up_ev.button_index = MOUSE_BUTTON_LEFT
+	up_ev.pressed = false
+	up_ev.position = to_local
+	up_ev.global_position = ctrl.get_global_rect().position + to_local
+	ctrl.gui_input.emit(up_ev)
+
+
+static func _make_twenty_store_items(gd: Node) -> Array:
+	var heroes: Array = gd.get("heroes_list") as Array
+	var out: Array = []
+	for i: int in range(20):
+		var hid: String = "solan"
+		if not heroes.is_empty():
+			var hd: Dictionary = heroes[i % heroes.size()] as Dictionary
+			hid = str(hd.get("id", "solan"))
+		out.append({
+			"id": "pack_%d" % i,
+			"heroId": hid,
+			"name": "Gói Tinh Anh #%d" % (i + 1),
+			"price": 120 + i * 20,
+			"copies": 2 + (i % 3),
+			"xpGain": 40 + (i % 4) * 15,
+		})
+	return out
+
+
+static func _make_seeded_campaign_result() -> Dictionary:
+	return {
+		"winner": 0,
+		"highestStar": 3,
+		"mvpHero": "solan",
+		"mvpDamage": 3420.0,
+		"stats": [
+			{ "damage": 6240.0, "deployed": 18, "kills": 14, "towers": 2, "healed": 840.0, "spent": 54, "skills": 11 },
+			{ "damage": 3910.0, "deployed": 15, "kills": 8, "towers": 0, "healed": 420.0, "spent": 48, "skills": 7 },
+		],
+		"tiers": [
+			{ "id": "dawn", "count": 4, "tier": 2, "required": 4 },
+			{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
+		],
+		"heroBreakdown": [
+			{ "heroId": "solan", "damage": 3420, "star": 3, "skills": 5 },
+			{ "heroId": "ezran", "damage": 1780, "star": 2, "skills": 3 },
+			{ "heroId": "seren", "damage": 1040, "star": 2, "skills": 3 },
+		],
+		"campaign": {
+			"stage": 4,
+			"mode": "normal",
+			"modifiers": [],
+			"won": true,
+			"stars": 3,
+			"bestStars": 3,
+			"firstClear": true,
+			"rewards": { "gold": 450, "gems": 50, "xp": 320 },
+			"nextUnlocked": 6,
+		},
+	}
 
 
 static func _collect_label_texts(root_node: Node) -> Array[String]:

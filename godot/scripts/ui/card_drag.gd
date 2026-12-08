@@ -4,6 +4,8 @@ extends Node
 
 signal pulse_requested(world: Vector3)
 
+const MOUSE_FALLBACK_INDEX: int = 99
+
 var controller: BattleController
 var camera_rig: CameraRig
 var arena: ArenaBuilder
@@ -12,6 +14,7 @@ var hand_cards: Array[CardView] = []
 var hand_area: Control = null
 var pulse_button: Control = null
 var ghost_layer: Control = null
+var _hud: BattleHud = null
 
 var _dragging_card: CardView = null
 var _dragging_pulse: bool = false
@@ -21,7 +24,11 @@ var _ghost_fade_tw: Tween = null
 var _spell_chip: PanelContainer = null
 var _spell_chip_lbl: Label = null
 var _finger_index: int = -1
+var _using_mouse_fallback: bool = false
 var _origin_pos: Vector2 = Vector2.ZERO
+var _press_start_pos: Vector2 = Vector2.ZERO
+var _press_hold_sec: float = 0.0
+var _hold_locked_out: bool = false
 var _last_drag_pos: Vector2 = Vector2.ZERO
 var _last_drag_usec: int = 0
 var _drag_vel: Vector2 = Vector2.ZERO
@@ -37,6 +44,7 @@ func bind(
 	p_ghost_layer: Control,
 	p_toast: Callable,
 	p_pulse_btn: Control,
+	p_hud: BattleHud = null,
 ) -> void:
 	controller = p_controller
 	camera_rig = p_cam
@@ -45,6 +53,36 @@ func bind(
 	ghost_layer = p_ghost_layer
 	hud_toast = p_toast
 	pulse_button = p_pulse_btn
+	_hud = p_hud
+
+
+static func _get_touch_scale() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		return clampf(float(GameData.combat_ui().get("mobileTouchScale", 1.0)), 0.85, 1.35)
+	return 1.0
+
+
+static func _get_long_press_preview_sec() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		return maxf(0.0, float(GameData.combat_ui().get("longPressPreviewSec", 0.42)))
+	return 0.42
+
+
+static func _get_card_tilt_strength() -> float:
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var j_var: Variant = pres.get("juice", {})
+		if j_var is Dictionary:
+			return clampf(float((j_var as Dictionary).get("cardTiltStrength", 0.20)), 0.0, 0.55)
+	return 0.20
+
+
+func _get_hand_top_y() -> float:
+	if _hud != null and is_instance_valid(_hud):
+		return _hud.get_hand_top_y()
+	if hand_area != null and is_instance_valid(hand_area):
+		return hand_area.get_global_rect().position.y
+	return 540.0
 
 
 func register_hand_cards(cards: Array[CardView]) -> void:
@@ -52,6 +90,21 @@ func register_hand_cards(cards: Array[CardView]) -> void:
 
 
 func _process(delta: float) -> void:
+	if _dragging_card != null and is_instance_valid(_dragging_card) and not _hold_locked_out and not _ghost_over_field:
+		var lp_sec: float = _get_long_press_preview_sec()
+		if lp_sec > 0.0:
+			var move_thresh: float = 12.0 * _get_touch_scale()
+			if _last_drag_pos.distance_to(_press_start_pos) <= move_thresh:
+				_press_hold_sec += delta
+				if _press_hold_sec >= lp_sec:
+					var preview_cid: String = _dragging_card.card_id
+					cancel_active_drag()
+					if _hud != null and is_instance_valid(_hud):
+						_hud.show_battle_card_preview(preview_cid)
+					return
+			else:
+				_hold_locked_out = true
+
 	if _ghost == null or not is_instance_valid(_ghost) or _dragging_card == null or _ghost_over_field:
 		return
 	var idle_sec: float = float(Time.get_ticks_usec() - _last_drag_usec) / 1000000.0
@@ -70,22 +123,66 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if controller == null or controller.sim == null or controller.sim.phase != "playing":
 		return
+	if _hud != null and is_instance_valid(_hud) and _hud.is_modal_blocking_drag():
+		return
 	if event is InputEventScreenTouch:
+		if _using_mouse_fallback:
+			return
 		var st: InputEventScreenTouch = event as InputEventScreenTouch
 		if st.pressed and _finger_index < 0:
 			_try_begin_drag(st.index, st.position)
 		elif not st.pressed and st.index == _finger_index:
 			_finish_drag(st.position)
 	elif event is InputEventScreenDrag:
+		if _using_mouse_fallback:
+			return
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
 		if sd.index == _finger_index:
 			_update_drag(sd.position)
+	elif not OS.has_feature("mobile"):
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed and _finger_index < 0:
+					_try_begin_drag(MOUSE_FALLBACK_INDEX, mb.position)
+					if _finger_index == MOUSE_FALLBACK_INDEX:
+						_using_mouse_fallback = true
+				elif not mb.pressed and _using_mouse_fallback and _finger_index == MOUSE_FALLBACK_INDEX:
+					_using_mouse_fallback = false
+					_finish_drag(mb.position)
+		elif event is InputEventMouseMotion and _using_mouse_fallback and _finger_index == MOUSE_FALLBACK_INDEX:
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			_update_drag(mm.position)
+
+
+func cancel_active_drag() -> void:
+	var cv: CardView = _dragging_card
+	_dragging_card = null
+	_dragging_pulse = false
+	_finger_index = -1
+	_using_mouse_fallback = false
+	_press_hold_sec = 0.0
+	_hold_locked_out = false
+	_drag_vel = Vector2.ZERO
+	_ghost_tilt_x = 0.0
+	_ghost_tilt_y = 0.0
+	if camera_rig != null:
+		camera_rig.drag_blocked = false
+	if cv != null and is_instance_valid(cv):
+		cv.set_selected_lift(false)
+		cv.modulate.a = 1.0
+		cv.reset_flip_3d()
+	_hide_previews()
+	_clear_ghost()
+	if _hud != null and is_instance_valid(_hud):
+		_hud.set_drag_cancel_state(false, false, false)
 
 
 func _try_begin_drag(index: int, pos: Vector2) -> void:
 	if pulse_button != null and pulse_button.visible and pulse_button.get_global_rect().has_point(pos):
 		_finger_index = index
 		_dragging_pulse = true
+		_last_drag_pos = pos
 		if camera_rig != null:
 			camera_rig.drag_blocked = true
 		return
@@ -95,11 +192,17 @@ func _try_begin_drag(index: int, pos: Vector2) -> void:
 			_finger_index = index
 			_dragging_card = cv
 			_origin_pos = cv.get_global_rect().get_center()
+			_press_start_pos = pos
+			_last_drag_pos = pos
+			_press_hold_sec = 0.0
+			_hold_locked_out = false
 			cv.set_selected_lift(true)
 			cv.modulate.a = 0.35
 			if camera_rig != null:
 				camera_rig.drag_blocked = true
 			_spawn_ghost(cv, pos)
+			if _hud != null and is_instance_valid(_hud):
+				_hud.set_drag_cancel_state(true, false, cv.is_spell)
 			return
 
 
@@ -123,8 +226,9 @@ func _spawn_ghost(src: CardView, pos: Vector2) -> void:
 
 
 func _update_drag(pos: Vector2) -> void:
-	var hand_top: float = hand_area.get_global_rect().position.y if hand_area != null else 540.0
+	var hand_top: float = _get_hand_top_y()
 	var over_field: bool = pos.y < hand_top
+	var in_cancel_zone: bool = pos.y >= hand_top
 	var now_usec: int = Time.get_ticks_usec()
 	var dt: float = clampf(float(now_usec - _last_drag_usec) / 1000000.0, 0.001, 0.12)
 	var inst_vel: Vector2 = (pos - _last_drag_pos) / dt
@@ -143,6 +247,12 @@ func _update_drag(pos: Vector2) -> void:
 			arena.highlight_lane(-1)
 		return
 
+	if _dragging_card != null:
+		if pos.distance_to(_press_start_pos) > 12.0 * _get_touch_scale() or over_field:
+			_hold_locked_out = true
+		if _hud != null and is_instance_valid(_hud):
+			_hud.set_drag_cancel_state(true, in_cancel_zone, _dragging_card.is_spell)
+
 	if _ghost != null:
 		if over_field:
 			_ghost.scale = Vector2(0.36, 0.36)
@@ -154,11 +264,17 @@ func _update_drag(pos: Vector2) -> void:
 		else:
 			_ghost.scale = Vector2(1.08, 1.08)
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.5
-			var target_tilt_x: float = clampf(-_drag_vel.y / 1450.0, -0.18, 0.18)
-			var target_tilt_y: float = clampf(_drag_vel.x / 1450.0, -0.22, 0.22)
+			var tilt_scale: float = _get_card_tilt_strength() / 0.20
+			var max_tx: float = 0.18 * tilt_scale
+			var max_ty: float = 0.22 * tilt_scale
+			var target_tilt_x: float = clampf((-_drag_vel.y / 1450.0) * tilt_scale, -max_tx, max_tx)
+			var target_tilt_y: float = clampf((_drag_vel.x / 1450.0) * tilt_scale, -max_ty, max_ty)
 			_ghost_tilt_x = lerpf(_ghost_tilt_x, target_tilt_x, 0.45)
 			_ghost_tilt_y = lerpf(_ghost_tilt_y, target_tilt_y, 0.45)
-			_ghost.set_flip_3d(1.0, _ghost_tilt_x, _ghost_tilt_y)
+			if absf(_ghost_tilt_x) + absf(_ghost_tilt_y) > 0.0005:
+				_ghost.set_flip_3d(1.0, _ghost_tilt_x, _ghost_tilt_y)
+			else:
+				_ghost.reset_flip_3d()
 		if over_field != _ghost_over_field:
 			_ghost_over_field = over_field
 			if _ghost_fade_tw != null and _ghost_fade_tw.is_valid():
@@ -212,13 +328,14 @@ func _apply_preview(uid: int, world: Vector3) -> void:
 
 
 func _finish_drag(pos: Vector2) -> void:
-	var hand_top: float = hand_area.get_global_rect().position.y if hand_area != null else 540.0
+	var hand_top: float = _get_hand_top_y()
 	var over_field: bool = pos.y < hand_top
 	var world: Variant = camera_rig.screen_to_ground(pos) if (over_field and camera_rig != null) else null
 
 	if _dragging_pulse:
 		_dragging_pulse = false
 		_finger_index = -1
+		_using_mouse_fallback = false
 		if camera_rig != null:
 			camera_rig.drag_blocked = false
 		_hide_previews()
@@ -234,9 +351,14 @@ func _finish_drag(pos: Vector2) -> void:
 	var uid: int = cv.card_uid if cv != null else -1
 	_dragging_card = null
 	_finger_index = -1
+	_using_mouse_fallback = false
+	_press_hold_sec = 0.0
+	_hold_locked_out = false
 	_drag_vel = Vector2.ZERO
 	_ghost_tilt_x = 0.0
 	_ghost_tilt_y = 0.0
+	if _hud != null and is_instance_valid(_hud):
+		_hud.set_drag_cancel_state(false, false, false)
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.reset_flip_3d()
 	if camera_rig != null:

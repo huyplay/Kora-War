@@ -6,6 +6,7 @@ extends Node3D
 ## progressive smoke/fire battle-damage states, and collapse sequence.
 
 const SH_CRYSTAL_CORE := "res://assets/shaders/vfx/crystal_core.gdshader"
+const SH_TACTICAL_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
 const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
 const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 
@@ -47,6 +48,8 @@ var _banner_root: Node3D = null
 var _banner_pennants: Array[MeshInstance3D] = []
 var _base_ring: MeshInstance3D = null
 var _ring_mat: StandardMaterial3D = null
+var _emergency_ward_ring: MeshInstance3D = null
+var _emergency_ward_mat: Material = null
 var _smoke_particles: CPUParticles3D = null
 var _fire_particles: CPUParticles3D = null
 var _crater_node: Node3D = null
@@ -74,6 +77,8 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_astrolabe_outer_mat = null
 	_astrolabe_inner_mat = null
 	_satellite_orbit = null
+	_emergency_ward_ring = null
+	_emergency_ward_mat = null
 
 	model = HeroModel.new()
 	model.name = "Model"
@@ -97,6 +102,33 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
 	_base_ring.material_override = _ring_mat
 	add_child(_base_ring)
+
+	if is_core:
+		_emergency_ward_ring = MeshInstance3D.new()
+		_emergency_ward_ring.name = "CoreEmergencyWardRing"
+		var ward_pm: PlaneMesh = PlaneMesh.new()
+		ward_pm.size = Vector2(5.1, 5.1)
+		_emergency_ward_ring.mesh = ward_pm
+		_emergency_ward_ring.position = Vector3(0.0, 0.042, 0.0)
+		_emergency_ward_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_emergency_ward_ring.visible = false
+		var ward_sh: Shader = load(SH_TACTICAL_RETICLE) as Shader if ResourceLoader.exists(SH_TACTICAL_RETICLE) else null
+		if ward_sh != null:
+			var wsm: ShaderMaterial = ShaderMaterial.new()
+			wsm.shader = ward_sh
+			wsm.set_shader_parameter("reticle_mode", 1)
+			wsm.set_shader_parameter("reticle_color", Color(0.937, 0.267, 0.267, 0.76))
+			wsm.set_shader_parameter("dir_sign", 0.0)
+			wsm.set_shader_parameter("intensity", 1.65)
+			_emergency_ward_mat = wsm
+		else:
+			var wfb: StandardMaterial3D = StandardMaterial3D.new()
+			wfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			wfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			wfb.albedo_color = Color(0.937, 0.267, 0.267, 0.56)
+			_emergency_ward_mat = wfb
+		_emergency_ward_ring.material_override = _emergency_ward_mat
+		add_child(_emergency_ward_ring)
 
 	# Floating Rotating Faceted Bipyramid Crystal + 2 Tilted Counter-Rotating Arcane Halos
 	var juice_cfg: Dictionary = _juice_cfg()
@@ -260,6 +292,8 @@ func apply_config() -> void:
 			_banner_root.visible = banners_enabled and not _collapsed
 		elif banners_enabled and not _collapsed:
 			_build_tower_banners(team_col)
+	elif _struct_key == "core" and _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
+		_emergency_ward_ring.visible = (not _collapsed and _core_low_danger)
 
 
 func _process(delta: float) -> void:
@@ -343,6 +377,19 @@ func _process(delta: float) -> void:
 		if pen != null and is_instance_valid(pen):
 			pen.rotation_degrees.x = -4.0 + sin(_time_acc * 2.6 + float(pi_idx) * 1.4) * 3.2
 
+	if _core_low_danger and _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring) and _emergency_ward_ring.visible:
+		var w_pulse: float = 0.5 + 0.5 * sin(_time_acc * 7.8)
+		var w_sc: float = 1.0 + 0.055 * w_pulse
+		_emergency_ward_ring.scale = Vector3(w_sc, 1.0, w_sc)
+		if _emergency_ward_mat is ShaderMaterial:
+			var wsm: ShaderMaterial = _emergency_ward_mat as ShaderMaterial
+			var w_col: Color = Color("#EF4444").lerp(Color("#F97316"), 0.28 * w_pulse)
+			w_col.a = 0.64 + 0.22 * w_pulse
+			wsm.set_shader_parameter("reticle_color", w_col)
+			wsm.set_shader_parameter("intensity", 1.50 + 0.65 * w_pulse)
+		elif _emergency_ward_mat is StandardMaterial3D:
+			(_emergency_ward_mat as StandardMaterial3D).albedo_color = Color(0.94, 0.24, 0.20, 0.45 + 0.22 * w_pulse)
+
 
 func turret_muzzle_world_pos() -> Vector3:
 	return global_position + Vector3(0.0, _height - 0.32, 0.0)
@@ -388,6 +435,23 @@ static func _juice_cfg() -> Dictionary:
 	return j as Dictionary if j is Dictionary else {}
 
 
+static func _combat_ui_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("combat_ui"):
+		return GameData.combat_ui()
+	var pres: Dictionary = GameData.presentation()
+	var cui: Variant = pres.get("combatUi", {})
+	return cui as Dictionary if cui is Dictionary else {}
+
+
+static func _core_danger_ratio() -> float:
+	var cui: Dictionary = _combat_ui_cfg()
+	if cui.has("coreDangerHpRatio"):
+		return clampf(float(cui.get("coreDangerHpRatio", 0.30)), 0.05, 0.85)
+	return 0.30
+
+
 func update_hp(hp: float, max_hp: float) -> void:
 	if hp_bar != null:
 		hp_bar.set_values(hp, max_hp, 0.0)
@@ -429,6 +493,8 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_core_astrolabe.visible = true
 		if _base_ring != null:
 			_base_ring.visible = true
+		if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
+			_emergency_ward_ring.visible = false
 		if _ring_mat != null:
 			_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
 		if _banner_root != null and is_instance_valid(_banner_root):
@@ -458,13 +524,16 @@ func update_hp(hp: float, max_hp: float) -> void:
 
 	var smoke_ratio: float = float(juice.get("towerSmokeHpRatio", 0.68))
 	var crack_ratio: float = float(juice.get("towerCrackHpRatio", 0.50))
-	var core_danger_ratio: float = float(juice.get("coreDangerHpRatio", 0.35))
+	var core_danger_ratio: float = _core_danger_ratio()
 
-	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+	var is_core: bool = (_struct_key == "core")
+	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0) if max_hp > 0.0 else 1.0
 	var prev_danger: bool = _low_hp_danger
 	var prev_core_danger: bool = _core_low_danger
-	_low_hp_danger = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
-	_core_low_danger = (_struct_key == "core" and _low_hp_danger)
+	_low_hp_danger = (not _collapsed and hp > 0.0 and max_hp > 0.0 and ratio <= core_danger_ratio)
+	_core_low_danger = (is_core and max_hp > 0.0 and not _collapsed and hp > 0.0 and float(hp) / float(max_hp) <= core_danger_ratio)
+	if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
+		_emergency_ward_ring.visible = _core_low_danger
 
 	if prev_core_danger and not _core_low_danger and not _collapsed and hp > 0.0:
 		var c_base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
@@ -508,13 +577,17 @@ func update_hp(hp: float, max_hp: float) -> void:
 	if _fire_particles != null and _fire_particles.is_inside_tree():
 		_fire_particles.emitting = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
 	if _ring_mat != null and not _collapsed and hp > 0.0:
-		if ratio < core_danger_ratio:
+		if ratio <= core_danger_ratio:
 			_ring_mat.albedo_color = Color(0.98, 0.35, 0.15, 0.82)
+		else:
+			_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
 
 	if hp <= 0.0 and not _collapsed:
 		_collapsed = true
 		_core_low_danger = false
 		_low_hp_danger = false
+		if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
+			_emergency_ward_ring.visible = false
 		if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
 			_rune_pulse_tw.kill()
 		if _rune_channel_mat != null:

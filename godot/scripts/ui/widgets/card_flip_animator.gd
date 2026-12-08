@@ -290,6 +290,8 @@ func _update_shader_uniforms(card_sz: Vector2) -> void:
 		return
 	var persp: float = 0.38
 	var foil_int: float = 0.78
+	var edge_thick: float = 0.032
+	var base_lift_px: float = 10.0
 	if GameData != null:
 		var pres: Dictionary = GameData.presentation()
 		var juice_var: Variant = pres.get("juice", {})
@@ -297,6 +299,8 @@ func _update_shader_uniforms(card_sz: Vector2) -> void:
 			var juice: Dictionary = juice_var as Dictionary
 			persp = clampf(float(juice.get("cardFlipPerspective", 0.38)), 0.05, 0.85)
 			foil_int = clampf(float(juice.get("cardFlipFoilIntensity", 0.78)), 0.0, 1.5)
+			edge_thick = clampf(float(juice.get("cardFlipEdgeThickness", 0.032)), 0.005, 0.08)
+			base_lift_px = clampf(float(juice.get("cardFlipLiftPx", 10.0)), 0.0, 32.0)
 
 	var r_col: Color = Color("#FACC15")
 	if _host_card != null and is_instance_valid(_host_card):
@@ -312,13 +316,14 @@ func _update_shader_uniforms(card_sz: Vector2) -> void:
 			r_col = Color("#FACC15")
 
 	var is_mini_card: bool = card_sz.x < 92.0
-	var lift_px: float = (6.0 if is_mini_card else 10.0)
+	var lift_px: float = (base_lift_px * 0.6) if is_mini_card else base_lift_px
 	_flip_mat.set_shader_parameter("flip_progress", _progress)
 	_flip_mat.set_shader_parameter("flip_dir", _flip_dir)
 	_flip_mat.set_shader_parameter("flip_axis", _flip_axis)
 	_flip_mat.set_shader_parameter("tilt_x", _tilt_x)
 	_flip_mat.set_shader_parameter("tilt_y", _tilt_y)
 	_flip_mat.set_shader_parameter("perspective", persp)
+	_flip_mat.set_shader_parameter("edge_thickness", edge_thick)
 	_flip_mat.set_shader_parameter("foil_intensity", foil_int)
 	_flip_mat.set_shader_parameter("red_back", 1.0 if _red_back else 0.0)
 	_flip_mat.set_shader_parameter("rarity_color", r_col)

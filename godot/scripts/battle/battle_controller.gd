@@ -1125,7 +1125,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 					max_star_by_hero[hero_id] = maxi(int(max_star_by_hero.get(hero_id, 1)), new_star)
 			var to_pos: Vector3 = Vector3(float(ev.get("toX", ev.get("x", 0.0))), 0.0, lane_z)
 			if vfx != null:
-				vfx.merge_beam(pos, to_pos)
+				vfx.merge_beam(pos, to_pos, hero_id)
 			var target_id: int = int(ev.get("targetId", 0))
 			var merge_key: String = "%d_%d" % [target_id, new_star]
 			var first_for_target: bool = target_id <= 0 or not _seen_merges.has(merge_key)
@@ -1134,7 +1134,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 			if first_for_target:
 				var is_real_merge: bool = not bool(ev.get("synthetic", false))
 				if vfx != null:
-					vfx.star_up_vfx(to_pos, new_star, is_real_merge)
+					vfx.star_up_vfx(to_pos, new_star, is_real_merge, hero_id)
 				if AudioBus != null:
 					AudioBus.play_sfx(SFX_MERGE, 0.04, -2.0)
 					if new_star >= 3:

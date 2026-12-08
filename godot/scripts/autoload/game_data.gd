@@ -412,15 +412,177 @@ static func _merge_flat_dict(base_dict: Dictionary, patch_dict: Dictionary) -> D
 	return merged
 
 
-static func _merge_presentation(base_pres: Dictionary, remote_pres: Dictionary) -> Dictionary:
+static func default_presentation() -> Dictionary:
+	return {
+		"formation": {
+			"enabled": true,
+			"radius": 0.6,
+			"laneRows": 3,
+			"spacing": 0.12,
+			"smoothing": 14,
+			"modelScale": 0.88,
+		},
+		"environment": {
+			"themePreset": "volcanic_citadel",
+			"sunColor": "#FFF2D6",
+			"sunEnergy": 1.38,
+			"sunPitchDeg": 50,
+			"sunYawDeg": -30,
+			"rimColor": "#7DD3FC",
+			"rimEnergy": 0.48,
+			"ambientColor": "#8B7EC8",
+			"ambientEnergy": 0.85,
+			"skyEnergy": 0.95,
+			"fogEnabled": true,
+			"fogColor": "#1A1124",
+			"fogDensity": 0.0075,
+			"glowEnabled": true,
+			"glowIntensity": 0.48,
+			"glowBloom": 0.16,
+			"glowHdrThreshold": 0.88,
+			"abyssBaseColor": "#140D14",
+			"abyssFlowColor": "#EA580C",
+			"abyssEmission": 1.25,
+			"bridgeStoneTint": "#C4AC9A",
+			"laneStripTint": "#D4BEA8",
+			"cliffTint": "#4A3835",
+			"railBronzeColor": "#9A6B3B",
+			"railRuneColor": "#38BDF8",
+			"railRuneSpeed": 1.2,
+			"railRuneIntensity": 1.65,
+			"crystalAllyColor": "#38BDF8",
+			"crystalEnemyColor": "#FB7185",
+			"torchFlameColor": "#FB923C",
+			"torchLightEnergy": 2.2,
+			"torchEmberCount": 5,
+			"sanctumBgColor": "#120E1D",
+			"sanctumPillarTint": "#6E5D88",
+			"sanctumRimEnergy": 0.68,
+			"cliffBasaltColor": "#1C1720",
+			"cliffEmberGlow": 1.15,
+			"battlementsEnabled": true,
+			"sanctumMedallionGlow": 1.25,
+			"sanctumCrestGemColor": "#38BDF8",
+			"sanctumCrestRimColor": "#F59E0B",
+			"sanctumSpotColor": "#FEF08A",
+			"sanctumSpotEnergy": 4.6,
+			"lavaBounceEnergy": 1.35,
+			"spawnPortalGlow": 1.55,
+			"vistaRuinsEnabled": true,
+			"sanctumWindowGlow": 1.35,
+			"sanctumGodRayIntensity": 1.0,
+			"sanctumCarpetColor": "#6D1D3A",
+			"bastionPortalGlow": 1.45,
+			"bastionTurretsEnabled": true,
+			"sanctumVaultArchesEnabled": true,
+			"chest3dCeremonyEnabled": true,
+			"draftTableGlow": 1.15,
+			"draftTableSpeed": 1.0,
+			"resultPodiumGlow": 1.25,
+		},
+		"camera": {
+			"baseDistance": 24.0,
+			"pitchDeg": 52.0,
+			"fovDeg": 40.0,
+			"zoomMin": 0.8,
+			"zoomMax": 1.2,
+			"panLimitX": 5.0,
+			"autoFocusWeight": 0.22,
+			"shakeScale": 1.0,
+			"punchFovKickDeg": 1.8,
+			"victoryZoom": 0.8,
+			"victoryPitchDeg": 45.0,
+		},
+		"juice": {
+			"hitStopScale": 1.0,
+			"critThreshold": 85,
+			"critColor": "#FDE047",
+			"floatingTextScale": 1.0,
+			"contactShadowEnabled": true,
+			"contactShadowAlpha": 0.42,
+			"starScales": [1.0, 1.15, 1.32],
+			"towerSmokeHpRatio": 0.68,
+			"towerCrackHpRatio": 0.5,
+			"coreDangerHpRatio": 0.35,
+			"spellEdgeTintAlpha": 0.26,
+			"towerHaloSpeed": 1.4,
+			"crystalFresnelPower": 2.4,
+			"crystalPulseSpeed": 2.6,
+			"coreGlowEnergy": 2.2,
+			"portraitRimIntensity": 3.2,
+			"cardFoilEpicEnabled": true,
+			"cardHoloStrength": 0.65,
+			"cardFoilSpeed": 0.45,
+			"star3AuraIntensity": 1.9,
+			"towerRuneGlow": 1.75,
+			"towerBannersEnabled": true,
+			"unitAuraIntensity": 1.28,
+			"weaponVfxScale": 1.0,
+			"coreAstrolabeSpeed": 1.25,
+			"groundScorchIntensity": 1.0,
+			"portraitOriginTintStrength": 0.85,
+			"portraitBackdropVignette": 0.48,
+			"cardFlipSpeed": 1.0,
+			"cardFlipPerspective": 0.38,
+			"cardFlipFoilIntensity": 0.78,
+			"cardFlipEdgeThickness": 0.032,
+			"cardFlipLiftPx": 10.0,
+			"cardTiltStrength": 0.2,
+			"mergeAscensionIntensity": 1.25,
+			"overtimeEdgeIntensity": 1.25,
+		},
+		"campaign": {
+			"chapter1Tint": "#133429",
+			"chapter2Tint": "#170B24",
+			"leyLineSpeed": 1.2,
+			"bossAuraIntensity": 1.0,
+			"riverGlow": 1.15,
+			"portalVortexSpeed": 1.15,
+		},
+		"spellVfx": {
+			"wind": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.18, "hitStopSec": 0.0, "cameraPunch": 1.0, "sfxDb": -2.5, "duckDb": 0.0 },
+			"fire": { "launchArc": false, "arcApex": 2.65, "scale": 1.0, "trauma": 0.44, "hitStopSec": 0.05, "cameraPunch": 0.955, "sfxDb": -2.5, "duckDb": -5.5 },
+			"lightning": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.48, "hitStopSec": 0.06, "cameraPunch": 0.955, "sfxDb": -2.5, "duckDb": -6.0 },
+			"ice": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.26, "hitStopSec": 0.03, "cameraPunch": 0.975, "sfxDb": -2.5, "duckDb": -3.5 },
+			"heal": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.08, "hitStopSec": 0.0, "cameraPunch": 1.0, "sfxDb": -2.5, "duckDb": 0.0 },
+			"shield": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.12, "hitStopSec": 0.0, "cameraPunch": 1.0, "sfxDb": -2.5, "duckDb": 0.0 },
+			"weaken": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.14, "hitStopSec": 0.0, "cameraPunch": 1.0, "sfxDb": -2.5, "duckDb": 0.0 },
+			"haste": { "launchArc": true, "arcApex": 2.65, "scale": 1.0, "trauma": 0.08, "hitStopSec": 0.0, "cameraPunch": 1.0, "sfxDb": -2.5, "duckDb": 0.0 },
+		},
+		"combatUi": {
+			"allyHpColor": "#2563EB",
+			"enemyHpColor": "#DC2626",
+			"shieldBarColor": "#F8FAFC",
+			"hpTickStep": 250,
+			"showSkillBars": true,
+			"showStatusIcons": true,
+			"deployValidColor": "#38BDF8",
+			"deployInvalidColor": "#EF4444",
+			"laneHighlightColor": "#FACC15",
+			"heroCalloutMax": 4,
+			"heroCalloutCooldownSec": 2.2,
+			"manaBarGlow": 1.15,
+			"sidePillarDetail": 1.0,
+			"deckGridColumns": 0,
+			"mobileTouchScale": 1.0,
+			"cancelZoneEnabled": true,
+			"longPressPreviewSec": 0.42,
+			"ultCutinCooldownSec": 4.5,
+		},
+	}
+
+
+static func _overlay_presentation(base_pres: Dictionary, patch_pres: Dictionary) -> Dictionary:
 	var out_pres: Dictionary = base_pres.duplicate(true)
+	if patch_pres.is_empty():
+		return out_pres
 	for section_key: String in ["formation", "environment", "camera", "juice", "campaign", "combatUi"]:
-		var r_sec: Variant = remote_pres.get(section_key, null)
+		var r_sec: Variant = patch_pres.get(section_key, null)
 		if r_sec is Dictionary:
 			var b_sec_var: Variant = out_pres.get(section_key, null)
 			var b_sec: Dictionary = b_sec_var as Dictionary if b_sec_var is Dictionary else {}
 			out_pres[section_key] = _merge_flat_dict(b_sec, r_sec as Dictionary)
-	var r_sv_var: Variant = remote_pres.get("spellVfx", null)
+	var r_sv_var: Variant = patch_pres.get("spellVfx", null)
 	if r_sv_var is Dictionary:
 		var r_sv_map: Dictionary = r_sv_var as Dictionary
 		var b_sv_var: Variant = out_pres.get("spellVfx", null)
@@ -433,11 +595,11 @@ static func _merge_presentation(base_pres: Dictionary, remote_pres: Dictionary) 
 				var b_entry: Dictionary = b_entry_var as Dictionary if b_entry_var is Dictionary else {}
 				out_sv_map[spell_key] = _merge_flat_dict(b_entry, r_entry as Dictionary)
 		out_pres["spellVfx"] = out_sv_map
-	for extra_key_var: Variant in remote_pres.keys():
+	for extra_key_var: Variant in patch_pres.keys():
 		var extra_key: String = str(extra_key_var)
 		if extra_key in ["formation", "environment", "camera", "juice", "campaign", "combatUi", "spellVfx"]:
 			continue
-		var extra_val: Variant = remote_pres[extra_key_var]
+		var extra_val: Variant = patch_pres[extra_key_var]
 		if extra_val is Dictionary:
 			out_pres[extra_key] = (extra_val as Dictionary).duplicate(true)
 		elif extra_val is Array:
@@ -445,6 +607,11 @@ static func _merge_presentation(base_pres: Dictionary, remote_pres: Dictionary) 
 		elif extra_val != null:
 			out_pres[extra_key] = extra_val
 	return out_pres
+
+
+static func _merge_presentation(base_pres: Dictionary, remote_pres: Dictionary) -> Dictionary:
+	var seeded: Dictionary = _overlay_presentation(default_presentation(), base_pres)
+	return _overlay_presentation(seeded, remote_pres)
 
 
 func meta() -> Dictionary:
@@ -491,18 +658,19 @@ func presentation() -> Dictionary:
 	if cur_pres is Dictionary and not (cur_pres as Dictionary).is_empty():
 		return cur_pres as Dictionary
 	var bnd_pres: Variant = _bundled_content.get("presentation", null)
-	if bnd_pres is Dictionary:
+	if bnd_pres is Dictionary and not (bnd_pres as Dictionary).is_empty():
 		return bnd_pres as Dictionary
-	return {}
+	return default_presentation()
 
 
 func spell_vfx(spell_id: String) -> Dictionary:
-	var bnd_entry: Dictionary = {}
+	var def_sv: Dictionary = default_presentation().get("spellVfx", {}) as Dictionary
+	var bnd_entry: Dictionary = (def_sv.get(spell_id, {}) as Dictionary).duplicate(true) if def_sv.get(spell_id, null) is Dictionary else {}
 	var bnd_pres: Variant = _bundled_content.get("presentation", null)
 	if bnd_pres is Dictionary:
 		var bnd_sv: Variant = (bnd_pres as Dictionary).get("spellVfx", null)
 		if bnd_sv is Dictionary and (bnd_sv as Dictionary).get(spell_id, null) is Dictionary:
-			bnd_entry = ((bnd_sv as Dictionary)[spell_id] as Dictionary).duplicate(true)
+			bnd_entry = _merge_flat_dict(bnd_entry, (bnd_sv as Dictionary)[spell_id] as Dictionary)
 	var pres: Dictionary = presentation()
 	var sv_map: Variant = pres.get("spellVfx", null)
 	if sv_map is Dictionary and (sv_map as Dictionary).get(spell_id, null) is Dictionary:
@@ -511,10 +679,10 @@ func spell_vfx(spell_id: String) -> Dictionary:
 
 
 func combat_ui() -> Dictionary:
-	var bnd_cui: Dictionary = {}
+	var bnd_cui: Dictionary = (default_presentation().get("combatUi", {}) as Dictionary).duplicate(true)
 	var bnd_pres: Variant = _bundled_content.get("presentation", null)
 	if bnd_pres is Dictionary and (bnd_pres as Dictionary).get("combatUi", null) is Dictionary:
-		bnd_cui = ((bnd_pres as Dictionary)["combatUi"] as Dictionary).duplicate(true)
+		bnd_cui = _merge_flat_dict(bnd_cui, (bnd_pres as Dictionary)["combatUi"] as Dictionary)
 	var pres: Dictionary = presentation()
 	var cui: Variant = pres.get("combatUi", null)
 	if cui is Dictionary and not (cui as Dictionary).is_empty():

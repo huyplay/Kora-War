@@ -1,7 +1,7 @@
 import type { ContentConfig } from './content';
 import { defaultArena, gameplayOf } from './gameplay/defaults';
 import { communicationOf } from './communication';
-import { presentationOf, upgradePresentation } from './presentation';
+import { PRESENTATION_SCHEMA_VERSION, presentationOf, upgradePresentation } from './presentation';
 import { metaOf, upgradeMeta } from './meta';
 
 /** Schema upgrades are pure data transforms; module code never comes from the database. */
@@ -33,7 +33,7 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   Object.freeze({
     id: 'presentation',
     name: 'Đội hình hiển thị, ánh sáng 3D, camera & hiệu ứng',
-    schemaVersion: 7,
+    schemaVersion: PRESENTATION_SCHEMA_VERSION,
     migrations: Object.freeze({
       1: (data: unknown) => upgradePresentation(data),
       2: (data: unknown) => upgradePresentation(data),
@@ -41,6 +41,7 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
       4: (data: unknown) => upgradePresentation(data),
       5: (data: unknown) => upgradePresentation(data),
       6: (data: unknown) => upgradePresentation(data),
+      7: (data: unknown) => upgradePresentation(data),
     }),
   }),
   Object.freeze({
@@ -93,6 +94,9 @@ export type RuleModuleId =
   | 'presentation'
   | 'meta'
   | 'arena';
+export const RULE_MODULE_VERSIONS: Readonly<Record<RuleModuleId, number>> = Object.freeze(
+  Object.fromEntries(RULE_MODULES.map((m) => [m.id, m.schemaVersion])) as Record<RuleModuleId, number>,
+);
 const CONTENT_MODULES = [
   'rules',
   'heroes',

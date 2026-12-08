@@ -48,6 +48,51 @@ var _hero_callout_last_ms: Dictionary = {}
 var _active_tweens: Array[Tween] = []
 
 var _bold_font: Font = null
+static var _shared_merge_orb_mesh: SphereMesh = null
+static var _shared_flare_disc_mesh: CylinderMesh = null
+
+
+static func _get_shared_merge_orb_mesh() -> SphereMesh:
+	if _shared_merge_orb_mesh == null:
+		_shared_merge_orb_mesh = SphereMesh.new()
+		_shared_merge_orb_mesh.radial_segments = 12
+		_shared_merge_orb_mesh.rings = 6
+		_shared_merge_orb_mesh.radius = 0.24
+		_shared_merge_orb_mesh.height = 0.48
+	return _shared_merge_orb_mesh
+
+
+static func _get_shared_flare_disc_mesh() -> CylinderMesh:
+	if _shared_flare_disc_mesh == null:
+		_shared_flare_disc_mesh = CylinderMesh.new()
+		_shared_flare_disc_mesh.radial_segments = 20
+		_shared_flare_disc_mesh.top_radius = 1.0
+		_shared_flare_disc_mesh.bottom_radius = 1.04
+		_shared_flare_disc_mesh.height = 0.018
+	return _shared_flare_disc_mesh
+
+
+static func _merge_origin_color(hero_id: String, new_star: int) -> Color:
+	var fallback: Color = Color("#FACC15") if new_star >= 3 else Color("#38BDF8")
+	if hero_id == "" or GameData == null:
+		return fallback
+	var h: Dictionary = GameData.get_hero(hero_id)
+	var origin_id: String = str(h.get("origin", "")).strip_edges().to_lower()
+	match origin_id:
+		"dawn":
+			return Color("#FACC15")
+		"grove":
+			return Color("#34D399")
+		"void":
+			return Color("#A855F7")
+		"frost":
+			return Color("#38BDF8")
+		"storm":
+			return Color("#F59E0B")
+	var org: Dictionary = GameData.traits_origins.get(origin_id, {}) as Dictionary
+	if org.has("color"):
+		return parse_admin_color(org.get("color", fallback), fallback)
+	return fallback
 var _sh_slash: Shader = null
 var _sh_rune: Shader = null
 var _sh_beam: Shader = null
@@ -2132,17 +2177,17 @@ func _spawn_crystal_spikes(pos: Vector3, col: Color, count: int, hold_dur: float
 	)
 
 
-func merge_beam(from_pos: Vector3, to_pos: Vector3) -> void:
-	spawn_beam(from_pos, to_pos, Color("#FACC15"), 1.35, 0.45)
+func merge_beam(from_pos: Vector3, to_pos: Vector3, hero_id: String = "") -> void:
+	var beam_col: Color = _merge_origin_color(hero_id, 3) if hero_id != "" else Color("#FACC15")
+	beam_col = beam_col.lerp(Color("#FACC15"), 0.45)
+	spawn_beam(from_pos, to_pos, beam_col, 1.35, 0.45)
 	var orb: MeshInstance3D = MeshInstance3D.new()
-	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.48
-	orb.mesh = sm
+	orb.mesh = _get_shared_merge_orb_mesh()
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var omat: StandardMaterial3D = StandardMaterial3D.new()
 	omat.albedo_color = Color("#FEF08A")
 	omat.emission_enabled = true
-	omat.emission = Color("#FACC15")
+	omat.emission = beam_col
 	omat.emission_energy_multiplier = 3.0 * _flash_scale()
 	orb.material_override = omat
 	var p0: Vector3 = from_pos + Vector3(0.0, 0.95, 0.0)
@@ -2212,18 +2257,52 @@ func charge_ring(pos: Vector3, color: Color, radius: float = 1.9, duration: floa
 		_rune_pool.append(rmi)
 
 
-func star_up_vfx(pos: Vector3, new_star: int = 2, announce: bool = false) -> void:
-	if new_star >= 3:
-		charge_ring(pos, Color("#FDE047"), 2.8, 0.26)
-		spawn_pillar(pos, Color("#FACC15"), 1.35, 1.65, 0.72)
-		spawn_ring(pos, Color("#FACC15"), 2.45, 0.58)
-		spawn_ring(pos, Color("#FEF08A"), 1.65, 0.42)
-		_trigger_burst(pos + Vector3(0.0, 1.1, 0.0), Color("#FDE047"), 30)
-	else:
-		spawn_pillar(pos, Color("#E2E8F0"), 1.05, 1.15, 0.42)
-		spawn_ring(pos, Color("#38BDF8"), 1.85, 0.45)
-		_trigger_burst(pos + Vector3(0.0, 0.9, 0.0), Color("#BAE6FD"), 18)
-	if announce:
+func _spawn_ascending_crown_sparks(pos: Vector3, origin_col: Color, merge_scale: float) -> void:
+	if not _soul_pool.is_empty():
+		var cp: CPUParticles3D = _soul_pool.pop_back()
+		cp.amount = maxi(8, int(round(18.0 * _quality_mult() * clampf(merge_scale / 1.25, 0.6, 1.6))))
+		cp.color = Color("#FEF08A").lerp(origin_col.lightened(0.32), 0.22)
+		cp.position = pos + Vector3(0.0, 1.35, 0.0)
+		cp.restart()
+		cp.emitting = true
+		get_tree().create_timer(0.62).timeout.connect(func() -> void:
+			if is_instance_valid(cp):
+				cp.emitting = false
+				_soul_pool.append(cp)
+		)
+
+
+func star_up_vfx(pos: Vector3, new_star: int = 2, is_real_merge: bool = true, hero_id: String = "") -> void:
+	var merge_scale: float = 1.25
+	if GameData != null:
+		var j_var: Variant = GameData.presentation().get("juice", {})
+		if j_var is Dictionary:
+			merge_scale = clampf(float((j_var as Dictionary).get("mergeAscensionIntensity", 1.25)), 0.0, 3.0)
+	var origin_col: Color = _merge_origin_color(hero_id, new_star)
+	if merge_scale > 0.01:
+		var rad_scale: float = lerpf(0.76, 1.24, clampf(merge_scale / 2.5, 0.0, 1.0))
+		var int_norm: float = merge_scale / 1.25
+		if new_star >= 3:
+			charge_ring(pos, origin_col.lerp(Color("#FDE047"), 0.35), 2.8 * rad_scale, 0.28)
+			if is_real_merge:
+				spawn_pillar(pos, Color("#FEF08A"), 0.86 * rad_scale, 1.75, 0.74, merge_scale)
+				spawn_pillar(pos, origin_col, 1.48 * rad_scale, 1.48, 0.68, merge_scale * 0.95)
+				spawn_dome(pos, origin_col.lerp(Color("#FACC15"), 0.25), 1.95 * rad_scale, 0.48, merge_scale)
+				spawn_ring(pos, origin_col, 2.55 * rad_scale, 0.58)
+				spawn_ring(pos, Color("#FEF08A"), 1.68 * rad_scale, 0.42)
+				_trigger_burst(pos + Vector3(0.0, 1.15, 0.0), Color("#FDE047"), maxi(10, int(round(30.0 * clampf(int_norm, 0.5, 1.5)))))
+				_spawn_ascending_crown_sparks(pos, origin_col, merge_scale)
+			else:
+				spawn_pillar(pos, origin_col, 1.35 * rad_scale, 1.65, 0.72, merge_scale)
+				spawn_ring(pos, origin_col, 2.45 * rad_scale, 0.58)
+				spawn_ring(pos, Color("#FEF08A"), 1.65 * rad_scale, 0.42)
+				_trigger_burst(pos + Vector3(0.0, 1.1, 0.0), Color("#FDE047"), 28)
+		else:
+			charge_ring(pos, origin_col, 2.05 * rad_scale, 0.22)
+			spawn_pillar(pos, origin_col.lerp(Color("#E2E8F0"), 0.24), 1.08 * rad_scale, 1.22, 0.45, merge_scale * 0.92)
+			spawn_ring(pos, origin_col, 1.92 * rad_scale, 0.46)
+			_trigger_burst(pos + Vector3(0.0, 0.92, 0.0), origin_col.lightened(0.28), maxi(8, int(round(18.0 * clampf(int_norm, 0.5, 1.4)))))
+	if is_real_merge:
 		skill_callout(pos, "2★ THĂNG CẤP" if new_star == 2 else "3★ THÁNH HOÁ", 0, 3.65)
 
 
@@ -3126,19 +3205,39 @@ func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float
 		_add_lightning_segment(bolt_holder, Vector3(0.0, 0.04, 0.0), p_mid, 0.034, 0.076, core_mat, sheath_mat)
 		_add_lightning_segment(bolt_holder, p_mid, p_end, 0.022, 0.052, core_mat, sheath_mat)
 
-	# Brief sky/sun energy flash (!reduceFlash)
+	# Zero-OmniLight unshaded additive ground-flare + sky-flare flash punch (keeps Battle OmniLight3D <= 7!)
 	var reduce_flash: bool = Session != null and bool(Session.get_settings().get("reduceFlash", false))
 	if not reduce_flash:
-		var flash_light: OmniLight3D = OmniLight3D.new()
-		flash_light.position = Vector3(0.0, 2.1, 0.0)
-		flash_light.omni_range = 24.0
-		flash_light.light_color = Color("#DDD6FE")
-		flash_light.light_energy = 3.2 * flash_m
-		strike_root.add_child(flash_light)
+		var flare_mesh: CylinderMesh = _get_shared_flare_disc_mesh()
+		var flare_mat: StandardMaterial3D = StandardMaterial3D.new()
+		flare_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flare_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flare_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		flare_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var peak_a: float = clampf(0.54 * flash_m, 0.0, 0.92)
+		flare_mat.albedo_color = Color(0.867, 0.839, 0.996, peak_a)
+
+		var ground_flare: MeshInstance3D = MeshInstance3D.new()
+		ground_flare.mesh = flare_mesh
+		ground_flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ground_flare.position = Vector3(0.0, 0.042, 0.0)
+		ground_flare.scale = Vector3(rad * 1.14, 1.0, rad * 1.14)
+		ground_flare.material_override = flare_mat
+		strike_root.add_child(ground_flare)
+
+		var sky_flare: MeshInstance3D = MeshInstance3D.new()
+		sky_flare.mesh = flare_mesh
+		sky_flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sky_flare.position = Vector3(0.0, 4.55, 0.0)
+		sky_flare.scale = Vector3(rad * 0.92, 1.0, rad * 0.92)
+		sky_flare.material_override = flare_mat
+		strike_root.add_child(sky_flare)
+
 		var ltw: Tween = strike_root.create_tween()
-		ltw.tween_property(flash_light, "light_energy", 0.9, 0.05)
-		ltw.tween_property(flash_light, "light_energy", 2.8 * flash_m, 0.04)
-		ltw.tween_property(flash_light, "light_energy", 0.0, 0.16)
+		ltw.tween_property(flare_mat, "albedo_color:a", peak_a * 0.28, 0.05)
+		ltw.tween_property(flare_mat, "albedo_color:a", clampf(peak_a * 0.92, 0.0, 0.92), 0.04)
+		ltw.tween_property(flare_mat, "albedo_color:a", 0.0, 0.16)
 
 	spawn_ring(pos, Color("#38BDF8"), rad * 0.96, 0.52 * dm)
 	spawn_ring(pos, Color("#FEF08A"), rad * 0.62, 0.38 * dm)

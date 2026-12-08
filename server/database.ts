@@ -52,7 +52,42 @@ export class GameDatabase {
     this.db.prepare('INSERT OR IGNORE INTO config VALUES(1,1,?,?,1)').run(initial, initial);
     this.db.prepare('INSERT OR IGNORE INTO revisions(id,content) VALUES(1,?)').run(initial);
     const existing = this.config();
-    if (
+    const presentationNeedsUpgrade = (p: ContentConfig['presentation']) =>
+      Boolean(
+        p &&
+        (!p.environment ||
+          !p.camera ||
+          !p.juice ||
+          !p.campaign ||
+          !p.spellVfx ||
+          !p.combatUi ||
+          p.environment.cliffBasaltColor === undefined ||
+          p.environment.sanctumGodRayIntensity === undefined ||
+          p.environment.bastionPortalGlow === undefined ||
+          p.environment.draftTableGlow === undefined ||
+          p.environment.draftTableSpeed === undefined ||
+          p.environment.resultPodiumGlow === undefined ||
+          p.juice.towerHaloSpeed === undefined ||
+          p.juice.unitAuraIntensity === undefined ||
+          p.juice.coreAstrolabeSpeed === undefined ||
+          p.juice.cardFlipSpeed === undefined ||
+          p.juice.cardFlipPerspective === undefined ||
+          p.juice.cardFlipFoilIntensity === undefined ||
+          p.juice.cardFlipEdgeThickness === undefined ||
+          p.juice.cardFlipLiftPx === undefined ||
+          p.juice.cardTiltStrength === undefined ||
+          p.juice.mergeAscensionIntensity === undefined ||
+          p.juice.overtimeEdgeIntensity === undefined ||
+          p.campaign.riverGlow === undefined ||
+          p.campaign.portalVortexSpeed === undefined ||
+          p.combatUi.manaBarGlow === undefined ||
+          p.combatUi.deckGridColumns === undefined ||
+          p.combatUi.mobileTouchScale === undefined ||
+          p.combatUi.cancelZoneEnabled === undefined ||
+          p.combatUi.longPressPreviewSec === undefined ||
+          p.combatUi.ultCutinCooldownSec === undefined),
+      );
+    const needsUpgrade =
       !existing.draft.gameplay ||
       !existing.published.gameplay ||
       existing.draft.gameplay.board.quickSpawnX === undefined ||
@@ -87,47 +122,11 @@ export class GameDatabase {
       existing.published.meta.copy === undefined ||
       existing.draft.meta.campaign?.chapterTitles === undefined ||
       existing.published.meta.campaign?.chapterTitles === undefined ||
-      (existing.draft.presentation &&
-        (!existing.draft.presentation.environment ||
-          !existing.draft.presentation.camera ||
-          !existing.draft.presentation.juice ||
-          !existing.draft.presentation.campaign ||
-          !existing.draft.presentation.spellVfx ||
-          !existing.draft.presentation.combatUi ||
-          existing.draft.presentation.environment.cliffBasaltColor === undefined ||
-          existing.draft.presentation.environment.sanctumGodRayIntensity === undefined ||
-          existing.draft.presentation.environment.bastionPortalGlow === undefined ||
-          existing.draft.presentation.juice.towerHaloSpeed === undefined ||
-          existing.draft.presentation.juice.unitAuraIntensity === undefined ||
-          existing.draft.presentation.juice.coreAstrolabeSpeed === undefined ||
-          existing.draft.presentation.juice.cardFlipSpeed === undefined ||
-          existing.draft.presentation.juice.cardFlipPerspective === undefined ||
-          existing.draft.presentation.juice.cardFlipFoilIntensity === undefined ||
-          existing.draft.presentation.combatUi.manaBarGlow === undefined ||
-          existing.draft.presentation.combatUi.deckGridColumns === undefined ||
-          existing.draft.presentation.combatUi.mobileTouchScale === undefined)) ||
-      (existing.published.presentation &&
-        (!existing.published.presentation.environment ||
-          !existing.published.presentation.camera ||
-          !existing.published.presentation.juice ||
-          !existing.published.presentation.campaign ||
-          !existing.published.presentation.spellVfx ||
-          !existing.published.presentation.combatUi ||
-          existing.published.presentation.environment.cliffBasaltColor === undefined ||
-          existing.published.presentation.environment.sanctumGodRayIntensity === undefined ||
-          existing.published.presentation.environment.bastionPortalGlow === undefined ||
-          existing.published.presentation.juice.towerHaloSpeed === undefined ||
-          existing.published.presentation.juice.unitAuraIntensity === undefined ||
-          existing.published.presentation.juice.coreAstrolabeSpeed === undefined ||
-          existing.published.presentation.juice.cardFlipSpeed === undefined ||
-          existing.published.presentation.juice.cardFlipPerspective === undefined ||
-          existing.published.presentation.juice.cardFlipFoilIntensity === undefined ||
-          existing.published.presentation.combatUi.manaBarGlow === undefined ||
-          existing.published.presentation.combatUi.deckGridColumns === undefined ||
-          existing.published.presentation.combatUi.mobileTouchScale === undefined)) ||
+      presentationNeedsUpgrade(existing.draft.presentation) ||
+      presentationNeedsUpgrade(existing.published.presentation) ||
       (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
-      (existing.published.audio && existing.published.audio.bgmVolume === undefined)
-    ) {
+      (existing.published.audio && existing.published.audio.bgmVolume === undefined);
+    if (needsUpgrade) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),
           published = upgradeContent(existing.published);
@@ -439,8 +438,7 @@ export class GameDatabase {
   accountOf(player: string) {
     return (
       (this.db.prepare('SELECT username FROM accounts WHERE player=?').get(player) as
-        | { username: string }
-        | undefined) ?? null
+        { username: string } | undefined) ?? null
     );
   }
   ratingOf(player: string) {
@@ -480,13 +478,19 @@ export class GameDatabase {
         | undefined;
       if (existing) return existing;
       for (const p of [p0, p1])
-        this.db.prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)').run(p, RANKED_SEASON);
-      const r0 = this.db
-        .prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?')
-        .get(p0) as { mmr: number; wins: number; losses: number };
-      const r1 = this.db
-        .prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?')
-        .get(p1) as { mmr: number; wins: number; losses: number };
+        this.db
+          .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+          .run(p, RANKED_SEASON);
+      const r0 = this.db.prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?').get(p0) as {
+        mmr: number;
+        wins: number;
+        losses: number;
+      };
+      const r1 = this.db.prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?').get(p1) as {
+        mmr: number;
+        wins: number;
+        losses: number;
+      };
       const elo = calculateElo(r0.mmr, r1.mmr, r0.wins + r0.losses, r1.wins + r1.losses, winner);
       this.db
         .prepare(

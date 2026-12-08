@@ -19,6 +19,7 @@ var _perf_samples: PackedFloat64Array = PackedFloat64Array()
 var _perf_last_usec: int = 0
 var _perf_reported: bool = false
 var _rim_light: DirectionalLight3D = null
+var _last_scene_intensity_key: String = ""
 
 
 func _ready() -> void:
@@ -38,6 +39,7 @@ func _ready() -> void:
 		controller.start_match()
 
 	hud.bind(controller, card_drag, camera_rig, arena)
+	_sync_arena_match_intensity()
 	if QA != null and QA.active and QA.scenario == "battle-spell":
 		_trigger_qa_spell_preview()
 	elif QA != null and QA.active and QA.scenario == "battle-spell-preview":
@@ -46,6 +48,8 @@ func _ready() -> void:
 		_trigger_qa_heal_preview_v15()
 	elif QA != null and QA.active and QA.scenario == "battle-drag":
 		_trigger_qa_hero_drag_preview()
+	elif QA != null and QA.active and QA.scenario == "battle-cancel":
+		hud.set_drag_cancel_state(true, true, true)
 	elif QA != null and QA.active and QA.scenario == "battle-vfx":
 		_trigger_qa_vfx_showcase()
 	elif QA != null and QA.active and QA.scenario == "battle-ult":
@@ -62,6 +66,21 @@ func _process(delta: float) -> void:
 		_record_perf_frame()
 	if not battle_paused:
 		controller.advance(delta)
+		_sync_arena_match_intensity()
+
+
+func _sync_arena_match_intensity() -> void:
+	if arena == null or controller == null or controller.sim == null:
+		return
+	var sim: BattleSim = controller.sim
+	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
+	var is_ot: bool = sim.time >= overtime_at
+	var phase_dict: Dictionary = PacingSystem.current_phase(sim.gameplay, sim.time) if sim.has_arena else {}
+	var phase_id: String = "overtime" if is_ot else str(phase_dict.get("id", "clash"))
+	var key: String = "%s:%d" % [phase_id, 1 if is_ot else 0]
+	if key != _last_scene_intensity_key:
+		_last_scene_intensity_key = key
+		arena.set_match_intensity(phase_id, is_ot)
 
 
 func _top_up_perf_units() -> void:
@@ -101,6 +120,8 @@ func _on_content_reloaded(_revision: int = -1) -> void:
 		camera_rig.apply_config()
 	if arena != null:
 		arena.apply_config()
+	_last_scene_intensity_key = ""
+	_sync_arena_match_intensity()
 	HeroModel.refresh_shared_materials()
 	if hud != null and hud.has_method("refresh_from_config"):
 		hud.call("refresh_from_config")

@@ -36,6 +36,18 @@ var _dock_event_btn: CcBevelButton
 var _clan_tab: CcBevelButton = null
 var _event_tab: CcBevelButton
 var _lobby_hub_container: Control = null
+var _cols_hb: HBoxContainer = null
+var _chest_rack: PanelContainer = null
+var _right_vb: VBoxContainer = null
+var _rank_btn: Button = null
+var _pvp_btn: CcBevelButton = null
+var _sandbox_btn: CcBevelButton = null
+var _dock_wrap: Control = null
+var _dock_btns: Array[CcBevelButton] = []
+var _active_modal_panel: PanelContainer = null
+var _quests_active_tab: String = "daily"
+var _store_deal_cards: Array[CardView] = []
+var _store_pack_cards: Array[CardView] = []
 var _store_plaque: CcBevelButton
 var _store_deals_rib: CcRibbonHeader = null
 var _open_chest_visual: Control = null
@@ -94,7 +106,7 @@ func _ready() -> void:
 			call_deferred("_open_settings")
 		elif QA.scenario == "chest" or QA.scenario == "chest-summary" or QA.scenario == "chest-flip-mid":
 			call_deferred("_open_chest_reward", -1)
-		elif QA.scenario == "store":
+		elif QA.scenario == "store" or QA.scenario == "store-flip-mid":
 			call_deferred("_open_store_modal")
 		elif QA.scenario == "clan":
 			call_deferred("_open_clan_drawer")
@@ -162,6 +174,9 @@ func _exit_tree() -> void:
 			Session.stats_changed.disconnect(_refresh_data)
 	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.disconnect(_on_content_reloaded)
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_hub_responsive_layout):
+		vp.size_changed.disconnect(_apply_hub_responsive_layout)
 	HeroModel.clear_cached_shaders()
 	if Session != null and (QA == null or not QA.active):
 		Session.save_to_disk()
@@ -1680,6 +1695,8 @@ func _unique_deck_heroes() -> Array[String]:
 func _build_ui() -> void:
 	root_ui.theme = ThemeFactory.build()
 	root_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var touch_scale: float = _mobile_touch_scale()
+	var chip_h: float = maxf(44.0, roundf(44.0 * touch_scale))
 
 	# 1. Flanking Castle Stone Pillars & Royal Blue Banners
 	var pillars: CcSidePillars = CcSidePillars.new(0, 0, 58.0)
@@ -1711,6 +1728,7 @@ func _build_ui() -> void:
 
 	# 3-Column Hub Row (Left Chest Rack | Center Crest & BATTLE | Right Feature Plaques)
 	var cols_hb: HBoxContainer = HBoxContainer.new()
+	_cols_hb = cols_hb
 	cols_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cols_hb.add_theme_constant_override("separation", 12)
@@ -1718,6 +1736,7 @@ func _build_ui() -> void:
 
 	# LEFT COLUMN: Beveled Stone 4-Slot Chest Rack with Iron Corner Rivets
 	var chest_rack: PanelContainer = PanelContainer.new()
+	_chest_rack = chest_rack
 	chest_rack.custom_minimum_size = Vector2(226.0, 0.0)
 	chest_rack.add_theme_stylebox_override("panel", ThemeFactory.stone_rack_style())
 	cols_hb.add_child(chest_rack)
@@ -1793,31 +1812,43 @@ func _build_ui() -> void:
 	)
 	center_vb.add_child(stage_window)
 
-	# Stone League Rank Banner + PvP 1v1 + Quests (with live badge!) + 3D Sandbox Training
+	# Stone League Rank Banner (tappable -> Ranking) + PvP 1v1 + Quests (with live badge!) + 3D Sandbox Training
 	var mid_row: HFlowContainer = HFlowContainer.new()
 	mid_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	mid_row.add_theme_constant_override("h_separation", 6)
-	mid_row.add_theme_constant_override("v_separation", 4)
+	mid_row.add_theme_constant_override("v_separation", 6)
 	center_vb.add_child(mid_row)
 
-	var rank_plaque: PanelContainer = PanelContainer.new()
+	var rank_plaque: Button = Button.new()
+	_rank_btn = rank_plaque
 	rank_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rank_plaque.custom_minimum_size = Vector2(156.0, 36.0)
-	rank_plaque.add_theme_stylebox_override("panel", ThemeFactory.card_style(Color("#94A3B8"), Color("#292536E8")))
+	rank_plaque.custom_minimum_size = Vector2(156.0, chip_h)
+	rank_plaque.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	rank_plaque.add_theme_stylebox_override("normal", ThemeFactory.card_style(Color("#94A3B8"), Color("#292536E8")))
+	rank_plaque.add_theme_stylebox_override("hover", ThemeFactory.card_style(Color("#FACC15"), Color("#36304AE8")))
+	rank_plaque.add_theme_stylebox_override("pressed", ThemeFactory.card_style(Color("#D4AF37"), Color("#1E1A2BE8")))
+	rank_plaque.add_theme_stylebox_override("focus", ThemeFactory.card_style(Color("#38BDF8"), Color("#36304AE8")))
+	rank_plaque.pressed.connect(func() -> void:
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+		_open_ranking_modal()
+	)
 	mid_row.add_child(rank_plaque)
 
 	_rank_lbl = Label.new()
 	_rank_lbl.text = "Cao Thủ I · Thường"
+	_rank_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rank_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rank_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_rank_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rank_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rank_lbl.clip_text = true
 	_rank_lbl.add_theme_font_size_override("font_size", 13)
 	_rank_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	rank_plaque.add_child(_rank_lbl)
 
 	var pvp_btn: CcBevelButton = CcBevelButton.new("🌐 PvP 1v1", "blue", 9.0)
-	pvp_btn.custom_minimum_size = Vector2(96.0, 36.0)
+	_pvp_btn = pvp_btn
+	pvp_btn.custom_minimum_size = Vector2(98.0, chip_h)
 	pvp_btn.add_theme_font_size_override("font_size", 13)
 	pvp_btn.pressed.connect(_open_pvp_modal)
 	mid_row.add_child(pvp_btn)
@@ -1825,13 +1856,14 @@ func _build_ui() -> void:
 	_quests_btn = CcBevelButton.new("NHIỆM VỤ", "amber", 9.0)
 	_quests_btn.draw_emblem_kind = "dock_scroll"
 	_quests_btn.emblem_align = "left"
-	_quests_btn.custom_minimum_size = Vector2(148.0, 36.0)
+	_quests_btn.custom_minimum_size = Vector2(158.0, chip_h)
 	_quests_btn.add_theme_font_size_override("font_size", 13)
 	_quests_btn.pressed.connect(_open_quests_modal)
 	mid_row.add_child(_quests_btn)
 
 	var sandbox_btn: CcBevelButton = CcBevelButton.new("🎯 TẬP LUYỆN", "green", 9.0)
-	sandbox_btn.custom_minimum_size = Vector2(114.0, 36.0)
+	_sandbox_btn = sandbox_btn
+	sandbox_btn.custom_minimum_size = Vector2(114.0, chip_h)
 	sandbox_btn.add_theme_font_size_override("font_size", 13)
 	sandbox_btn.pressed.connect(_on_sandbox_pressed)
 	mid_row.add_child(sandbox_btn)
@@ -1863,6 +1895,7 @@ func _build_ui() -> void:
 
 	# RIGHT COLUMN: 4 Stacked Illustrated Beveled Plaques matching UI-baseline Lobby 100%!
 	var right_vb: VBoxContainer = VBoxContainer.new()
+	_right_vb = right_vb
 	right_vb.custom_minimum_size = Vector2(232.0, 0.0)
 	right_vb.add_theme_constant_override("separation", 10)
 	cols_hb.add_child(right_vb)
@@ -1910,7 +1943,7 @@ func _build_ui() -> void:
 	right_vb.add_child(deck_plaque)
 	btn_deck = deck_plaque
 
-	# Side Drawer Pull Tabs (`>` Clan left at x = 58..84, `<` Event right at x = 1196..1222 — 0px overlap with 58px CcSidePillars!)
+	# Side Drawer Pull Tabs (`>` Clan left at x = 58..90, `<` Event right at x = w-90..w-58 — 32x88 ergonomic pull tabs!)
 	var tab_sb: StyleBoxFlat = StyleBoxFlat.new()
 	tab_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	tab_sb.draw_center = false
@@ -1920,8 +1953,9 @@ func _build_ui() -> void:
 	tab_sb.content_margin_top = 4.0
 	tab_sb.content_margin_bottom = 4.0
 
+	var pull_tab_h: float = maxf(88.0, roundf(88.0 * touch_scale))
 	var clan_tab: CcBevelButton = CcBevelButton.new("", "blue", 6.0)
-	clan_tab.custom_minimum_size = Vector2(26.0, 84.0)
+	clan_tab.custom_minimum_size = Vector2(32.0, pull_tab_h)
 	clan_tab.pressed.connect(_open_clan_drawer)
 	root_ui.add_child(clan_tab)
 	var clan_glyph: Control = Control.new()
@@ -1940,15 +1974,15 @@ func _build_ui() -> void:
 		clan_tab.add_theme_stylebox_override(st_k, tab_sb)
 	clan_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	clan_tab.offset_left = 58.0
-	clan_tab.offset_right = 84.0
-	clan_tab.offset_top = -42.0
-	clan_tab.offset_bottom = 42.0
-	clan_tab.size = Vector2(26.0, 84.0)
+	clan_tab.offset_right = 90.0
+	clan_tab.offset_top = -pull_tab_h * 0.5
+	clan_tab.offset_bottom = pull_tab_h * 0.5
+	clan_tab.size = Vector2(32.0, pull_tab_h)
 	_clan_tab = clan_tab
 
 	var event_tab: CcBevelButton = CcBevelButton.new("", "purple", 6.0)
 	event_tab.set_badge("!", Color("#DC2626"))
-	event_tab.custom_minimum_size = Vector2(26.0, 84.0)
+	event_tab.custom_minimum_size = Vector2(32.0, pull_tab_h)
 	event_tab.pressed.connect(_open_event_drawer)
 	root_ui.add_child(event_tab)
 	var event_glyph: Control = Control.new()
@@ -1967,11 +2001,11 @@ func _build_ui() -> void:
 	for st_k: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		event_tab.add_theme_stylebox_override(st_k, tab_sb)
 	event_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	event_tab.offset_left = -84.0
+	event_tab.offset_left = -90.0
 	event_tab.offset_right = -58.0
-	event_tab.offset_top = -42.0
-	event_tab.offset_bottom = 42.0
-	event_tab.size = Vector2(26.0, 84.0)
+	event_tab.offset_top = -pull_tab_h * 0.5
+	event_tab.offset_bottom = pull_tab_h * 0.5
+	event_tab.size = Vector2(32.0, pull_tab_h)
 	_event_tab = event_tab
 
 	# BOTTOM DOCK: Raised Bronze-and-Gold Trapezoid Pedestal + 6 Illustrated 3D Emblem Buttons!
@@ -1980,8 +2014,10 @@ func _build_ui() -> void:
 	dock_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main_vb.add_child(dock_center)
 
+	var dock_btn_h: float = maxf(62.0, roundf(62.0 * touch_scale))
 	var dock_wrap: Control = Control.new()
-	dock_wrap.custom_minimum_size = Vector2(548.0, 74.0)
+	_dock_wrap = dock_wrap
+	dock_wrap.custom_minimum_size = Vector2(548.0, dock_btn_h + 12.0)
 	dock_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dock_wrap.draw.connect(func() -> void:
 		var ds: Vector2 = dock_wrap.size
@@ -2010,6 +2046,7 @@ func _build_ui() -> void:
 	dock_hb.add_theme_constant_override("separation", 8)
 	dock_wrap.add_child(dock_hb)
 
+	_dock_btns.clear()
 	var dock_items: Array[Array] = [
 		["dock_mail", "THƯ", Callable(self, "_open_news_modal")],
 		["dock_target", "NHIỆM VỤ", Callable(self, "_open_quests_modal")],
@@ -2022,10 +2059,11 @@ func _build_ui() -> void:
 		var db: CcBevelButton = CcBevelButton.new(str(item[1]), "ivory", 9.0)
 		db.draw_emblem_kind = str(item[0])
 		db.emblem_align = "center"
-		db.custom_minimum_size = Vector2(78.0, 62.0)
+		db.custom_minimum_size = Vector2(78.0, dock_btn_h)
 		db.add_theme_font_size_override("font_size", 11)
 		db.pressed.connect(item[2] as Callable)
 		dock_hb.add_child(db)
+		_dock_btns.append(db)
 		if str(item[0]) == "dock_target":
 			_dock_event_btn = db
 
@@ -2043,6 +2081,100 @@ func _build_ui() -> void:
 	_fx_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx_overlay.z_index = 99
 	root_ui.add_child(_fx_overlay)
+
+	if not root_ui.resized.is_connected(_apply_hub_responsive_layout):
+		root_ui.resized.connect(_apply_hub_responsive_layout)
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_apply_hub_responsive_layout):
+		vp.size_changed.connect(_apply_hub_responsive_layout)
+	_apply_hub_responsive_layout()
+
+
+func _apply_hub_responsive_layout() -> void:
+	if root_ui == null:
+		return
+	var vp_sz: Vector2 = root_ui.size if root_ui.size.x > 200.0 else (root_ui.get_viewport_rect().size if root_ui.is_inside_tree() else Vector2(1280.0, 720.0))
+	var compact: bool = vp_sz.x < 1220.0
+	var touch_scale: float = _mobile_touch_scale()
+	var chip_h: float = maxf(44.0, roundf(44.0 * touch_scale))
+	var pull_tab_h: float = maxf(88.0, roundf(88.0 * touch_scale))
+	var dock_btn_h: float = maxf(62.0, roundf(62.0 * touch_scale))
+
+	var safe_l: float = 0.0
+	var safe_r: float = 0.0
+	var safe_t: float = 0.0
+	var safe_b: float = 0.0
+	if OS.has_feature("mobile"):
+		var safe_r2: Rect2 = Rect2(DisplayServer.get_display_safe_area())
+		var win_sz: Vector2i = DisplayServer.window_get_size()
+		if win_sz.x > 1 and win_sz.y > 1 and safe_r2.size.x > 1.0:
+			var win_r2: Rect2 = Rect2(Vector2(DisplayServer.window_get_position()), Vector2(win_sz))
+			var inner: Rect2 = safe_r2.intersection(win_r2)
+			if inner.size.x > 1.0 and inner.size.y > 1.0:
+				var sx: float = vp_sz.x / float(win_sz.x)
+				var sy: float = vp_sz.y / float(win_sz.y)
+				safe_l = clampf((inner.position.x - win_r2.position.x) * sx, 0.0, 96.0)
+				safe_r = clampf((win_r2.end.x - inner.end.x) * sx, 0.0, 96.0)
+				safe_t = clampf((inner.position.y - win_r2.position.y) * sy, 0.0, 64.0)
+				safe_b = clampf((win_r2.end.y - inner.end.y) * sy, 0.0, 48.0)
+
+	var pad_l: float = maxf(58.0, safe_l + 16.0)
+	var pad_r: float = maxf(58.0, safe_r + 16.0)
+	var hub_margin_l: int = int(roundf(pad_l + (36.0 if not compact else 36.0)))
+	var hub_margin_r: int = int(roundf(pad_r + (36.0 if not compact else 36.0)))
+	var hub_margin_t: int = maxi(72, int(roundf(safe_t + 62.0)))
+	var hub_margin_b: int = maxi(10, int(roundf(safe_b + 8.0)))
+
+	if _lobby_hub_container != null:
+		_lobby_hub_container.add_theme_constant_override("margin_left", hub_margin_l)
+		_lobby_hub_container.add_theme_constant_override("margin_right", hub_margin_r)
+		_lobby_hub_container.add_theme_constant_override("margin_top", hub_margin_t)
+		_lobby_hub_container.add_theme_constant_override("margin_bottom", hub_margin_b)
+
+	if _clan_tab != null:
+		_clan_tab.custom_minimum_size = Vector2(32.0, pull_tab_h)
+		_clan_tab.offset_left = pad_l
+		_clan_tab.offset_right = pad_l + 32.0
+		_clan_tab.offset_top = -pull_tab_h * 0.5
+		_clan_tab.offset_bottom = pull_tab_h * 0.5
+		_clan_tab.size = Vector2(32.0, pull_tab_h)
+	if _event_tab != null:
+		_event_tab.custom_minimum_size = Vector2(32.0, pull_tab_h)
+		_event_tab.offset_left = -(pad_r + 32.0)
+		_event_tab.offset_right = -pad_r
+		_event_tab.offset_top = -pull_tab_h * 0.5
+		_event_tab.offset_bottom = pull_tab_h * 0.5
+		_event_tab.size = Vector2(32.0, pull_tab_h)
+
+	if _cols_hb != null:
+		_cols_hb.add_theme_constant_override("separation", 8 if compact else 12)
+	if _chest_rack != null:
+		_chest_rack.custom_minimum_size.x = 200.0 if compact else 226.0
+	for sb: CcBevelButton in _chest_slot_btns:
+		if sb != null:
+			sb.custom_minimum_size.x = 180.0 if compact else 200.0
+	if _ready_chest_btn != null:
+		_ready_chest_btn.custom_minimum_size.x = 180.0 if compact else 200.0
+	if _right_vb != null:
+		_right_vb.custom_minimum_size.x = 204.0 if compact else 232.0
+	var right_w: float = 200.0 if compact else 226.0
+	for rb: Button in [_vic_chest_btn, btn_draft, _store_plaque, btn_deck]:
+		if rb != null:
+			rb.custom_minimum_size.x = right_w
+
+	if _rank_btn != null:
+		_rank_btn.custom_minimum_size = Vector2(144.0 if compact else 156.0, chip_h)
+	if _pvp_btn != null:
+		_pvp_btn.custom_minimum_size = Vector2(96.0 if compact else 100.0, chip_h)
+	if _quests_btn != null:
+		_quests_btn.custom_minimum_size = Vector2(138.0 if compact else 148.0, chip_h)
+	if _sandbox_btn != null:
+		_sandbox_btn.custom_minimum_size = Vector2(110.0 if compact else 116.0, chip_h)
+	if _dock_wrap != null:
+		_dock_wrap.custom_minimum_size = Vector2(532.0 if compact else 548.0, dock_btn_h + 12.0)
+	for db: CcBevelButton in _dock_btns:
+		if db != null:
+			db.custom_minimum_size = Vector2(76.0 if compact else 78.0, dock_btn_h)
 
 
 func _refresh_data() -> void:
@@ -2114,11 +2246,98 @@ func _on_content_reloaded(_rev: int = -1) -> void:
 	_refresh_data()
 
 
+func _set_hub_background_interactive(enabled: bool) -> void:
+	var focus_mode_rec: Control.FocusBehaviorRecursive = Control.FOCUS_BEHAVIOR_INHERITED if enabled else Control.FOCUS_BEHAVIOR_DISABLED
+	var mouse_mode_rec: Control.MouseBehaviorRecursive = Control.MOUSE_BEHAVIOR_INHERITED if enabled else Control.MOUSE_BEHAVIOR_DISABLED
+	if _lobby_hub_container != null:
+		if enabled:
+			_lobby_hub_container.visible = true
+		_lobby_hub_container.focus_behavior_recursive = focus_mode_rec
+		_lobby_hub_container.mouse_behavior_recursive = mouse_mode_rec
+	if _clan_tab != null:
+		_clan_tab.visible = enabled
+		_clan_tab.focus_behavior_recursive = focus_mode_rec
+	if _event_tab != null:
+		_event_tab.visible = enabled
+		_event_tab.focus_behavior_recursive = focus_mode_rec
+	if _header != null:
+		_header.focus_behavior_recursive = focus_mode_rec
+		_header.mouse_behavior_recursive = mouse_mode_rec
+
+
+static func _is_backdrop_dismiss_input(ev: InputEvent) -> bool:
+	if ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev as InputEventMouseButton
+		return mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+	if ev is InputEventScreenTouch:
+		return (ev as InputEventScreenTouch).pressed
+	return false
+
+
+static func _bind_horizontal_swipe(targets: Array[Control], on_swipe_dx: Callable) -> void:
+	if not on_swipe_dx.is_valid():
+		return
+	var state: Dictionary = {
+		"down": false,
+		"start": Vector2.ZERO,
+		"last": Vector2.ZERO,
+	}
+	for ctrl: Control in targets:
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		if ctrl.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+		var cap_ctrl: Control = ctrl
+		cap_ctrl.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton:
+				var mb: InputEventMouseButton = ev as InputEventMouseButton
+				if mb.button_index != MOUSE_BUTTON_LEFT:
+					return
+				var gpos: Vector2 = cap_ctrl.get_global_transform_with_canvas() * mb.position
+				if mb.pressed:
+					state["down"] = true
+					state["start"] = gpos
+					state["last"] = gpos
+				elif bool(state["down"]):
+					state["down"] = false
+					var d: Vector2 = gpos - (state["start"] as Vector2)
+					if absf(d.x) >= 48.0 and absf(d.x) > absf(d.y) * 1.15:
+						on_swipe_dx.call(d.x)
+			elif ev is InputEventMouseMotion and bool(state["down"]):
+				var mm: InputEventMouseMotion = ev as InputEventMouseMotion
+				state["last"] = cap_ctrl.get_global_transform_with_canvas() * mm.position
+			elif ev is InputEventScreenTouch:
+				var st: InputEventScreenTouch = ev as InputEventScreenTouch
+				if st.index != 0:
+					return
+				var gpos_t: Vector2 = cap_ctrl.get_global_transform_with_canvas() * st.position
+				if st.pressed:
+					state["down"] = true
+					state["start"] = gpos_t
+					state["last"] = gpos_t
+				elif bool(state["down"]):
+					state["down"] = false
+					var end_p: Vector2 = gpos_t
+					if end_p.is_equal_approx(state["start"] as Vector2):
+						end_p = state["last"] as Vector2
+					var dt_v: Vector2 = end_p - (state["start"] as Vector2)
+					if absf(dt_v.x) >= 48.0 and absf(dt_v.x) > absf(dt_v.y) * 1.15:
+						on_swipe_dx.call(dt_v.x)
+			elif ev is InputEventScreenDrag and bool(state["down"]):
+				var sd: InputEventScreenDrag = ev as InputEventScreenDrag
+				if sd.index == 0:
+					state["last"] = cap_ctrl.get_global_transform_with_canvas() * sd.position
+		)
+
+
 func _clear_modals() -> void:
 	_timed_chest_modal_lbl = null
 	_timed_chest_modal_slot = -1
 	_timed_chest_speedup_btn = null
 	_store_deals_rib = null
+	_active_modal_panel = null
+	_store_deal_cards.clear()
+	_store_pack_cards.clear()
 	_open_chest_visual = null
 	_chest_halo_visuals.clear()
 	_chest_3d_ceremony_active = false
@@ -2132,12 +2351,7 @@ func _clear_modals() -> void:
 	for hm: HeroModel in _showcase_models:
 		if is_instance_valid(hm):
 			hm.visible = true
-	if _lobby_hub_container != null:
-		_lobby_hub_container.visible = true
-	if _clan_tab != null:
-		_clan_tab.visible = true
-	if _event_tab != null:
-		_event_tab.visible = true
+	_set_hub_background_interactive(true)
 	if _modal_layer != null:
 		for ch: Node in _modal_layer.get_children():
 			ch.queue_free()
@@ -2145,11 +2359,16 @@ func _clear_modals() -> void:
 
 func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480.0)) -> VBoxContainer:
 	_clear_modals()
+	_set_hub_background_interactive(false)
+	var touch_scale: float = _mobile_touch_scale()
+	var close_sz: float = maxf(46.0, roundf(46.0 * touch_scale))
+	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.07, 0.78)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		if _is_backdrop_dismiss_input(ev):
 			_clear_modals()
 	)
 	_modal_layer.add_child(dim)
@@ -2163,6 +2382,7 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 	panel.custom_minimum_size = box_size
 	panel.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
 	cc.add_child(panel)
+	_active_modal_panel = panel
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -2173,11 +2393,17 @@ func _make_modal_shell(title_txt: String, box_size: Vector2 = Vector2(760.0, 480
 	var rib: CcRibbonHeader = CcRibbonHeader.new(title_txt, "gold")
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hb.add_child(rib)
-	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(42.0, 42.0)))
+	var xb: CcBevelButton = ThemeFactory.make_close_button(_clear_modals, Vector2(close_sz, close_sz))
+	top_hb.add_child(xb)
 
 	panel.pivot_offset = box_size * 0.5
-	panel.scale = Vector2(0.86, 0.86)
-	panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if not is_instant_qa:
+		panel.scale = Vector2(0.86, 0.86)
+		panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		panel.scale = Vector2.ONE
+	if xb.is_inside_tree():
+		xb.call_deferred("grab_focus")
 	return vb
 
 
@@ -3283,13 +3509,21 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 
 
 func _open_store_modal() -> void:
-	# Matches UI-baseline Store ("Piggy Bank" glowing cyan vault + 3 Silver-Gold Deal Pillars + Live Store Items Row)
+	# Matches UI-baseline Store ("Piggy Bank" glowing cyan vault + 3 Silver-Gold Deal Pillars + Horizontal Pack Cards Row)
 	var store_items: Array = GameData.items() if GameData != null else []
 	var has_store_items: bool = not store_items.is_empty()
-	var vb: VBoxContainer = _make_modal_shell("CỬA HÀNG & ƯU ĐÃI TRONG NGÀY", Vector2(940.0, 584.0) if has_store_items else Vector2(920.0, 540.0))
+	var touch_scale: float = _mobile_touch_scale()
+	var h44: float = maxf(44.0, roundf(44.0 * touch_scale))
+	var h46: float = maxf(46.0, roundf(46.0 * touch_scale))
+	var h50: float = maxf(50.0, roundf(50.0 * touch_scale))
+	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+	var is_qa_store_flip_mid: bool = (QA != null and QA.active and QA.scenario == "store-flip-mid")
+
+	var vb: VBoxContainer = _make_modal_shell("CỬA HÀNG & ƯU ĐÃI TRONG NGÀY", Vector2(940.0, 556.0) if has_store_items else Vector2(920.0, 520.0))
+	vb.add_theme_constant_override("separation", 8)
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 16)
 	vb.add_child(hb)
 
 	# Left Column: Glowing Cyan-Ice Kho Tinh Hoa (Aether Vault from meta.vault)
@@ -3298,14 +3532,16 @@ func _open_store_modal() -> void:
 		"fillPercent": 40, "gemCost": 120, "bonusCardCopies": 3, "crackable": true,
 	}
 	var left_col: VBoxContainer = VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(276.0, 0.0)
-	left_col.add_theme_constant_override("separation", 8)
+	left_col.custom_minimum_size = Vector2(268.0, 0.0)
+	left_col.add_theme_constant_override("separation", 6)
 	hb.add_child(left_col)
-	left_col.add_child(CcRibbonHeader.new(str(vst.get("title", "Kho Tinh Hoa")), "crimson"))
+	var vault_rib: CcRibbonHeader = CcRibbonHeader.new(str(vst.get("title", "Kho Tinh Hoa")), "crimson")
+	vault_rib.custom_minimum_size = Vector2(0.0, 34.0)
+	left_col.add_child(vault_rib)
 
 	var piggy: PanelContainer = PanelContainer.new()
 	piggy.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var pig_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#4B7C88"), Color("#A5F3FC"), Color("#164E63"), 4, 10, 14, 12)
+	var pig_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#4B7C88"), Color("#A5F3FC"), Color("#164E63"), 4, 10, 12, 10)
 	pig_sb.shadow_color = Color(0.40, 0.92, 0.98, 0.35)
 	pig_sb.shadow_size = 12
 	piggy.add_theme_stylebox_override("panel", pig_sb)
@@ -3336,7 +3572,7 @@ func _open_store_modal() -> void:
 	lv_vb.add_child(lv_bar)
 
 	var pig_art: Control = Control.new()
-	pig_art.custom_minimum_size = Vector2(96.0, 92.0)
+	pig_art.custom_minimum_size = Vector2(92.0, 88.0)
 	pig_art.draw.connect(func() -> void:
 		CcDraw.draw_emblem(pig_art, Rect2(Vector2.ZERO, pig_art.size), "arcane_piggy")
 	)
@@ -3359,7 +3595,7 @@ func _open_store_modal() -> void:
 	var vault_can_afford: bool = vault_crackable and (Session == null or int(Session.save_data.get("gems", 0)) >= vault_gem_cost)
 	var pbtn: CcBevelButton = CcBevelButton.new("ĐẬP KHO · %d NGỌC" % vault_gem_cost, "green" if vault_can_afford else "silver", 12.0)
 	pbtn.set_sparkle(vault_can_afford)
-	pbtn.custom_minimum_size = Vector2(216.0, 50.0)
+	pbtn.custom_minimum_size = Vector2(216.0, h50)
 	pbtn.add_theme_font_size_override("font_size", 16)
 	pbtn.pressed.connect(func() -> void:
 		var crack_origin: Vector2 = pbtn.global_position + pbtn.size * 0.5
@@ -3381,22 +3617,23 @@ func _open_store_modal() -> void:
 	)
 	pvb.add_child(pbtn)
 
-	# Right Column: Deals of the Day (3 Metallic Stone-Gold Pillars)
+	# Right Column: Deals of the Day (3 Metallic Stone-Gold Pillars) + Horizontal Store Packs
 	var deals_vb: VBoxContainer = VBoxContainer.new()
 	deals_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deals_vb.add_theme_constant_override("separation", 8)
+	deals_vb.add_theme_constant_override("separation", 6)
 	hb.add_child(deals_vb)
 	var rem_day_sec: int = 86400 - (int(Time.get_unix_time_from_system()) % 86400)
 	_store_deals_rib = CcRibbonHeader.new("Tướng Tinh Tuyển Hôm Nay · Làm mới sau %s" % _format_hms(rem_day_sec), "crimson")
+	_store_deals_rib.custom_minimum_size = Vector2(0.0, 34.0)
 	deals_vb.add_child(_store_deals_rib)
 
 	var cards_hb: HBoxContainer = HBoxContainer.new()
 	cards_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	cards_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cards_hb.add_theme_constant_override("separation", 12)
+	cards_hb.add_theme_constant_override("separation", 10)
 	deals_vb.add_child(cards_hb)
 
-	var pillar_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#646A73"), Color("#D4AF37"), Color("#2E3238"), 3, 8, 10, 10)
+	var pillar_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#646A73"), Color("#D4AF37"), Color("#2E3238"), 3, 8, 8, 6)
 	var forge_cfg: Dictionary = Session.get_forge_config() if Session != null else {}
 	var meta_forge_raw: Variant = GameData.meta().get("forge", null) if GameData != null else null
 	var raw_meta_deals: Variant = (meta_forge_raw as Dictionary).get("dailyDeals", null) if meta_forge_raw is Dictionary else null
@@ -3421,8 +3658,24 @@ func _open_store_modal() -> void:
 			{ "heroId": "solan", "goldCost": 600, "xpGain": 60 },
 			{ "heroId": "vesper", "goldCost": 1200, "xpGain": 60 },
 		]
-	for deal_var: Variant in deals_list:
-		var deal_d: Dictionary = deal_var as Dictionary
+
+	var store_hero_ids: Array[String] = []
+	for d_pre_v: Variant in deals_list:
+		if d_pre_v is Dictionary:
+			var d_hid: String = str((d_pre_v as Dictionary).get("heroId", "")).strip_edges()
+			if d_hid != "" and not store_hero_ids.has(d_hid) and ((GameData != null and GameData.heroes_by_id.has(d_hid)) or DrawDeck.is_spell_id(d_hid)):
+				store_hero_ids.append(d_hid)
+	for it_pre_v: Variant in store_items:
+		if it_pre_v is Dictionary:
+			var s_hid: String = str((it_pre_v as Dictionary).get("heroId", "")).strip_edges()
+			if s_hid != "" and not store_hero_ids.has(s_hid) and ((GameData != null and GameData.heroes_by_id.has(s_hid)) or DrawDeck.is_spell_id(s_hid)):
+				store_hero_ids.append(s_hid)
+
+	_store_deal_cards.clear()
+	_store_pack_cards.clear()
+	var deal_rarities: Array[String] = []
+	for deal_idx: int in range(deals_list.size()):
+		var deal_d: Dictionary = deals_list[deal_idx] as Dictionary
 		var hid: String = str(deal_d.get("heroId", "lyra"))
 		var price_gold: int = int(deal_d.get("goldCost", deal_d.get("price", 200)))
 		var deal_xp: int = int(deal_d.get("xpGain", int(forge_cfg.get("xpPerMana", 60))))
@@ -3430,6 +3683,7 @@ func _open_store_modal() -> void:
 		var deal_copies: int = maxi(1, int(deal_d.get("copies", 2)))
 		var hd: Dictionary = GameData.get_hero(hid) if GameData != null else {}
 		var rtier: int = CardView.rarity_for_cost(int(hd.get("cost", 3)))
+		var rar_key: String = _rarity_key_for_tier(rtier)
 
 		var slot_p: PanelContainer = PanelContainer.new()
 		slot_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3438,36 +3692,66 @@ func _open_store_modal() -> void:
 
 		var svb: VBoxContainer = VBoxContainer.new()
 		svb.alignment = BoxContainer.ALIGNMENT_CENTER
-		svb.add_theme_constant_override("separation", 5)
+		svb.add_theme_constant_override("separation", 3)
 		slot_p.add_child(svb)
 
 		var nm_l: Label = Label.new()
 		nm_l.text = str(hd.get("name", hid))
 		nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm_l.add_theme_font_size_override("font_size", 17)
+		nm_l.add_theme_font_size_override("font_size", 16)
 		svb.add_child(nm_l)
 
 		var rar_l: Label = Label.new()
 		var rarity_txt: String = CardView.rarity_name_vi(rtier)
 		rar_l.text = ("%s · ×%d (+%d XP)" % [rarity_txt, deal_copies, deal_xp]) if has_copies else ("%s · +%d XP" % [rarity_txt, deal_xp])
 		rar_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rar_l.add_theme_font_size_override("font_size", 13)
+		rar_l.add_theme_font_size_override("font_size", 12)
 		rar_l.add_theme_color_override("font_color", CardView.border_for_rarity(rtier).lightened(0.22))
 		svb.add_child(rar_l)
 
-		var cv_wrap: CenterContainer = CenterContainer.new()
+		# CardView Vector2(98.0, 126.0) + asymmetric +18px top / +4px bottom 3D flip headroom (148px tall wrapper)
+		var cv_wrap: MarginContainer = MarginContainer.new()
+		cv_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cv_wrap.add_theme_constant_override("margin_top", 18)
+		cv_wrap.add_theme_constant_override("margin_bottom", 4)
+		cv_wrap.mouse_filter = Control.MOUSE_FILTER_PASS
 		svb.add_child(cv_wrap)
 		var cv: CardView = CardView.new()
 		cv_wrap.add_child(cv)
-		cv.setup(hid, -1, false, Vector2(96.0, 124.0) if has_store_items else Vector2(118.0, 154.0), true)
+		cv.setup(hid, -1, false, Vector2(98.0, 126.0), true)
 		cv.set_marker("count:%d" % deal_copies)
+		cv.set_interactive(true)
+		cv.enable_touch_tilt = true
+		_store_deal_cards.append(cv)
+		deal_rarities.append(rar_key)
+
+		var cap_id: String = hid
+		var cap_rar_key: String = rar_key
+		var cap_cv: CardView = cv
+		var inspect_deal_fn: Callable = func(_c: CardView) -> void:
+			if _card_tooltip != null:
+				var cur_deck: Array[String] = Session.get_deck() if Session != null else []
+				_card_tooltip.show_for(cap_id, cur_deck, store_hero_ids)
+		cv.tapped.connect(inspect_deal_fn)
+		cv.long_pressed.connect(inspect_deal_fn)
+
+		if not is_instant_qa:
+			UiFx.play_card_flip_3d(cv, {
+				"delay": float(deal_idx) * 0.07,
+				"duration": 0.34,
+				"dir": -1.0 if deal_idx == 0 else 1.0,
+				"axis": 0.0,
+				"fx_layer": _fx_overlay,
+				"rarity": cap_rar_key,
+			})
+		else:
+			cv.reset_flip_3d()
 
 		var price_label: String = "%s VÀNG" % CcHeaderBar._format_num(price_gold)
 		var buy_b: CcBevelButton = CcBevelButton.new(price_label, "amber", 8.0)
-		buy_b.custom_minimum_size = Vector2(136.0, 34.0) if has_store_items else Vector2(142.0, 42.0)
+		buy_b.custom_minimum_size = Vector2(142.0, h46)
 		buy_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		buy_b.add_theme_font_size_override("font_size", 14 if has_store_items else 15)
-		var cap_id: String = hid
+		buy_b.add_theme_font_size_override("font_size", 14)
 		var cap_price: int = price_gold
 		var cap_xp: int = deal_xp
 		var cap_copies: int = deal_copies
@@ -3481,27 +3765,55 @@ func _open_store_modal() -> void:
 				buy_b.text = "ĐÃ MUA ✓"
 				buy_b.configure("green")
 				buy_b.disabled = true
+				if is_instance_valid(cap_cv):
+					if not is_instant_qa:
+						UiFx.play_card_flip_3d(cap_cv, {
+							"duration": 0.34,
+							"dir": 1.0,
+							"axis": 0.0,
+							"fx_layer": _fx_overlay,
+							"rarity": cap_rar_key,
+						})
+					else:
+						cap_cv.reset_flip_3d()
 			else:
 				buy_b.text = "THIẾU VÀNG"
 		)
 		svb.add_child(buy_b)
 
+	if is_qa_store_flip_mid and not _store_deal_cards.is_empty():
+		var mid_i: int = mini(1, _store_deal_cards.size() - 1)
+		var mid_cv: CardView = _store_deal_cards[mid_i]
+		var mid_rar: String = deal_rarities[mid_i] if mid_i < deal_rarities.size() else "rare"
+		mid_cv.set_flip_3d(0.62, -0.05, 0.12, 1.0, 0.0, false)
+		if is_inside_tree():
+			get_tree().process_frame.connect(func() -> void:
+				if is_instance_valid(mid_cv):
+					mid_cv.reset_flip_3d()
+					mid_cv.set_flip_3d(0.62, -0.05, 0.12, 1.0, 0.0, false)
+					if _fx_overlay != null and is_instance_valid(_fx_overlay):
+						var qa_center: Vector2 = mid_cv.get_global_rect().get_center()
+						if qa_center.length_squared() < 4.0:
+							qa_center = Vector2(760.0, 286.0)
+						UiFx.spawn_rarity_flip_burst(_fx_overlay, qa_center, mid_rar)
+			, CONNECT_ONE_SHOT)
+
 	if has_store_items:
 		var items_hdr_rib: CcRibbonHeader = CcRibbonHeader.new("📦 GÓI VẬT PHẨM CỬA HÀNG", "gold")
-		items_hdr_rib.custom_minimum_size = Vector2(0.0, 28.0)
+		items_hdr_rib.custom_minimum_size = Vector2(0.0, 26.0)
 		deals_vb.add_child(items_hdr_rib)
 
 		var items_scroll: ScrollContainer = ScrollContainer.new()
 		items_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		items_scroll.custom_minimum_size = Vector2(0.0, 174.0)
+		items_scroll.custom_minimum_size = Vector2(0.0, 126.0)
 		deals_vb.add_child(items_scroll)
 
 		var items_row: HBoxContainer = HBoxContainer.new()
-		items_row.add_theme_constant_override("separation", 10)
+		items_row.add_theme_constant_override("separation", 8)
 		items_scroll.add_child(items_row)
 
-		var item_card_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#2D2546"), Color("#D4AF37"), Color("#151024"), 2, 8, 8, 6)
+		var item_card_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#2D2546"), Color("#D4AF37"), Color("#151024"), 2, 8, 6, 5)
 		for it_var: Variant in store_items:
 			if not (it_var is Dictionary):
 				continue
@@ -3513,49 +3825,71 @@ func _open_store_modal() -> void:
 			var it_hero_d: Dictionary = GameData.get_hero(it_hid) if (GameData != null and it_hid != "") else {}
 			var it_name: String = str(it_dict.get("name", it_hero_d.get("name", it_hid if it_hid != "" else "Vật Phẩm"))).strip_edges()
 
+			# Horizontal Store Pack Card (196x114): 3 cards + 2*8px sep = 604px <= 614px viewport (zero right-edge clipping!)
 			var it_panel: PanelContainer = PanelContainer.new()
-			it_panel.custom_minimum_size = Vector2(126.0, 160.0)
+			it_panel.custom_minimum_size = Vector2(196.0, 114.0)
+			it_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 			it_panel.add_theme_stylebox_override("panel", item_card_sb)
 			items_row.add_child(it_panel)
 
+			var it_hb: HBoxContainer = HBoxContainer.new()
+			it_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+			it_hb.add_theme_constant_override("separation", 6)
+			it_hb.mouse_filter = Control.MOUSE_FILTER_PASS
+			it_panel.add_child(it_hb)
+
+			var it_art_wrap: CenterContainer = CenterContainer.new()
+			it_art_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			it_art_wrap.mouse_filter = Control.MOUSE_FILTER_PASS
+			it_hb.add_child(it_art_wrap)
+			if it_hid != "" and ((GameData != null and GameData.heroes_by_id.has(it_hid)) or DrawDeck.is_spell_id(it_hid)):
+				var it_cv: CardView = CardView.new()
+				it_art_wrap.add_child(it_cv)
+				it_cv.setup(it_hid, -1, true, Vector2(58.0, 76.0), true)
+				it_cv.set_marker("count:%d" % it_copies)
+				it_cv.set_interactive(true)
+				it_cv.enable_touch_tilt = true
+				_store_pack_cards.append(it_cv)
+				var cap_it_hid: String = it_hid
+				var inspect_pack_fn: Callable = func(_c: CardView) -> void:
+					if _card_tooltip != null:
+						var cur_deck: Array[String] = Session.get_deck() if Session != null else []
+						_card_tooltip.show_for(cap_it_hid, cur_deck, store_hero_ids)
+				it_cv.tapped.connect(inspect_pack_fn)
+				it_cv.long_pressed.connect(inspect_pack_fn)
+			else:
+				var chest_ic: Control = Control.new()
+				chest_ic.custom_minimum_size = Vector2(58.0, 76.0)
+				chest_ic.draw.connect(func() -> void:
+					CcDraw.draw_emblem(chest_ic, Rect2(Vector2(5.0, 10.0), Vector2(48.0, 54.0)), "treasure_pile")
+				)
+				it_art_wrap.add_child(chest_ic)
+
 			var it_vb: VBoxContainer = VBoxContainer.new()
+			it_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			it_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 			it_vb.add_theme_constant_override("separation", 3)
-			it_panel.add_child(it_vb)
+			it_vb.mouse_filter = Control.MOUSE_FILTER_PASS
+			it_hb.add_child(it_vb)
 
 			var it_nm_l: Label = Label.new()
 			it_nm_l.text = it_name
 			it_nm_l.clip_text = true
-			it_nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			it_nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			it_nm_l.add_theme_font_size_override("font_size", 12)
 			it_nm_l.add_theme_color_override("font_color", Color("#FEF08A"))
 			it_vb.add_child(it_nm_l)
 
 			var it_sub_l: Label = Label.new()
 			it_sub_l.text = "×%d · +%d XP" % [it_copies, it_xp]
-			it_sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			it_sub_l.add_theme_font_size_override("font_size", 10)
+			it_sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			it_sub_l.add_theme_font_size_override("font_size", 11)
 			it_sub_l.add_theme_color_override("font_color", Color("#BAE6FD"))
 			it_vb.add_child(it_sub_l)
 
-			var it_art_wrap: CenterContainer = CenterContainer.new()
-			it_vb.add_child(it_art_wrap)
-			if it_hid != "" and ((GameData != null and GameData.heroes_by_id.has(it_hid)) or DrawDeck.is_spell_id(it_hid)):
-				var it_cv: CardView = CardView.new()
-				it_art_wrap.add_child(it_cv)
-				it_cv.setup(it_hid, -1, true, Vector2(62.0, 78.0), true)
-				it_cv.set_marker("count:%d" % it_copies)
-			else:
-				var chest_ic: Control = Control.new()
-				chest_ic.custom_minimum_size = Vector2(62.0, 78.0)
-				chest_ic.draw.connect(func() -> void:
-					CcDraw.draw_emblem(chest_ic, Rect2(Vector2(6.0, 10.0), Vector2(50.0, 56.0)), "treasure_pile")
-				)
-				it_art_wrap.add_child(chest_ic)
-
 			var it_btn: CcBevelButton = CcBevelButton.new("%s VÀNG" % CcHeaderBar._format_num(it_price), "amber", 6.0)
-			it_btn.custom_minimum_size = Vector2(108.0, 28.0)
-			it_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			it_btn.custom_minimum_size = Vector2(108.0, h44)
+			it_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			it_btn.add_theme_font_size_override("font_size", 12)
 			var cap_item_dict: Dictionary = it_dict
 			it_btn.pressed.connect(func() -> void:
@@ -3583,11 +3917,16 @@ func _open_store_modal() -> void:
 func _open_event_drawer() -> void:
 	# Exact Castle Crush Right-Sliding "PRIZES OF THE WEEK + GAME OF THE DAY" Drawer!
 	_clear_modals()
+	_set_hub_background_interactive(false)
+	var touch_scale: float = _mobile_touch_scale()
+	var h44: float = maxf(44.0, roundf(44.0 * touch_scale))
+	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.07, 0.65)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		if _is_backdrop_dismiss_input(ev):
 			_clear_modals()
 	)
 	_modal_layer.add_child(dim)
@@ -3601,7 +3940,8 @@ func _open_event_drawer() -> void:
 	var d_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#475159"), Color("#D4AF37"), Color("#1E242B"), 4, 12, 20, 16)
 	drawer.add_theme_stylebox_override("panel", d_sb)
 	_modal_layer.add_child(drawer)
-	if QA == null or not QA.active:
+	_active_modal_panel = drawer
+	if not is_instant_qa:
 		drawer.offset_left = 40.0
 		drawer.offset_right = 722.0
 		var dtw: Tween = drawer.create_tween().set_parallel(true)
@@ -3610,6 +3950,7 @@ func _open_event_drawer() -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
+	vb.mouse_filter = Control.MOUSE_FILTER_PASS
 	drawer.add_child(vb)
 
 	var ev_cfg: Dictionary = Session.get_events_config() if Session != null else {}
@@ -3621,11 +3962,15 @@ func _open_event_drawer() -> void:
 	p_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p_title.add_theme_font_size_override("font_size", 18)
 	hdr_hb.add_child(p_title)
-	hdr_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
+	var close_ev_b: CcBevelButton = ThemeFactory.make_close_button(_clear_modals, Vector2(h44, h44))
+	hdr_hb.add_child(close_ev_b)
+	if close_ev_b.is_inside_tree():
+		close_ev_b.call_deferred("grab_focus")
 
-	# 7-Step Weekly Reward Track with interactive Claimable Milestones
+	# 7-Step Weekly Reward Track with interactive Claimable Milestones (>=44px claim buttons inside 146px milestone cards)
 	var track_hb: HBoxContainer = HBoxContainer.new()
 	track_hb.add_theme_constant_override("separation", 8)
+	track_hb.mouse_filter = Control.MOUSE_FILTER_PASS
 	vb.add_child(track_hb)
 
 	var render_track: Array[Callable] = [Callable()]
@@ -3643,7 +3988,8 @@ func _open_event_drawer() -> void:
 			var req_w: int = maxi(1, int(pr.get("requiredWins", 1)))
 			var sp: PanelContainer = PanelContainer.new()
 			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sp.custom_minimum_size = Vector2(74.0, 126.0)
+			sp.custom_minimum_size = Vector2(74.0, maxf(146.0, roundf(146.0 * touch_scale)))
+			sp.mouse_filter = Control.MOUSE_FILTER_PASS
 			var active_s: bool = is_claimable or bool(pr.get("highlight", false))
 			var border_c: Color = Color("#4ADE80") if is_cl else (Color("#FACC15") if active_s else Color("#64748B"))
 			var bg_c: Color = Color("#1F3B2E") if is_cl else (Color("#64748BE8") if is_claimable else Color("#334155B8"))
@@ -3652,9 +3998,11 @@ func _open_event_drawer() -> void:
 			var svb: VBoxContainer = VBoxContainer.new()
 			svb.alignment = BoxContainer.ALIGNMENT_CENTER
 			svb.add_theme_constant_override("separation", 3)
+			svb.mouse_filter = Control.MOUSE_FILTER_PASS
 			sp.add_child(svb)
 			var ic_c: Control = Control.new()
 			ic_c.custom_minimum_size = Vector2(46.0, 44.0)
+			ic_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var pkind: String = str(pr.get("iconKey", "silver"))
 			ic_c.draw.connect(func() -> void:
 				if pkind == "silver" or pkind == "gold" or pkind == "magic":
@@ -3681,7 +4029,7 @@ func _open_event_drawer() -> void:
 			elif is_claimable:
 				var claim_b: CcBevelButton = CcBevelButton.new("NHẬN", "amber", 6.0)
 				claim_b.set_sparkle(true)
-				claim_b.custom_minimum_size = Vector2(62.0, 24.0)
+				claim_b.custom_minimum_size = Vector2(64.0, h44)
 				claim_b.add_theme_font_size_override("font_size", 11)
 				claim_b.pressed.connect(func() -> void:
 					var origin_ev: Vector2 = claim_b.global_position + claim_b.size * 0.5
@@ -3716,12 +4064,14 @@ func _open_event_drawer() -> void:
 	mid_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid_hb.add_theme_constant_override("separation", 24)
+	mid_hb.mouse_filter = Control.MOUSE_FILTER_PASS
 	vb.add_child(mid_hb)
 
 	var mode_badge_txt: String = str(ev_cfg.get("modeBadge", "5★"))
 	var big_hex: Control = Control.new()
 	big_hex.custom_minimum_size = Vector2(138.0, 138.0)
 	big_hex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big_hex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big_hex.draw.connect(func() -> void:
 		var hc: Vector2 = big_hex.size * 0.5
 		CcDraw.draw_mana_hex(big_hex, hc, 54.0, true, false, true)
@@ -3735,6 +4085,7 @@ func _open_event_drawer() -> void:
 	var mode_vb: VBoxContainer = VBoxContainer.new()
 	mode_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	mode_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_vb.mouse_filter = Control.MOUSE_FILTER_PASS
 	mid_hb.add_child(mode_vb)
 	var m_h: Label = Label.new()
 	m_h.text = str(ev_cfg.get("modeTitle", "Đấu Trường Cấm & Chọn"))
@@ -3752,27 +4103,40 @@ func _open_event_drawer() -> void:
 	cta_row.add_theme_constant_override("separation", 22)
 	vb.add_child(cta_row)
 
+	var cta_h: float = maxf(70.0, roundf(70.0 * touch_scale))
 	var b_deck: CcBevelButton = CcBevelButton.new("XEM BỘ BÀI", "blue", 18.0)
-	b_deck.custom_minimum_size = Vector2(240.0, 74.0)
+	b_deck.custom_minimum_size = Vector2(240.0, cta_h)
 	b_deck.add_theme_font_size_override("font_size", 20)
 	b_deck.pressed.connect(_on_deck_pressed)
 	cta_row.add_child(b_deck)
 
 	var b_go: CcBevelButton = CcBevelButton.new("CHIẾN ĐẤU", "purple", 18.0)
-	b_go.custom_minimum_size = Vector2(260.0, 74.0)
+	b_go.custom_minimum_size = Vector2(260.0, cta_h)
 	b_go.add_theme_font_size_override("font_size", 24)
 	b_go.pressed.connect(_on_draft_pressed)
 	cta_row.add_child(b_go)
+
+	# Outward horizontal swipe (dx >= 48px) dismisses right Event drawer
+	_bind_horizontal_swipe([drawer, vb, track_hb, mid_hb], func(dx: float) -> void:
+		if dx >= 48.0:
+			_clear_modals()
+	)
 
 
 func _open_clan_drawer() -> void:
 	# Exact Castle Crush Left-Sliding Stone & Gold Clan Drawer (`Viet Nam No.1`)!
 	_clear_modals()
+	_set_hub_background_interactive(false)
+	var touch_scale: float = _mobile_touch_scale()
+	var h44: float = maxf(44.0, roundf(44.0 * touch_scale))
+	var h46: float = maxf(46.0, roundf(46.0 * touch_scale))
+	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.07, 0.60)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		if _is_backdrop_dismiss_input(ev):
 			_clear_modals()
 	)
 	_modal_layer.add_child(dim)
@@ -3785,7 +4149,8 @@ func _open_clan_drawer() -> void:
 	drawer.offset_bottom = -8.0
 	drawer.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#525B65"), Color("#D4AF37"), Color("#1E242B"), 4, 12, 16, 14))
 	_modal_layer.add_child(drawer)
-	if QA == null or not QA.active:
+	_active_modal_panel = drawer
+	if not is_instant_qa:
 		drawer.offset_left = -520.0
 		drawer.offset_right = -10.0
 		var ctw: Tween = drawer.create_tween().set_parallel(true)
@@ -3794,6 +4159,7 @@ func _open_clan_drawer() -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
+	vb.mouse_filter = Control.MOUSE_FILTER_PASS
 	drawer.add_child(vb)
 
 	var cst_init: Dictionary = Session.get_clan_state() if Session != null else {
@@ -3808,7 +4174,7 @@ func _open_clan_drawer() -> void:
 	vb.add_child(top_hb)
 
 	var info_b: CcBevelButton = CcBevelButton.new("i", "blue", 8.0)
-	info_b.custom_minimum_size = Vector2(44.0, 44.0)
+	info_b.custom_minimum_size = Vector2(h44, h44)
 	info_b.add_theme_font_size_override("font_size", 22)
 	top_hb.add_child(info_b)
 
@@ -3819,7 +4185,10 @@ func _open_clan_drawer() -> void:
 	cname.add_theme_font_size_override("font_size", 21)
 	cname.add_theme_color_override("font_color", Color("#FEF08A"))
 	top_hb.add_child(cname)
-	top_hb.add_child(ThemeFactory.make_close_button(_clear_modals, Vector2(38.0, 38.0)))
+	var close_cl_b: CcBevelButton = ThemeFactory.make_close_button(_clear_modals, Vector2(h44, h44))
+	top_hb.add_child(close_cl_b)
+	if close_cl_b.is_inside_tree():
+		close_cl_b.call_deferred("grab_focus")
 
 	var clan_act_hb: HBoxContainer = HBoxContainer.new()
 	clan_act_hb.add_theme_constant_override("separation", 8)
@@ -3827,13 +4196,13 @@ func _open_clan_drawer() -> void:
 
 	var req_b: CcBevelButton = CcBevelButton.new("Xin Thẻ Bang Hội", "green", 8.0)
 	req_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	req_b.custom_minimum_size = Vector2(180.0, 44.0)
+	req_b.custom_minimum_size = Vector2(180.0, h44)
 	req_b.add_theme_font_size_override("font_size", 13)
 	clan_act_hb.add_child(req_b)
 
 	var donate_b: CcBevelButton = CcBevelButton.new("🤝 QUYÊN GÓP (+Vàng/XP)", "amber", 8.0)
 	donate_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	donate_b.custom_minimum_size = Vector2(210.0, 44.0)
+	donate_b.custom_minimum_size = Vector2(210.0, h44)
 	donate_b.add_theme_font_size_override("font_size", 13)
 	clan_act_hb.add_child(donate_b)
 
@@ -3863,7 +4232,7 @@ func _open_clan_drawer() -> void:
 	vb.add_child(chat_hb)
 
 	var fb_btn: CcBevelButton = CcBevelButton.new("Giao Hữu\nPvP 1v1", "amber", 8.0)
-	fb_btn.custom_minimum_size = Vector2(106.0, 46.0)
+	fb_btn.custom_minimum_size = Vector2(106.0, h46)
 	fb_btn.add_theme_font_size_override("font_size", 14)
 	fb_btn.pressed.connect(_open_pvp_modal)
 	chat_hb.add_child(fb_btn)
@@ -3871,11 +4240,11 @@ func _open_clan_drawer() -> void:
 	var chat_in: LineEdit = LineEdit.new()
 	chat_in.placeholder_text = "Nhập tin nhắn bang hội..."
 	chat_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chat_in.custom_minimum_size = Vector2(160.0, 44.0)
+	chat_in.custom_minimum_size = Vector2(160.0, h44)
 	chat_hb.add_child(chat_in)
 
 	var send_b: CcBevelButton = CcBevelButton.new("GỬI", "blue", 8.0)
-	send_b.custom_minimum_size = Vector2(72.0, 46.0)
+	send_b.custom_minimum_size = Vector2(72.0, h46)
 	send_b.add_theme_font_size_override("font_size", 14)
 	chat_hb.add_child(send_b)
 
@@ -3883,11 +4252,13 @@ func _open_clan_drawer() -> void:
 	var feed_scroll: ScrollContainer = ScrollContainer.new()
 	feed_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	feed_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	feed_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	vb.add_child(feed_scroll)
 
 	var feed_vb: VBoxContainer = VBoxContainer.new()
 	feed_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	feed_vb.add_theme_constant_override("separation", 8)
+	feed_vb.mouse_filter = Control.MOUSE_FILTER_PASS
 	feed_scroll.add_child(feed_vb)
 
 	var refresh_clan_ui: Array[Callable] = [Callable()]
@@ -3913,12 +4284,15 @@ func _open_clan_drawer() -> void:
 		for e_v: Variant in entries:
 			var e: Dictionary = e_v as Dictionary
 			var ep: PanelContainer = PanelContainer.new()
+			ep.mouse_filter = Control.MOUSE_FILTER_PASS
 			ep.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#3E4650"), Color("#64748B"), 1, 6, 10, 8))
 			feed_vb.add_child(ep)
 			var evb: VBoxContainer = VBoxContainer.new()
 			evb.add_theme_constant_override("separation", 2)
+			evb.mouse_filter = Control.MOUSE_FILTER_PASS
 			ep.add_child(evb)
 			var eh: HBoxContainer = HBoxContainer.new()
+			eh.mouse_filter = Control.MOUSE_FILTER_PASS
 			evb.add_child(eh)
 			var nl: Label = Label.new()
 			nl.text = "%s · %s" % [str(e.get("sender", "")), str(e.get("role", "Thành Viên"))]
@@ -3991,6 +4365,12 @@ func _open_clan_drawer() -> void:
 	send_b.pressed.connect(submit_chat)
 	chat_in.text_submitted.connect(func(_txt: String) -> void: submit_chat.call())
 	refresh_clan_ui[0].call()
+
+	# Outward horizontal swipe (dx <= -48px) dismisses left Clan drawer
+	_bind_horizontal_swipe([drawer, vb, feed_scroll], func(dx: float) -> void:
+		if dx <= -48.0:
+			_clear_modals()
+	)
 
 
 func _open_news_modal() -> void:
@@ -4099,8 +4479,9 @@ func _open_news_modal() -> void:
 		s_l.add_theme_color_override("font_color", Color("#CBD5E1"))
 		info_vb.add_child(s_l)
 
+		var rep_h44: float = maxf(44.0, roundf(44.0 * _mobile_touch_scale()))
 		var play_rep_b: CcBevelButton = CcBevelButton.new("▶ XEM 3D", "green", 8.0)
-		play_rep_b.custom_minimum_size = Vector2(106.0, 40.0)
+		play_rep_b.custom_minimum_size = Vector2(maxf(108.0, roundf(108.0 * _mobile_touch_scale())), rep_h44)
 		play_rep_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		play_rep_b.add_theme_font_size_override("font_size", 13)
 		var cap_entry: Dictionary = entry.duplicate(true)
@@ -4177,6 +4558,8 @@ func _open_codex_modal() -> void:
 	vb.add_child(tip_bar)
 	var tip_l: Label = Label.new()
 	tip_l.text = "⚔ QUY TẮC KHẮC CHẾ: Đỡ Đòn chắn Đánh Xa · Cận Chiến/Sát Thủ áp sát Pháp Sư · Pháp Sư dọn cụm Đỡ Đòn · Hỗ Trợ duy trì tiền tuyến!"
+	tip_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip_l.add_theme_font_size_override("font_size", 13)
 	tip_l.add_theme_color_override("font_color", Color("#FEF08A"))
@@ -4425,11 +4808,17 @@ func _open_ranking_modal() -> void:
 		lt.add_theme_color_override("font_color", Color("#FEF08A") if reached else Color("#64748B"))
 		lvb.add_child(lt)
 
-	# Server Top Warlords Leaderboard Table
+	# Server Top Warlords Leaderboard Table inside Vertical ScrollContainer
+	var lb_scroll: ScrollContainer = ScrollContainer.new()
+	lb_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lb_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lb_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(lb_scroll)
+
 	var lb_vb: VBoxContainer = VBoxContainer.new()
-	lb_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lb_vb.add_theme_constant_override("separation", 5)
-	vb.add_child(lb_vb)
+	lb_scroll.add_child(lb_vb)
 
 	var bots_src: Array = Session.get_leaderboard_bots() if Session != null else []
 	var my_clan: String = str(Session.get_clan_state().get("name", "Viet Nam No.1")) if Session != null else "Viet Nam No.1"
@@ -4454,7 +4843,7 @@ func _open_ranking_modal() -> void:
 		var rank_num: int = rank_idx + 1
 		var is_me: bool = bool(w.get("is_me", false))
 		var row_p: PanelContainer = PanelContainer.new()
-		row_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row_p.custom_minimum_size = Vector2(0.0, 42.0)
 		row_p.add_theme_stylebox_override(
 			"panel",
 			ThemeFactory._flat(Color("#4C1D95") if is_me else Color("#28213D"), Color("#FACC15") if is_me else Color("#64748B"), 2 if is_me else 1, 8, 12, 6),
@@ -4522,14 +4911,17 @@ func _open_pvp_modal() -> void:
 	status_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
 	status_pill.add_child(status_lbl)
 
+	var pvp_ts: float = _mobile_touch_scale()
+	var pvp_h44: float = maxf(44.0, roundf(44.0 * pvp_ts))
+	var pvp_h52: float = maxf(52.0, roundf(52.0 * pvp_ts))
 	var sel_mode: Array[String] = ["custom"]
 	var m_custom_b: CcBevelButton = CcBevelButton.new("BỘ BÀI 14 LÁ", "amber", 8.0)
-	m_custom_b.custom_minimum_size = Vector2(132.0, 32.0)
+	m_custom_b.custom_minimum_size = Vector2(maxf(136.0, roundf(136.0 * pvp_ts)), pvp_h44)
 	m_custom_b.add_theme_font_size_override("font_size", 12)
 	top_pvp_hb.add_child(m_custom_b)
 
 	var m_draft_b: CcBevelButton = CcBevelButton.new("CẤM CHỌN 1v1", "stone", 8.0)
-	m_draft_b.custom_minimum_size = Vector2(136.0, 32.0)
+	m_draft_b.custom_minimum_size = Vector2(maxf(140.0, roundf(140.0 * pvp_ts)), pvp_h44)
 	m_draft_b.add_theme_font_size_override("font_size", 12)
 	top_pvp_hb.add_child(m_draft_b)
 
@@ -4597,12 +4989,12 @@ func _open_pvp_modal() -> void:
 	hvb.add_child(host_btns)
 
 	var create_b: CcBevelButton = CcBevelButton.new("TẠO PHÒNG MỚI", "green", 12.0)
-	create_b.custom_minimum_size = Vector2(184.0, 52.0)
+	create_b.custom_minimum_size = Vector2(184.0, pvp_h52)
 	create_b.add_theme_font_size_override("font_size", 16)
 	host_btns.add_child(create_b)
 
 	var copy_b: CcBevelButton = CcBevelButton.new("SAO CHÉP MÃ", "amber", 10.0)
-	copy_b.custom_minimum_size = Vector2(142.0, 52.0)
+	copy_b.custom_minimum_size = Vector2(142.0, pvp_h52)
 	copy_b.add_theme_font_size_override("font_size", 14)
 	copy_b.pressed.connect(func() -> void:
 		if code_lbl.text != "" and code_lbl.text != "CHƯA TẠO PHÒNG":
@@ -4653,7 +5045,7 @@ func _open_pvp_modal() -> void:
 	jvb.add_child(join_btns)
 
 	var paste_b: CcBevelButton = CcBevelButton.new("DÁN MÃ", "stone", 10.0)
-	paste_b.custom_minimum_size = Vector2(116.0, 52.0)
+	paste_b.custom_minimum_size = Vector2(116.0, pvp_h52)
 	paste_b.add_theme_font_size_override("font_size", 14)
 	paste_b.pressed.connect(func() -> void:
 		code_in.text = DisplayServer.clipboard_get().strip_edges().to_upper()
@@ -4661,7 +5053,7 @@ func _open_pvp_modal() -> void:
 	join_btns.add_child(paste_b)
 
 	var join_b: CcBevelButton = CcBevelButton.new("VÀO PHÒNG NGAY!", "purple", 12.0)
-	join_b.custom_minimum_size = Vector2(204.0, 52.0)
+	join_b.custom_minimum_size = Vector2(204.0, pvp_h52)
 	join_b.add_theme_font_size_override("font_size", 16)
 	join_btns.add_child(join_b)
 
@@ -4733,6 +5125,11 @@ func _probe_pvp_health_for_label(lbl: Label, pill: PanelContainer, srv_url: Stri
 
 func _open_quests_modal() -> void:
 	var vb: VBoxContainer = _make_modal_shell("NHIỆM VỤ NGÀY & THÀNH TỰU CHIẾN TRƯỜNG", Vector2(910.0, 552.0))
+	vb.mouse_filter = Control.MOUSE_FILTER_PASS
+	var q_ts: float = _mobile_touch_scale()
+	var q_h44: float = maxf(44.0, roundf(44.0 * q_ts))
+	var q_btn_w: float = maxf(114.0, roundf(114.0 * q_ts))
+	_quests_active_tab = "daily"
 
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -4743,18 +5140,19 @@ func _open_quests_modal() -> void:
 	var daily_cnt_q: int = 0
 	var achieve_cnt_q: int = 0
 	for q_i: Dictionary in q_init_list:
-		if str(q_i.get("category", "daily")) == "achieve":
+		var raw_c: String = str(q_i.get("category", "daily"))
+		if raw_c == "achieve" or raw_c == "achievement":
 			achieve_cnt_q += 1
 		else:
 			daily_cnt_q += 1
 
 	var tab_daily: CcBevelButton = CcBevelButton.new("☀ NHIỆM VỤ NGÀY (%d)" % daily_cnt_q, "amber", 10.0)
-	tab_daily.custom_minimum_size = Vector2(236.0, 42.0)
+	tab_daily.custom_minimum_size = Vector2(236.0, q_h44)
 	tab_daily.add_theme_font_size_override("font_size", 15)
 	top_bar.add_child(tab_daily)
 
 	var tab_achieve: CcBevelButton = CcBevelButton.new("🏆 THÀNH TỰU CHIẾN TRƯỜNG (%d)" % achieve_cnt_q, "stone", 10.0)
-	tab_achieve.custom_minimum_size = Vector2(276.0, 42.0)
+	tab_achieve.custom_minimum_size = Vector2(276.0, q_h44)
 	tab_achieve.add_theme_font_size_override("font_size", 15)
 	top_bar.add_child(tab_achieve)
 
@@ -4773,11 +5171,13 @@ func _open_quests_modal() -> void:
 	var scroll_q: ScrollContainer = ScrollContainer.new()
 	scroll_q.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll_q.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_q.mouse_filter = Control.MOUSE_FILTER_PASS
 	vb.add_child(scroll_q)
 
 	var list_vb: VBoxContainer = VBoxContainer.new()
 	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_vb.add_theme_constant_override("separation", 8)
+	list_vb.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll_q.add_child(list_vb)
 
 	var cur_cat: Array[String] = ["daily"]
@@ -4807,12 +5207,14 @@ func _open_quests_modal() -> void:
 			var tgt_v: int = maxi(1, int(q.get("target", 1)))
 
 			var card_p: PanelContainer = PanelContainer.new()
+			card_p.mouse_filter = Control.MOUSE_FILTER_PASS
 			var b_col: Color = Color("#4ADE80") if is_rdy else (Color("#64748B") if is_cl else Color("#D4AF37"))
 			card_p.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#2D2546") if not is_cl else Color("#1E1B2B"), b_col, Color("#151024"), 3, 10, 14, 10))
 			list_vb.add_child(card_p)
 
 			var rhb: HBoxContainer = HBoxContainer.new()
 			rhb.add_theme_constant_override("separation", 12)
+			rhb.mouse_filter = Control.MOUSE_FILTER_PASS
 			card_p.add_child(rhb)
 
 			var ic_ctrl: Control = CcIcons.make_control(str(q.get("iconGroup", "stat")), str(q.get("iconKey", "star")), Vector2(42.0, 42.0), true)
@@ -4822,10 +5224,12 @@ func _open_quests_modal() -> void:
 			var mid_vb: VBoxContainer = VBoxContainer.new()
 			mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			mid_vb.add_theme_constant_override("separation", 3)
+			mid_vb.mouse_filter = Control.MOUSE_FILTER_PASS
 			rhb.add_child(mid_vb)
 
 			var t_hb: HBoxContainer = HBoxContainer.new()
 			t_hb.add_theme_constant_override("separation", 8)
+			t_hb.mouse_filter = Control.MOUSE_FILTER_PASS
 			mid_vb.add_child(t_hb)
 
 			var qlbl: Label = Label.new()
@@ -4842,12 +5246,14 @@ func _open_quests_modal() -> void:
 
 			var prog_hb: HBoxContainer = HBoxContainer.new()
 			prog_hb.add_theme_constant_override("separation", 8)
+			prog_hb.mouse_filter = Control.MOUSE_FILTER_PASS
 			mid_vb.add_child(prog_hb)
 
 			var pbar: ProgressBar = ProgressBar.new()
 			pbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			pbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			pbar.custom_minimum_size = Vector2(220.0, 16.0)
+			pbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pbar.max_value = float(tgt_v)
 			pbar.value = float(mini(cur_v, tgt_v))
 			pbar.show_percentage = false
@@ -4867,10 +5273,12 @@ func _open_quests_modal() -> void:
 			var rew_hb: HBoxContainer = HBoxContainer.new()
 			rew_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 			rew_hb.add_theme_constant_override("separation", 6)
+			rew_hb.mouse_filter = Control.MOUSE_FILTER_PASS
 			rhb.add_child(rew_hb)
 
 			var rew_icon: Control = Control.new()
 			rew_icon.custom_minimum_size = Vector2(138.0, 36.0)
+			rew_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var g_amt: int = int(q.get("gold", 200))
 			var gm_amt: int = int(q.get("gems", 10))
 			rew_icon.draw.connect(func() -> void:
@@ -4888,7 +5296,7 @@ func _open_quests_modal() -> void:
 			if is_rdy:
 				var cbtn: CcBevelButton = CcBevelButton.new("NHẬN!", "green", 10.0)
 				cbtn.set_sparkle(true)
-				cbtn.custom_minimum_size = Vector2(114.0, 44.0)
+				cbtn.custom_minimum_size = Vector2(q_btn_w, q_h44)
 				cbtn.add_theme_font_size_override("font_size", 15)
 				cbtn.pressed.connect(func() -> void:
 					var origin_p: Vector2 = cbtn.global_position + cbtn.size * 0.5
@@ -4904,12 +5312,12 @@ func _open_quests_modal() -> void:
 			elif is_cl:
 				var dbtn: CcBevelButton = CcBevelButton.new("ĐÃ NHẬN ✓", "stone", 10.0)
 				dbtn.disabled = true
-				dbtn.custom_minimum_size = Vector2(114.0, 44.0)
+				dbtn.custom_minimum_size = Vector2(q_btn_w, q_h44)
 				dbtn.add_theme_font_size_override("font_size", 13)
 				rhb.add_child(dbtn)
 			else:
 				var gbtn: CcBevelButton = CcBevelButton.new("ĐẾN NGAY ▶", "blue", 10.0)
-				gbtn.custom_minimum_size = Vector2(114.0, 44.0)
+				gbtn.custom_minimum_size = Vector2(q_btn_w, q_h44)
 				gbtn.add_theme_font_size_override("font_size", 13)
 				var st_key: String = str(q.get("stat", ""))
 				gbtn.pressed.connect(func() -> void:
@@ -4925,17 +5333,25 @@ func _open_quests_modal() -> void:
 				)
 				rhb.add_child(gbtn)
 
-	tab_daily.pressed.connect(func() -> void:
-		cur_cat[0] = "daily"
-		tab_daily.configure("amber")
-		tab_achieve.configure("stone")
+	var set_quest_tab: Callable = func(target_cat: String) -> void:
+		if cur_cat[0] == target_cat:
+			return
+		cur_cat[0] = target_cat
+		_quests_active_tab = target_cat
+		tab_daily.configure("amber" if target_cat == "daily" else "stone")
+		tab_achieve.configure("amber" if target_cat == "achieve" else "stone")
 		populate_fn[0].call()
+
+	tab_daily.pressed.connect(func() -> void:
+		set_quest_tab.call("daily")
 	)
 	tab_achieve.pressed.connect(func() -> void:
-		cur_cat[0] = "achieve"
-		tab_daily.configure("stone")
-		tab_achieve.configure("amber")
-		populate_fn[0].call()
+		set_quest_tab.call("achieve")
+	)
+	var quest_panel: Control = _active_modal_panel if _active_modal_panel != null else vb
+	_bind_horizontal_swipe([quest_panel, vb, scroll_q], func(dx: float) -> void:
+		if absf(dx) >= 48.0:
+			set_quest_tab.call("achieve" if cur_cat[0] == "daily" else "daily")
 	)
 	populate_fn[0].call()
 

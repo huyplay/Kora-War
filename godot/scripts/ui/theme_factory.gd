@@ -98,9 +98,10 @@ static func build() -> Theme:
 	return th
 
 
-static func make_close_button(on_close: Callable, sz: Vector2 = Vector2(40.0, 40.0)) -> CcBevelButton:
+static func make_close_button(on_close: Callable, sz: Vector2 = Vector2(44.0, 44.0)) -> CcBevelButton:
+	var clamped_sz: Vector2 = Vector2(maxf(44.0, sz.x), maxf(44.0, sz.y))
 	var xb: CcBevelButton = CcBevelButton.new("✕", "crimson", 8.0)
-	xb.custom_minimum_size = sz
+	xb.custom_minimum_size = clamped_sz
 	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xb.add_theme_font_size_override("font_size", 18)
 	if on_close.is_valid():

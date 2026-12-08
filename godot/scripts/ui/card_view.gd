@@ -173,6 +173,7 @@ func _on_content_reloaded(_revision: int = 0) -> void:
 	add_theme_stylebox_override("panel", sb)
 	_apply_shine_state()
 	_notify_flip_front_dirty()
+	_set_flip_juice_cache(0.0, 0.0)
 
 
 func setup(
@@ -748,6 +749,15 @@ func _get_touch_scale() -> float:
 	return 1.0
 
 
+static func _get_card_tilt_strength() -> float:
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var j_var: Variant = pres.get("juice", {})
+		if j_var is Dictionary:
+			return clampf(float((j_var as Dictionary).get("cardTiltStrength", 0.20)), 0.0, 0.55)
+	return 0.20
+
+
 func _event_global_pos(local_pos: Vector2, raw_global_pos: Vector2) -> Vector2:
 	if raw_global_pos != Vector2.ZERO:
 		return raw_global_pos
@@ -768,8 +778,10 @@ func _update_touch_tilt_target(local_pos: Vector2) -> void:
 	var card_sz: Vector2 = size if (size.x > 8.0 and size.y > 8.0) else custom_minimum_size
 	var nx: float = clampf((local_pos.x / maxf(card_sz.x, 1.0) - 0.5) * 2.0, -1.0, 1.0)
 	var ny: float = clampf((local_pos.y / maxf(card_sz.y, 1.0) - 0.5) * 2.0, -1.0, 1.0)
-	_target_tilt_x = ny * 0.20 + (0.045 if (absf(nx) < 0.15 and absf(ny) < 0.15) else 0.0)
-	_target_tilt_y = nx * 0.22
+	var tilt_str: float = _get_card_tilt_strength()
+	var tilt_scale: float = tilt_str / 0.20
+	_target_tilt_x = ny * tilt_str + ((0.045 * tilt_scale) if (absf(nx) < 0.15 and absf(ny) < 0.15) else 0.0)
+	_target_tilt_y = nx * (0.22 * tilt_scale)
 
 
 func _cancel_tap_and_hold() -> void:

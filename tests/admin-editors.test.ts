@@ -77,7 +77,18 @@ test('gameplayEditor renders pacing phases, spellStructureMultiplier, arena.spel
 
   // Arena spell overrides & percentMaxHp/capPercentMaxHp
   for (const id of Object.keys(SPELLS)) {
-    for (const key of ['name', 'description', 'icon', 'color', 'cost', 'cooldown', 'radius', 'warning', 'duration', 'target']) {
+    for (const key of [
+      'name',
+      'description',
+      'icon',
+      'color',
+      'cost',
+      'cooldown',
+      'radius',
+      'warning',
+      'duration',
+      'target',
+    ]) {
       assert.ok(
         html.includes(`data-path="gameplay.arena.spells.${id}.${key}"`),
         `missing arena spell override field ${id}.${key}`,
@@ -349,18 +360,45 @@ test('metaEditor renders every MetaConfig field, preserves 10-stage note and fix
   assert.ok(html.includes('<option value="achieve"'));
   assert.ok(html.includes('<option value="achievement"'));
   for (let i = 0; i < c.meta!.quests.length; i++) {
-    for (const k of ['id', 'category', 'title', 'desc', 'iconGroup', 'iconKey', 'stat', 'target', 'gold', 'gems', 'xp']) {
+    for (const k of [
+      'id',
+      'category',
+      'title',
+      'desc',
+      'iconGroup',
+      'iconKey',
+      'stat',
+      'target',
+      'gold',
+      'gems',
+      'xp',
+    ]) {
       assert.ok(html.includes(`data-path="meta.quests.${i}.${k}"`), `missing quest ${i}.${k}`);
     }
   }
 
   // 6. campaign stages: fixed 10-stage note, no stage add/remove, all stage fields
-  assert.ok(html.includes('10 ải gắn cố định với bản đồ 10 node trong client Godot, nên chỉnh sửa tại chỗ không thêm/xoá ải'));
+  assert.ok(
+    html.includes(
+      '10 ải gắn cố định với bản đồ 10 node trong client Godot, nên chỉnh sửa tại chỗ không thêm/xoá ải',
+    ),
+  );
   assert.ok(!html.includes('data-stage-add'));
   assert.ok(!html.includes('data-stage-remove'));
   for (let i = 0; i < 10; i++) {
     assert.ok(!html.includes(`data-path="meta.campaign.stages.${i}.index"`));
-    for (const k of ['id', 'chapter', 'name', 'bossHero', 'bossName', 'bossStar', 'bossHpMult', 'bossAtkMult', 'towerHpMult', 'difficulty']) {
+    for (const k of [
+      'id',
+      'chapter',
+      'name',
+      'bossHero',
+      'bossName',
+      'bossStar',
+      'bossHpMult',
+      'bossAtkMult',
+      'towerHpMult',
+      'difficulty',
+    ]) {
       assert.ok(html.includes(`data-path="meta.campaign.stages.${i}.${k}"`), `missing stage ${i}.${k}`);
     }
     assert.ok(html.includes(`data-bool="meta.campaign.stages.${i}.isMajorBoss"`));
@@ -561,7 +599,10 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'sanctumVaultArchesEnabled',
     'chest3dCeremonyEnabled',
   ]) {
-    assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`), `missing env bool ${boolKey}`);
+    assert.ok(
+      mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`),
+      `missing env bool ${boolKey}`,
+    );
   }
   assert.ok(mapEnvHtml.includes('id="arena-atmosphere-preview"'));
   assert.ok(mapEnvHtml.includes('--sanctum-carpet:#6D1D3A'));
@@ -596,8 +637,11 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'Màu thảm hoàng gia Thánh Điện',
     'Hiển thị vòm cuốn Gothic trần Thánh Điện',
     'Bật nghi thức mở Rương 3D tại Thánh Điện',
+    'Độ sáng bàn chiến thuật Draft',
+    'Tốc độ vân cổ ngữ bàn Draft',
+    'Độ sáng bục vinh danh Kết Quả',
   ]) {
-    assert.ok(mapEnvHtml.includes(label), `missing v22/v23 environment label "${label}"`);
+    assert.ok(mapEnvHtml.includes(label), `missing v22/v23/v25 environment label "${label}"`);
   }
   for (const rangeKey of [
     'lavaBounceEnergy',
@@ -605,6 +649,9 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'bastionPortalGlow',
     'sanctumWindowGlow',
     'sanctumGodRayIntensity',
+    'draftTableGlow',
+    'draftTableSpeed',
+    'resultPodiumGlow',
   ]) {
     assert.ok(mapEnvHtml.includes(`data-range-for="presentation.environment.${rangeKey}"`));
   }
@@ -652,6 +699,11 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'cardFlipSpeed',
     'cardFlipPerspective',
     'cardFlipFoilIntensity',
+    'cardFlipEdgeThickness',
+    'cardFlipLiftPx',
+    'cardTiltStrength',
+    'mergeAscensionIntensity',
+    'overtimeEdgeIntensity',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
   }
@@ -666,6 +718,11 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'cardFlipSpeed',
     'cardFlipPerspective',
     'cardFlipFoilIntensity',
+    'cardFlipEdgeThickness',
+    'cardFlipLiftPx',
+    'cardTiltStrength',
+    'mergeAscensionIntensity',
+    'overtimeEdgeIntensity',
   ]) {
     assert.ok(cjHtml.includes(`data-range-for="presentation.juice.${rangeKey}"`));
   }
@@ -681,21 +738,50 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'Tốc độ lật thẻ 3D',
     'Độ sâu phối cảnh lật thẻ 3D',
     'Độ rực ánh kim lật thẻ (Foil)',
+    'Độ dày cạnh thẻ khi lật 3D',
+    'Độ nhấc thẻ khi lật (Lift)',
+    'Độ nghiêng thẻ 3D theo cảm ứng (Tilt)',
+    'Cường độ thăng hoa ghép sao (Ascension)',
+    'Cường độ viền rực lửa Hiệp Phụ (Overtime)',
   ]) {
-    assert.ok(cjHtml.includes(label), `missing v22/v23/v24 juice label "${label}"`);
+    assert.ok(cjHtml.includes(label), `missing v22/v23/v24/v25 juice label "${label}"`);
   }
-  for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
-    assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
+  for (const key of [
+    'chapter1Tint',
+    'chapter2Tint',
+    'leyLineSpeed',
+    'bossAuraIntensity',
+    'riverGlow',
+    'portalVortexSpeed',
+  ]) {
+    assert.ok(
+      cjHtml.includes(`data-path="presentation.campaign.${key}"`),
+      `missing campaign pres field ${key}`,
+    );
   }
+  for (const rangeKey of ['leyLineSpeed', 'bossAuraIntensity', 'riverGlow', 'portalVortexSpeed']) {
+    assert.ok(cjHtml.includes(`data-range-for="presentation.campaign.${rangeKey}"`));
+  }
+  assert.ok(cjHtml.includes('Độ phát sáng dòng sông Aether bản đồ'));
+  assert.ok(cjHtml.includes('Tốc độ xoáy cổng dịch chuyển Chiến dịch'));
 
   // v21 presentation v4: #graphics-spell-vfx (all 8 spells × 8 fields) & #graphics-combat-ui (all 11 fields)
   assert.ok(cjHtml.includes('id="graphics-spell-vfx"'));
   assert.ok(cjHtml.includes('data-reset-section="vfx:spells"'));
   for (const id of SPELL_VFX_IDS) {
-    assert.ok(cjHtml.includes(`data-bool="presentation.spellVfx.${id}.launchArc"`), `missing spellVfx ${id}.launchArc`);
+    assert.ok(
+      cjHtml.includes(`data-bool="presentation.spellVfx.${id}.launchArc"`),
+      `missing spellVfx ${id}.launchArc`,
+    );
     for (const k of ['arcApex', 'scale', 'trauma', 'hitStopSec', 'cameraPunch', 'sfxDb', 'duckDb']) {
-      assert.ok(cjHtml.includes(`data-path="presentation.spellVfx.${id}.${k}"`), `missing spellVfx ${id}.${k}`);
-      assert.ok(cjHtml.includes(`data-range-for="presentation.spellVfx.${id}.${k}"`), `missing spellVfx slider ${id}.${k}`);
+      assert.ok(
+        cjHtml.includes(`data-path="presentation.spellVfx.${id}.${k}"`),
+        `missing spellVfx ${id}.${k}`,
+      );
+      assert.ok(
+        cjHtml.includes(`data-range-for="presentation.spellVfx.${id}.${k}"`),
+        `missing spellVfx slider ${id}.${k}`,
+      );
     }
   }
 
@@ -709,7 +795,10 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'deployInvalidColor',
     'laneHighlightColor',
   ]) {
-    assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${colorKey}"`), `missing combatUi.${colorKey}`);
+    assert.ok(
+      cjHtml.includes(`data-path="presentation.combatUi.${colorKey}"`),
+      `missing combatUi.${colorKey}`,
+    );
   }
   for (const rangeKey of [
     'hpTickStep',
@@ -719,16 +808,28 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'sidePillarDetail',
     'deckGridColumns',
     'mobileTouchScale',
+    'longPressPreviewSec',
+    'ultCutinCooldownSec',
   ]) {
-    assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${rangeKey}"`), `missing combatUi.${rangeKey}`);
-    assert.ok(cjHtml.includes(`data-range-for="presentation.combatUi.${rangeKey}"`), `missing combatUi slider ${rangeKey}`);
+    assert.ok(
+      cjHtml.includes(`data-path="presentation.combatUi.${rangeKey}"`),
+      `missing combatUi.${rangeKey}`,
+    );
+    assert.ok(
+      cjHtml.includes(`data-range-for="presentation.combatUi.${rangeKey}"`),
+      `missing combatUi slider ${rangeKey}`,
+    );
   }
   assert.ok(cjHtml.includes('Độ phát sáng thanh Mana chất lỏng'));
   assert.ok(cjHtml.includes('Độ chi tiết cột trụ viền HUD hai bên'));
   assert.ok(cjHtml.includes('Số cột Kho Thẻ Bộ Bài (0 = Tự động Mobile)'));
   assert.ok(cjHtml.includes('Tỷ lệ vùng chạm &amp; nút Mobile'));
+  assert.ok(cjHtml.includes('Thời gian nhấn giữ xem thông tin thẻ'));
+  assert.ok(cjHtml.includes('Hồi chiêu khung cắt cảnh Tuyệt Kỹ (Cut-in)'));
+  assert.ok(cjHtml.includes('Hiển thị vùng hủy kéo-thả thẻ bài (cancelZoneEnabled)'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showSkillBars"'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showStatusIcons"'));
+  assert.ok(cjHtml.includes('data-bool="presentation.combatUi.cancelZoneEnabled"'));
 });
 
 test('audio, communication, hero, ability, map, vfx, and economy editors expose v19 controls and conditional fields', () => {
@@ -910,6 +1011,12 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
       c.presentation!.environment.chest3dCeremonyEnabled,
       ENVIRONMENT_PRESETS[envPreset].chest3dCeremonyEnabled,
     );
+    assert.equal(c.presentation!.environment.draftTableGlow, ENVIRONMENT_PRESETS[envPreset].draftTableGlow);
+    assert.equal(c.presentation!.environment.draftTableSpeed, ENVIRONMENT_PRESETS[envPreset].draftTableSpeed);
+    assert.equal(
+      c.presentation!.environment.resultPodiumGlow,
+      ENVIRONMENT_PRESETS[envPreset].resultPodiumGlow,
+    );
     assert.doesNotThrow(() => validateContent(c));
   }
 
@@ -940,10 +1047,7 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
       c.presentation!.juice.portraitBackdropVignette,
       JUICE_PRESETS[juicePreset].juice.portraitBackdropVignette,
     );
-    assert.equal(
-      c.presentation!.juice.cardFlipSpeed,
-      JUICE_PRESETS[juicePreset].juice.cardFlipSpeed,
-    );
+    assert.equal(c.presentation!.juice.cardFlipSpeed, JUICE_PRESETS[juicePreset].juice.cardFlipSpeed);
     assert.equal(
       c.presentation!.juice.cardFlipPerspective,
       JUICE_PRESETS[juicePreset].juice.cardFlipPerspective,
@@ -951,6 +1055,20 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
     assert.equal(
       c.presentation!.juice.cardFlipFoilIntensity,
       JUICE_PRESETS[juicePreset].juice.cardFlipFoilIntensity,
+    );
+    assert.equal(
+      c.presentation!.juice.cardFlipEdgeThickness,
+      JUICE_PRESETS[juicePreset].juice.cardFlipEdgeThickness,
+    );
+    assert.equal(c.presentation!.juice.cardFlipLiftPx, JUICE_PRESETS[juicePreset].juice.cardFlipLiftPx);
+    assert.equal(c.presentation!.juice.cardTiltStrength, JUICE_PRESETS[juicePreset].juice.cardTiltStrength);
+    assert.equal(
+      c.presentation!.juice.mergeAscensionIntensity,
+      JUICE_PRESETS[juicePreset].juice.mergeAscensionIntensity,
+    );
+    assert.equal(
+      c.presentation!.juice.overtimeEdgeIntensity,
+      JUICE_PRESETS[juicePreset].juice.overtimeEdgeIntensity,
     );
     assert.doesNotThrow(() => validateContent(c));
   }
@@ -979,9 +1097,15 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   c.presentation!.combatUi.sidePillarDetail = 0.35;
   c.presentation!.combatUi.deckGridColumns = 6;
   c.presentation!.combatUi.mobileTouchScale = 1.25;
+  c.presentation!.combatUi.cancelZoneEnabled = false;
+  c.presentation!.combatUi.longPressPreviewSec = 0.85;
+  c.presentation!.combatUi.ultCutinCooldownSec = 8.0;
   c.presentation!.environment.bastionPortalGlow = 3.2;
+  c.presentation!.environment.draftTableGlow = 2.4;
   c.presentation!.juice.coreAstrolabeSpeed = 4.5;
   c.presentation!.juice.cardFlipSpeed = 2.1;
+  c.presentation!.juice.cardTiltStrength = 0.45;
+  c.presentation!.campaign.riverGlow = 2.2;
   c.audio!.master = 0.1;
   c.communication!.cooldownSeconds = 9;
   c.gameplay!.startingMana = 7;
@@ -1039,12 +1163,18 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.presentation!.combatUi.sidePillarDetail, def.presentation!.combatUi.sidePillarDetail);
   assert.equal(c.presentation!.combatUi.deckGridColumns, def.presentation!.combatUi.deckGridColumns);
   assert.equal(c.presentation!.combatUi.mobileTouchScale, def.presentation!.combatUi.mobileTouchScale);
+  assert.equal(c.presentation!.combatUi.cancelZoneEnabled, def.presentation!.combatUi.cancelZoneEnabled);
+  assert.equal(c.presentation!.combatUi.longPressPreviewSec, def.presentation!.combatUi.longPressPreviewSec);
+  assert.equal(c.presentation!.combatUi.ultCutinCooldownSec, def.presentation!.combatUi.ultCutinCooldownSec);
   assert.equal(
     c.presentation!.environment.bastionPortalGlow,
     def.presentation!.environment.bastionPortalGlow,
   );
+  assert.equal(c.presentation!.environment.draftTableGlow, def.presentation!.environment.draftTableGlow);
   assert.equal(c.presentation!.juice.coreAstrolabeSpeed, def.presentation!.juice.coreAstrolabeSpeed);
   assert.equal(c.presentation!.juice.cardFlipSpeed, def.presentation!.juice.cardFlipSpeed);
+  assert.equal(c.presentation!.juice.cardTiltStrength, def.presentation!.juice.cardTiltStrength);
+  assert.equal(c.presentation!.campaign.riverGlow, def.presentation!.campaign.riverGlow);
   assert.equal(c.audio!.master, def.audio!.master);
   assert.equal(c.communication!.cooldownSeconds, def.communication!.cooldownSeconds);
   assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);

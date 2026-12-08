@@ -1,11 +1,7 @@
 import { SPELLS, type SpellId } from './spells';
 
 export type EnvironmentPresetId =
-  | 'volcanic_citadel'
-  | 'elyndra_sunlit'
-  | 'void_nebula'
-  | 'frost_aurora'
-  | 'custom';
+  'volcanic_citadel' | 'elyndra_sunlit' | 'void_nebula' | 'frost_aurora' | 'custom';
 
 export type JuicePresetId = 'cinematic' | 'balanced' | 'esports_light';
 
@@ -22,7 +18,7 @@ export interface SpellVfxProfile {
   duckDb: number;
 }
 
-export const PRESENTATION_SCHEMA_VERSION = 7 as const;
+export const PRESENTATION_SCHEMA_VERSION = 8 as const;
 
 export interface CombatUiPresentation {
   allyHpColor: string;
@@ -40,6 +36,9 @@ export interface CombatUiPresentation {
   sidePillarDetail: number;
   deckGridColumns: number;
   mobileTouchScale: number;
+  cancelZoneEnabled: boolean;
+  longPressPreviewSec: number;
+  ultCutinCooldownSec: number;
 }
 
 export interface EnvironmentPresentation {
@@ -96,6 +95,9 @@ export interface EnvironmentPresentation {
   bastionTurretsEnabled: boolean;
   sanctumVaultArchesEnabled: boolean;
   chest3dCeremonyEnabled: boolean;
+  draftTableGlow: number;
+  draftTableSpeed: number;
+  resultPodiumGlow: number;
 }
 
 export interface JuicePresentation {
@@ -130,6 +132,11 @@ export interface JuicePresentation {
   cardFlipSpeed: number;
   cardFlipPerspective: number;
   cardFlipFoilIntensity: number;
+  cardFlipEdgeThickness: number;
+  cardFlipLiftPx: number;
+  cardTiltStrength: number;
+  mergeAscensionIntensity: number;
+  overtimeEdgeIntensity: number;
 }
 
 export interface PresentationConfig {
@@ -161,6 +168,8 @@ export interface PresentationConfig {
     chapter2Tint: string;
     leyLineSpeed: number;
     bossAuraIntensity: number;
+    riverGlow: number;
+    portalVortexSpeed: number;
   };
   spellVfx: Record<SpellId, SpellVfxProfile>;
   combatUi: CombatUiPresentation;
@@ -224,6 +233,9 @@ export const ENVIRONMENT_PRESETS: Record<
     bastionTurretsEnabled: true,
     sanctumVaultArchesEnabled: true,
     chest3dCeremonyEnabled: true,
+    draftTableGlow: 1.15,
+    draftTableSpeed: 1.0,
+    resultPodiumGlow: 1.25,
   },
   elyndra_sunlit: {
     themePreset: 'elyndra_sunlit',
@@ -279,6 +291,9 @@ export const ENVIRONMENT_PRESETS: Record<
     bastionTurretsEnabled: true,
     sanctumVaultArchesEnabled: true,
     chest3dCeremonyEnabled: true,
+    draftTableGlow: 1.1,
+    draftTableSpeed: 0.95,
+    resultPodiumGlow: 1.35,
   },
   void_nebula: {
     themePreset: 'void_nebula',
@@ -334,6 +349,9 @@ export const ENVIRONMENT_PRESETS: Record<
     bastionTurretsEnabled: true,
     sanctumVaultArchesEnabled: true,
     chest3dCeremonyEnabled: true,
+    draftTableGlow: 1.45,
+    draftTableSpeed: 1.25,
+    resultPodiumGlow: 1.55,
   },
   frost_aurora: {
     themePreset: 'frost_aurora',
@@ -389,6 +407,9 @@ export const ENVIRONMENT_PRESETS: Record<
     bastionTurretsEnabled: true,
     sanctumVaultArchesEnabled: true,
     chest3dCeremonyEnabled: true,
+    draftTableGlow: 1.25,
+    draftTableSpeed: 1.05,
+    resultPodiumGlow: 1.35,
   },
 };
 
@@ -418,6 +439,11 @@ export const JUICE_PRESETS: Record<
       cardFlipSpeed: 0.85,
       cardFlipPerspective: 0.48,
       cardFlipFoilIntensity: 1.15,
+      cardFlipEdgeThickness: 0.048,
+      cardFlipLiftPx: 16.0,
+      cardTiltStrength: 0.32,
+      mergeAscensionIntensity: 1.65,
+      overtimeEdgeIntensity: 1.65,
     },
   },
   balanced: {
@@ -442,6 +468,11 @@ export const JUICE_PRESETS: Record<
       cardFlipSpeed: 1.0,
       cardFlipPerspective: 0.38,
       cardFlipFoilIntensity: 0.78,
+      cardFlipEdgeThickness: 0.032,
+      cardFlipLiftPx: 10.0,
+      cardTiltStrength: 0.2,
+      mergeAscensionIntensity: 1.25,
+      overtimeEdgeIntensity: 1.25,
     },
   },
   esports_light: {
@@ -466,6 +497,11 @@ export const JUICE_PRESETS: Record<
       cardFlipSpeed: 1.45,
       cardFlipPerspective: 0.22,
       cardFlipFoilIntensity: 0.35,
+      cardFlipEdgeThickness: 0.016,
+      cardFlipLiftPx: 4.0,
+      cardTiltStrength: 0.08,
+      mergeAscensionIntensity: 0.75,
+      overtimeEdgeIntensity: 0.65,
     },
   },
 };
@@ -572,6 +608,9 @@ export function defaultCombatUi(): CombatUiPresentation {
     sidePillarDetail: 1.0,
     deckGridColumns: 0,
     mobileTouchScale: 1.0,
+    cancelZoneEnabled: true,
+    longPressPreviewSec: 0.42,
+    ultCutinCooldownSec: 4.5,
   };
 }
 
@@ -626,19 +665,26 @@ export function defaultPresentation(): PresentationConfig {
       cardFlipSpeed: 1.0,
       cardFlipPerspective: 0.38,
       cardFlipFoilIntensity: 0.78,
+      cardFlipEdgeThickness: 0.032,
+      cardFlipLiftPx: 10.0,
+      cardTiltStrength: 0.2,
+      mergeAscensionIntensity: 1.25,
+      overtimeEdgeIntensity: 1.25,
     },
     campaign: {
       chapter1Tint: '#133429',
       chapter2Tint: '#170B24',
       leyLineSpeed: 1.2,
       bossAuraIntensity: 1.0,
+      riverGlow: 1.15,
+      portalVortexSpeed: 1.15,
     },
     spellVfx: defaultSpellVfx(),
     combatUi: defaultCombatUi(),
   };
 }
 
-/** Non-destructively backfill missing v19/v20/v21/v22/v23/v24 keys onto v1..v6 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21/v22/v23/v24/v25 keys onto v1..v7 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -714,11 +760,7 @@ export function validatePresentation(p: PresentationConfig) {
     Object.keys(v).every((k) => allowed.includes(k)) &&
     allowed.every((k) => Object.hasOwn(v, k));
   const n = (v: unknown, min: number, max: number, integer = false) =>
-    typeof v === 'number' &&
-    Number.isFinite(v) &&
-    v >= min &&
-    v <= max &&
-    (!integer || Number.isInteger(v));
+    typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
   const hex = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 
   if (!keys(p, ['formation', 'environment', 'camera', 'juice', 'campaign', 'spellVfx', 'combatUi'])) fail();
@@ -791,6 +833,9 @@ export function validatePresentation(p: PresentationConfig) {
       'bastionTurretsEnabled',
       'sanctumVaultArchesEnabled',
       'chest3dCeremonyEnabled',
+      'draftTableGlow',
+      'draftTableSpeed',
+      'resultPodiumGlow',
     ]) ||
     !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
       e.themePreset,
@@ -846,7 +891,10 @@ export function validatePresentation(p: PresentationConfig) {
     !n(e.bastionPortalGlow, 0, 4) ||
     typeof e.bastionTurretsEnabled !== 'boolean' ||
     typeof e.sanctumVaultArchesEnabled !== 'boolean' ||
-    typeof e.chest3dCeremonyEnabled !== 'boolean'
+    typeof e.chest3dCeremonyEnabled !== 'boolean' ||
+    !n(e.draftTableGlow, 0, 3) ||
+    !n(e.draftTableSpeed, 0, 3) ||
+    !n(e.resultPodiumGlow, 0, 4)
   )
     fail();
 
@@ -914,6 +962,11 @@ export function validatePresentation(p: PresentationConfig) {
       'cardFlipSpeed',
       'cardFlipPerspective',
       'cardFlipFoilIntensity',
+      'cardFlipEdgeThickness',
+      'cardFlipLiftPx',
+      'cardTiltStrength',
+      'mergeAscensionIntensity',
+      'overtimeEdgeIntensity',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -947,17 +1000,31 @@ export function validatePresentation(p: PresentationConfig) {
     !n(j.portraitBackdropVignette, 0, 1) ||
     !n(j.cardFlipSpeed, 0.35, 3.0) ||
     !n(j.cardFlipPerspective, 0.05, 0.85) ||
-    !n(j.cardFlipFoilIntensity, 0.0, 2.0)
+    !n(j.cardFlipFoilIntensity, 0.0, 2.0) ||
+    !n(j.cardFlipEdgeThickness, 0, 0.12) ||
+    !n(j.cardFlipLiftPx, 0, 32) ||
+    !n(j.cardTiltStrength, 0, 0.6) ||
+    !n(j.mergeAscensionIntensity, 0, 3) ||
+    !n(j.overtimeEdgeIntensity, 0, 3)
   )
     fail();
 
   const camP = p.campaign;
   if (
-    !keys(camP, ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) ||
+    !keys(camP, [
+      'chapter1Tint',
+      'chapter2Tint',
+      'leyLineSpeed',
+      'bossAuraIntensity',
+      'riverGlow',
+      'portalVortexSpeed',
+    ]) ||
     !hex(camP.chapter1Tint) ||
     !hex(camP.chapter2Tint) ||
     !n(camP.leyLineSpeed, 0, 5) ||
-    !n(camP.bossAuraIntensity, 0, 3)
+    !n(camP.bossAuraIntensity, 0, 3) ||
+    !n(camP.riverGlow, 0, 3) ||
+    !n(camP.portalVortexSpeed, 0, 4)
   )
     fail();
 
@@ -1006,6 +1073,9 @@ export function validatePresentation(p: PresentationConfig) {
       'sidePillarDetail',
       'deckGridColumns',
       'mobileTouchScale',
+      'cancelZoneEnabled',
+      'longPressPreviewSec',
+      'ultCutinCooldownSec',
     ]) ||
     !hex(cui.allyHpColor) ||
     !hex(cui.enemyHpColor) ||
@@ -1021,7 +1091,10 @@ export function validatePresentation(p: PresentationConfig) {
     !n(cui.manaBarGlow, 0, 3) ||
     !n(cui.sidePillarDetail, 0, 1.5) ||
     !n(cui.deckGridColumns, 0, 8, true) ||
-    !n(cui.mobileTouchScale, 0.85, 1.35)
+    !n(cui.mobileTouchScale, 0.85, 1.35) ||
+    typeof cui.cancelZoneEnabled !== 'boolean' ||
+    !n(cui.longPressPreviewSec, 0, 1.5) ||
+    !n(cui.ultCutinCooldownSec, 0, 15)
   )
     fail();
 }

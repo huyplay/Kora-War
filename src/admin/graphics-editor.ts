@@ -138,6 +138,9 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${input('presentation.environment.sanctumCrestRimColor', 'Màu viền gia huy', e.sanctumCrestRimColor, 'color')}
       ${input('presentation.environment.sanctumSpotColor', 'Màu đèn chiếu sân khấu', e.sanctumSpotColor, 'color')}
       ${rangeInput('presentation.environment.sanctumSpotEnergy', 'Cường độ đèn chiếu', e.sanctumSpotEnergy, 0, 12, 0.1)}
+      ${rangeInput('presentation.environment.draftTableGlow', 'Độ sáng bàn chiến thuật Draft', e.draftTableGlow, 0, 3, 0.05)}
+      ${rangeInput('presentation.environment.draftTableSpeed', 'Tốc độ vân cổ ngữ bàn Draft', e.draftTableSpeed, 0, 3, 0.05)}
+      ${rangeInput('presentation.environment.resultPodiumGlow', 'Độ sáng bục vinh danh Kết Quả', e.resultPodiumGlow, 0, 4, 0.05)}
     </div>
     <div class="form-grid">
       ${check('presentation.environment.sanctumVaultArchesEnabled', 'Hiển thị vòm cuốn Gothic trần Thánh Điện (sanctumVaultArchesEnabled)', e.sanctumVaultArchesEnabled)}
@@ -208,6 +211,11 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.cardFlipSpeed', 'Tốc độ lật thẻ 3D', j.cardFlipSpeed, 0.35, 3.0, 0.05, '×')}
       ${rangeInput('presentation.juice.cardFlipPerspective', 'Độ sâu phối cảnh lật thẻ 3D', j.cardFlipPerspective, 0.05, 0.85, 0.01)}
       ${rangeInput('presentation.juice.cardFlipFoilIntensity', 'Độ rực ánh kim lật thẻ (Foil)', j.cardFlipFoilIntensity, 0, 2.0, 0.02)}
+      ${rangeInput('presentation.juice.cardFlipEdgeThickness', 'Độ dày cạnh thẻ khi lật 3D', j.cardFlipEdgeThickness, 0, 0.12, 0.001)}
+      ${rangeInput('presentation.juice.cardFlipLiftPx', 'Độ nhấc thẻ khi lật (Lift)', j.cardFlipLiftPx, 0, 32, 0.5, 'px')}
+      ${rangeInput('presentation.juice.cardTiltStrength', 'Độ nghiêng thẻ 3D theo cảm ứng (Tilt)', j.cardTiltStrength, 0, 0.6, 0.01)}
+      ${rangeInput('presentation.juice.mergeAscensionIntensity', 'Cường độ thăng hoa ghép sao (Ascension)', j.mergeAscensionIntensity, 0, 3, 0.05)}
+      ${rangeInput('presentation.juice.overtimeEdgeIntensity', 'Cường độ viền rực lửa Hiệp Phụ (Overtime)', j.overtimeEdgeIntensity, 0, 3, 0.05)}
     </div>
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
@@ -257,10 +265,13 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.combatUi.sidePillarDetail', 'Độ chi tiết cột trụ viền HUD hai bên', cui.sidePillarDetail, 0, 1.5, 0.05)}
       ${rangeInput('presentation.combatUi.deckGridColumns', 'Số cột Kho Thẻ Bộ Bài (0 = Tự động Mobile)', cui.deckGridColumns, 0, 8, 1)}
       ${rangeInput('presentation.combatUi.mobileTouchScale', 'Tỷ lệ vùng chạm & nút Mobile', cui.mobileTouchScale, 0.85, 1.35, 0.05, '×')}
+      ${rangeInput('presentation.combatUi.longPressPreviewSec', 'Thời gian nhấn giữ xem thông tin thẻ', cui.longPressPreviewSec, 0, 1.5, 0.01, 's')}
+      ${rangeInput('presentation.combatUi.ultCutinCooldownSec', 'Hồi chiêu khung cắt cảnh Tuyệt Kỹ (Cut-in)', cui.ultCutinCooldownSec, 0, 15, 0.1, 's')}
     </div>
     <div class="form-grid">
       ${check('presentation.combatUi.showSkillBars', 'Hiển thị thanh nạp Kỹ năng dưới thanh máu 3D (showSkillBars)', cui.showSkillBars)}
       ${check('presentation.combatUi.showStatusIcons', 'Hiển thị biểu tượng trạng thái Choáng/Băng/Khiên trên đầu tướng (showStatusIcons)', cui.showStatusIcons)}
+      ${check('presentation.combatUi.cancelZoneEnabled', 'Hiển thị vùng hủy kéo-thả thẻ bài (cancelZoneEnabled)', cui.cancelZoneEnabled)}
     </div>
   </article>
   <article class="panel" id="graphics-campaign"><h3>Bản đồ Chiến dịch 3D (Campaign Presentation)</h3>
@@ -269,6 +280,8 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${input('presentation.campaign.chapter2Tint', 'Màu khí quyển Chương 2', cmp.chapter2Tint, 'color')}
       ${rangeInput('presentation.campaign.leyLineSpeed', 'Tốc độ dòng mạch Ley Line', cmp.leyLineSpeed, 0, 5, 0.05)}
       ${rangeInput('presentation.campaign.bossAuraIntensity', 'Cường độ hào quang Boss', cmp.bossAuraIntensity, 0, 3, 0.05)}
+      ${rangeInput('presentation.campaign.riverGlow', 'Độ phát sáng dòng sông Aether bản đồ', cmp.riverGlow, 0, 3, 0.05)}
+      ${rangeInput('presentation.campaign.portalVortexSpeed', 'Tốc độ xoáy cổng dịch chuyển Chiến dịch', cmp.portalVortexSpeed, 0, 4, 0.05)}
     </div>
   </article>`;
 }

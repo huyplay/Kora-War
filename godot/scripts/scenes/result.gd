@@ -1,11 +1,12 @@
 extends Node3D
-## UI-baseline Post-Match Result screen featuring the ornate Castle Crush Heraldic Shield,
-## Liên Quân / TFT Rank & LP progression bar, animated stat/DPS count-up, 3D MVP Hero
-## with twin golden spotlight beams, and Emerald Bevel CTA.
+## Prestige Post-Match Result screen featuring 3-Tier Sculpted Octagonal Obsidian & Gilded-Bronze Podium,
+## Glowing tactical_reticle.gdshader Astrolabe Crest, Victory Floating 3D Golden Crown Halo vs Solemn Moonlit
+## Steel-Sapphire Defeat Mood, 3D MVP Card-Flip Showcase Plaque, Dual-Team Comparison Stat Pills, and Mobile Ergonomics.
 
 const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 const GOD_RAY_SHADER_PATH := "res://assets/shaders/env/god_ray.gdshader"
 const STAINED_GLASS_SHADER_PATH := "res://assets/shaders/env/stained_glass.gdshader"
+const RETICLE_SHADER_PATH := "res://assets/shaders/vfx/tactical_reticle.gdshader"
 
 const RANK_TIERS: Array[Dictionary] = [
 	{ "name": "Đồng", "min": 0, "max": 200, "color": "#B45309" },
@@ -25,7 +26,19 @@ const RANK_TIERS: Array[Dictionary] = [
 
 var _mvp_model: HeroModel = null
 var _mvp_rune_ring: Node3D = null
+var _mvp_crown_halo: Node3D = null
+var _crown_anim_t: float = 0.0
 var _data: Dictionary = {}
+var _touch_scale: float = 1.0
+var _inspectable_heroes: Array[String] = []
+
+var _main_margin: MarginContainer = null
+var _cta_buttons: Array[CcBevelButton] = []
+var _is_campaign_ui: bool = false
+var _mvp_card: CardView = null
+var _fx_layer: Control = null
+var _tooltip: CardTooltip = null
+
 var _rank_panel: PanelContainer = null
 var _tier_pill: PanelContainer = null
 var _tier_lbl: Label = null
@@ -35,21 +48,33 @@ var _next_tier_lbl: Label = null
 
 
 func _ready() -> void:
+	_touch_scale = _resolve_touch_scale()
+	_data = _resolve_result()
 	_setup_env()
 	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.connect(_on_content_reloaded)
-	_data = _resolve_result()
 	_build_3d()
 	_build_ui()
+	_apply_safe_area_margins()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	call_deferred("_on_viewport_resized")
 
 
 func _exit_tree() -> void:
 	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.disconnect(_on_content_reloaded)
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.disconnect(_on_viewport_resized)
 	HeroModel.clear_cached_shaders()
 
 
 func _on_content_reloaded(_revision: int = -1) -> void:
+	_touch_scale = _resolve_touch_scale()
+	_apply_safe_area_margins()
+	_apply_cta_touch_metrics()
 	_setup_env()
 	_build_3d()
 	_refresh_rank_tier_ui()
@@ -60,6 +85,68 @@ func _process(delta: float) -> void:
 		_mvp_model.rotation.y += deg_to_rad(22.0) * delta
 	if _mvp_rune_ring != null and is_instance_valid(_mvp_rune_ring):
 		_mvp_rune_ring.rotation.y -= deg_to_rad(18.0) * delta
+	if _mvp_crown_halo != null and is_instance_valid(_mvp_crown_halo):
+		if QA == null or not QA.active:
+			_crown_anim_t += delta
+			_mvp_crown_halo.position.y = 2.22 + sin(_crown_anim_t * 2.1) * 0.045
+			_mvp_crown_halo.rotation.y = deg_to_rad(10.0) + sin(_crown_anim_t * 1.1) * 0.14
+
+
+func _resolve_touch_scale() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		return clampf(float(GameData.combat_ui().get("mobileTouchScale", 1.0)), 0.85, 1.35)
+	return 1.0
+
+
+func _on_viewport_resized() -> void:
+	if not is_inside_tree():
+		return
+	_apply_safe_area_margins()
+	_apply_cta_touch_metrics()
+
+
+func _apply_safe_area_margins() -> void:
+	if _main_margin == null:
+		return
+	var vp_w: float = get_viewport().get_visible_rect().size.x if get_viewport() != null else 1280.0
+	var base_side: int = 64 if vp_w < 1200.0 else 72
+	var base_l: int = base_side
+	var base_r: int = base_side
+	var base_t: int = 8
+	var base_b: int = 10
+	if OS.has_feature("mobile"):
+		var safe: Rect2 = Rect2(DisplayServer.get_display_safe_area())
+		var win: Rect2 = Rect2(Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size()))
+		if win.size.x > 1.0 and win.size.y > 1.0:
+			var inner: Rect2 = safe.intersection(win)
+			var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+			var to_ui: Vector2 = Vector2(vp_sz.x / win.size.x, vp_sz.y / win.size.y)
+			var sl: int = clampi(int(round((inner.position.x - win.position.x) * to_ui.x)), 0, 96)
+			var st: int = clampi(int(round((inner.position.y - win.position.y) * to_ui.y)), 0, 48)
+			var sr: int = clampi(int(round((win.end.x - inner.end.x) * to_ui.x)), 0, 96)
+			var sb: int = clampi(int(round((win.end.y - inner.end.y) * to_ui.y)), 0, 48)
+			base_l = maxi(base_l, sl + 14)
+			base_r = maxi(base_r, sr + 14)
+			base_t = maxi(base_t, st + 6)
+			base_b = maxi(base_b, sb + 8)
+	_main_margin.add_theme_constant_override("margin_left", base_l)
+	_main_margin.add_theme_constant_override("margin_right", base_r)
+	_main_margin.add_theme_constant_override("margin_top", base_t)
+	_main_margin.add_theme_constant_override("margin_bottom", base_b)
+
+
+func _apply_cta_touch_metrics() -> void:
+	var h_cta: float = maxf(54.0, roundf((54.0 if _is_campaign_ui else 56.0) * _touch_scale))
+	for btn: CcBevelButton in _cta_buttons:
+		if btn != null and is_instance_valid(btn):
+			btn.custom_minimum_size.y = h_cta
+
+
+func _is_result_victory() -> bool:
+	var camp_d: Dictionary = _data.get("campaign", {}) as Dictionary
+	if not camp_d.is_empty():
+		return bool(camp_d.get("won", int(_data.get("winner", 1)) == 0))
+	return int(_data.get("winner", 1)) == 0
 
 
 func _env_cfg() -> Dictionary:
@@ -76,10 +163,12 @@ func _is_low_quality() -> bool:
 
 func _setup_env() -> void:
 	var env_cfg: Dictionary = _env_cfg()
+	var is_win_env: bool = _is_result_victory()
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(str(env_cfg.get("sanctumBgColor", "#120E1D")))
+		var base_bg: Color = Color(str(env_cfg.get("sanctumBgColor", "#120E1D")))
+		env.background_color = base_bg if is_win_env else base_bg.lerp(Color("#0B1324"), 0.52)
 		if env.sky == null:
 			env.sky = Sky.new()
 		if ResourceLoader.exists(HDRI_PATH):
@@ -94,13 +183,19 @@ func _setup_env() -> void:
 			env.sky.sky_material = ProceduralSkyMaterial.new()
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(str(env_cfg.get("sanctumAmbientColor", env_cfg.get("ambientColor", "#9B8CE0"))))
-		env.ambient_light_energy = float(env_cfg.get("sanctumAmbientEnergy", env_cfg.get("ambientEnergy", 0.85)))
+		var base_amb: Color = Color(str(env_cfg.get("sanctumAmbientColor", env_cfg.get("ambientColor", "#9B8CE0"))))
+		env.ambient_light_color = base_amb if is_win_env else base_amb.lerp(Color("#60A5FA"), 0.45)
+		env.ambient_light_energy = float(env_cfg.get("sanctumAmbientEnergy", env_cfg.get("ambientEnergy", 0.85))) * (1.0 if is_win_env else 0.90)
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.glow_enabled = bool(env_cfg.get("glowEnabled", true))
 		env.glow_intensity = float(env_cfg.get("glowIntensity", 0.44))
 		env.glow_bloom = float(env_cfg.get("glowBloom", 0.14))
 		env.glow_hdr_threshold = float(env_cfg.get("glowHdrThreshold", 0.88))
+
+	var sun_node: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
+	if sun_node != null:
+		sun_node.light_color = Color("#FFF2D6") if is_win_env else Color("#BFDBFE")
+		sun_node.light_energy = 1.25 if is_win_env else 0.92
 
 	var rim: DirectionalLight3D = get_node_or_null("SanctumRimLight") as DirectionalLight3D
 	if rim == null:
@@ -108,8 +203,8 @@ func _setup_env() -> void:
 		rim.name = "SanctumRimLight"
 		rim.shadow_enabled = false
 		add_child(rim)
-	rim.light_color = Color(str(env_cfg.get("rimColor", "#60A5FA")))
-	rim.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68))
+	rim.light_color = Color(str(env_cfg.get("rimColor", "#60A5FA"))) if is_win_env else Color("#60A5FA")
+	rim.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68)) * (1.0 if is_win_env else 1.22)
 	rim.rotation_degrees = Vector3(-34.0, 155.0, 0.0)
 
 	if cam != null:
@@ -117,43 +212,67 @@ func _setup_env() -> void:
 
 
 func _resolve_result() -> Dictionary:
-	if QA != null and QA.active and (QA.scenario == "result-campaign" or QA.scenario == "result-nightmare"):
-		if Session != null:
-			Session.qa_seed_campaign_progress()
-		var is_nm_qa: bool = (QA.scenario == "result-nightmare")
-		var qa_camp: Dictionary = {
-			"winner": 0,
-			"highestStar": 3,
-			"mvpHero": "solan",
-			"mvpDamage": 3420.0,
-			"stats": [
-				{ "damage": 6240.0, "deployed": 18, "kills": 14, "towers": 2, "healed": 840.0, "spent": 54, "skills": 11 },
-				{ "damage": 3910.0, "deployed": 15, "kills": 8, "towers": 0, "healed": 420.0, "spent": 48, "skills": 7 },
-			],
-			"tiers": [
-				{ "id": "dawn", "count": 4, "tier": 2, "required": 4 },
-				{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
-			],
-			"heroBreakdown": [
-				{ "heroId": "solan", "damage": 3420, "star": 3, "skills": 5 },
-				{ "heroId": "ezran", "damage": 1780, "star": 2, "skills": 3 },
-				{ "heroId": "seren", "damage": 1040, "star": 2, "skills": 3 },
-			],
-			"campaign": {
-				"stage": 1 if is_nm_qa else 4,
-				"mode": "nightmare" if is_nm_qa else "normal",
-				"modifiers": [],
-				"won": true,
-				"stars": 3,
-				"bestStars": 3,
-				"firstClear": true,
-				"rewards": { "gold": 300, "gems": 27, "xp": 144 } if is_nm_qa else { "gold": 450, "gems": 50, "xp": 320 },
-				"nextUnlocked": 6,
-			},
-		}
-		if Session != null:
-			Session.last_result = qa_camp
-		return qa_camp
+	if QA != null and QA.active:
+		if QA.scenario == "result-defeat":
+			var qa_defeat: Dictionary = {
+				"winner": 1,
+				"highestStar": 2,
+				"mvpHero": "solan",
+				"mvpDamage": 1940.0,
+				"stats": [
+					{ "damage": 3280.0, "deployed": 14, "kills": 6, "towers": 0, "healed": 410.0, "spent": 44, "skills": 6 },
+					{ "damage": 5160.0, "deployed": 17, "kills": 12, "towers": 2, "healed": 690.0, "spent": 50, "skills": 10 },
+				],
+				"tiers": [
+					{ "id": "dawn", "count": 2, "tier": 1, "required": 2 },
+					{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
+				],
+				"heroBreakdown": [
+					{ "heroId": "solan", "damage": 1940, "star": 2, "skills": 3 },
+					{ "heroId": "ezran", "damage": 840, "star": 1, "skills": 2 },
+					{ "heroId": "seren", "damage": 500, "star": 1, "skills": 1 },
+				],
+			}
+			if Session != null:
+				Session.last_result = qa_defeat
+			return qa_defeat
+		elif QA.scenario == "result-campaign" or QA.scenario == "result-nightmare":
+			if Session != null:
+				Session.qa_seed_campaign_progress()
+			var is_nm_qa: bool = (QA.scenario == "result-nightmare")
+			var qa_camp: Dictionary = {
+				"winner": 0,
+				"highestStar": 3,
+				"mvpHero": "solan",
+				"mvpDamage": 3420.0,
+				"stats": [
+					{ "damage": 6240.0, "deployed": 18, "kills": 14, "towers": 2, "healed": 840.0, "spent": 54, "skills": 11 },
+					{ "damage": 3910.0, "deployed": 15, "kills": 8, "towers": 0, "healed": 420.0, "spent": 48, "skills": 7 },
+				],
+				"tiers": [
+					{ "id": "dawn", "count": 4, "tier": 2, "required": 4 },
+					{ "id": "vanguard", "count": 2, "tier": 1, "required": 2 },
+				],
+				"heroBreakdown": [
+					{ "heroId": "solan", "damage": 3420, "star": 3, "skills": 5 },
+					{ "heroId": "ezran", "damage": 1780, "star": 2, "skills": 3 },
+					{ "heroId": "seren", "damage": 1040, "star": 2, "skills": 3 },
+				],
+				"campaign": {
+					"stage": 1 if is_nm_qa else 4,
+					"mode": "nightmare" if is_nm_qa else "normal",
+					"modifiers": [],
+					"won": true,
+					"stars": 3,
+					"bestStars": 3,
+					"firstClear": true,
+					"rewards": { "gold": 300, "gems": 27, "xp": 144 } if is_nm_qa else { "gold": 450, "gems": 50, "xp": 320 },
+					"nextUnlocked": 6,
+				},
+			}
+			if Session != null:
+				Session.last_result = qa_camp
+			return qa_camp
 	if Session != null and not Session.last_result.is_empty():
 		return Session.last_result
 	return {
@@ -185,14 +304,22 @@ func _build_3d() -> void:
 		ch.queue_free()
 	_mvp_model = null
 	_mvp_rune_ring = null
+	_mvp_crown_halo = null
 
 	var env_cfg: Dictionary = _env_cfg()
 	var low_q: bool = _is_low_quality()
-	var window_glow: float = float(env_cfg.get("sanctumWindowGlow", 1.35))
-	var god_ray_intensity: float = float(env_cfg.get("sanctumGodRayIntensity", 1.0))
-	var carpet_col: Color = Color(str(env_cfg.get("sanctumCarpetColor", "#6D1D3A")))
+	var camp_d: Dictionary = _data.get("campaign", {}) as Dictionary
+	var is_win_3d: bool = _is_result_victory()
+	var is_nm_win_3d: bool = is_win_3d and str(camp_d.get("mode", "")) == "nightmare"
 
-	# Torchlit Castle Victory Hall Floor, Gothic PBR Masonry Back Wall, Stained-Glass Windows & Columns
+	var podium_glow: float = clampf(float(env_cfg.get("resultPodiumGlow", 1.25)), 0.1, 3.0)
+	var glow_norm: float = podium_glow / 1.25
+	var window_glow: float = float(env_cfg.get("sanctumWindowGlow", 1.35)) * (1.0 if is_win_3d else 0.82)
+	var god_ray_intensity: float = float(env_cfg.get("sanctumGodRayIntensity", 1.0)) * (1.0 if is_win_3d else 0.72)
+	var base_carpet_col: Color = Color(str(env_cfg.get("sanctumCarpetColor", "#6D1D3A")))
+	var carpet_col: Color = base_carpet_col if is_win_3d else Color("#1E293B")
+
+	# Torchlit Castle Hall Floor, Gothic PBR Masonry Back Wall, Stained-Glass Windows & Columns
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
 	var fpm: PlaneMesh = PlaneMesh.new()
 	fpm.size = Vector2(26.0, 18.0)
@@ -206,12 +333,13 @@ func _build_3d() -> void:
 	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-roughness.webp"):
 		fmat.roughness_texture = load("res://assets/textures/arena/arena-stone-roughness.webp") as Texture2D
 	fmat.roughness = 0.85
-	fmat.albedo_color = Color("#463C58")
+	fmat.albedo_color = Color("#463C58") if is_win_3d else Color("#334155")
 	fmat.uv1_scale = Vector3(6.0, 4.0, 1.0)
 	floor_mi.material_override = fmat
 	stage.add_child(floor_mi)
 
-	var pillar_tint: Color = Color(str(env_cfg.get("sanctumPillarTint", "#6E5D88")))
+	var raw_pillar_tint: Color = Color(str(env_cfg.get("sanctumPillarTint", "#6E5D88")))
+	var pillar_tint: Color = raw_pillar_tint if is_win_3d else raw_pillar_tint.lerp(Color("#475569"), 0.55)
 	var col_mat: StandardMaterial3D = StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/arena/arena-wall-diffuse.webp"):
 		col_mat.albedo_texture = load("res://assets/textures/arena/arena-wall-diffuse.webp") as Texture2D
@@ -237,7 +365,7 @@ func _build_3d() -> void:
 	back_wall_mat.uv1_scale = Vector3(8.0, 2.6, 1.0)
 
 	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bronze_mat.albedo_color = Color("#B47B38")
+	bronze_mat.albedo_color = Color("#B47B38") if is_win_3d else Color("#64748B")
 	bronze_mat.metallic = 0.72
 	bronze_mat.roughness = 0.34
 
@@ -259,7 +387,6 @@ func _build_3d() -> void:
 	spandrel_mat.roughness = 0.88
 	spandrel_mat.uv1_scale = Vector3(8.0, 1.4, 1.0)
 
-	# Gothic Masonry Back Wall + Recessed Upper Spandrel Frieze + Stone Dado Plinth & Bronze Dado Rail (z = -5.85 / -5.56)
 	var back_wall: MeshInstance3D = MeshInstance3D.new()
 	var bwm: BoxMesh = BoxMesh.new()
 	bwm.size = Vector3(26.0, 7.2, 0.45)
@@ -300,13 +427,14 @@ func _build_3d() -> void:
 	dado_rail.material_override = bronze_mat
 	stage.add_child(dado_rail)
 
-	# 4 Offset-Camera Perspective-Projected Stained-Glass Windows on z = -5.56 (cam.x = +1.55, 0% occlusion, finials <= 2.84m)
 	var glass_shader: Shader = load(STAINED_GLASS_SHADER_PATH) as Shader if ResourceLoader.exists(STAINED_GLASS_SHADER_PATH) else null
+	var win_acc_a: Color = Color("#F59E0B") if is_win_3d else Color("#60A5FA")
+	var win_acc_b: Color = Color("#FBBF24") if is_win_3d else Color("#93C5FD")
 	var win_specs: Array[Dictionary] = [
-		{ "pos": Vector3(-6.44, 1.87, -5.56), "w": 0.96, "h": 1.66, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(-3.27, 1.87, -5.56), "w": 1.04, "h": 1.66, "pri": Color("#2563EB"), "acc": Color("#FBBF24") },
-		{ "pos": Vector3(-0.18, 1.87, -5.56), "w": 1.14, "h": 1.66, "pri": Color("#3B82F6"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(2.96, 1.87, -5.56), "w": 1.12, "h": 1.66, "pri": Color("#4F46E5"), "acc": Color("#FBBF24") },
+		{ "pos": Vector3(-6.44, 1.87, -5.56), "w": 0.96, "h": 1.66, "pri": Color("#4F46E5") if is_win_3d else Color("#1E3A8A"), "acc": win_acc_a },
+		{ "pos": Vector3(-3.27, 1.87, -5.56), "w": 1.04, "h": 1.66, "pri": Color("#2563EB") if is_win_3d else Color("#1D4ED8"), "acc": win_acc_b },
+		{ "pos": Vector3(-0.18, 1.87, -5.56), "w": 1.14, "h": 1.66, "pri": Color("#3B82F6") if is_win_3d else Color("#1E40AF"), "acc": win_acc_a },
+		{ "pos": Vector3(2.96, 1.87, -5.56), "w": 1.12, "h": 1.66, "pri": Color("#4F46E5") if is_win_3d else Color("#1E3A8A"), "acc": win_acc_b },
 	]
 	for ws: Dictionary in win_specs:
 		_build_gothic_stained_window(
@@ -372,8 +500,9 @@ func _build_3d() -> void:
 				bronze_mat,
 			)
 
-	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
-	var torch_energy: float = float(env_cfg.get("torchLightEnergy", 2.2))
+	# Strictly 2 OmniLight3D torches in Result scene!
+	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C"))) if is_win_3d else Color("#60A5FA")
+	var torch_energy: float = float(env_cfg.get("torchLightEnergy", 2.2)) * (1.0 if is_win_3d else 0.78)
 	var ember_cnt: int = clampi(int(env_cfg.get("torchEmberCount", 5)), 0, 10)
 	for bx: float in [-4.35, 0.35]:
 		var braz: MeshInstance3D = MeshInstance3D.new()
@@ -397,7 +526,7 @@ func _build_3d() -> void:
 		braz_rim.material_override = bronze_mat
 		stage.add_child(braz_rim)
 
-		var flame_node: Node3D = ArenaBuilder.make_torch_flame_node(torch_col, 1.15, not low_q, ember_cnt)
+		var flame_node: Node3D = ArenaBuilder.make_torch_flame_node(torch_col, 1.15 if is_win_3d else 0.90, not low_q, ember_cnt)
 		flame_node.position = Vector3(bx, 1.30, -1.6)
 		stage.add_child(flame_node)
 
@@ -408,44 +537,21 @@ func _build_3d() -> void:
 		tl.omni_range = 7.0
 		stage.add_child(tl)
 
-	# Inlaid Royal Carpet Runner & Polished Obsidian + 8-Ray Gold Astrolabe Mosaic around MVP pedestal
-	_build_sanctum_floor_inlay(stage, Vector3(-1.55, 0.0, 0.0), 1.55, 2.62, -0.65, 9.70, 1.72, carpet_col)
+	# Inlaid Royal Carpet Runner & Polished Obsidian + 8-Ray Astrolabe Mosaic (Gold on Victory, Moonlit Steel-Sapphire on Defeat)
+	_build_sanctum_floor_inlay(stage, Vector3(-1.55, 0.0, 0.0), 1.66, 2.66, -0.65, 9.70, 1.72, carpet_col, is_win_3d, is_nm_win_3d, glow_norm)
 
-	var ped: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 1.35
-	cm.bottom_radius = 1.55
-	cm.height = 0.55
-	ped.mesh = cm
-	ped.position = Vector3(-1.55, 0.275, 0.0)
-	var pmat: StandardMaterial3D = StandardMaterial3D.new()
-	pmat.albedo_color = Color("#3A334A")
-	pmat.roughness = 0.45
-	ped.material_override = pmat
-	stage.add_child(ped)
+	# 3-Tier Sculpted Octagonal Obsidian & Gilded-Bronze Podium + 8 Relief Shields + tactical_reticle.gdshader Astrolabe Crest
+	_build_octagonal_heraldic_podium(stage, Vector3(-1.55, 0.0, 0.0), is_win_3d, is_nm_win_3d, podium_glow)
 
-	var lava_rim: MeshInstance3D = MeshInstance3D.new()
-	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 1.18
-	tm.outer_radius = 1.35
-	lava_rim.mesh = tm
-	lava_rim.scale = Vector3(1.0, 0.3, 1.0)
-	lava_rim.position = Vector3(-1.55, 0.56, 0.0)
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.albedo_color = Color("#F59E0B")
-	rmat.emission_enabled = true
-	rmat.emission = Color("#D97706")
-	rmat.emission_energy_multiplier = 1.25
-	lava_rim.material_override = rmat
-	stage.add_child(lava_rim)
-
-	# Twin Warm Golden Spotlights + 2 Diagonal Volumetric god_ray.gdshader Shafts
-	var spot_col: Color = Color(str(env_cfg.get("sanctumSpotColor", "#FEF08A")))
-	var spot_energy: float = minf(2.8, float(env_cfg.get("sanctumSpotEnergy", 2.8)))
+	# Twin Spotlights: Warm Golden on Victory vs Solemn Moonlit Steel-Sapphire (#60A5FA / #475569) on Defeat
+	var win_spot_col: Color = Color(str(env_cfg.get("sanctumSpotColor", "#FEF08A")))
+	var spot_col_a: Color = win_spot_col if is_win_3d else Color("#60A5FA")
+	var spot_col_b: Color = win_spot_col.lerp(Color("#FDE047"), 0.35) if is_win_3d else Color("#475569").lightened(0.32)
+	var spot_energy: float = minf(2.8, float(env_cfg.get("sanctumSpotEnergy", 2.8))) * (1.0 if is_win_3d else 0.84)
 	for sx_off: float in [-1.45, 1.45]:
 		var spot: SpotLight3D = SpotLight3D.new()
 		spot.position = Vector3(-1.55 + sx_off, 5.4, 2.2)
-		spot.light_color = spot_col if sx_off < 0.0 else spot_col.lerp(Color("#FDE047"), 0.35)
+		spot.light_color = spot_col_a if sx_off < 0.0 else spot_col_b
 		spot.light_energy = spot_energy
 		spot.spot_range = 12.5
 		spot.spot_angle = 36.0
@@ -474,6 +580,8 @@ func _build_3d() -> void:
 				r_mat.shader = ray_shader
 				r_mat.set_shader_parameter("ray_intensity", god_ray_intensity)
 				r_mat.set_shader_parameter("phase_offset", float(r_idx) * 1.55)
+				if not is_win_3d:
+					r_mat.set_shader_parameter("ray_color", Color(0.38, 0.65, 0.98, 0.22))
 				var ray_mi: MeshInstance3D = MeshInstance3D.new()
 				ray_mi.mesh = ray_cyl
 				ray_mi.material_override = r_mat
@@ -486,11 +594,8 @@ func _build_3d() -> void:
 				ray_mi.transform = Transform3D(Basis(axis_x, axis_y, axis_z), (p_top + p_bot) * 0.5)
 				stage.add_child(ray_mi)
 
-	# Glowing rotating arcane rune ring + rising victory light motes around MVP pedestal
-	var camp_d: Dictionary = _data.get("campaign", {}) as Dictionary
-	var is_win_3d: bool = bool(camp_d.get("won", int(_data.get("winner", 1)) == 0)) if not camp_d.is_empty() else (int(_data.get("winner", 1)) == 0)
-	var is_nm_win_3d: bool = is_win_3d and str(camp_d.get("mode", "")) == "nightmare"
-	var aura_col: Color = Color("#C084FC") if is_nm_win_3d else (Color("#FACC15") if is_win_3d else Color("#64748B"))
+	# Glowing rotating arcane rune ring + rising light motes around MVP pedestal
+	var aura_col: Color = Color("#C084FC") if is_nm_win_3d else (Color("#FACC15") if is_win_3d else Color("#60A5FA"))
 
 	_mvp_rune_ring = Node3D.new()
 	_mvp_rune_ring.position = Vector3(-1.55, 0.57, 0.0)
@@ -500,13 +605,13 @@ func _build_3d() -> void:
 	var aura_mat: StandardMaterial3D = StandardMaterial3D.new()
 	aura_mat.albedo_color = aura_col
 	aura_mat.emission_enabled = true
-	aura_mat.emission = Color("#F59E0B") if (is_win_3d and not is_nm_win_3d) else aura_col
-	aura_mat.emission_energy_multiplier = 1.35 if is_win_3d else 0.7
+	aura_mat.emission = Color("#F59E0B") if (is_win_3d and not is_nm_win_3d) else (aura_col if is_nm_win_3d else Color("#475569").lerp(Color("#60A5FA"), 0.65))
+	aura_mat.emission_energy_multiplier = (1.35 if is_win_3d else 0.85) * glow_norm
 
 	var ring_mi: MeshInstance3D = MeshInstance3D.new()
 	var r_tor: TorusMesh = TorusMesh.new()
-	r_tor.inner_radius = 1.56
-	r_tor.outer_radius = 1.63
+	r_tor.inner_radius = 1.58
+	r_tor.outer_radius = 1.65
 	ring_mi.mesh = r_tor
 	ring_mi.scale = Vector3(1.0, 0.25, 1.0)
 	ring_mi.material_override = aura_mat
@@ -518,7 +623,7 @@ func _build_3d() -> void:
 		var ra: float = float(rk) * TAU / 12.0
 		var t_mi: MeshInstance3D = MeshInstance3D.new()
 		t_mi.mesh = tick_bm
-		t_mi.position = Vector3(cos(ra) * 1.70, 0.0, sin(ra) * 1.70)
+		t_mi.position = Vector3(cos(ra) * 1.72, 0.0, sin(ra) * 1.72)
 		t_mi.rotation.y = -ra
 		t_mi.material_override = aura_mat
 		_mvp_rune_ring.add_child(t_mi)
@@ -560,8 +665,12 @@ func _build_3d() -> void:
 	if _mvp_model.has_node("FacingPivot"):
 		(_mvp_model.get_node("FacingPivot") as Node3D).rotation.y = 0.42
 
+	# Floating 3D Golden Crown / Laurel Halo behind & above MVP on Victory (hidden on Defeat!)
+	if is_win_3d:
+		_mvp_crown_halo = _build_victory_crown_halo(stage, Vector3(-1.55, 2.22, -0.32), is_nm_win_3d, glow_norm)
+
 	var is_interactive: bool = (QA == null or not QA.active) and DisplayServer.get_name() != "headless" and not had_prev_stage
-	if is_interactive:
+	if is_interactive and is_win_3d:
 		_mvp_model.play_state("cast")
 		var idle_tw: Tween = create_tween()
 		idle_tw.tween_interval(0.85)
@@ -572,7 +681,7 @@ func _build_3d() -> void:
 	else:
 		_mvp_model.play_state("idle")
 
-	if int(_data.get("winner", 1)) == 0:
+	if is_win_3d:
 		var confetti: CPUParticles3D = CPUParticles3D.new()
 		confetti.position = Vector3(-1.55, 4.2, 0.0)
 		confetti.amount = 40
@@ -592,59 +701,402 @@ func _build_3d() -> void:
 		confetti.emitting = true
 
 
+static func _build_octagonal_heraldic_podium(
+	parent: Node3D,
+	center: Vector3,
+	is_win: bool,
+	is_nightmare: bool,
+	podium_glow: float,
+) -> Node3D:
+	var pod_root: Node3D = Node3D.new()
+	pod_root.name = "HeraldicOctagonalPodium"
+	pod_root.position = center
+	parent.add_child(pod_root)
+
+	var glow_norm: float = clampf(podium_glow / 1.25, 0.1, 2.6)
+
+	var obsidian_mat: StandardMaterial3D = StandardMaterial3D.new()
+	obsidian_mat.albedo_color = Color("#1B152B") if is_win else Color("#151E2E")
+	obsidian_mat.metallic = 0.42
+	obsidian_mat.roughness = 0.22
+
+	var frieze_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	frieze_stone_mat.albedo_color = Color("#2C2342") if is_win else Color("#1E293B")
+	frieze_stone_mat.metallic = 0.28
+	frieze_stone_mat.roughness = 0.36
+
+	var metal_trim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	metal_trim_mat.albedo_color = Color("#D49B38") if is_win else Color("#64748B")
+	metal_trim_mat.metallic = 0.84
+	metal_trim_mat.roughness = 0.26
+
+	var gem_col: Color = Color("#C084FC") if is_nightmare else (Color("#FACC15") if is_win else Color("#60A5FA"))
+	var gem_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gem_mat.albedo_color = gem_col
+	gem_mat.metallic = 0.35
+	gem_mat.roughness = 0.20
+	gem_mat.emission_enabled = true
+	gem_mat.emission = Color("#D97706") if (is_win and not is_nightmare) else gem_col
+	gem_mat.emission_energy_multiplier = (1.30 if is_win else 0.95) * glow_norm
+
+	# Tier 1: Lower Stepped Octagonal Obsidian Base (height 0.18, y = 0.09)
+	var tier1: MeshInstance3D = MeshInstance3D.new()
+	var t1_cm: CylinderMesh = CylinderMesh.new()
+	t1_cm.radial_segments = 8
+	t1_cm.bottom_radius = 1.66
+	t1_cm.top_radius = 1.56
+	t1_cm.height = 0.18
+	tier1.mesh = t1_cm
+	tier1.position = Vector3(0.0, 0.09, 0.0)
+	tier1.material_override = obsidian_mat
+	pod_root.add_child(tier1)
+
+	var trim1: MeshInstance3D = MeshInstance3D.new()
+	var tr1_cm: CylinderMesh = CylinderMesh.new()
+	tr1_cm.radial_segments = 8
+	tr1_cm.bottom_radius = 1.58
+	tr1_cm.top_radius = 1.50
+	tr1_cm.height = 0.036
+	trim1.mesh = tr1_cm
+	trim1.position = Vector3(0.0, 0.18, 0.0)
+	trim1.material_override = metal_trim_mat
+	pod_root.add_child(trim1)
+
+	# Tier 2: Middle Sculpted Octagonal Frieze Drum (height 0.22, y = 0.29) + 8 Heraldic Relief Shields
+	var tier2: MeshInstance3D = MeshInstance3D.new()
+	var t2_cm: CylinderMesh = CylinderMesh.new()
+	t2_cm.radial_segments = 8
+	t2_cm.bottom_radius = 1.46
+	t2_cm.top_radius = 1.40
+	t2_cm.height = 0.22
+	tier2.mesh = t2_cm
+	tier2.position = Vector3(0.0, 0.29, 0.0)
+	tier2.material_override = frieze_stone_mat
+	pod_root.add_child(tier2)
+
+	var shield_plate_bm: BoxMesh = BoxMesh.new()
+	shield_plate_bm.size = Vector3(0.32, 0.14, 0.065)
+	var shield_tip_pm: PrismMesh = PrismMesh.new()
+	shield_tip_pm.size = Vector3(0.30, 0.085, 0.062)
+	var shield_gem_bm: BoxMesh = BoxMesh.new()
+	shield_gem_bm.size = Vector3(0.085, 0.085, 0.082)
+
+	# Flat face normals of an 8-segment CylinderMesh sit midway between vertices (+PI / 8.0)
+	var face_r: float = 1.43 * cos(PI / 8.0) + 0.015
+	for si: int in range(8):
+		var ang: float = float(si) * (TAU / 8.0) + (PI / 8.0)
+		var sh_pivot: Node3D = Node3D.new()
+		sh_pivot.position = Vector3(sin(ang) * face_r, 0.30, cos(ang) * face_r)
+		sh_pivot.rotation.y = ang
+		pod_root.add_child(sh_pivot)
+
+		var sh_body: MeshInstance3D = MeshInstance3D.new()
+		sh_body.mesh = shield_plate_bm
+		sh_body.position = Vector3(0.0, 0.025, 0.0)
+		sh_body.material_override = metal_trim_mat
+		sh_pivot.add_child(sh_body)
+
+		var sh_tip: MeshInstance3D = MeshInstance3D.new()
+		sh_tip.mesh = shield_tip_pm
+		sh_tip.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+		sh_tip.position = Vector3(0.0, -0.075, 0.0)
+		sh_tip.material_override = metal_trim_mat
+		sh_pivot.add_child(sh_tip)
+
+		var sh_gem: MeshInstance3D = MeshInstance3D.new()
+		sh_gem.mesh = shield_gem_bm
+		sh_gem.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		sh_gem.position = Vector3(0.0, 0.015, 0.014)
+		sh_gem.material_override = gem_mat
+		sh_pivot.add_child(sh_gem)
+
+	# Tier 3: Upper Gilded-Bronze & Obsidian Crown Platform (height 0.15, top at y = 0.55)
+	var trim2: MeshInstance3D = MeshInstance3D.new()
+	var tr2_cm: CylinderMesh = CylinderMesh.new()
+	tr2_cm.radial_segments = 8
+	tr2_cm.bottom_radius = 1.43
+	tr2_cm.top_radius = 1.40
+	tr2_cm.height = 0.036
+	trim2.mesh = tr2_cm
+	trim2.position = Vector3(0.0, 0.405, 0.0)
+	trim2.material_override = metal_trim_mat
+	pod_root.add_child(trim2)
+
+	var tier3: MeshInstance3D = MeshInstance3D.new()
+	var t3_cm: CylinderMesh = CylinderMesh.new()
+	t3_cm.radial_segments = 8
+	t3_cm.bottom_radius = 1.37
+	t3_cm.top_radius = 1.31
+	t3_cm.height = 0.13
+	tier3.mesh = t3_cm
+	tier3.position = Vector3(0.0, 0.485, 0.0)
+	tier3.material_override = obsidian_mat
+	pod_root.add_child(tier3)
+
+	var top_bezel: MeshInstance3D = MeshInstance3D.new()
+	var tb_cm: CylinderMesh = CylinderMesh.new()
+	tb_cm.radial_segments = 8
+	tb_cm.bottom_radius = 1.335
+	tb_cm.top_radius = 1.305
+	tb_cm.height = 0.024
+	top_bezel.mesh = tb_cm
+	top_bezel.position = Vector3(0.0, 0.542, 0.0)
+	top_bezel.material_override = metal_trim_mat
+	pod_root.add_child(top_bezel)
+
+	var glow_collar: MeshInstance3D = MeshInstance3D.new()
+	var gc_tm: TorusMesh = TorusMesh.new()
+	gc_tm.inner_radius = 1.15
+	gc_tm.outer_radius = 1.24
+	glow_collar.mesh = gc_tm
+	glow_collar.scale = Vector3(1.0, 0.25, 1.0)
+	glow_collar.position = Vector3(0.0, 0.553, 0.0)
+	glow_collar.material_override = gem_mat
+	pod_root.add_child(glow_collar)
+
+	# Glowing tactical_reticle.gdshader (reticle_mode = 1) Astrolabe Crest on Top
+	if ResourceLoader.exists(RETICLE_SHADER_PATH):
+		var ret_shader: Shader = load(RETICLE_SHADER_PATH) as Shader
+		if ret_shader != null:
+			var crest_mi: MeshInstance3D = MeshInstance3D.new()
+			var crest_quad: QuadMesh = QuadMesh.new()
+			crest_quad.size = Vector2(2.32, 2.32)
+			crest_mi.mesh = crest_quad
+			crest_mi.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+			crest_mi.position = Vector3(0.0, 0.558, 0.0)
+			crest_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+			var ret_col: Color = Color(0.76, 0.45, 0.99, 0.72) if is_nightmare else (Color(0.98, 0.80, 0.22, 0.72) if is_win else Color(0.376, 0.647, 0.980, 0.68))
+			var ret_mat: ShaderMaterial = ShaderMaterial.new()
+			ret_mat.shader = ret_shader
+			ret_mat.set_shader_parameter("reticle_mode", 1)
+			ret_mat.set_shader_parameter("reticle_color", ret_col)
+			ret_mat.set_shader_parameter("dir_sign", 0.0)
+			ret_mat.set_shader_parameter("intensity", clampf(1.08 * podium_glow, 0.4, 3.0))
+			crest_mi.material_override = ret_mat
+			pod_root.add_child(crest_mi)
+
+	return pod_root
+
+
+static func _build_victory_crown_halo(
+	parent: Node3D,
+	pos: Vector3,
+	is_nightmare: bool,
+	glow_norm: float,
+) -> Node3D:
+	var halo_root: Node3D = Node3D.new()
+	halo_root.name = "VictoryCrownHalo"
+	halo_root.position = pos
+	halo_root.rotation_degrees = Vector3(14.0, 10.0, 0.0)
+	parent.add_child(halo_root)
+
+	var gold_crown_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_crown_mat.albedo_color = Color("#FEF08A")
+	gold_crown_mat.metallic = 0.88
+	gold_crown_mat.roughness = 0.20
+	gold_crown_mat.emission_enabled = true
+	gold_crown_mat.emission = Color("#D97706") if not is_nightmare else Color("#C084FC")
+	gold_crown_mat.emission_energy_multiplier = 1.20 * glow_norm
+
+	var jewel_mat: StandardMaterial3D = StandardMaterial3D.new()
+	jewel_mat.albedo_color = Color("#E879F9") if is_nightmare else Color("#EF4444")
+	jewel_mat.metallic = 0.25
+	jewel_mat.roughness = 0.15
+	jewel_mat.emission_enabled = true
+	jewel_mat.emission = Color("#C084FC") if is_nightmare else Color("#F43F5E")
+	jewel_mat.emission_energy_multiplier = 1.45 * glow_norm
+
+	# Outer Golden Laurel Halo Ring (standing in XY plane behind/above MVP)
+	var outer_halo: MeshInstance3D = MeshInstance3D.new()
+	var oh_tm: TorusMesh = TorusMesh.new()
+	oh_tm.inner_radius = 0.48
+	oh_tm.outer_radius = 0.54
+	outer_halo.mesh = oh_tm
+	outer_halo.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	outer_halo.scale = Vector3(1.0, 0.45, 1.0)
+	outer_halo.material_override = gold_crown_mat
+	outer_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo_root.add_child(outer_halo)
+
+	var inner_halo: MeshInstance3D = MeshInstance3D.new()
+	var ih_tm: TorusMesh = TorusMesh.new()
+	ih_tm.inner_radius = 0.36
+	ih_tm.outer_radius = 0.39
+	inner_halo.mesh = ih_tm
+	inner_halo.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	inner_halo.scale = Vector3(1.0, 0.35, 1.0)
+	inner_halo.material_override = gold_crown_mat
+	inner_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo_root.add_child(inner_halo)
+
+	# 7 Radiating Sculpted Crown Spires / Laurel Petals along the upper & flanking arc
+	var spire_pm: PrismMesh = PrismMesh.new()
+	spire_pm.size = Vector3(0.11, 0.22, 0.045)
+	var jewel_sm: SphereMesh = SphereMesh.new()
+	jewel_sm.radius = 0.036
+	jewel_sm.height = 0.072
+
+	for ki: int in range(-3, 4):
+		var ang: float = PI * 0.5 - float(ki) * 0.36
+		var is_center: bool = (ki == 0)
+		var is_major_tip: bool = (absi(ki) % 2 == 0)
+		var r_sp: float = 0.58 if is_center else (0.55 if is_major_tip else 0.52)
+		var sp_mi: MeshInstance3D = MeshInstance3D.new()
+		sp_mi.mesh = spire_pm
+		sp_mi.position = Vector3(cos(ang) * r_sp, sin(ang) * r_sp, 0.0)
+		sp_mi.rotation.z = ang - PI * 0.5
+		sp_mi.scale = Vector3(1.22, 1.32, 1.0) if is_center else (Vector3(1.0, 1.08, 1.0) if is_major_tip else Vector3(0.82, 0.78, 1.0))
+		sp_mi.material_override = gold_crown_mat
+		sp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo_root.add_child(sp_mi)
+
+		if is_major_tip:
+			var j_mi: MeshInstance3D = MeshInstance3D.new()
+			j_mi.mesh = jewel_sm
+			j_mi.position = Vector3(cos(ang) * 0.50, sin(ang) * 0.50, 0.026)
+			j_mi.material_override = jewel_mat
+			j_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			halo_root.add_child(j_mi)
+
+	return halo_root
+
+
+func _inspect_result_hero(hid: String) -> void:
+	if hid == "" or _tooltip == null:
+		return
+	_tooltip.set("allow_forge", false)
+	var nav: Array[String] = _inspectable_heroes.duplicate()
+	if not nav.has(hid):
+		nav.insert(0, hid)
+	_tooltip.show_for(hid, [], nav)
+
+
 func _build_ui() -> void:
 	var is_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
 	root_ui.theme = ThemeFactory.build()
 	root_ui.add_child(CcSidePillars.new(0, 1, 58.0))
 
+	var is_campaign: bool = _data.has("campaign") and (_data["campaign"] is Dictionary)
+	_is_campaign_ui = is_campaign
+	var camp_dict: Dictionary = _data.get("campaign", {}) as Dictionary
+	var is_win: bool = _is_result_victory()
+
+	var mvp_id: String = str(_data.get("mvpHero", "solan"))
+	_inspectable_heroes.clear()
+	if mvp_id != "":
+		_inspectable_heroes.append(mvp_id)
+	for hb_v: Variant in (_data.get("heroBreakdown", []) as Array):
+		if hb_v is Dictionary:
+			var hid_b: String = str((hb_v as Dictionary).get("heroId", ""))
+			if hid_b != "" and not _inspectable_heroes.has(hid_b):
+				_inspectable_heroes.append(hid_b)
+
 	var margin: MarginContainer = MarginContainer.new()
+	_main_margin = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 72)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_right", 72)
-	margin.add_theme_constant_override("margin_bottom", 12)
 	root_ui.add_child(margin)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 12)
 	margin.add_child(hb)
 
-	# Left frames the 3D MVP Hero + MVP Caption Plaque
+	# =========================================================================
+	# LEFT COLUMN: Frames 3D MVP Hero + Bottom-Left 3D MVP Card-Flip Showcase Plaque (0% hero occlusion!)
+	# =========================================================================
 	var left_vb: VBoxContainer = VBoxContainer.new()
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.size_flags_stretch_ratio = 0.40
+	left_vb.size_flags_stretch_ratio = 0.41
 	left_vb.alignment = BoxContainer.ALIGNMENT_END
 	left_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(left_vb)
 
-	var mvp_id: String = str(_data.get("mvpHero", "solan"))
-	var mvp_name: String = str(GameData.get_hero(mvp_id).get("name", mvp_id))
+	var mvp_name: String = str(GameData.get_hero(mvp_id).get("name", mvp_id)) if GameData != null else mvp_id
 	var mvp_dmg: int = int(round(float(_data.get("mvpDamage", 0.0))))
 	var h_star: int = clampi(int(_data.get("highestStar", 1)), 1, 3)
 	var stars_txt: String = "★".repeat(h_star)
 
 	var mvp_plaque: PanelContainer = PanelContainer.new()
-	mvp_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mvp_plaque.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	mvp_plaque.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mvp_plaque.mouse_filter = Control.MOUSE_FILTER_PASS
+	var plaque_accent: Color = Color("#FACC15") if is_win else Color("#60A5FA")
+	var plaque_bg: Color = Color("#1B1430EB") if is_win else Color("#111B2EEB")
+	var plaque_sb: StyleBoxFlat = ThemeFactory._bevel_box(plaque_bg, plaque_accent, Color("#090712"), 2, 12, 8, 8)
+	mvp_plaque.add_theme_stylebox_override("panel", plaque_sb)
+	mvp_plaque.gui_input.connect(func(ev: InputEvent) -> void:
+		var tapped_plaque: bool = false
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				tapped_plaque = true
+		elif ev is InputEventScreenTouch:
+			if (ev as InputEventScreenTouch).pressed:
+				tapped_plaque = true
+		if tapped_plaque:
+			_inspect_result_hero(mvp_id)
+	)
 	left_vb.add_child(mvp_plaque)
+
+	var mvp_hb: HBoxContainer = HBoxContainer.new()
+	mvp_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mvp_hb.mouse_filter = Control.MOUSE_FILTER_PASS
+	mvp_hb.add_theme_constant_override("separation", 10)
+	mvp_plaque.add_child(mvp_hb)
+
+	_mvp_card = CardView.new()
+	mvp_hb.add_child(_mvp_card)
+	_mvp_card.setup(mvp_id, -1, false, Vector2(106.0, 138.0))
+	_mvp_card.pivot_offset = Vector2(53.0, 69.0)
+	_mvp_card.set_interactive(true)
+	_mvp_card.set_showcase_foil(is_win)
+	_mvp_card.tapped.connect(func(_cv: CardView) -> void:
+		_inspect_result_hero(mvp_id)
+	)
+	_mvp_card.long_pressed.connect(func(_cv: CardView) -> void:
+		_inspect_result_hero(mvp_id)
+	)
+
+	var mvp_info_vb: VBoxContainer = VBoxContainer.new()
+	mvp_info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mvp_info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mvp_info_vb.add_theme_constant_override("separation", 4)
+	mvp_hb.add_child(mvp_info_vb)
+
+	var mvp_tag_pill: PanelContainer = PanelContainer.new()
+	mvp_tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mvp_tag_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mvp_tag_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), plaque_accent))
+	mvp_info_vb.add_child(mvp_tag_pill)
+
+	var mvp_tag_lbl: Label = Label.new()
+	mvp_tag_lbl.text = "👑 MVP TRẬN ĐẤU" if is_win else "🛡 MVP ĐỘI HÌNH"
+	mvp_tag_lbl.add_theme_font_size_override("font_size", 10)
+	mvp_tag_lbl.add_theme_color_override("font_color", plaque_accent.lightened(0.28))
+	mvp_tag_pill.add_child(mvp_tag_lbl)
+
 	var mvp_lbl: Label = Label.new()
 	mvp_lbl.text = "MVP: %s %s\n%d Sát thương" % [mvp_name, stars_txt, mvp_dmg if is_qa else 0]
-	mvp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mvp_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
-	mvp_plaque.add_child(mvp_lbl)
+	mvp_lbl.add_theme_font_size_override("font_size", 13)
+	mvp_lbl.add_theme_color_override("font_color", Color("#FEF08A") if is_win else Color("#BAE6FD"))
+	mvp_info_vb.add_child(mvp_lbl)
 
-	# Right Column: Heraldic Shield + Rank/LP Bar + Stats Card + Emerald OK & Rematch Buttons
+	var mvp_hint_lbl: Label = Label.new()
+	mvp_hint_lbl.text = "🔍 Chạm thẻ xem kỹ năng"
+	mvp_hint_lbl.add_theme_font_size_override("font_size", 10)
+	mvp_hint_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+	mvp_info_vb.add_child(mvp_hint_lbl)
+
+	# =========================================================================
+	# RIGHT COLUMN: Compact Heraldic Shield (376x192) + Rank/Campaign Card + Sleek Stat Pills + >=54px CTAs
+	# =========================================================================
 	var right_vb: VBoxContainer = VBoxContainer.new()
 	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vb.size_flags_stretch_ratio = 0.60
+	right_vb.size_flags_stretch_ratio = 0.59
 	right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	right_vb.add_theme_constant_override("separation", 4)
 	hb.add_child(right_vb)
 
-	var is_campaign: bool = _data.has("campaign") and (_data["campaign"] is Dictionary)
-	var camp_dict: Dictionary = _data.get("campaign", {}) as Dictionary
-	var is_win: bool = bool(camp_dict.get("won", int(_data.get("winner", 1)) == 0)) if is_campaign else (int(_data.get("winner", 1)) == 0)
 	var lp_info: Dictionary = _compute_lp_info(is_win)
 	var old_lp: int = int(lp_info["oldLp"])
 	var new_lp: int = int(lp_info["newLp"])
@@ -660,16 +1112,16 @@ func _build_ui() -> void:
 
 	var shield_wrap: MarginContainer = MarginContainer.new()
 	shield_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	shield_wrap.add_theme_constant_override("margin_bottom", 14)
+	shield_wrap.add_theme_constant_override("margin_bottom", 4)
 	right_vb.add_child(shield_wrap)
 
 	var shield: CcHeraldicShield = CcHeraldicShield.new(is_win, shield_badge_txt)
-	shield.custom_minimum_size = Vector2(400.0, 226.0)
+	shield.custom_minimum_size = Vector2(376.0, 192.0)
 	shield.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shield_wrap.add_child(shield)
-	shield.pivot_offset = Vector2(200.0, 113.0)
+	shield.pivot_offset = Vector2(188.0, 96.0)
 	if not is_qa:
-		shield.scale = Vector2(1.28, 1.28)
+		shield.scale = Vector2(1.24, 1.24)
 		shield.create_tween().tween_property(shield, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	# Middle Progression Card: Campaign Result Panel OR Ranked LP Tier Panel
@@ -698,14 +1150,15 @@ func _build_ui() -> void:
 		var rwd: Dictionary = camp_dict.get("rewards", {}) as Dictionary
 		var is_nm_res: bool = (camp_mode == "nightmare")
 		var is_daily_res: bool = (camp_mode == "daily")
-		var camp_col: Color = Color("#DC2626") if (is_nm_res or not is_win) else (Color("#38BDF8") if is_daily_res else Color("#FACC15"))
+		var camp_col: Color = Color("#60A5FA") if not is_win else (Color("#DC2626") if is_nm_res else (Color("#38BDF8") if is_daily_res else Color("#FACC15")))
+		var camp_bg: Color = Color("#131D30") if not is_win else (Color("#24122E") if is_nm_res else Color("#1F1833"))
 
 		var camp_panel: PanelContainer = PanelContainer.new()
-		camp_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#24122E") if is_nm_res else Color("#1F1833"), camp_col, Color("#0E0A18"), 2, 10, 12, 6))
+		camp_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(camp_bg, camp_col, Color("#0B0D18"), 2, 10, 10, 5))
 		right_vb.add_child(camp_panel)
 
 		var cvb: VBoxContainer = VBoxContainer.new()
-		cvb.add_theme_constant_override("separation", 4)
+		cvb.add_theme_constant_override("separation", 3)
 		camp_panel.add_child(cvb)
 
 		var c_top: HBoxContainer = HBoxContainer.new()
@@ -715,8 +1168,8 @@ func _build_ui() -> void:
 		var c_title: Label = Label.new()
 		c_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c_title.text = ("ẢI %d · CHINH PHỤC!" if is_win else "ẢI %d · THẤT BẠI") % (camp_stage_idx + 1)
-		c_title.add_theme_font_size_override("font_size", 16)
-		c_title.add_theme_color_override("font_color", Color("#F5D0FE") if (is_nm_res and is_win) else (Color("#FEF08A") if is_win else Color("#FCA5A5")))
+		c_title.add_theme_font_size_override("font_size", 15)
+		c_title.add_theme_color_override("font_color", Color("#F5D0FE") if (is_nm_res and is_win) else (Color("#FEF08A") if is_win else Color("#BAE6FD")))
 		c_top.add_child(c_title)
 
 		if is_nm_res or is_daily_res:
@@ -725,7 +1178,7 @@ func _build_ui() -> void:
 			c_top.add_child(m_pill)
 			var m_lbl: Label = Label.new()
 			m_lbl.text = "☠ ÁC MỘNG" if is_nm_res else "⚡ THỬ THÁCH NGÀY"
-			m_lbl.add_theme_font_size_override("font_size", 11)
+			m_lbl.add_theme_font_size_override("font_size", 10)
 			m_lbl.add_theme_color_override("font_color", Color("#F5D0FE") if is_nm_res else Color("#BAE6FD"))
 			m_pill.add_child(m_lbl)
 
@@ -735,7 +1188,7 @@ func _build_ui() -> void:
 			c_top.add_child(fc_pill)
 			var fc_lbl: Label = Label.new()
 			fc_lbl.text = "LẦN ĐẦU!"
-			fc_lbl.add_theme_font_size_override("font_size", 11)
+			fc_lbl.add_theme_font_size_override("font_size", 10)
 			fc_lbl.add_theme_color_override("font_color", Color("#FEF9C3"))
 			fc_pill.add_child(fc_lbl)
 
@@ -745,13 +1198,13 @@ func _build_ui() -> void:
 		for si: int in range(3):
 			var lit_star: bool = si < camp_stars
 			var st_ctrl: Control = Control.new()
-			st_ctrl.custom_minimum_size = Vector2(28.0, 28.0)
-			st_ctrl.pivot_offset = Vector2(14.0, 14.0)
+			st_ctrl.custom_minimum_size = Vector2(24.0, 24.0)
+			st_ctrl.pivot_offset = Vector2(12.0, 12.0)
 			st_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var lit_cap: bool = lit_star
 			var nm_cap: bool = is_nm_res
 			st_ctrl.draw.connect(func() -> void:
-				_draw_campaign_star(st_ctrl, st_ctrl.size * 0.5, 12.5, lit_cap, nm_cap)
+				_draw_campaign_star(st_ctrl, st_ctrl.size * 0.5, 10.8, lit_cap, nm_cap)
 			)
 			if lit_star and not is_qa:
 				st_ctrl.scale = Vector2(0.1, 0.1)
@@ -760,14 +1213,15 @@ func _build_ui() -> void:
 			camp_star_ctrls.append(st_ctrl)
 
 		if is_daily_res and not camp_mods.is_empty():
-			var mod_row: HBoxContainer = HBoxContainer.new()
-			mod_row.add_theme_constant_override("separation", 6)
-			cvb.add_child(mod_row)
+			var mod_flow: HFlowContainer = HFlowContainer.new()
+			mod_flow.add_theme_constant_override("h_separation", 6)
+			mod_flow.add_theme_constant_override("v_separation", 4)
+			cvb.add_child(mod_flow)
 			for mv: Variant in camp_mods:
 				var md: Dictionary = mv as Dictionary
 				var mp: PanelContainer = PanelContainer.new()
 				mp.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#0F1A2E"), Color("#38BDF8")))
-				mod_row.add_child(mp)
+				mod_flow.add_child(mp)
 				var ml: Label = Label.new()
 				ml.text = "✦ %s" % str(md.get("label", ""))
 				ml.add_theme_font_size_override("font_size", 10)
@@ -775,7 +1229,7 @@ func _build_ui() -> void:
 				mp.add_child(ml)
 
 		var c_bot: HBoxContainer = HBoxContainer.new()
-		c_bot.add_theme_constant_override("separation", 12)
+		c_bot.add_theme_constant_override("separation", 10)
 		cvb.add_child(c_bot)
 
 		if is_win:
@@ -784,22 +1238,22 @@ func _build_ui() -> void:
 			var x_val: int = int(rwd.get("xp", 0))
 
 			var coin_ic: Control = Control.new()
-			coin_ic.custom_minimum_size = Vector2(20.0, 20.0)
-			coin_ic.draw.connect(func() -> void: CcDraw.draw_coin_3d(coin_ic, coin_ic.size * 0.5, 8.5))
+			coin_ic.custom_minimum_size = Vector2(18.0, 18.0)
+			coin_ic.draw.connect(func() -> void: CcDraw.draw_coin_3d(coin_ic, coin_ic.size * 0.5, 8.0))
 			c_bot.add_child(coin_ic)
 			camp_rwd_gold_lbl = Label.new()
 			camp_rwd_gold_lbl.text = "+%d Vàng" % (g_val if is_qa else 0)
-			camp_rwd_gold_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_gold_lbl.add_theme_font_size_override("font_size", 12)
 			camp_rwd_gold_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 			c_bot.add_child(camp_rwd_gold_lbl)
 
 			var gem_ic: Control = Control.new()
-			gem_ic.custom_minimum_size = Vector2(20.0, 20.0)
-			gem_ic.draw.connect(func() -> void: CcDraw.draw_gem_3d(gem_ic, gem_ic.size * 0.5, 8.5, Color("#22C55E")))
+			gem_ic.custom_minimum_size = Vector2(18.0, 18.0)
+			gem_ic.draw.connect(func() -> void: CcDraw.draw_gem_3d(gem_ic, gem_ic.size * 0.5, 8.0, Color("#22C55E")))
 			c_bot.add_child(gem_ic)
 			camp_rwd_gem_lbl = Label.new()
 			camp_rwd_gem_lbl.text = "+%d Ngọc" % (m_val if is_qa else 0)
-			camp_rwd_gem_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_gem_lbl.add_theme_font_size_override("font_size", 12)
 			camp_rwd_gem_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
 			c_bot.add_child(camp_rwd_gem_lbl)
 
@@ -807,7 +1261,7 @@ func _build_ui() -> void:
 			camp_rwd_xp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			camp_rwd_xp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			camp_rwd_xp_lbl.text = "+%d XP" % (x_val if is_qa else 0)
-			camp_rwd_xp_lbl.add_theme_font_size_override("font_size", 13)
+			camp_rwd_xp_lbl.add_theme_font_size_override("font_size", 12)
 			camp_rwd_xp_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 			c_bot.add_child(camp_rwd_xp_lbl)
 		else:
@@ -819,17 +1273,18 @@ func _build_ui() -> void:
 	else:
 		rank_panel = PanelContainer.new()
 		_rank_panel = rank_panel
-		rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tier_col, Color("#0E0A18"), 2, 10, 12, 6))
+		var rank_bg: Color = Color("#1F1833") if is_win else Color("#141E30")
+		rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(rank_bg, tier_col, Color("#0B0D18"), 2, 10, 10, 5))
 		right_vb.add_child(rank_panel)
 
 		var rank_vb: VBoxContainer = VBoxContainer.new()
-		rank_vb.add_theme_constant_override("separation", 4)
+		rank_vb.add_theme_constant_override("separation", 3)
 		rank_panel.add_child(rank_vb)
 
 		var rank_top: HBoxContainer = HBoxContainer.new()
 		rank_top.add_theme_constant_override("separation", 8)
 		rank_vb.add_child(rank_top)
-		rank_top.add_child(CcDraw.make_trophy_control(Vector2(22.0, 22.0)))
+		rank_top.add_child(CcDraw.make_trophy_control(Vector2(20.0, 20.0)))
 
 		tier_pill = PanelContainer.new()
 		_tier_pill = tier_pill
@@ -839,20 +1294,20 @@ func _build_ui() -> void:
 		tier_lbl = Label.new()
 		_tier_lbl = tier_lbl
 		tier_lbl.text = str(init_tier["name"])
-		tier_lbl.add_theme_font_size_override("font_size", 13)
+		tier_lbl.add_theme_font_size_override("font_size", 12)
 		tier_lbl.add_theme_color_override("font_color", Color(str(init_tier["color"])).lightened(0.25))
 		tier_pill.add_child(tier_lbl)
 
 		lp_lbl = Label.new()
 		_lp_lbl = lp_lbl
 		lp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lp_lbl.add_theme_font_size_override("font_size", 15)
+		lp_lbl.add_theme_font_size_override("font_size", 14)
 		lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
 		lp_lbl.text = "%d LP (%s)" % [new_lp if is_qa else old_lp, delta_txt]
 		rank_top.add_child(lp_lbl)
 
 		xp_lbl = Label.new()
-		xp_lbl.add_theme_font_size_override("font_size", 13)
+		xp_lbl.add_theme_font_size_override("font_size", 12)
 		xp_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 		xp_lbl.text = "+%d XP" % (xp_gain if is_qa else 0)
 		rank_top.add_child(xp_lbl)
@@ -865,7 +1320,7 @@ func _build_ui() -> void:
 		_lp_bar = lp_bar
 		lp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		lp_bar.custom_minimum_size = Vector2(0.0, 12.0)
+		lp_bar.custom_minimum_size = Vector2(0.0, 10.0)
 		lp_bar.show_percentage = false
 		lp_bar.add_theme_stylebox_override("background", ThemeFactory.pill(Color("#0E0A1A"), Color("#334155")))
 		lp_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(tier_col, tier_col.lightened(0.32)))
@@ -879,14 +1334,52 @@ func _build_ui() -> void:
 		next_lbl.text = _next_tier_text(new_tier_idx)
 		rank_bot.add_child(next_lbl)
 
-	# Compact Royal Violet Battle Summary Box
+	# =========================================================================
+	# Sleek Battle Summary Box: 3 Horizontal Dual-Team Comparison Stat Pills + Hero Bars + HFlow Synergies
+	# =========================================================================
 	var stats_box: PanelContainer = PanelContainer.new()
-	stats_box.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	var stats_sb: StyleBoxFlat = ThemeFactory.violet_modal_style()
+	if not is_win:
+		stats_sb.bg_color = Color("#131C2EEB")
+		stats_sb.border_color = Color("#60A5FA")
+	stats_sb.content_margin_left = 10.0
+	stats_sb.content_margin_right = 10.0
+	stats_sb.content_margin_top = 8.0
+	stats_sb.content_margin_bottom = 8.0
+	stats_box.add_theme_stylebox_override("panel", stats_sb)
 	right_vb.add_child(stats_box)
 
 	var svb: VBoxContainer = VBoxContainer.new()
-	svb.add_theme_constant_override("separation", 5)
+	svb.add_theme_constant_override("separation", 4)
 	stats_box.add_child(svb)
+
+	# Compact Dual-Team Legend Header
+	var team_hdr_hb: HBoxContainer = HBoxContainer.new()
+	team_hdr_hb.add_theme_constant_override("separation", 8)
+	svb.add_child(team_hdr_hb)
+
+	var th_ally: Label = Label.new()
+	th_ally.text = "🛡 ĐỘI TA"
+	th_ally.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th_ally.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	th_ally.add_theme_font_size_override("font_size", 11)
+	th_ally.add_theme_color_override("font_color", Color("#7DD3FC"))
+	team_hdr_hb.add_child(th_ally)
+
+	var th_mid: Label = Label.new()
+	th_mid.text = "SO SÁNH TRẬN ĐẤU"
+	th_mid.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	th_mid.add_theme_font_size_override("font_size", 10)
+	th_mid.add_theme_color_override("font_color", Color("#94A3B8"))
+	team_hdr_hb.add_child(th_mid)
+
+	var th_enemy: Label = Label.new()
+	th_enemy.text = "ĐỐI THỦ ⚔"
+	th_enemy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th_enemy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	th_enemy.add_theme_font_size_override("font_size", 11)
+	th_enemy.add_theme_color_override("font_color", Color("#FCA5A5"))
+	team_hdr_hb.add_child(th_enemy)
 
 	var stats_arr: Array = _data.get("stats", [{}, {}]) as Array
 	var st0: Dictionary = stats_arr[0] as Dictionary if stats_arr.size() > 0 else {}
@@ -894,41 +1387,59 @@ func _build_ui() -> void:
 	var ally_dmg: int = int(round(float(st0.get("damage", 0.0))))
 	var enemy_dmg: int = int(round(float(st1.get("damage", 0.0))))
 
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 2)
-	svb.add_child(grid)
+	var pills_vb: VBoxContainer = VBoxContainer.new()
+	pills_vb.add_theme_constant_override("separation", 3)
+	svb.add_child(pills_vb)
 
-	_add_cell(grid, "CHỈ SỐ TRẬN", Color("#CBD5E1"), HORIZONTAL_ALIGNMENT_LEFT)
-	_add_cell(grid, "ĐỘI TA", Color("#7DD3FC"), HORIZONTAL_ALIGNMENT_CENTER)
-	_add_cell(grid, "ĐỐI THỦ", Color("#FCA5A5"), HORIZONTAL_ALIGNMENT_CENTER)
+	var dmg_pill_refs: Dictionary = _add_dual_stat_pill(
+		pills_vb,
+		"sword",
+		"Tổng sát thương",
+		str(ally_dmg if is_qa else 0),
+		str(enemy_dmg if is_qa else 0),
+		ally_dmg >= enemy_dmg,
+	)
+	var ally_dmg_lbl: Label = dmg_pill_refs["ally"] as Label
+	var enemy_dmg_lbl: Label = dmg_pill_refs["enemy"] as Label
 
-	_add_cell(grid, "Tổng sát thương", Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_LEFT)
-	var ally_dmg_lbl: Label = _add_cell(grid, str(ally_dmg if is_qa else 0), Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER)
-	var enemy_dmg_lbl: Label = _add_cell(grid, str(enemy_dmg if is_qa else 0), Color("#E2E8F0"), HORIZONTAL_ALIGNMENT_CENTER)
+	var a_kills: int = int(st0.get("kills", 0))
+	var a_towers: int = int(st0.get("towers", 0))
+	var e_kills: int = int(st1.get("kills", 0))
+	var e_towers: int = int(st1.get("towers", 0))
+	_add_dual_stat_pill(
+		pills_vb,
+		"bow",
+		"Hạ gục / Phá trụ",
+		"%d / %d" % [a_kills, a_towers],
+		"%d / %d" % [e_kills, e_towers],
+		(a_towers * 10 + a_kills) >= (e_towers * 10 + e_kills),
+	)
 
-	var extra_rows: Array[Array] = [
-		["Hạ gục / Phá trụ", "%d / %d" % [int(st0.get("kills", 0)), int(st0.get("towers", 0))], "%d / %d" % [int(st1.get("kills", 0)), int(st1.get("towers", 0))]],
-		["Hồi máu / Kỹ năng", "%d / %d" % [int(round(float(st0.get("healed", 0.0)))), int(st0.get("skills", 0))], "%d / %d" % [int(round(float(st1.get("healed", 0.0)))), int(st1.get("skills", 0))]],
-	]
-	for r: Array in extra_rows:
-		_add_cell(grid, str(r[0]), Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_LEFT)
-		_add_cell(grid, str(r[1]), Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER)
-		_add_cell(grid, str(r[2]), Color("#E2E8F0"), HORIZONTAL_ALIGNMENT_CENTER)
+	var a_heal: int = int(round(float(st0.get("healed", 0.0))))
+	var a_sk: int = int(st0.get("skills", 0))
+	var e_heal: int = int(round(float(st1.get("healed", 0.0))))
+	var e_sk: int = int(st1.get("skills", 0))
+	_add_dual_stat_pill(
+		pills_vb,
+		"heart",
+		"Hồi máu / Kỹ năng",
+		"%d / %d" % [a_heal, a_sk],
+		"%d / %d" % [e_heal, e_sk],
+		(a_heal + a_sk * 25) >= (e_heal + e_sk * 25),
+	)
 
-	# TFT-Style Per-Hero Top Damage Contribution Bars
+	# TFT-Style Per-Hero Top Damage Contribution Bars (tappable for read-only CardTooltip!)
 	var hb_arr: Array = _data.get("heroBreakdown", []) as Array
 	var bar_anims: Array[Dictionary] = []
 	if not hb_arr.is_empty():
 		var sep: ColorRect = ColorRect.new()
-		sep.custom_minimum_size = Vector2(0.0, 1.5)
-		sep.color = Color(0.92, 0.76, 0.40, 0.35)
+		sep.custom_minimum_size = Vector2(0.0, 1.0)
+		sep.color = Color(0.92, 0.76, 0.40, 0.28) if is_win else Color(0.38, 0.65, 0.98, 0.28)
 		svb.add_child(sep)
 
 		var top_d: float = maxf(1.0, float((hb_arr[0] as Dictionary).get("damage", 1)))
 		var hero_bars_vb: VBoxContainer = VBoxContainer.new()
-		hero_bars_vb.add_theme_constant_override("separation", 4)
+		hero_bars_vb.add_theme_constant_override("separation", 3)
 		svb.add_child(hero_bars_vb)
 
 		for hi: int in range(mini(3, hb_arr.size())):
@@ -942,24 +1453,40 @@ func _build_ui() -> void:
 			var r_col: Color = CcIcons.role_color(r_id)
 
 			var row_hb: HBoxContainer = HBoxContainer.new()
+			row_hb.mouse_filter = Control.MOUSE_FILTER_STOP
 			row_hb.add_theme_constant_override("separation", 6)
+			var hid_cap: String = h_id
+			row_hb.gui_input.connect(func(ev: InputEvent) -> void:
+				var tapped_row: bool = false
+				if ev is InputEventMouseButton:
+					var mb: InputEventMouseButton = ev as InputEventMouseButton
+					if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+						tapped_row = true
+				elif ev is InputEventScreenTouch:
+					if (ev as InputEventScreenTouch).pressed:
+						tapped_row = true
+				if tapped_row:
+					_inspect_result_hero(hid_cap)
+			)
 			if not is_qa:
 				row_hb.modulate.a = 0.0
 			hero_bars_vb.add_child(row_hb)
 
-			row_hb.add_child(CcIcons.make_control("role", r_id, Vector2(18.0, 18.0), true))
+			row_hb.add_child(CcIcons.make_control("role", r_id, Vector2(16.0, 16.0), true))
 
 			var nm_l: Label = Label.new()
+			nm_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			nm_l.text = "%s %s" % [h_nm, "★".repeat(h_st)]
-			nm_l.custom_minimum_size = Vector2(106.0, 0.0)
-			nm_l.add_theme_font_size_override("font_size", 12)
+			nm_l.custom_minimum_size = Vector2(102.0, 0.0)
+			nm_l.add_theme_font_size_override("font_size", 11)
 			nm_l.add_theme_color_override("font_color", Color("#FEF08A") if hi == 0 else Color("#F8FAFC"))
 			row_hb.add_child(nm_l)
 
 			var d_bar: ProgressBar = ProgressBar.new()
+			d_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			d_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			d_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			d_bar.custom_minimum_size = Vector2(0.0, 10.0)
+			d_bar.custom_minimum_size = Vector2(0.0, 9.0)
 			d_bar.max_value = top_d
 			d_bar.value = float(h_dmg) if is_qa else 0.0
 			d_bar.show_percentage = false
@@ -968,39 +1495,53 @@ func _build_ui() -> void:
 			row_hb.add_child(d_bar)
 
 			var dmg_l: Label = Label.new()
+			dmg_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			dmg_l.text = str(h_dmg if is_qa else 0)
-			dmg_l.custom_minimum_size = Vector2(46.0, 0.0)
+			dmg_l.custom_minimum_size = Vector2(44.0, 0.0)
 			dmg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			dmg_l.add_theme_font_size_override("font_size", 12)
+			dmg_l.add_theme_font_size_override("font_size", 11)
 			dmg_l.add_theme_color_override("font_color", Color("#FDE047") if hi == 0 else Color("#E2E8F0"))
 			row_hb.add_child(dmg_l)
 
 			bar_anims.append({ "row": row_hb, "bar": d_bar, "lbl": dmg_l, "dmg": h_dmg, "idx": hi })
 
-	var syn_hb: HBoxContainer = HBoxContainer.new()
-	syn_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	syn_hb.add_theme_constant_override("separation", 8)
+	# Responsive HFlowContainer Synergy Bar (zero 1152x720 horizontal overflow!)
+	var syn_hb: HFlowContainer = HFlowContainer.new()
+	syn_hb.alignment = FlowContainer.ALIGNMENT_CENTER
+	syn_hb.add_theme_constant_override("h_separation", 6)
+	syn_hb.add_theme_constant_override("v_separation", 4)
 	svb.add_child(syn_hb)
 	for t_var: Variant in (_data.get("tiers", []) as Array):
 		var td: Dictionary = t_var as Dictionary
 		var tid: String = str(td.get("id", ""))
-		var is_org: bool = GameData.traits_origins.has(tid)
-		var meta: Dictionary = (GameData.traits_origins.get(tid, {}) if is_org else GameData.traits_roles.get(tid, {})) as Dictionary
+		var is_org: bool = GameData != null and GameData.traits_origins.has(tid)
+		var meta: Dictionary = ((GameData.traits_origins.get(tid, {}) if is_org else GameData.traits_roles.get(tid, {})) as Dictionary) if GameData != null else {}
 		var col: Color = Color(str(meta.get("color", "#FACC15")))
 		var pill: PanelContainer = PanelContainer.new()
 		pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#1E1B2EE8"), col))
 		syn_hb.add_child(pill)
+
+		var syn_inner_hb: HBoxContainer = HBoxContainer.new()
+		syn_inner_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		syn_inner_hb.add_theme_constant_override("separation", 4)
+		syn_inner_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_child(syn_inner_hb)
+
+		syn_inner_hb.add_child(CcIcons.make_control("origin" if is_org else "role", tid, Vector2(14.0, 14.0), false))
 		var l: Label = Label.new()
 		l.text = "%s (%d/%d)" % [str(meta.get("name", tid)), int(td.get("count", 0)), int(td.get("required", 2))]
-		l.add_theme_font_size_override("font_size", 12)
-		l.add_theme_color_override("font_color", col)
-		pill.add_child(l)
+		l.add_theme_font_size_override("font_size", 11)
+		l.add_theme_color_override("font_color", col.lightened(0.22))
+		syn_inner_hb.add_child(l)
 
-	# Bottom CTA Row
+	# Bottom Thumb-Zone CTA Row (>= 54px)
 	var btn_row: HBoxContainer = HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 12 if is_campaign else 16)
+	btn_row.add_theme_constant_override("separation", 10 if is_campaign else 16)
 	right_vb.add_child(btn_row)
+
+	_cta_buttons.clear()
+	var h_cta: float = maxf(54.0, roundf((54.0 if is_campaign else 56.0) * _touch_scale))
 
 	if is_campaign:
 		var st_idx_btn: int = int(camp_dict.get("stage", 0))
@@ -1008,54 +1549,59 @@ func _build_ui() -> void:
 		if is_win and camp_mode == "normal" and st_idx_btn + 1 < total_stages:
 			var next_btn: CcBevelButton = CcBevelButton.new("ẢI TIẾP ▶", "green", 14.0)
 			next_btn.set_sparkle(true)
-			next_btn.custom_minimum_size = Vector2(168.0, 56.0)
-			next_btn.add_theme_font_size_override("font_size", 19)
+			next_btn.custom_minimum_size = Vector2(162.0, h_cta)
+			next_btn.add_theme_font_size_override("font_size", 18)
 			next_btn.pressed.connect(func() -> void:
 				if Session != null and Session.start_campaign_stage(st_idx_btn + 1, "normal"):
 					Router.go("mulligan")
 			)
 			btn_row.add_child(next_btn)
+			_cta_buttons.append(next_btn)
 		else:
 			var retry_btn: CcBevelButton = CcBevelButton.new("THỬ LẠI", "green", 14.0)
 			retry_btn.set_sparkle(true)
-			retry_btn.custom_minimum_size = Vector2(168.0, 56.0)
-			retry_btn.add_theme_font_size_override("font_size", 19)
+			retry_btn.custom_minimum_size = Vector2(162.0, h_cta)
+			retry_btn.add_theme_font_size_override("font_size", 18)
 			retry_btn.pressed.connect(func() -> void:
 				if Session != null and Session.start_campaign_stage(st_idx_btn, camp_mode):
 					Router.go("mulligan")
 			)
 			btn_row.add_child(retry_btn)
+			_cta_buttons.append(retry_btn)
 
 		var map_btn: CcBevelButton = CcBevelButton.new("BẢN ĐỒ", "amber", 14.0)
-		map_btn.custom_minimum_size = Vector2(150.0, 56.0)
-		map_btn.add_theme_font_size_override("font_size", 19)
+		map_btn.custom_minimum_size = Vector2(142.0, h_cta)
+		map_btn.add_theme_font_size_override("font_size", 18)
 		map_btn.pressed.connect(func() -> void:
 			if Session != null:
 				Session.end_campaign_run()
 			Router.go("campaign")
 		)
 		btn_row.add_child(map_btn)
+		_cta_buttons.append(map_btn)
 
 		var home_btn: CcBevelButton = CcBevelButton.new("VỀ SẢNH", "purple", 14.0)
-		home_btn.custom_minimum_size = Vector2(150.0, 56.0)
-		home_btn.add_theme_font_size_override("font_size", 19)
+		home_btn.custom_minimum_size = Vector2(142.0, h_cta)
+		home_btn.add_theme_font_size_override("font_size", 18)
 		home_btn.pressed.connect(func() -> void:
 			if Session != null:
 				Session.end_campaign_run()
 			Router.go("lobby")
 		)
 		btn_row.add_child(home_btn)
+		_cta_buttons.append(home_btn)
 	else:
 		var lobby_btn: CcBevelButton = CcBevelButton.new("OK · VỀ SẢNH", "green", 16.0)
 		lobby_btn.set_sparkle(true)
-		lobby_btn.custom_minimum_size = Vector2(220.0, 60.0)
-		lobby_btn.add_theme_font_size_override("font_size", 23)
+		lobby_btn.custom_minimum_size = Vector2(216.0, h_cta)
+		lobby_btn.add_theme_font_size_override("font_size", 21)
 		lobby_btn.pressed.connect(func() -> void: Router.go("lobby"))
 		btn_row.add_child(lobby_btn)
+		_cta_buttons.append(lobby_btn)
 
 		var rematch_btn: CcBevelButton = CcBevelButton.new("ĐẤU LẠI", "purple", 16.0)
-		rematch_btn.custom_minimum_size = Vector2(200.0, 60.0)
-		rematch_btn.add_theme_font_size_override("font_size", 21)
+		rematch_btn.custom_minimum_size = Vector2(196.0, h_cta)
+		rematch_btn.add_theme_font_size_override("font_size", 20)
 		rematch_btn.pressed.connect(func() -> void:
 			if Session != null:
 				Session.match_seed = (Session.match_seed + 1) & 0x7FFFFFFF
@@ -1063,8 +1609,29 @@ func _build_ui() -> void:
 			Router.go("mulligan")
 		)
 		btn_row.add_child(rematch_btn)
+		_cta_buttons.append(rematch_btn)
 
-	if not is_qa:
+	# Floating FX Layer & Read-Only CardTooltip
+	_fx_layer = Control.new()
+	_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_layer.z_index = 95
+	root_ui.add_child(_fx_layer)
+
+	_tooltip = CardTooltip.new()
+	_tooltip.z_index = 98
+	root_ui.add_child(_tooltip)
+	_tooltip.set("allow_forge", false)
+
+	if is_qa:
+		_mvp_card.reset_flip_3d()
+	else:
+		UiFx.play_card_flip_3d(_mvp_card, {
+			"delay": 0.10,
+			"duration": 0.34,
+			"red_back": not is_win,
+			"fx_layer": _fx_layer,
+		})
 		if is_campaign:
 			var rwd_c: Dictionary = camp_dict.get("rewards", {}) as Dictionary
 			_animate_campaign_result(
@@ -1084,6 +1651,73 @@ func _build_ui() -> void:
 				lp_lbl, xp_lbl, lp_bar, tier_pill, tier_lbl,
 				old_tier_idx, new_tier_idx, rank_panel, tier_col, bar_anims,
 			)
+
+
+static func _add_dual_stat_pill(
+	parent: VBoxContainer,
+	icon_key: String,
+	metric_title: String,
+	ally_text: String,
+	enemy_text: String,
+	ally_leads: bool,
+) -> Dictionary:
+	var pill_p: PanelContainer = PanelContainer.new()
+	var border_col: Color = Color("#38BDF8") if ally_leads else Color("#F87171")
+	var pill_sb: StyleBoxFlat = ThemeFactory._flat(Color("#120E22EB"), border_col.darkened(0.28), 1, 8, 8, 3)
+	pill_p.add_theme_stylebox_override("panel", pill_sb)
+	parent.add_child(pill_p)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+	pill_p.add_child(hb)
+
+	# Sapphire Ally Left Bar + Value
+	var ally_pip: ColorRect = ColorRect.new()
+	ally_pip.custom_minimum_size = Vector2(3.0, 16.0)
+	ally_pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ally_pip.color = Color("#38BDF8")
+	hb.add_child(ally_pip)
+
+	var ally_lbl: Label = Label.new()
+	ally_lbl.text = ally_text
+	ally_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ally_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ally_lbl.add_theme_font_size_override("font_size", 13)
+	ally_lbl.add_theme_color_override("font_color", Color("#FFFFFF") if ally_leads else Color("#BAE6FD"))
+	hb.add_child(ally_lbl)
+
+	# Center Icon + Metric Title
+	var mid_hb: HBoxContainer = HBoxContainer.new()
+	mid_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_hb.add_theme_constant_override("separation", 5)
+	hb.add_child(mid_hb)
+
+	mid_hb.add_child(CcIcons.make_control("stat", icon_key, Vector2(15.0, 15.0), false))
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = metric_title
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	mid_hb.add_child(title_lbl)
+
+	# Crimson Enemy Right Value + Bar
+	var enemy_lbl: Label = Label.new()
+	enemy_lbl.text = enemy_text
+	enemy_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	enemy_lbl.add_theme_font_size_override("font_size", 13)
+	enemy_lbl.add_theme_color_override("font_color", Color("#FECDD3") if not ally_leads else Color("#FCA5A5"))
+	hb.add_child(enemy_lbl)
+
+	var enemy_pip: ColorRect = ColorRect.new()
+	enemy_pip.custom_minimum_size = Vector2(3.0, 16.0)
+	enemy_pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	enemy_pip.color = Color("#EF4444")
+	hb.add_child(enemy_pip)
+
+	return { "ally": ally_lbl, "enemy": enemy_lbl }
 
 
 func _animate_campaign_result(
@@ -1123,8 +1757,10 @@ func _animate_campaign_result(
 		stw.tween_callback(func() -> void:
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("star_up_3" if si == 2 else "rank_up", 0.03, -3.0)
-			if is_instance_valid(sc) and is_instance_valid(root_ui):
-				UiFx.spawn_shockwave_sparks(root_ui, sc.get_global_rect().get_center(), Color("#C084FC") if is_nightmare else Color("#FACC15"), 12)
+			var fx_parent: Control = _fx_layer if (_fx_layer != null and is_instance_valid(_fx_layer)) else root_ui
+			if is_instance_valid(sc) and is_instance_valid(fx_parent):
+				var local_pt: Vector2 = fx_parent.get_global_transform().affine_inverse() * sc.get_global_rect().get_center()
+				UiFx.spawn_shockwave_sparks(fx_parent, local_pt, Color("#C084FC") if is_nightmare else Color("#FACC15"), 12)
 		)
 
 	_animate_hero_bars(bar_anims)
@@ -1195,8 +1831,10 @@ func _animate_result(
 		tw.tween_callback(func() -> void:
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("rank_up", 0.03, -2.5)
-			if is_instance_valid(rank_panel) and is_instance_valid(root_ui):
-				UiFx.spawn_shockwave_sparks(root_ui, rank_panel.get_global_rect().get_center(), tier_col, 22)
+			var fx_parent: Control = _fx_layer if (_fx_layer != null and is_instance_valid(_fx_layer)) else root_ui
+			if is_instance_valid(rank_panel) and is_instance_valid(fx_parent):
+				var local_pt: Vector2 = fx_parent.get_global_transform().affine_inverse() * rank_panel.get_global_rect().get_center()
+				UiFx.spawn_shockwave_sparks(fx_parent, local_pt, tier_col, 22)
 		)
 
 	_animate_hero_bars(bar_anims)
@@ -1283,7 +1921,8 @@ func _refresh_rank_tier_ui() -> void:
 	if _tier_pill != null and is_instance_valid(_tier_pill):
 		_tier_pill.add_theme_stylebox_override("panel", ThemeFactory.pill(Color("#120D22"), tc))
 	if _rank_panel != null and is_instance_valid(_rank_panel):
-		_rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1833"), tc, Color("#0E0A18"), 2, 10, 12, 6))
+		var rank_bg: Color = Color("#1F1833") if is_win else Color("#141E30")
+		_rank_panel.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(rank_bg, tc, Color("#0B0D18"), 2, 10, 10, 5))
 	if _lp_lbl != null and is_instance_valid(_lp_lbl):
 		_lp_lbl.text = "%d LP (%s)" % [new_lp, delta_txt]
 		_lp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if lp_delta >= 0 else Color("#FCA5A5"))
@@ -1556,27 +2195,31 @@ static func _build_sanctum_floor_inlay(
 	carpet_len: float,
 	carpet_w: float,
 	carpet_col: Color,
+	is_win: bool = true,
+	is_nightmare: bool = false,
+	glow_norm: float = 1.0,
 ) -> Node3D:
 	var inlay_root: Node3D = Node3D.new()
 	parent.add_child(inlay_root)
 
 	var obsidian_mat: StandardMaterial3D = StandardMaterial3D.new()
-	obsidian_mat.albedo_color = Color("#151122")
+	obsidian_mat.albedo_color = Color("#151122") if is_win else Color("#0F172A")
 	obsidian_mat.metallic = 0.36
 	obsidian_mat.roughness = 0.17
 
 	var gold_inlay_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_inlay_mat.albedo_color = Color("#D4AF37")
-	gold_inlay_mat.metallic = 0.86
-	gold_inlay_mat.roughness = 0.24
+	gold_inlay_mat.albedo_color = Color("#D4AF37") if is_win else Color("#475569").lightened(0.18)
+	gold_inlay_mat.metallic = 0.86 if is_win else 0.72
+	gold_inlay_mat.roughness = 0.24 if is_win else 0.32
 
+	var crest_col: Color = Color("#C084FC") if is_nightmare else (Color("#FACC15") if is_win else Color("#60A5FA"))
 	var arcane_ring_mat: StandardMaterial3D = StandardMaterial3D.new()
-	arcane_ring_mat.albedo_color = Color("#FACC15")
+	arcane_ring_mat.albedo_color = crest_col
 	arcane_ring_mat.metallic = 0.45
 	arcane_ring_mat.roughness = 0.25
 	arcane_ring_mat.emission_enabled = true
-	arcane_ring_mat.emission = Color("#F59E0B")
-	arcane_ring_mat.emission_energy_multiplier = 1.20
+	arcane_ring_mat.emission = Color("#F59E0B") if (is_win and not is_nightmare) else crest_col
+	arcane_ring_mat.emission_energy_multiplier = (1.20 if is_win else 0.85) * glow_norm
 
 	var velvet_mat: StandardMaterial3D = StandardMaterial3D.new()
 	velvet_mat.albedo_color = carpet_col
@@ -1711,7 +2354,6 @@ static func _build_gothic_fluted_column(
 	col_root.position = Vector3(cx, 0.0, cz)
 	parent.add_child(col_root)
 
-	# 1. Stepped octagonal fluted stone base
 	var base_low: MeshInstance3D = MeshInstance3D.new()
 	var bl_m: CylinderMesh = CylinderMesh.new()
 	bl_m.radial_segments = 8
@@ -1734,7 +2376,6 @@ static func _build_gothic_fluted_column(
 	base_hi.material_override = stone_mat
 	col_root.add_child(base_hi)
 
-	# 2. Bronze torus scotia ring
 	var scotia: MeshInstance3D = MeshInstance3D.new()
 	var sc_m: TorusMesh = TorusMesh.new()
 	sc_m.inner_radius = r * 0.92
@@ -1745,7 +2386,6 @@ static func _build_gothic_fluted_column(
 	scotia.material_override = bronze_mat
 	col_root.add_child(scotia)
 
-	# 3. Main stone shaft + 8 vertical attached shaft colonnette ribs
 	var shaft_bot_y: float = 0.60
 	var shaft_top_y: float = y_cap - 0.18
 	var shaft_h: float = maxf(1.2, shaft_top_y - shaft_bot_y)
@@ -1785,7 +2425,6 @@ static func _build_gothic_fluted_column(
 	mid_collar.material_override = bronze_mat
 	col_root.add_child(mid_collar)
 
-	# 4. On-screen stepped Gothic impost capital centered at y_cap (abacus half-width <= r * 1.16, top = y_cap + 0.14 = y_spring)
 	var necking: MeshInstance3D = MeshInstance3D.new()
 	var nk_m: TorusMesh = TorusMesh.new()
 	nk_m.inner_radius = r * 0.86
@@ -1947,14 +2586,3 @@ static func _build_gothic_rib_vault_arch(
 	arch_root.add_child(boss_gem)
 
 	return arch_root
-
-
-static func _add_cell(grid: GridContainer, txt: String, col: Color, align: HorizontalAlignment) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = align
-	l.add_theme_font_size_override("font_size", 14)
-	l.add_theme_color_override("font_color", col)
-	grid.add_child(l)
-	return l

@@ -54,6 +54,7 @@ const SHADER_MANA_BAR := "res://assets/shaders/ui/mana_bar_fill.gdshader"
 var controller: BattleController
 var card_drag: CardDrag
 var camera_rig: CameraRig
+var arena: ArenaBuilder = null
 
 var _safe_margin: MarginContainer
 var _ghost_layer: Control
@@ -94,6 +95,7 @@ var _mana_x2_glow: Control = null
 var _mana_gems: Array[CcManaCrystal] = []
 var _last_pacing_id: String = ""
 var _last_phase_pill_id: String = ""
+var _last_arena_intensity_key: String = ""
 var _is_double_mana_phase: bool = false
 var _last_bgm_intensity: int = -1
 var _qa_spell_chip: PanelContainer = null
@@ -117,9 +119,16 @@ var _comm_custom_emoji_text: Dictionary = {}
 var _toast_lbl: Label
 var _toast_tw: Tween
 var _pause_overlay: ColorRect
+var _pause_btns: Array[CcBevelButton] = []
 var _end_overlay: ColorRect
 var _end_shield: CcHeraldicShield
 var _end_btns: HBoxContainer
+var _end_ok_btn: CcBevelButton = null
+var _cancel_zone_banner: Control = null
+var _cancel_zone_lbl: Label = null
+var _cancel_in_zone: bool = false
+var _cancel_is_spell: bool = false
+var _card_tooltip: CardTooltip = null
 
 var _last_whole_mana: int = 0
 var _last_syn_ms: int = -1000
@@ -158,6 +167,7 @@ var _ult_accent_col: Color = Color("#F59E0B")
 var _ult_lines_alpha: float = 0.0
 var _dps_btn: CcBevelButton = null
 var _dps_drawer: PanelContainer = null
+var _dps_close_btn: CcBevelButton = null
 var _dps_rows_vb: VBoxContainer = null
 var _herald_wrap: CenterContainer = null
 var _herald_rib: CcRibbonHeader = null
@@ -192,14 +202,17 @@ var _tut_title_lbl: Label = null
 var _tut_body_lbl: Label = null
 var _tut_icon_wrap: CenterContainer = null
 var _tut_hand: Control = null
+var _tut_skip_btn: CcBevelButton = null
 var _tut_step: int = 0
 var _tut_spawns: int = 0
 var _tut_anim_t: float = 0.0
 var _tut_active: bool = false
 
+var _replay_wrap: CenterContainer = null
 var _replay_bar: PanelContainer = null
 var _replay_info_lbl: Label = null
 var _replay_spd_btns: Array[CcBevelButton] = []
+var _replay_exit_btn: CcBevelButton = null
 
 var _sandbox_toggle_btn: CcBevelButton = null
 var _sandbox_drawer: PanelContainer = null
@@ -232,6 +245,8 @@ func _ready() -> void:
 		call_deferred("_start_tutorial_coach")
 	elif QA != null and QA.active and QA.scenario == "sandbox":
 		call_deferred("_open_qa_sandbox")
+	elif QA != null and QA.active and QA.scenario == "battle-cancel":
+		call_deferred("set_drag_cancel_state", true, true, true)
 	elif (QA == null or not QA.active) and Session != null and not Session.sandbox_mode and not bool(Session.save_data.get("tutorialSeen", false)) and _is_tutorial_enabled():
 		call_deferred("_start_tutorial_coach")
 
@@ -260,6 +275,10 @@ func _on_content_reloaded(_rev: int = -1) -> void:
 
 
 func refresh_from_config() -> void:
+	_last_arena_intensity_key = ""
+	_apply_touch_ergonomics()
+	if not bool(_combat_ui_cfg().get("cancelZoneEnabled", true)) and _cancel_zone_banner != null:
+		_cancel_zone_banner.visible = false
 	var comm_on: bool = bool(_comm_config().get("enabled", true))
 	if _chat_btn != null:
 		_chat_btn.visible = comm_on
@@ -337,9 +356,10 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 	controller = p_ctrl
 	card_drag = p_drag
 	camera_rig = p_cam
+	arena = p_arena
 
 	if card_drag != null:
-		card_drag.bind(controller, camera_rig, p_arena, _bottom_bar, _ghost_layer, show_toast, _pulse_btn)
+		card_drag.bind(controller, camera_rig, p_arena, _bottom_bar, _ghost_layer, show_toast, _pulse_btn, self)
 		card_drag.register_hand_cards(_hand_cards)
 
 	if not controller.state_changed.is_connected(_on_state_changed):
@@ -369,6 +389,7 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 	_last_comm_sent_ms = -100000
 	_last_pacing_id = ""
 	_last_phase_pill_id = ""
+	_last_arena_intensity_key = ""
 	_is_double_mana_phase = false
 	_last_bgm_intensity = -1
 	_spell_edge_alpha = 0.0
@@ -386,6 +407,10 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 
 	_refresh_hand()
 	_on_state_changed()
+	if QA != null and QA.active and QA.scenario == "battle-cancel":
+		set_drag_cancel_state(true, true, true)
+	else:
+		set_drag_cancel_state(false, false, false)
 	if _replay_bar != null:
 		_replay_bar.visible = controller.is_replay
 		if controller.is_replay and _tut_layer != null:
@@ -443,6 +468,14 @@ func _build_ui() -> void:
 	_build_pause_overlay()
 	_build_end_overlay()
 
+	_card_tooltip = CardTooltip.new()
+	_card_tooltip.allow_forge = false
+	_card_tooltip.z_index = 96
+	add_child(_card_tooltip)
+	_card_tooltip.z_index = 96
+
+	_apply_touch_ergonomics()
+
 
 func _build_top_bar(parent: Control) -> void:
 	_top_bar = Control.new()
@@ -461,6 +494,7 @@ func _build_top_bar(parent: Control) -> void:
 	# LEFT PLAYER CASTLE HUD (Crown Shield 9 + Blue HP Bar w/ centered HP + Trophy + Flag/Name + Synergies)
 	var p_vb: VBoxContainer = VBoxContainer.new()
 	p_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	p_vb.add_theme_constant_override("separation", 2)
 	top_hb.add_child(p_vb)
 
@@ -534,15 +568,17 @@ func _build_top_bar(parent: Control) -> void:
 	syn_row.add_theme_constant_override("separation", 5)
 	p_vb.add_child(syn_row)
 
-	_dps_btn = CcBevelButton.new("⚔ DPS", "amber", 5.0)
-	_dps_btn.custom_minimum_size = Vector2(58.0, 22.0)
-	_dps_btn.add_theme_font_size_override("font_size", 11)
+	var ts_top: float = _touch_scale()
+	var th_top: float = _min_touch_px(44.0)
+	_dps_btn = CcBevelButton.new("⚔ DPS", "amber", 6.0)
+	_dps_btn.custom_minimum_size = Vector2(maxf(72.0, roundf(72.0 * ts_top)), th_top)
+	_dps_btn.add_theme_font_size_override("font_size", 12)
 	_dps_btn.pressed.connect(_toggle_dps_drawer)
 	syn_row.add_child(_dps_btn)
 
-	_sandbox_toggle_btn = CcBevelButton.new("🎯 SANDBOX 3D", "green", 5.0)
+	_sandbox_toggle_btn = CcBevelButton.new("🎯 SANDBOX 3D", "green", 6.0)
 	_sandbox_toggle_btn.visible = false
-	_sandbox_toggle_btn.custom_minimum_size = Vector2(96.0, 22.0)
+	_sandbox_toggle_btn.custom_minimum_size = Vector2(maxf(104.0, roundf(104.0 * ts_top)), th_top)
 	_sandbox_toggle_btn.add_theme_font_size_override("font_size", 11)
 	_sandbox_toggle_btn.pressed.connect(func() -> void:
 		if _sandbox_drawer != null:
@@ -552,6 +588,7 @@ func _build_top_bar(parent: Control) -> void:
 
 	_synergy_box = HBoxContainer.new()
 	_synergy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_synergy_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_synergy_box.add_theme_constant_override("separation", 4)
 	syn_row.add_child(_synergy_box)
 
@@ -563,6 +600,7 @@ func _build_top_bar(parent: Control) -> void:
 	# TOP-CENTER: Fanned Red Opponent Hand + Compact Clock & Speed Pill
 	var center_hb: HBoxContainer = HBoxContainer.new()
 	center_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_hb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	center_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_hb.add_theme_constant_override("separation", 10)
 	top_hb.add_child(center_hb)
@@ -602,17 +640,17 @@ func _build_top_bar(parent: Control) -> void:
 	_phase_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 	_phase_pill.add_child(_phase_lbl)
 
-	_speed_btn = CcBevelButton.new("1×", "stone", 6.0)
-	_speed_btn.custom_minimum_size = Vector2(54.0, 30.0)
+	_speed_btn = CcBevelButton.new("1×", "stone", 8.0)
+	_speed_btn.custom_minimum_size = Vector2(maxf(60.0, roundf(60.0 * ts_top)), th_top)
 	_speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_speed_btn.add_theme_font_size_override("font_size", 13)
+	_speed_btn.add_theme_font_size_override("font_size", 14)
 	_speed_btn.pressed.connect(_on_toggle_speed)
 	center_hb.add_child(_speed_btn)
 
 	_x2_countdown_wrap = CenterContainer.new()
 	_x2_countdown_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_x2_countdown_wrap.offset_top = 52.0
-	_x2_countdown_wrap.offset_bottom = 75.0
+	_x2_countdown_wrap.offset_top = maxf(54.0, th_top + 6.0)
+	_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 23.0
 	_x2_countdown_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_x2_countdown_wrap.visible = false
 	_top_bar.add_child(_x2_countdown_wrap)
@@ -642,6 +680,7 @@ func _build_top_bar(parent: Control) -> void:
 	# RIGHT ENEMY CASTLE HUD (Mirrored: Trophy + Red HP Bar + Red Crown Shield 9 + AI Name)
 	var e_vb: VBoxContainer = VBoxContainer.new()
 	e_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	e_vb.alignment = BoxContainer.ALIGNMENT_BEGIN
 	e_vb.add_theme_constant_override("separation", 2)
 	top_hb.add_child(e_vb)
@@ -722,6 +761,37 @@ func _build_bottom_bar(parent: Control) -> void:
 	_bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(_bottom_bar)
 
+	_cancel_zone_banner = Control.new()
+	_cancel_zone_banner.name = "CancelZoneBanner"
+	_cancel_zone_banner.anchor_left = 0.5
+	_cancel_zone_banner.anchor_right = 0.5
+	_cancel_zone_banner.anchor_top = 0.0
+	_cancel_zone_banner.anchor_bottom = 0.0
+	_cancel_zone_banner.offset_left = -196.0
+	_cancel_zone_banner.offset_right = 196.0
+	_cancel_zone_banner.offset_top = -44.0
+	_cancel_zone_banner.offset_bottom = -6.0
+	_cancel_zone_banner.custom_minimum_size = Vector2(392.0, 38.0)
+	_cancel_zone_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cancel_zone_banner.z_index = 42
+	_cancel_zone_banner.visible = false
+	_cancel_zone_banner.draw.connect(_draw_cancel_zone_banner)
+	_bottom_bar.add_child(_cancel_zone_banner)
+
+	_cancel_zone_lbl = Label.new()
+	_cancel_zone_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cancel_zone_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cancel_zone_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cancel_zone_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cancel_zone_lbl.text = "↩ KÉO VỀ KHAY BÀI ĐỂ HỦY"
+	_cancel_zone_lbl.add_theme_font_size_override("font_size", 14)
+	_cancel_zone_lbl.add_theme_color_override("font_color", Color("#FDE68A"))
+	_cancel_zone_lbl.add_theme_color_override("font_outline_color", Color("#09070F"))
+	_cancel_zone_lbl.add_theme_constant_override("outline_size", 5)
+	if ThemeFactory.font_bold() != null:
+		_cancel_zone_lbl.add_theme_font_override("font", ThemeFactory.font_bold())
+	_cancel_zone_banner.add_child(_cancel_zone_lbl)
+
 	var main_hb: HBoxContainer = HBoxContainer.new()
 	main_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	main_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -742,25 +812,29 @@ func _build_bottom_bar(parent: Control) -> void:
 
 	_chat_btn = Button.new()
 	_chat_btn.flat = true
-	_chat_btn.custom_minimum_size = Vector2(58.0, 52.0)
+	_chat_btn.custom_minimum_size = Vector2(maxf(58.0, roundf(58.0 * _touch_scale())), _min_touch_px(52.0))
 	_chat_btn.visible = bool(_comm_config().get("enabled", true))
 	_chat_btn.pressed.connect(_toggle_emote_drawer)
 	_chat_btn.draw.connect(func() -> void:
-		var r: Rect2 = Rect2(Vector2(4, 4), Vector2(50, 38))
-		_chat_btn.draw_rect(Rect2(r.position + Vector2(0, 3), r.size), Color(0, 0, 0, 0.5))
+		var cs: Vector2 = _chat_btn.size
+		var r: Rect2 = Rect2(Vector2(4.0, 4.0), Vector2(maxf(24.0, cs.x - 8.0), maxf(20.0, cs.y - 14.0)))
+		_chat_btn.draw_rect(Rect2(r.position + Vector2(0.0, 3.0), r.size), Color(0, 0, 0, 0.5))
 		_chat_btn.draw_rect(r, Color("#F8FAFC"))
+		var ty: float = r.end.y
+		var cx: float = cs.x * 0.5
 		_chat_btn.draw_colored_polygon(PackedVector2Array([
-			Vector2(22, 42), Vector2(32, 42), Vector2(25, 50)
+			Vector2(cx - 7.0, ty), Vector2(cx + 3.0, ty), Vector2(cx - 4.0, ty + 8.0)
 		]), Color("#F8FAFC"))
 		_chat_btn.draw_rect(r, Color("#09070F"), false, 2.5)
-		for dx: float in [18.0, 29.0, 40.0]:
-			_chat_btn.draw_circle(Vector2(dx, 23.0), 3.6, Color("#09070F"))
+		var cy: float = r.get_center().y
+		for dx_off: float in [-11.0, 0.0, 11.0]:
+			_chat_btn.draw_circle(Vector2(cx + dx_off, cy), 3.6, Color("#09070F"))
 	)
 	tools_hb.add_child(_chat_btn)
 
 	_pause_btn = Button.new()
 	_pause_btn.flat = true
-	_pause_btn.custom_minimum_size = Vector2(54.0, 56.0)
+	_pause_btn.custom_minimum_size = Vector2(maxf(54.0, roundf(54.0 * _touch_scale())), _min_touch_px(56.0))
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	_pause_btn.draw.connect(func() -> void:
 		# Chiseled 3D Octagonal Stone Pause Crest (`❚❚`) with Gold Rivets
@@ -918,7 +992,7 @@ func _build_bottom_bar(parent: Control) -> void:
 
 	_pulse_btn = Button.new()
 	_pulse_btn.flat = true
-	_pulse_btn.custom_minimum_size = Vector2(68.0, 84.0)
+	_pulse_btn.custom_minimum_size = Vector2(maxf(68.0, roundf(68.0 * _touch_scale())), _min_touch_px(84.0))
 	_pulse_btn.pressed.connect(_on_pulse_pressed)
 	_pulse_btn.draw.connect(_draw_blue_deck_stack)
 	deck_col.add_child(_pulse_btn)
@@ -977,9 +1051,10 @@ func _build_emote_drawer(parent: Control) -> void:
 	_emote_drawer = PanelContainer.new()
 	_emote_drawer.visible = false
 	_emote_drawer.z_index = 40
-	_emote_drawer.position = Vector2(8.0, 84.0)
-	_emote_drawer.custom_minimum_size = Vector2(364.0, 492.0)
-	var d_sb: StyleBoxFlat = ThemeFactory._flat(Color(0.11, 0.10, 0.14, 0.94), Color("#09070F"), 3, 10, 14, 10)
+	var th_em: float = _min_touch_px(44.0)
+	_emote_drawer.position = Vector2(8.0, maxf(108.0, 64.0 + th_em))
+	_emote_drawer.custom_minimum_size = Vector2(368.0, 418.0)
+	var d_sb: StyleBoxFlat = ThemeFactory._flat(Color(0.11, 0.10, 0.14, 0.94), Color("#09070F"), 3, 10, 12, 8)
 	_emote_drawer.add_theme_stylebox_override("panel", d_sb)
 	parent.add_child(_emote_drawer)
 	_populate_emote_drawer()
@@ -992,8 +1067,12 @@ func _populate_emote_drawer() -> void:
 		_emote_drawer.remove_child(ch)
 		ch.queue_free()
 
+	var ts: float = _touch_scale()
+	var touch_h: float = _min_touch_px(44.0)
+	_emote_drawer.position = Vector2(8.0, maxf(108.0, 64.0 + touch_h))
+
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	_emote_drawer.add_child(vb)
 
 	# Top Mute Switch Row
@@ -1004,7 +1083,7 @@ func _populate_emote_drawer() -> void:
 
 	var mute_toggle: Button = Button.new()
 	mute_toggle.flat = true
-	mute_toggle.custom_minimum_size = Vector2(74.0, 34.0)
+	mute_toggle.custom_minimum_size = Vector2(maxf(86.0, roundf(86.0 * ts)), touch_h)
 	mute_toggle.pressed.connect(func() -> void:
 		_mute_enemy = not _mute_enemy
 		mute_toggle.queue_redraw()
@@ -1052,7 +1131,7 @@ func _populate_emote_drawer() -> void:
 
 	var phrases_vb: VBoxContainer = VBoxContainer.new()
 	phrases_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	phrases_vb.add_theme_constant_override("separation", 8)
+	phrases_vb.add_theme_constant_override("separation", 6)
 	body_hb.add_child(phrases_vb)
 
 	var white_sb: StyleBoxFlat = ThemeFactory._bevel_box(Color("#F1F5F9"), Color("#0F172A"), Color("#94A3B8"), 2, 6, 8, 6)
@@ -1105,7 +1184,7 @@ func _populate_emote_drawer() -> void:
 		var pid: String = str(ph_d["id"])
 		var pb: Button = Button.new()
 		pb.text = phrase
-		pb.custom_minimum_size = Vector2(142.0, 48.0)
+		pb.custom_minimum_size = Vector2(146.0, maxf(46.0, touch_h))
 		pb.add_theme_stylebox_override("normal", white_sb)
 		pb.add_theme_stylebox_override("hover", white_sb)
 		pb.add_theme_color_override("font_color", Color("#09070F"))
@@ -1124,7 +1203,7 @@ func _populate_emote_drawer() -> void:
 	var emote_grid: GridContainer = GridContainer.new()
 	emote_grid.columns = 2
 	emote_grid.add_theme_constant_override("h_separation", 8)
-	emote_grid.add_theme_constant_override("v_separation", 8)
+	emote_grid.add_theme_constant_override("v_separation", 6)
 	body_hb.add_child(emote_grid)
 
 	for em_d: Dictionary in emojis_cfg:
@@ -1133,7 +1212,7 @@ func _populate_emote_drawer() -> void:
 		var use_custom_txt: bool = bool(em_d.get("custom_text", false))
 		var tex_path: String = "" if use_custom_txt else _emote_texture_for_id(eid)
 		var eb: Button = Button.new()
-		eb.custom_minimum_size = Vector2(82.0, 72.0)
+		eb.custom_minimum_size = Vector2(82.0, maxf(66.0, touch_h))
 		eb.add_theme_stylebox_override("normal", white_sb)
 		eb.add_theme_stylebox_override("hover", white_sb)
 		if tex_path != "" and ResourceLoader.exists(tex_path):
@@ -1165,7 +1244,7 @@ func _populate_emote_drawer() -> void:
 		emote_grid.add_child(eb)
 
 	var close_chat: CcBevelButton = CcBevelButton.new("••• ĐÓNG", "stone", 8.0)
-	close_chat.custom_minimum_size = Vector2(118.0, 38.0)
+	close_chat.custom_minimum_size = Vector2(maxf(126.0, roundf(126.0 * ts)), touch_h)
 	close_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	close_chat.add_theme_font_size_override("font_size", 13)
 	close_chat.pressed.connect(_toggle_emote_drawer)
@@ -1441,32 +1520,38 @@ func _build_pause_overlay() -> void:
 
 	vb.add_child(CcRibbonHeader.new("TẠM DỪNG TRẬN ĐẤU", "gold"))
 
+	_pause_btns.clear()
+	var p_btn_h: float = _min_touch_px(52.0)
 	var resume_btn: CcBevelButton = CcBevelButton.new("TIẾP TỤC CHIẾN ĐẤU", "green", 12.0)
-	resume_btn.custom_minimum_size = Vector2(280.0, 54.0)
+	resume_btn.custom_minimum_size = Vector2(280.0, maxf(54.0, p_btn_h))
 	resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume_btn.pressed.connect(func() -> void: _set_paused(false))
 	vb.add_child(resume_btn)
+	_pause_btns.append(resume_btn)
 
 	var settings_btn: CcBevelButton = CcBevelButton.new("CÀI ĐẶT ÂM THANH", "blue", 12.0)
-	settings_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	settings_btn.custom_minimum_size = Vector2(280.0, p_btn_h)
 	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_btn.pressed.connect(func() -> void:
 		if Router != null:
 			Router.push_overlay(str(Router.SCENES["settings"]))
 	)
 	vb.add_child(settings_btn)
+	_pause_btns.append(settings_btn)
 
 	var restart_btn: CcBevelButton = CcBevelButton.new("CHƠI LẠI TRẬN NÀY", "amber", 12.0)
-	restart_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	restart_btn.custom_minimum_size = Vector2(280.0, p_btn_h)
 	restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	restart_btn.pressed.connect(_on_restart_pressed)
 	vb.add_child(restart_btn)
+	_pause_btns.append(restart_btn)
 
 	var surrender_btn: CcBevelButton = CcBevelButton.new("ĐẦU HÀNG", "crimson", 12.0)
-	surrender_btn.custom_minimum_size = Vector2(280.0, 52.0)
+	surrender_btn.custom_minimum_size = Vector2(280.0, p_btn_h)
 	surrender_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	surrender_btn.pressed.connect(_on_surrender_pressed)
 	vb.add_child(surrender_btn)
+	_pause_btns.append(surrender_btn)
 
 
 func _build_end_overlay() -> void:
@@ -1496,7 +1581,8 @@ func _build_end_overlay() -> void:
 	vb.add_child(_end_btns)
 
 	var ok_btn: CcBevelButton = CcBevelButton.new("OK", "green", 16.0)
-	ok_btn.custom_minimum_size = Vector2(220.0, 74.0)
+	_end_ok_btn = ok_btn
+	ok_btn.custom_minimum_size = Vector2(220.0, _min_touch_px(74.0))
 	ok_btn.add_theme_font_size_override("font_size", 28)
 	ok_btn.pressed.connect(func() -> void:
 		if Router != null and ResourceLoader.exists(str(Router.SCENES.get("result", ""))):
@@ -1603,7 +1689,14 @@ func _on_state_changed() -> void:
 			AudioBus.announce("mana_double")
 	_last_pacing_id = phase_id
 
-	var bgm_level: int = 2 if sim.time >= overtime_at else (1 if phase_id == "double" else 0)
+	var is_overtime: bool = sim.time >= overtime_at
+	var eff_arena_phase: String = "overtime" if is_overtime else phase_id
+	var arena_key: String = "%s:%d" % [eff_arena_phase, 1 if is_overtime else 0]
+	if arena != null and is_instance_valid(arena) and arena_key != _last_arena_intensity_key:
+		_last_arena_intensity_key = arena_key
+		arena.set_match_intensity(eff_arena_phase, is_overtime)
+
+	var bgm_level: int = 2 if is_overtime else (1 if phase_id == "double" else 0)
 	if AudioBus != null and (QA == null or not QA.active) and not controller.is_replay and not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
 		if bgm_level != _last_bgm_intensity:
 			_last_bgm_intensity = bgm_level
@@ -1829,7 +1922,8 @@ func _on_combat_event(ev: Dictionary) -> void:
 		var sk_hero: String = str(ev.get("heroId", ""))
 		if sk_hero != "" and (QA == null or not QA.active):
 			var now_ms: int = Time.get_ticks_msec()
-			if now_ms - _last_ult_cutin_ms >= 4500:
+			var ult_cd_ms: int = maxi(0, int(round(float(_combat_ui_cfg().get("ultCutinCooldownSec", 4.5)) * 1000.0)))
+			if now_ms - _last_ult_cutin_ms >= ult_cd_ms:
 				_last_ult_cutin_ms = now_ms
 				show_ult_splash(sk_hero, str(ev.get("label", "")), false)
 	elif (kind == "spawn" or kind == "skill") and ev_side == 1:
@@ -1856,13 +1950,19 @@ func _on_combat_event(ev: Dictionary) -> void:
 
 
 func _build_dps_drawer(parent: Control) -> void:
+	var th_dps: float = _min_touch_px(44.0)
 	_dps_drawer = PanelContainer.new()
 	_dps_drawer.visible = false
 	_dps_drawer.offset_left = 4.0
-	_dps_drawer.offset_top = 96.0
-	_dps_drawer.offset_right = 306.0
-	_dps_drawer.offset_bottom = 346.0
-	_dps_drawer.add_theme_stylebox_override("panel", ThemeFactory.violet_modal_style())
+	_dps_drawer.offset_top = maxf(108.0, 64.0 + th_dps)
+	_dps_drawer.offset_right = 260.0
+	_dps_drawer.offset_bottom = _dps_drawer.offset_top + 250.0
+	var dps_sb: StyleBoxFlat = ThemeFactory.violet_modal_style()
+	dps_sb.content_margin_left = 10.0
+	dps_sb.content_margin_right = 10.0
+	dps_sb.content_margin_top = 10.0
+	dps_sb.content_margin_bottom = 12.0
+	_dps_drawer.add_theme_stylebox_override("panel", dps_sb)
 	parent.add_child(_dps_drawer)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -1870,12 +1970,15 @@ func _build_dps_drawer(parent: Control) -> void:
 	_dps_drawer.add_child(vb)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 6)
 	vb.add_child(top_hb)
-	var rib: CcRibbonHeader = CcRibbonHeader.new("SÁT THƯƠNG ĐỘI HÌNH", "gold")
-	rib.custom_minimum_size = Vector2(204.0, 28.0)
+	var rib: CcRibbonHeader = CcRibbonHeader.new("⚔ SÁT THƯƠNG", "gold")
+	rib.custom_minimum_size = Vector2(154.0, 34.0)
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_hb.add_child(rib)
-	top_hb.add_child(ThemeFactory.make_close_button(func() -> void: _dps_drawer.visible = false, Vector2(28.0, 28.0)))
+	_dps_close_btn = ThemeFactory.make_close_button(func() -> void: _dps_drawer.visible = false, Vector2(th_dps, th_dps))
+	top_hb.add_child(_dps_close_btn)
 
 	_dps_rows_vb = VBoxContainer.new()
 	_dps_rows_vb.add_theme_constant_override("separation", 5)
@@ -1981,10 +2084,10 @@ func show_herald_banner(msg: String, tone: String = "gold") -> void:
 	if sandbox_open:
 		_herald_rib.custom_minimum_size = Vector2(340.0, 40.0)
 		_herald_rib.pivot_offset = Vector2(170.0, 20.0)
-		_herald_wrap.offset_left = 306.0 if dps_open else 0.0
-		_herald_wrap.offset_right = -396.0
-		_herald_wrap.offset_top = 92.0
-		_herald_wrap.offset_bottom = 140.0
+		_herald_wrap.offset_left = 264.0 if dps_open else 0.0
+		_herald_wrap.offset_right = -424.0
+		_herald_wrap.offset_top = 108.0
+		_herald_wrap.offset_bottom = 156.0
 	else:
 		_herald_rib.custom_minimum_size = Vector2(430.0, 40.0)
 		_herald_rib.pivot_offset = Vector2(215.0, 20.0)
@@ -3003,10 +3106,15 @@ func _draw_edge_vignette() -> void:
 	var is_overtime: bool = sim.time >= overtime_at
 
 	if is_overtime:
-		var ot_pulse: float = 0.24 if reduce_fl else (0.24 + 0.12 * sin(_vignette_t * 3.4))
-		var ot_col: Color = Color(0.96, 0.62, 0.04, ot_pulse)
-		_draw_edge_gradient_quads(_edge_vignette, s, 28.0, ot_col)
-		_edge_vignette.draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3.0, 3.0)), Color(0.98, 0.75, 0.14, ot_pulse * 1.4), false, 3.0)
+		var ot_int: float = clampf(float(_juice_cfg().get("overtimeEdgeIntensity", 1.25)), 0.0, 3.0)
+		var ot_scale: float = ot_int / 1.25
+		if ot_scale > 0.01:
+			var ot_pulse: float = (0.24 if reduce_fl else (0.24 + 0.12 * sin(_vignette_t * 3.6))) * ot_scale
+			var ot_mix: float = 0.5 if reduce_fl else (0.5 + 0.5 * sin(_vignette_t * 3.6))
+			var ot_base: Color = Color("#F97316").lerp(Color("#EF4444"), 0.35 + 0.30 * ot_mix)
+			var ot_col: Color = Color(ot_base.r, ot_base.g, ot_base.b, clampf(ot_pulse, 0.0, 0.62))
+			_draw_edge_gradient_quads(_edge_vignette, s, 28.0 * clampf(ot_scale, 0.6, 1.5), ot_col)
+			_edge_vignette.draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3.0, 3.0)), Color(0.98, 0.58, 0.14, clampf(ot_pulse * 1.4, 0.0, 0.78)), false, 3.0)
 
 	if _spell_edge_alpha > 0.005:
 		_draw_edge_gradient_quads(_edge_vignette, s, 40.0, Color(_spell_edge_col.r, _spell_edge_col.g, _spell_edge_col.b, _spell_edge_alpha))
@@ -3101,10 +3209,11 @@ func _build_tutorial_coach(parent: Control) -> void:
 	_tut_body_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	tvb.add_child(_tut_body_lbl)
 
-	var skip_b: CcBevelButton = CcBevelButton.new("BỎ QUA", "stone", 6.0)
-	skip_b.custom_minimum_size = Vector2(72.0, 34.0)
+	var skip_b: CcBevelButton = CcBevelButton.new("BỎ QUA", "stone", 8.0)
+	_tut_skip_btn = skip_b
+	skip_b.custom_minimum_size = Vector2(maxf(84.0, roundf(84.0 * _touch_scale())), _min_touch_px(44.0))
 	skip_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	skip_b.add_theme_font_size_override("font_size", 11)
+	skip_b.add_theme_font_size_override("font_size", 12)
 	skip_b.pressed.connect(func() -> void: _finish_tutorial_coach(false))
 	hb.add_child(skip_b)
 
@@ -3245,9 +3354,10 @@ func _refresh_synergies() -> void:
 	for it_all: Dictionary in active:
 		new_tiers[str(it_all["id"])] = int(it_all["tier"])
 	var shown: int = 0
+	var max_syn_pills: int = 2 if (_sandbox_toggle_btn != null and _sandbox_toggle_btn.visible and get_viewport_rect().size.x < 1220.0) else 3
 	var is_live_pop: bool = _synergy_hud_seeded and (QA == null or not QA.active)
 	for item: Dictionary in active:
-		if shown >= 3:
+		if shown >= max_syn_pills:
 			break
 		shown += 1
 		var tid: String = str(item["id"])
@@ -3331,17 +3441,21 @@ func _on_toggle_speed() -> void:
 
 
 func _build_replay_bar(parent: Control) -> void:
+	var ts_rb: float = _touch_scale()
+	var th_rb: float = _min_touch_px(44.0)
+	var rb_h: float = maxf(54.0, th_rb + 10.0)
 	var wrap: CenterContainer = CenterContainer.new()
+	_replay_wrap = wrap
 	wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	wrap.offset_top = -224.0
-	wrap.offset_bottom = -176.0
+	wrap.offset_bottom = -180.0
+	wrap.offset_top = -180.0 - rb_h
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(wrap)
 
 	_replay_bar = PanelContainer.new()
 	_replay_bar.visible = false
-	_replay_bar.custom_minimum_size = Vector2(590.0, 44.0)
-	_replay_bar.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1835F2"), Color("#FACC15"), Color("#0E0A1B"), 3, 10, 12, 6))
+	_replay_bar.custom_minimum_size = Vector2(616.0, rb_h)
+	_replay_bar.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1835F2"), Color("#FACC15"), Color("#0E0A1B"), 2, 10, 12, 3))
 	wrap.add_child(_replay_bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -3359,8 +3473,8 @@ func _build_replay_bar(parent: Control) -> void:
 	_replay_spd_btns.clear()
 	for sp_pair: Array in [[1.0, "1×"], [2.0, "2×"], [4.0, "4×"]]:
 		var spd_val: float = float(sp_pair[0])
-		var sb: CcBevelButton = CcBevelButton.new(str(sp_pair[1]), "amber" if is_equal_approx(spd_val, 1.0) else "stone", 6.0)
-		sb.custom_minimum_size = Vector2(52.0, 30.0)
+		var sb: CcBevelButton = CcBevelButton.new(str(sp_pair[1]), "amber" if is_equal_approx(spd_val, 1.0) else "stone", 8.0)
+		sb.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * ts_rb)), th_rb)
 		sb.add_theme_font_size_override("font_size", 13)
 		_replay_spd_btns.append(sb)
 		sb.pressed.connect(func() -> void:
@@ -3372,8 +3486,9 @@ func _build_replay_bar(parent: Control) -> void:
 		)
 		hb.add_child(sb)
 
-	var exit_b: CcBevelButton = CcBevelButton.new("⏹ VỀ SẢNH", "crimson", 6.0)
-	exit_b.custom_minimum_size = Vector2(104.0, 30.0)
+	var exit_b: CcBevelButton = CcBevelButton.new("⏹ VỀ SẢNH", "crimson", 8.0)
+	_replay_exit_btn = exit_b
+	exit_b.custom_minimum_size = Vector2(maxf(112.0, roundf(112.0 * ts_rb)), th_rb)
 	exit_b.add_theme_font_size_override("font_size", 12)
 	exit_b.pressed.connect(func() -> void:
 		if Session != null:
@@ -3396,6 +3511,7 @@ func _open_qa_sandbox() -> void:
 
 func _build_sandbox_console(parent: Control) -> void:
 	_sandbox_drawer = PanelContainer.new()
+	_sandbox_drawer.set_meta("debug_ui", true)
 	_sandbox_drawer.visible = false
 	_sandbox_drawer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_sandbox_drawer.offset_left = -420.0
@@ -3696,6 +3812,12 @@ func _on_pause_pressed() -> void:
 
 
 func _set_paused(p: bool) -> void:
+	if p:
+		set_drag_cancel_state(false, false, false)
+		if card_drag != null and card_drag.has_method("cancel_active_drag"):
+			card_drag.call("cancel_active_drag")
+		if _card_tooltip != null and _card_tooltip.visible:
+			_card_tooltip.hide_tooltip()
 	_pause_overlay.visible = p
 	var parent_scene: Node = get_parent().get_parent() if get_parent() != null else null
 	if parent_scene != null and parent_scene.has_method("set_battle_paused"):
@@ -3731,6 +3853,11 @@ func _on_pulse_pressed() -> void:
 
 
 func _on_match_ended(win_side: int) -> void:
+	set_drag_cancel_state(false, false, false)
+	if card_drag != null and card_drag.has_method("cancel_active_drag"):
+		card_drag.call("cancel_active_drag")
+	if _card_tooltip != null and _card_tooltip.visible:
+		_card_tooltip.hide_tooltip()
 	if _is_live_combat_for_announce():
 		AudioBus.announce("victory" if win_side == 0 else "defeat")
 	_end_overlay.visible = true
@@ -3973,9 +4100,180 @@ static func _resolve_spell_cooldown(sim: BattleSim, spell_id: String, fallback_c
 
 static func _core_danger_hp_ratio() -> float:
 	if GameData == null:
-		return 0.35
-	var juice: Dictionary = _juice_cfg()
-	return clampf(float(juice.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+		return 0.30
+	var cui: Dictionary = _combat_ui_cfg()
+	if cui.has("coreDangerHpRatio"):
+		return clampf(float(cui.get("coreDangerHpRatio", 0.30)), 0.05, 0.85)
+	return 0.30
+
+
+static func _touch_scale() -> float:
+	return clampf(float(_combat_ui_cfg().get("mobileTouchScale", 1.0)), 0.85, 1.35)
+
+
+static func _min_touch_px(base_px: float = 44.0) -> float:
+	var ts: float = _touch_scale()
+	return maxf(maxf(44.0, roundf(44.0 * ts)), maxf(base_px, roundf(base_px * ts)))
+
+
+func _apply_touch_ergonomics() -> void:
+	var ts: float = _touch_scale()
+	var th: float = _min_touch_px(44.0)
+	if _dps_btn != null:
+		_dps_btn.custom_minimum_size = Vector2(maxf(72.0, roundf(72.0 * ts)), th)
+	if _sandbox_toggle_btn != null:
+		_sandbox_toggle_btn.custom_minimum_size = Vector2(maxf(104.0, roundf(104.0 * ts)), th)
+	if _speed_btn != null:
+		_speed_btn.custom_minimum_size = Vector2(maxf(60.0, roundf(60.0 * ts)), th)
+	if _x2_countdown_wrap != null:
+		_x2_countdown_wrap.offset_top = maxf(54.0, th + 6.0)
+		_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 23.0
+	if _dps_drawer != null:
+		var dps_top: float = maxf(108.0, 64.0 + th)
+		_dps_drawer.offset_left = 4.0
+		_dps_drawer.offset_top = dps_top
+		_dps_drawer.offset_right = 260.0
+		_dps_drawer.offset_bottom = dps_top + 250.0
+	if _dps_close_btn != null:
+		_dps_close_btn.custom_minimum_size = Vector2(th, th)
+	if _emote_drawer != null:
+		_emote_drawer.position = Vector2(8.0, maxf(108.0, 64.0 + th))
+	if _tut_skip_btn != null:
+		_tut_skip_btn.custom_minimum_size = Vector2(maxf(84.0, roundf(84.0 * ts)), th)
+	if _replay_bar != null:
+		var rb_h: float = maxf(54.0, th + 10.0)
+		_replay_bar.custom_minimum_size = Vector2(616.0, rb_h)
+		if _replay_wrap != null:
+			_replay_wrap.offset_bottom = -180.0
+			_replay_wrap.offset_top = -180.0 - rb_h
+	for sb: CcBevelButton in _replay_spd_btns:
+		if sb != null:
+			sb.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * ts)), th)
+	if _replay_exit_btn != null:
+		_replay_exit_btn.custom_minimum_size = Vector2(maxf(112.0, roundf(112.0 * ts)), th)
+	if _chat_btn != null:
+		_chat_btn.custom_minimum_size = Vector2(maxf(58.0, roundf(58.0 * ts)), _min_touch_px(52.0))
+		_chat_btn.queue_redraw()
+	if _pause_btn != null:
+		_pause_btn.custom_minimum_size = Vector2(maxf(54.0, roundf(54.0 * ts)), _min_touch_px(56.0))
+		_pause_btn.queue_redraw()
+	if _pulse_btn != null:
+		_pulse_btn.custom_minimum_size = Vector2(maxf(68.0, roundf(68.0 * ts)), _min_touch_px(84.0))
+		_pulse_btn.queue_redraw()
+	for i: int in range(_pause_btns.size()):
+		var p_btn: CcBevelButton = _pause_btns[i]
+		if p_btn != null:
+			p_btn.custom_minimum_size = Vector2(280.0, _min_touch_px(54.0 if i == 0 else 52.0))
+	if _end_ok_btn != null:
+		_end_ok_btn.custom_minimum_size = Vector2(220.0, _min_touch_px(74.0))
+
+
+func get_hand_top_y() -> float:
+	if _bottom_bar != null and is_instance_valid(_bottom_bar) and _bottom_bar.size.y > 1.0:
+		return _bottom_bar.get_global_rect().position.y
+	var vp_h: float = get_viewport_rect().size.y
+	return (vp_h - 184.0) if vp_h > 1.0 else 536.0
+
+
+func set_drag_cancel_state(is_dragging: bool, in_cancel_zone: bool, is_spell: bool = false) -> void:
+	if _cancel_zone_banner == null or not is_instance_valid(_cancel_zone_banner):
+		return
+	var enabled: bool = bool(_combat_ui_cfg().get("cancelZoneEnabled", true))
+	if not is_dragging or not enabled:
+		_cancel_zone_banner.visible = false
+		return
+	_cancel_in_zone = in_cancel_zone
+	_cancel_is_spell = is_spell
+	if _cancel_zone_lbl != null:
+		if in_cancel_zone:
+			_cancel_zone_lbl.text = "✕ THẢ TAY ĐỂ HỦY CHIÊU"
+			_cancel_zone_lbl.add_theme_font_size_override("font_size", 15)
+			_cancel_zone_lbl.add_theme_color_override("font_color", Color("#FEF9C3"))
+		else:
+			_cancel_zone_lbl.text = "↩ KÉO VỀ KHAY BÀI ĐỂ HỦY"
+			_cancel_zone_lbl.add_theme_font_size_override("font_size", 14)
+			_cancel_zone_lbl.add_theme_color_override("font_color", Color("#FDE68A"))
+	_cancel_zone_banner.visible = true
+	_cancel_zone_banner.queue_redraw()
+
+
+func _draw_cancel_zone_banner() -> void:
+	if _cancel_zone_banner == null:
+		return
+	var s: Vector2 = _cancel_zone_banner.size
+	if s.x <= 8.0 or s.y <= 8.0:
+		return
+	var r: Rect2 = Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0))
+	var outer_pts: PackedVector2Array = CcDraw.chamfer_poly(r, 9.0)
+	if _cancel_in_zone:
+		var glow_pts: PackedVector2Array = CcDraw.chamfer_poly(r.grow(2.5), 10.5)
+		_cancel_zone_banner.draw_colored_polygon(glow_pts, Color(0.96, 0.20, 0.24, 0.34))
+		CcDraw.draw_beveled_octagon(
+			_cancel_zone_banner,
+			r,
+			9.0,
+			Color("#DC2626"),
+			Color("#FCA5A5"),
+			Color("#7F1D1D"),
+			Color("#FACC15"),
+			2.6,
+		)
+		CcDraw.draw_rivet(_cancel_zone_banner, Vector2(r.position.x + 14.0, r.get_center().y), 2.5, true)
+		CcDraw.draw_rivet(_cancel_zone_banner, Vector2(r.end.x - 14.0, r.get_center().y), 2.5, true)
+	else:
+		_cancel_zone_banner.draw_colored_polygon(CcDraw.shift_poly(outer_pts, Vector2(0.0, 2.5)), Color(0.0, 0.0, 0.0, 0.54))
+		CcDraw.draw_grad_poly(_cancel_zone_banner, outer_pts, Color("#D97706"), Color("#78350F"))
+		var inner_r: Rect2 = r.grow(-2.4)
+		var inner_pts: PackedVector2Array = CcDraw.chamfer_poly(inner_r, 7.2)
+		CcDraw.draw_grad_poly(_cancel_zone_banner, inner_pts, Color(0.13, 0.11, 0.20, 0.94), Color(0.06, 0.05, 0.10, 0.96))
+		_cancel_zone_banner.draw_polyline(CcDraw.close_polyline(inner_pts), Color(0.99, 0.88, 0.45, 0.34), 1.1, true)
+		_cancel_zone_banner.draw_polyline(CcDraw.close_polyline(outer_pts), Color("#09070F"), 1.6, true)
+		CcDraw.draw_rivet(_cancel_zone_banner, Vector2(r.position.x + 13.0, r.get_center().y), 2.1, true)
+		CcDraw.draw_rivet(_cancel_zone_banner, Vector2(r.end.x - 13.0, r.get_center().y), 2.1, true)
+
+
+func show_battle_card_preview(cid: String) -> void:
+	if cid == "" or _card_tooltip == null or not is_instance_valid(_card_tooltip):
+		return
+	if controller != null and controller.sim != null and controller.sim.phase != "playing":
+		return
+	if (_pause_overlay != null and _pause_overlay.visible) or (_end_overlay != null and _end_overlay.visible):
+		return
+	set_drag_cancel_state(false, false, false)
+	var live_deck: Array[String] = []
+	var nav_ids: Array[String] = []
+	if controller != null and controller.sim != null:
+		if not controller.sim.hands.is_empty():
+			for c_var: Variant in (controller.sim.hands[0] as Array):
+				if c_var is Dictionary:
+					var h_cid: String = str((c_var as Dictionary).get("id", ""))
+					if h_cid != "" and not nav_ids.has(h_cid):
+						nav_ids.append(h_cid)
+		var meta_var: Variant = controller.get("_match_meta")
+		var deck_arr: Array = []
+		if meta_var is Dictionary and (meta_var as Dictionary).get("playerDeck", null) is Array:
+			deck_arr = (meta_var as Dictionary)["playerDeck"] as Array
+		elif Session != null:
+			deck_arr = Session.get_deck()
+		for d_var: Variant in deck_arr:
+			var d_cid: String = str(d_var)
+			if d_cid != "":
+				live_deck.append(d_cid)
+				if not nav_ids.has(d_cid):
+					nav_ids.append(d_cid)
+	if not nav_ids.has(cid):
+		nav_ids.append(cid)
+	_card_tooltip.allow_forge = false
+	_card_tooltip.z_index = 96
+	_card_tooltip.show_for(cid, live_deck, nav_ids)
+
+
+func is_modal_blocking_drag() -> bool:
+	return (
+		(_card_tooltip != null and _card_tooltip.visible)
+		or (_pause_overlay != null and _pause_overlay.visible)
+		or (_end_overlay != null and _end_overlay.visible)
+	)
 
 
 static func _double_mana_start_sec() -> float:

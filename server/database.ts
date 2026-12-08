@@ -100,7 +100,12 @@ export class GameDatabase {
           existing.draft.presentation.juice.towerHaloSpeed === undefined ||
           existing.draft.presentation.juice.unitAuraIntensity === undefined ||
           existing.draft.presentation.juice.coreAstrolabeSpeed === undefined ||
-          existing.draft.presentation.combatUi.manaBarGlow === undefined)) ||
+          existing.draft.presentation.juice.cardFlipSpeed === undefined ||
+          existing.draft.presentation.juice.cardFlipPerspective === undefined ||
+          existing.draft.presentation.juice.cardFlipFoilIntensity === undefined ||
+          existing.draft.presentation.combatUi.manaBarGlow === undefined ||
+          existing.draft.presentation.combatUi.deckGridColumns === undefined ||
+          existing.draft.presentation.combatUi.mobileTouchScale === undefined)) ||
       (existing.published.presentation &&
         (!existing.published.presentation.environment ||
           !existing.published.presentation.camera ||
@@ -114,7 +119,12 @@ export class GameDatabase {
           existing.published.presentation.juice.towerHaloSpeed === undefined ||
           existing.published.presentation.juice.unitAuraIntensity === undefined ||
           existing.published.presentation.juice.coreAstrolabeSpeed === undefined ||
-          existing.published.presentation.combatUi.manaBarGlow === undefined)) ||
+          existing.published.presentation.juice.cardFlipSpeed === undefined ||
+          existing.published.presentation.juice.cardFlipPerspective === undefined ||
+          existing.published.presentation.juice.cardFlipFoilIntensity === undefined ||
+          existing.published.presentation.combatUi.manaBarGlow === undefined ||
+          existing.published.presentation.combatUi.deckGridColumns === undefined ||
+          existing.published.presentation.combatUi.mobileTouchScale === undefined)) ||
       (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
       (existing.published.audio && existing.published.audio.bgmVolume === undefined)
     ) {

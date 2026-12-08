@@ -3655,7 +3655,10 @@
       "coreAstrolabeSpeed": 1.25,
       "groundScorchIntensity": 1,
       "portraitOriginTintStrength": 0.85,
-      "portraitBackdropVignette": 0.48
+      "portraitBackdropVignette": 0.48,
+      "cardFlipSpeed": 1,
+      "cardFlipPerspective": 0.38,
+      "cardFlipFoilIntensity": 0.78
     },
     "campaign": {
       "chapter1Tint": "#133429",
@@ -3758,7 +3761,9 @@
       "heroCalloutMax": 4,
       "heroCalloutCooldownSec": 2.2,
       "manaBarGlow": 1.15,
-      "sidePillarDetail": 1
+      "sidePillarDetail": 1,
+      "deckGridColumns": 0,
+      "mobileTouchScale": 1
     }
   },
   "items": [

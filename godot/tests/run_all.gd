@@ -26,6 +26,7 @@ func _initialize() -> void:
 		"res://tests/test_pvp_live.gd",
 		"res://tests/test_content_sync.gd",
 		"res://tests/test_content_runtime.gd",
+		"res://tests/test_ui_custom_qc.gd",
 	]:
 		var sc: Script = load(async_path) as Script
 		var ok: bool = false

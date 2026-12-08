@@ -220,7 +220,10 @@ function setPath(path: string, value: unknown) {
       state.draft.presentation.environment.bastionPortalGlow === undefined ||
       state.draft.presentation.juice?.unitAuraIntensity === undefined ||
       state.draft.presentation.juice?.coreAstrolabeSpeed === undefined ||
-      state.draft.presentation.combatUi.manaBarGlow === undefined)
+      state.draft.presentation.juice?.cardFlipSpeed === undefined ||
+      state.draft.presentation.combatUi.manaBarGlow === undefined ||
+      state.draft.presentation.combatUi.deckGridColumns === undefined ||
+      state.draft.presentation.combatUi.mobileTouchScale === undefined)
   ) {
     state.draft.presentation = presentationOf(state.draft);
   } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {

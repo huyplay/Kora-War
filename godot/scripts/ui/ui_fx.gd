@@ -3,6 +3,7 @@ extends RefCounted
 ## Tactile mobile UI animations, primary gold CTA styling, and Vietnamese section titles.
 
 const SFX_CLICK := "res://assets/audio/sfx/ui_click.wav"
+const META_FLIP_TWEEN := &"_uifx_flip_tw"
 
 
 static func wire_button(btn: Button) -> void:
@@ -219,5 +220,149 @@ static func spawn_currency_burst(
 				header.pulse_well(kind_s)
 			token.queue_free()
 		)
+
+
+static func spawn_rarity_flip_burst(fx_layer: Control, global_center: Vector2, rarity: String) -> void:
+	if fx_layer == null or not is_instance_valid(fx_layer):
+		return
+	var r_low: String = rarity.strip_edges().to_lower()
+	var accent_col: Color = Color("#38BDF8")
+	var spark_count: int = 0
+	if r_low == "legendary" or r_low == "4" or r_low == "huyền thoại":
+		accent_col = Color("#FACC15")
+		spark_count = 32
+	elif r_low == "epic" or r_low == "3" or r_low == "sử thi":
+		accent_col = Color("#D946EF")
+		spark_count = 24
+	elif r_low == "rare" or r_low == "2" or r_low == "thẻ hiếm" or r_low == "hiếm":
+		accent_col = Color("#38BDF8")
+		spark_count = 18
+	elif r_low == "common" or r_low == "1" or r_low == "thẻ thường" or r_low == "thường":
+		accent_col = Color("#94A3B8")
+		spark_count = 10
+	else:
+		return
+	var local_center: Vector2 = fx_layer.get_global_transform().affine_inverse() * global_center
+	spawn_shockwave_sparks(fx_layer, local_center, accent_col, spark_count)
+
+
+static func play_card_flip_3d(cv: Control, opts: Dictionary = {}) -> Tween:
+	if cv == null or not is_instance_valid(cv):
+		return null
+
+	var juice: Dictionary = {}
+	if GameData != null:
+		var j_var: Variant = GameData.presentation().get("juice", {})
+		if j_var is Dictionary:
+			juice = j_var as Dictionary
+
+	var flip_speed: float = clampf(float(juice.get("cardFlipSpeed", 1.0)), 0.15, 4.0)
+	var flip_persp: float = clampf(float(juice.get("cardFlipPerspective", 0.38)), 0.05, 0.85)
+	var flip_foil: float = clampf(float(juice.get("cardFlipFoilIntensity", 0.78)), 0.0, 1.5)
+	if cv.has_method("_set_flip_juice_cache"):
+		cv.call("_set_flip_juice_cache", flip_persp, flip_foil)
+
+	var from_val: float = float(opts.get("from", 0.0))
+	var to_val: float = float(opts.get("to", 1.0))
+	var base_dur: float = maxf(0.05, float(opts.get("duration", 0.34)))
+	var eff_dur: float = maxf(0.04, base_dur / flip_speed)
+	var delay_val: float = maxf(0.0, float(opts.get("delay", 0.0)))
+	var raw_dir: float = float(opts.get("dir", 1.0))
+	var dir_val: float = 1.0 if is_zero_approx(raw_dir) else (1.0 if raw_dir > 0.0 else -1.0)
+	var axis_val: float = clampf(float(opts.get("axis", 0.0)), 0.0, 1.0)
+	var red_back_val: bool = bool(opts.get("red_back", false))
+
+	var fx_layer: Control = null
+	var fx_var: Variant = opts.get("fx_layer", null)
+	if fx_var is Control and is_instance_valid(fx_var as Control):
+		fx_layer = fx_var as Control
+
+	var rarity_str: String = str(opts.get("rarity", "")).strip_edges()
+	var has_explicit_rarity: bool = opts.has("rarity") and rarity_str != ""
+	if rarity_str == "":
+		var tier_var: Variant = cv.get("_rarity_tier")
+		if tier_var is int:
+			var tier_i: int = tier_var as int
+			if tier_i >= 4:
+				rarity_str = "legendary"
+			elif tier_i == 3:
+				rarity_str = "epic"
+			elif tier_i == 2:
+				rarity_str = "rare"
+
+	var on_midpoint: Callable = Callable()
+	var mid_var: Variant = opts.get("on_midpoint", null)
+	if mid_var is Callable:
+		on_midpoint = mid_var as Callable
+
+	var on_done: Callable = Callable()
+	var done_var: Variant = opts.get("on_done", null)
+	if done_var is Callable:
+		on_done = done_var as Callable
+
+	if cv.has_meta(META_FLIP_TWEEN):
+		var prev_var: Variant = cv.get_meta(META_FLIP_TWEEN)
+		if prev_var is Tween and (prev_var as Tween).is_valid():
+			(prev_var as Tween).kill()
+
+	if cv.has_method("set_flip_3d"):
+		cv.call("set_flip_3d", from_val, 0.0, 0.0, dir_val, axis_val, red_back_val)
+
+	var tw: Tween = cv.create_tween()
+	cv.set_meta(META_FLIP_TWEEN, tw)
+	if delay_val > 0.0:
+		tw.tween_interval(delay_val)
+
+	var dur_first: float = maxf(0.015, eff_dur * 0.44)
+	var dur_second: float = maxf(0.020, eff_dur * 0.56)
+
+	tw.tween_method(func(p: float) -> void:
+		if is_instance_valid(cv) and cv.has_method("set_flip_3d"):
+			cv.call("set_flip_3d", p, 0.0, 0.0, dir_val, axis_val, red_back_val)
+	, from_val, 0.5, dur_first).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+
+	tw.tween_callback(func() -> void:
+		if on_midpoint.is_valid():
+			on_midpoint.call()
+		if AudioBus != null:
+			AudioBus.play_archetype_sfx("card_flip", 0.08, -5.0)
+			if to_val > 0.5:
+				var rl: String = rarity_str.to_lower()
+				if rl == "legendary" or rl == "4":
+					AudioBus.play_archetype_sfx("card_reveal_legendary", 0.04, -6.5)
+				elif rl == "epic" or rl == "3":
+					AudioBus.play_archetype_sfx("card_reveal_epic", 0.05, -7.0)
+				elif rl == "rare" or rl == "2":
+					AudioBus.play_archetype_sfx("card_reveal_rare", 0.06, -7.5)
+		if fx_layer != null and is_instance_valid(fx_layer) and is_instance_valid(cv):
+			var rl_fx: String = rarity_str.to_lower()
+			if (
+				rl_fx == "rare" or rl_fx == "2"
+				or rl_fx == "epic" or rl_fx == "3"
+				or rl_fx == "legendary" or rl_fx == "4"
+				or (has_explicit_rarity and (rl_fx == "common" or rl_fx == "1"))
+			):
+				var g_rect: Rect2 = cv.get_global_rect()
+				var g_center: Vector2 = g_rect.position + g_rect.size * 0.5
+				if g_rect.size.x < 4.0:
+					g_center = cv.global_position + cv.custom_minimum_size * 0.5
+				spawn_rarity_flip_burst(fx_layer, g_center, rarity_str)
+	)
+
+	tw.tween_method(func(p: float) -> void:
+		if is_instance_valid(cv) and cv.has_method("set_flip_3d"):
+			cv.call("set_flip_3d", p, 0.0, 0.0, dir_val, axis_val, red_back_val)
+	, 0.5, to_val, dur_second).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(cv):
+			if is_equal_approx(to_val, 1.0) and cv.has_method("reset_flip_3d"):
+				cv.call("reset_flip_3d")
+			elif cv.has_method("set_flip_3d"):
+				cv.call("set_flip_3d", to_val, 0.0, 0.0, dir_val, axis_val, red_back_val)
+		if on_done.is_valid():
+			on_done.call()
+	)
+	return tw
 
 

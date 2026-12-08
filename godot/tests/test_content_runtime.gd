@@ -433,6 +433,49 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_near(float(live_cui_v6.get("manaBarGlow", 0.0)), 2.1, 0.001, "content_runtime: combat_ui() merges manaBarGlow")
 	t.assert_near(float(live_cui_v6.get("sidePillarDetail", 0.0)), 1.25, 0.001, "content_runtime: combat_ui() merges sidePillarDetail")
 
+	# 8. v24 presentation v7 keys bundled in content.json + partial deep-merge & hot-reload
+	for juice_v7_k: String in ["cardFlipSpeed", "cardFlipPerspective", "cardFlipFoilIntensity"]:
+		t.assert_true(bnd_juice_v5.has(juice_v7_k), "content_runtime: bundled presentation.juice has v7 key %s" % juice_v7_k)
+	for cui_v7_k: String in ["deckGridColumns", "mobileTouchScale"]:
+		t.assert_true(bnd_cui_v6.has(cui_v7_k), "content_runtime: bundled presentation.combatUi has v7 key %s" % cui_v7_k)
+	t.assert_near(float(bnd_juice_v5.get("cardFlipSpeed", 0.0)), 1.0, 0.001, "content_runtime: bundled juice.cardFlipSpeed == 1.0")
+	t.assert_near(float(bnd_juice_v5.get("cardFlipPerspective", 0.0)), 0.38, 0.001, "content_runtime: bundled juice.cardFlipPerspective == 0.38")
+	t.assert_near(float(bnd_juice_v5.get("cardFlipFoilIntensity", 0.0)), 0.78, 0.001, "content_runtime: bundled juice.cardFlipFoilIntensity == 0.78")
+	t.assert_eq(int(bnd_cui_v6.get("deckGridColumns", -1)), 0, "content_runtime: bundled combatUi.deckGridColumns == 0")
+	t.assert_near(float(bnd_cui_v6.get("mobileTouchScale", 0.0)), 1.0, 0.001, "content_runtime: bundled combatUi.mobileTouchScale == 1.0")
+
+	t.assert_near(float(dp_juice.get("cardFlipSpeed", 0.0)), 1.0, 0.001, "content_runtime: partial presentation preserves v7 cardFlipSpeed")
+	t.assert_near(float(dp_juice.get("cardFlipPerspective", 0.0)), 0.38, 0.001, "content_runtime: partial presentation preserves v7 cardFlipPerspective")
+	t.assert_near(float(dp_juice.get("cardFlipFoilIntensity", 0.0)), 0.78, 0.001, "content_runtime: partial presentation preserves v7 cardFlipFoilIntensity")
+	t.assert_eq(int(dp_cui.get("deckGridColumns", -1)), 0, "content_runtime: combat_ui() preserves v7 deckGridColumns")
+	t.assert_near(float(dp_cui.get("mobileTouchScale", 0.0)), 1.0, 0.001, "content_runtime: combat_ui() preserves v7 mobileTouchScale")
+
+	var v24_override_remote: Dictionary = {
+		"presentation": {
+			"juice": {
+				"cardFlipSpeed": 1.65,
+				"cardFlipPerspective": 0.54,
+				"cardFlipFoilIntensity": 1.4,
+			},
+			"combatUi": {
+				"deckGridColumns": 5,
+				"mobileTouchScale": 1.2,
+			},
+		},
+	}
+	var v24_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v24_override_remote) as Dictionary
+	t.assert_true(not v24_merged.is_empty(), "content_runtime: merge_remote_content accepts presentation v7 keys")
+	gd.call("_apply_content", v24_merged)
+	gd.emit_signal("content_reloaded", 240)
+	var live_pres_v7: Dictionary = gd.call("presentation") as Dictionary
+	var live_juice_v7: Dictionary = live_pres_v7.get("juice", {}) as Dictionary
+	var live_cui_v7: Dictionary = gd.call("combat_ui") as Dictionary
+	t.assert_near(float(live_juice_v7.get("cardFlipSpeed", 0.0)), 1.65, 0.001, "content_runtime: presentation v7 merges cardFlipSpeed")
+	t.assert_near(float(live_juice_v7.get("cardFlipPerspective", 0.0)), 0.54, 0.001, "content_runtime: presentation v7 merges cardFlipPerspective")
+	t.assert_near(float(live_juice_v7.get("cardFlipFoilIntensity", 0.0)), 1.4, 0.001, "content_runtime: presentation v7 merges cardFlipFoilIntensity")
+	t.assert_eq(int(live_cui_v7.get("deckGridColumns", -1)), 5, "content_runtime: combat_ui() merges deckGridColumns")
+	t.assert_near(float(live_cui_v7.get("mobileTouchScale", 0.0)), 1.2, 0.001, "content_runtime: combat_ui() merges mobileTouchScale")
+
 	# Restore clean GameData.content & Session unconditionally
 	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)

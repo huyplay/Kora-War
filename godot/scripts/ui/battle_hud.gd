@@ -1761,21 +1761,28 @@ func _refresh_hand() -> void:
 				slot_cv.offset_transform_position = start_off
 				slot_cv.offset_transform_scale = Vector2(0.48, 0.48)
 				slot_cv.offset_transform_rotation = deg_to_rad(-12.0)
+				slot_cv.set_flip_3d(0.0, -0.14, 0.18)
 				var ctw: Tween = create_tween().set_parallel(true)
 				_hand_draw_tweens[i] = ctw
 				ctw.tween_method(func(u: float) -> void:
 					if is_instance_valid(slot_cv):
 						slot_cv.offset_transform_position = start_off.lerp(ctrl_off, u).lerp(ctrl_off.lerp(Vector2.ZERO, u), u)
+						slot_cv.set_flip_3d(u, lerpf(-0.14, 0.0, u), lerpf(0.18, 0.0, u))
 				, 0.0, 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 				ctw.tween_property(slot_cv, "offset_transform_scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 				ctw.tween_property(slot_cv, "offset_transform_rotation", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 				ctw.chain().tween_callback(func() -> void:
 					if is_instance_valid(slot_cv):
 						slot_cv.offset_transform_rotation = 0.0
+						slot_cv.reset_flip_3d()
 					_on_state_changed()
 				)
 			sig += "%s:%s," % [cid, str(cuid)]
 		else:
+			if _hand_draw_tweens[i] != null and _hand_draw_tweens[i].is_valid():
+				_hand_draw_tweens[i].kill()
+			_hand_draw_tweens[i] = null
+			_hand_cards[i].reset_flip_3d()
 			_hand_cards[i].visible = false
 			_last_slot_uids[i] = -99
 	_hand_signature = sig

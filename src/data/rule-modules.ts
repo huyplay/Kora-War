@@ -33,13 +33,14 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   Object.freeze({
     id: 'presentation',
     name: 'Đội hình hiển thị, ánh sáng 3D, camera & hiệu ứng',
-    schemaVersion: 6,
+    schemaVersion: 7,
     migrations: Object.freeze({
       1: (data: unknown) => upgradePresentation(data),
       2: (data: unknown) => upgradePresentation(data),
       3: (data: unknown) => upgradePresentation(data),
       4: (data: unknown) => upgradePresentation(data),
       5: (data: unknown) => upgradePresentation(data),
+      6: (data: unknown) => upgradePresentation(data),
     }),
   }),
   Object.freeze({

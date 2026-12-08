@@ -205,6 +205,9 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.groundScorchIntensity', 'Độ đậm vết cháy sém mặt đất', j.groundScorchIntensity, 0, 3, 0.05)}
       ${rangeInput('presentation.juice.portraitOriginTintStrength', 'Cường độ ánh màu Tộc nền chân dung', j.portraitOriginTintStrength, 0, 2.5, 0.05)}
       ${rangeInput('presentation.juice.portraitBackdropVignette', 'Độ tối viền Vignette chân dung 3D', j.portraitBackdropVignette, 0, 1, 0.02)}
+      ${rangeInput('presentation.juice.cardFlipSpeed', 'Tốc độ lật thẻ 3D', j.cardFlipSpeed, 0.35, 3.0, 0.05, '×')}
+      ${rangeInput('presentation.juice.cardFlipPerspective', 'Độ sâu phối cảnh lật thẻ 3D', j.cardFlipPerspective, 0.05, 0.85, 0.01)}
+      ${rangeInput('presentation.juice.cardFlipFoilIntensity', 'Độ rực ánh kim lật thẻ (Foil)', j.cardFlipFoilIntensity, 0, 2.0, 0.02)}
     </div>
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
@@ -252,6 +255,8 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.combatUi.heroCalloutCooldownSec', 'Hồi băng rôn chiêu thức', cui.heroCalloutCooldownSec, 0, 10, 0.1, 's')}
       ${rangeInput('presentation.combatUi.manaBarGlow', 'Độ phát sáng thanh Mana chất lỏng', cui.manaBarGlow, 0, 3, 0.05)}
       ${rangeInput('presentation.combatUi.sidePillarDetail', 'Độ chi tiết cột trụ viền HUD hai bên', cui.sidePillarDetail, 0, 1.5, 0.05)}
+      ${rangeInput('presentation.combatUi.deckGridColumns', 'Số cột Kho Thẻ Bộ Bài (0 = Tự động Mobile)', cui.deckGridColumns, 0, 8, 1)}
+      ${rangeInput('presentation.combatUi.mobileTouchScale', 'Tỷ lệ vùng chạm & nút Mobile', cui.mobileTouchScale, 0.85, 1.35, 0.05, '×')}
     </div>
     <div class="form-grid">
       ${check('presentation.combatUi.showSkillBars', 'Hiển thị thanh nạp Kỹ năng dưới thanh máu 3D (showSkillBars)', cui.showSkillBars)}

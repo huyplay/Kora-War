@@ -649,6 +649,9 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'groundScorchIntensity',
     'portraitOriginTintStrength',
     'portraitBackdropVignette',
+    'cardFlipSpeed',
+    'cardFlipPerspective',
+    'cardFlipFoilIntensity',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
   }
@@ -660,6 +663,9 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'groundScorchIntensity',
     'portraitOriginTintStrength',
     'portraitBackdropVignette',
+    'cardFlipSpeed',
+    'cardFlipPerspective',
+    'cardFlipFoilIntensity',
   ]) {
     assert.ok(cjHtml.includes(`data-range-for="presentation.juice.${rangeKey}"`));
   }
@@ -672,8 +678,11 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'Độ đậm vết cháy sém mặt đất',
     'Cường độ ánh màu Tộc nền chân dung',
     'Độ tối viền Vignette chân dung 3D',
+    'Tốc độ lật thẻ 3D',
+    'Độ sâu phối cảnh lật thẻ 3D',
+    'Độ rực ánh kim lật thẻ (Foil)',
   ]) {
-    assert.ok(cjHtml.includes(label), `missing v22/v23 juice label "${label}"`);
+    assert.ok(cjHtml.includes(label), `missing v22/v23/v24 juice label "${label}"`);
   }
   for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
     assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
@@ -708,12 +717,16 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'heroCalloutCooldownSec',
     'manaBarGlow',
     'sidePillarDetail',
+    'deckGridColumns',
+    'mobileTouchScale',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${rangeKey}"`), `missing combatUi.${rangeKey}`);
     assert.ok(cjHtml.includes(`data-range-for="presentation.combatUi.${rangeKey}"`), `missing combatUi slider ${rangeKey}`);
   }
   assert.ok(cjHtml.includes('Độ phát sáng thanh Mana chất lỏng'));
   assert.ok(cjHtml.includes('Độ chi tiết cột trụ viền HUD hai bên'));
+  assert.ok(cjHtml.includes('Số cột Kho Thẻ Bộ Bài (0 = Tự động Mobile)'));
+  assert.ok(cjHtml.includes('Tỷ lệ vùng chạm &amp; nút Mobile'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showSkillBars"'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showStatusIcons"'));
 });
@@ -927,6 +940,18 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
       c.presentation!.juice.portraitBackdropVignette,
       JUICE_PRESETS[juicePreset].juice.portraitBackdropVignette,
     );
+    assert.equal(
+      c.presentation!.juice.cardFlipSpeed,
+      JUICE_PRESETS[juicePreset].juice.cardFlipSpeed,
+    );
+    assert.equal(
+      c.presentation!.juice.cardFlipPerspective,
+      JUICE_PRESETS[juicePreset].juice.cardFlipPerspective,
+    );
+    assert.equal(
+      c.presentation!.juice.cardFlipFoilIntensity,
+      JUICE_PRESETS[juicePreset].juice.cardFlipFoilIntensity,
+    );
     assert.doesNotThrow(() => validateContent(c));
   }
 
@@ -952,8 +977,11 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   c.presentation!.combatUi.hpTickStep = 750;
   c.presentation!.combatUi.manaBarGlow = 2.4;
   c.presentation!.combatUi.sidePillarDetail = 0.35;
+  c.presentation!.combatUi.deckGridColumns = 6;
+  c.presentation!.combatUi.mobileTouchScale = 1.25;
   c.presentation!.environment.bastionPortalGlow = 3.2;
   c.presentation!.juice.coreAstrolabeSpeed = 4.5;
+  c.presentation!.juice.cardFlipSpeed = 2.1;
   c.audio!.master = 0.1;
   c.communication!.cooldownSeconds = 9;
   c.gameplay!.startingMana = 7;
@@ -1009,11 +1037,14 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.presentation!.combatUi.hpTickStep, def.presentation!.combatUi.hpTickStep);
   assert.equal(c.presentation!.combatUi.manaBarGlow, def.presentation!.combatUi.manaBarGlow);
   assert.equal(c.presentation!.combatUi.sidePillarDetail, def.presentation!.combatUi.sidePillarDetail);
+  assert.equal(c.presentation!.combatUi.deckGridColumns, def.presentation!.combatUi.deckGridColumns);
+  assert.equal(c.presentation!.combatUi.mobileTouchScale, def.presentation!.combatUi.mobileTouchScale);
   assert.equal(
     c.presentation!.environment.bastionPortalGlow,
     def.presentation!.environment.bastionPortalGlow,
   );
   assert.equal(c.presentation!.juice.coreAstrolabeSpeed, def.presentation!.juice.coreAstrolabeSpeed);
+  assert.equal(c.presentation!.juice.cardFlipSpeed, def.presentation!.juice.cardFlipSpeed);
   assert.equal(c.audio!.master, def.audio!.master);
   assert.equal(c.communication!.cooldownSeconds, def.communication!.cooldownSeconds);
   assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);

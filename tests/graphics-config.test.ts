@@ -19,9 +19,9 @@ import {
 } from '../src/data/presentation';
 import { migrateRuleModule, RULE_MODULES } from '../src/data/rule-modules';
 
-test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fields, spellVfx, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
-  assert.equal(PRESENTATION_SCHEMA_VERSION, 6);
-  assert.equal(RULE_MODULES.find((m) => m.id === 'presentation')?.schemaVersion, 6);
+test('presentation v7 validates defaults, v22/v23/v24 environment/juice/combatUi fields, spellVfx, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
+  assert.equal(PRESENTATION_SCHEMA_VERSION, 7);
+  assert.equal(RULE_MODULES.find((m) => m.id === 'presentation')?.schemaVersion, 7);
   const def = defaultPresentation();
   assert.doesNotThrow(() => validatePresentation(def));
   assert.equal(def.environment.lavaBounceEnergy, 1.35);
@@ -42,6 +42,9 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
   assert.equal(def.juice.groundScorchIntensity, 1.0);
   assert.equal(def.juice.portraitOriginTintStrength, 0.85);
   assert.equal(def.juice.portraitBackdropVignette, 0.48);
+  assert.equal(def.juice.cardFlipSpeed, 1.0);
+  assert.equal(def.juice.cardFlipPerspective, 0.38);
+  assert.equal(def.juice.cardFlipFoilIntensity, 0.78);
   assert.equal(def.spellVfx.fire.launchArc, false);
   for (const id of SPELL_VFX_IDS) {
     if (id !== 'fire') assert.equal(def.spellVfx[id].launchArc, true);
@@ -83,6 +86,8 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
     heroCalloutCooldownSec: 2.2,
     manaBarGlow: 1.15,
     sidePillarDetail: 1.0,
+    deckGridColumns: 0,
+    mobileTouchScale: 1.0,
   });
 
   for (const [id, preset] of Object.entries(ENVIRONMENT_PRESETS)) {
@@ -120,6 +125,9 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
     assert.equal(typeof preset.juice.groundScorchIntensity, 'number');
     assert.equal(typeof preset.juice.portraitOriginTintStrength, 'number');
     assert.equal(typeof preset.juice.portraitBackdropVignette, 'number');
+    assert.equal(typeof preset.juice.cardFlipSpeed, 'number');
+    assert.equal(typeof preset.juice.cardFlipPerspective, 'number');
+    assert.equal(typeof preset.juice.cardFlipFoilIntensity, 'number');
     assert.doesNotThrow(() => validatePresentation(p), `JUICE_PRESETS.${id} should be valid`);
   }
   assert.equal(JUICE_PRESETS.cinematic.juice.towerBannersEnabled, true);
@@ -136,6 +144,26 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
   assert.equal(JUICE_PRESETS.cinematic.juice.portraitBackdropVignette, 0.58);
   assert.equal(JUICE_PRESETS.balanced.juice.portraitBackdropVignette, 0.48);
   assert.equal(JUICE_PRESETS.esports_light.juice.portraitBackdropVignette, 0.35);
+  assert.equal(JUICE_PRESETS.cinematic.juice.cardFlipSpeed, 0.85);
+  assert.equal(JUICE_PRESETS.balanced.juice.cardFlipSpeed, 1.0);
+  assert.equal(JUICE_PRESETS.esports_light.juice.cardFlipSpeed, 1.45);
+  assert.equal(JUICE_PRESETS.cinematic.juice.cardFlipPerspective, 0.48);
+  assert.equal(JUICE_PRESETS.balanced.juice.cardFlipPerspective, 0.38);
+  assert.equal(JUICE_PRESETS.esports_light.juice.cardFlipPerspective, 0.22);
+  assert.equal(JUICE_PRESETS.cinematic.juice.cardFlipFoilIntensity, 1.15);
+  assert.equal(JUICE_PRESETS.balanced.juice.cardFlipFoilIntensity, 0.78);
+  assert.equal(JUICE_PRESETS.esports_light.juice.cardFlipFoilIntensity, 0.35);
+
+  for (const validCols of [0, 3, 6, 8]) {
+    const p = defaultPresentation();
+    p.combatUi.deckGridColumns = validCols;
+    assert.doesNotThrow(() => validatePresentation(p));
+  }
+  for (const validTouch of [0.85, 1.0, 1.35]) {
+    const p = defaultPresentation();
+    p.combatUi.mobileTouchScale = validTouch;
+    assert.doesNotThrow(() => validatePresentation(p));
+  }
 
   const mutations: ((p: ReturnType<typeof defaultPresentation>) => void)[] = [
     (p) => {
@@ -347,10 +375,55 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
       p.combatUi.sidePillarDetail = 1.55;
     },
     (p) => {
+      p.juice.cardFlipSpeed = 0.34;
+    },
+    (p) => {
+      p.juice.cardFlipSpeed = 3.05;
+    },
+    (p) => {
+      p.juice.cardFlipPerspective = 0.04;
+    },
+    (p) => {
+      p.juice.cardFlipPerspective = 0.86;
+    },
+    (p) => {
+      p.juice.cardFlipFoilIntensity = -0.01;
+    },
+    (p) => {
+      p.juice.cardFlipFoilIntensity = 2.05;
+    },
+    (p) => {
+      p.combatUi.deckGridColumns = -1;
+    },
+    (p) => {
+      p.combatUi.deckGridColumns = 9;
+    },
+    (p) => {
+      p.combatUi.deckGridColumns = 4.5;
+    },
+    (p) => {
+      p.combatUi.mobileTouchScale = 0.84;
+    },
+    (p) => {
+      p.combatUi.mobileTouchScale = 1.36;
+    },
+    (p) => {
       (p.environment as unknown as Record<string, unknown>).unknownEnvKey = 1;
     },
     (p) => {
+      (p.juice as unknown as Record<string, unknown>).unknownJuiceKey = 1;
+    },
+    (p) => {
+      (p.combatUi as unknown as Record<string, unknown>).unknownCombatUiKey = 1;
+    },
+    (p) => {
+      delete (p.juice as unknown as Record<string, unknown>).cardFlipSpeed;
+    },
+    (p) => {
       delete (p.combatUi as unknown as Record<string, unknown>).manaBarGlow;
+    },
+    (p) => {
+      delete (p.combatUi as unknown as Record<string, unknown>).mobileTouchScale;
     },
   ];
   for (const mutate of mutations) {
@@ -360,7 +433,7 @@ test('presentation v6 validates defaults, v22/v23 environment/juice/combatUi fie
   }
 });
 
-test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while backfilling v19/v20/v21/v22/v23 keys', (t) => {
+test('presentation v1/v2/v3/v4/v5/v6 -> v7 migrations preserve custom fields while backfilling v19/v20/v21/v22/v23/v24 keys', (t) => {
   const v1 = {
     formation: {
       enabled: false,
@@ -372,7 +445,7 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
     },
   };
   const migrated = migrateRuleModule({ id: 'presentation', schemaVersion: 1, data: v1 });
-  assert.equal(migrated.schemaVersion, 6);
+  assert.equal(migrated.schemaVersion, 7);
   const p = migrated.data as ReturnType<typeof defaultPresentation>;
   assert.deepEqual(p.formation, v1.formation);
   assert.equal(p.environment.themePreset, 'volcanic_citadel');
@@ -385,6 +458,9 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   assert.equal(p.juice.towerHaloSpeed, 1.4);
   assert.equal(p.juice.unitAuraIntensity, 1.28);
   assert.equal(p.juice.coreAstrolabeSpeed, 1.25);
+  assert.equal(p.juice.cardFlipSpeed, 1.0);
+  assert.equal(p.juice.cardFlipPerspective, 0.38);
+  assert.equal(p.juice.cardFlipFoilIntensity, 0.78);
   assert.deepEqual(p.campaign, {
     chapter1Tint: '#133429',
     chapter2Tint: '#170B24',
@@ -394,6 +470,8 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   assert.equal(p.spellVfx.fire.launchArc, false);
   assert.equal(p.combatUi.allyHpColor, '#2563EB');
   assert.equal(p.combatUi.manaBarGlow, 1.15);
+  assert.equal(p.combatUi.deckGridColumns, 0);
+  assert.equal(p.combatUi.mobileTouchScale, 1.0);
   assert.doesNotThrow(() => validatePresentation(p));
 
   const v2 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
@@ -433,7 +511,7 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   delete v2Juice.weaponVfxScale;
 
   const migratedV2 = migrateRuleModule({ id: 'presentation', schemaVersion: 2, data: v2 });
-  assert.equal(migratedV2.schemaVersion, 6);
+  assert.equal(migratedV2.schemaVersion, 7);
   const p2 = migratedV2.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p2.environment.sunEnergy, 1.77);
   assert.equal(p2.environment.cliffEmberGlow, 1.15);
@@ -465,7 +543,7 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   (v3.campaign as Record<string, unknown>).chapter1Tint = '#224433';
   (v3.camera as Record<string, unknown>).fovDeg = 44.5;
   const migratedV3 = migrateRuleModule({ id: 'presentation', schemaVersion: 3, data: v3 });
-  assert.equal(migratedV3.schemaVersion, 6);
+  assert.equal(migratedV3.schemaVersion, 7);
   const p3 = migratedV3.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p3.campaign.chapter1Tint, '#224433');
   assert.equal(p3.camera.fovDeg, 44.5);
@@ -494,7 +572,7 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   ((v4.spellVfx as Record<string, unknown>).fire as Record<string, unknown>).scale = 1.4;
   (v4.combatUi as Record<string, unknown>).allyHpColor = '#0284C7';
   const migratedV4 = migrateRuleModule({ id: 'presentation', schemaVersion: 4, data: v4 });
-  assert.equal(migratedV4.schemaVersion, 6);
+  assert.equal(migratedV4.schemaVersion, 7);
   const p4 = migratedV4.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p4.environment.themePreset, 'void_nebula');
   assert.equal(p4.environment.lavaBounceEnergy, 1.55);
@@ -535,7 +613,7 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   delete v5CombatUi.manaBarGlow;
   delete v5CombatUi.sidePillarDetail;
   const migratedV5 = migrateRuleModule({ id: 'presentation', schemaVersion: 5, data: v5 });
-  assert.equal(migratedV5.schemaVersion, 6);
+  assert.equal(migratedV5.schemaVersion, 7);
   const p5 = migratedV5.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p5.environment.themePreset, 'frost_aurora');
   assert.equal(p5.environment.lavaBounceEnergy, 2.15);
@@ -551,7 +629,37 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   assert.equal(p5.combatUi.hpTickStep, 400);
   assert.equal(p5.combatUi.manaBarGlow, 1.15);
   assert.equal(p5.combatUi.sidePillarDetail, 1.0);
+  assert.equal(p5.juice.cardFlipSpeed, 1.0);
+  assert.equal(p5.combatUi.deckGridColumns, 0);
+  assert.equal(p5.combatUi.mobileTouchScale, 1.0);
   assert.doesNotThrow(() => validatePresentation(p5));
+
+  // v6 -> v7 migration preserves custom v6 fields and backfills v24 juice & combatUi fields
+  const v6 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
+  const v6Juice = v6.juice as Record<string, unknown>;
+  v6Juice.coreAstrolabeSpeed = 2.1;
+  v6Juice.portraitBackdropVignette = 0.62;
+  delete v6Juice.cardFlipSpeed;
+  delete v6Juice.cardFlipPerspective;
+  delete v6Juice.cardFlipFoilIntensity;
+  const v6CombatUi = v6.combatUi as Record<string, unknown>;
+  v6CombatUi.manaBarGlow = 1.85;
+  v6CombatUi.sidePillarDetail = 1.25;
+  delete v6CombatUi.deckGridColumns;
+  delete v6CombatUi.mobileTouchScale;
+  const migratedV6 = migrateRuleModule({ id: 'presentation', schemaVersion: 6, data: v6 });
+  assert.equal(migratedV6.schemaVersion, 7);
+  const p6 = migratedV6.data as ReturnType<typeof defaultPresentation>;
+  assert.equal(p6.juice.coreAstrolabeSpeed, 2.1);
+  assert.equal(p6.juice.portraitBackdropVignette, 0.62);
+  assert.equal(p6.juice.cardFlipSpeed, 1.0);
+  assert.equal(p6.juice.cardFlipPerspective, 0.38);
+  assert.equal(p6.juice.cardFlipFoilIntensity, 0.78);
+  assert.equal(p6.combatUi.manaBarGlow, 1.85);
+  assert.equal(p6.combatUi.sidePillarDetail, 1.25);
+  assert.equal(p6.combatUi.deckGridColumns, 0);
+  assert.equal(p6.combatUi.mobileTouchScale, 1.0);
+  assert.doesNotThrow(() => validatePresentation(p6));
 
   // Partial spellVfx & combatUi backfill via normalizePresentation
   const partialNorm = normalizePresentation({
@@ -604,10 +712,13 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
   assert.equal(pub.audio!.x2TempoMult, 1.25);
   assert.equal(pub.presentation!.environment.bastionPortalGlow, 1.75);
   assert.equal(pub.presentation!.juice.coreAstrolabeSpeed, 1.25);
+  assert.equal(pub.presentation!.juice.cardFlipSpeed, 1.0);
   assert.equal(pub.presentation!.combatUi.manaBarGlow, 1.15);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 6);
+  assert.equal(pub.presentation!.combatUi.deckGridColumns, 0);
+  assert.equal(pub.presentation!.combatUi.mobileTouchScale, 1.0);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 7);
 
-  // SQLite v5 -> v6 auto-upgrade sentinel check on config draft/published
+  // SQLite v5 -> v7 auto-upgrade sentinel check on config draft/published
   const oldV5Content = defaultContent();
   (oldV5Content as unknown as { presentation: unknown }).presentation = v5;
   const oldV5Json = JSON.stringify(oldV5Content);
@@ -631,12 +742,41 @@ test('presentation v1/v2/v3/v4/v5 -> v6 migrations preserve custom fields while 
     assert.equal(side.presentation!.juice.groundScorchIntensity, 1.0);
     assert.equal(side.presentation!.juice.portraitOriginTintStrength, 0.85);
     assert.equal(side.presentation!.juice.portraitBackdropVignette, 0.48);
+    assert.equal(side.presentation!.juice.cardFlipSpeed, 1.0);
     assert.equal(side.presentation!.combatUi.hpTickStep, 400);
     assert.equal(side.presentation!.combatUi.manaBarGlow, 1.15);
     assert.equal(side.presentation!.combatUi.sidePillarDetail, 1.0);
+    assert.equal(side.presentation!.combatUi.deckGridColumns, 0);
+    assert.equal(side.presentation!.combatUi.mobileTouchScale, 1.0);
   }
-  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 6);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 6);
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 7);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 7);
+
+  // SQLite v6 -> v7 auto-upgrade sentinel check on config draft/published
+  const oldV6Content = defaultContent();
+  (oldV6Content as unknown as { presentation: unknown }).presentation = v6;
+  const oldV6Json = JSON.stringify(oldV6Content);
+  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(oldV6Json, oldV6Json);
+  db.db
+    .prepare("UPDATE rule_modules SET schema_version=6, payload=? WHERE module_id='presentation'")
+    .run(JSON.stringify(v6));
+  db.close();
+
+  db = new GameDatabase(dir, 'test-password');
+  const cfgV7 = db.config();
+  for (const side of [cfgV7.draft, cfgV7.published]) {
+    assert.equal(side.presentation!.juice.coreAstrolabeSpeed, 2.1);
+    assert.equal(side.presentation!.juice.portraitBackdropVignette, 0.62);
+    assert.equal(side.presentation!.juice.cardFlipSpeed, 1.0);
+    assert.equal(side.presentation!.juice.cardFlipPerspective, 0.38);
+    assert.equal(side.presentation!.juice.cardFlipFoilIntensity, 0.78);
+    assert.equal(side.presentation!.combatUi.manaBarGlow, 1.85);
+    assert.equal(side.presentation!.combatUi.sidePillarDetail, 1.25);
+    assert.equal(side.presentation!.combatUi.deckGridColumns, 0);
+    assert.equal(side.presentation!.combatUi.mobileTouchScale, 1.0);
+  }
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 7);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 7);
 });
 
 test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/upgradeContent, and export to content.json', () => {

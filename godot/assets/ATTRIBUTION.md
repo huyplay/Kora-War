@@ -87,3 +87,4 @@ Viết nội bộ cho Godot 4.7 (`Forward Mobile`, CC0-1.0, Kora War Project):
 - `shaders/env/arcane_portal.gdshader` (`godot/assets/shaders/env/arcane_portal.gdshader`) — Màng xoáy cổng cổ ngữ phát sáng trên vòm xuất quân Thành Lũy 3D (CC0-1.0, Kora War Project).
 - `shaders/vfx/ground_scorch.gdshader` (`godot/assets/shaders/vfx/ground_scorch.gdshader`) — Vết cháy sém mặt đất, nứt than hồng & tàn tro phai dần sau đòn nổ phép thuật / kỹ năng (CC0-1.0, Kora War Project).
 - `shaders/ui/mana_bar_fill.gdshader` (`godot/assets/shaders/ui/mana_bar_fill.gdshader`) — Dòng chảy chất lỏng Aether, sóng gợn & ánh kim tràn thanh Mana trên HUD chiến đấu (CC0-1.0, Kora War Project).
+- `shaders/ui/card_flip.gdshader` (`godot/assets/shaders/ui/card_flip.gdshader`) — Shader lật thẻ phối cảnh 3D thủ tục nội bộ (perspective warp), ánh kim Foil và đổ bóng mặt nghiêng theo góc xoay (CC0-1.0, Kora War Project).

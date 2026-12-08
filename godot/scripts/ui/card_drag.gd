@@ -22,6 +22,11 @@ var _spell_chip: PanelContainer = null
 var _spell_chip_lbl: Label = null
 var _finger_index: int = -1
 var _origin_pos: Vector2 = Vector2.ZERO
+var _last_drag_pos: Vector2 = Vector2.ZERO
+var _last_drag_usec: int = 0
+var _drag_vel: Vector2 = Vector2.ZERO
+var _ghost_tilt_x: float = 0.0
+var _ghost_tilt_y: float = 0.0
 
 
 func bind(
@@ -44,6 +49,22 @@ func bind(
 
 func register_hand_cards(cards: Array[CardView]) -> void:
 	hand_cards = cards
+
+
+func _process(delta: float) -> void:
+	if _ghost == null or not is_instance_valid(_ghost) or _dragging_card == null or _ghost_over_field:
+		return
+	var idle_sec: float = float(Time.get_ticks_usec() - _last_drag_usec) / 1000000.0
+	if idle_sec > 0.018:
+		_drag_vel = _drag_vel.lerp(Vector2.ZERO, minf(1.0, delta * 14.0))
+		_ghost_tilt_x = lerpf(_ghost_tilt_x, 0.0, minf(1.0, delta * 12.0))
+		_ghost_tilt_y = lerpf(_ghost_tilt_y, 0.0, minf(1.0, delta * 12.0))
+		if absf(_ghost_tilt_x) + absf(_ghost_tilt_y) > 0.002:
+			_ghost.set_flip_3d(1.0, _ghost_tilt_x, _ghost_tilt_y)
+		else:
+			_ghost_tilt_x = 0.0
+			_ghost_tilt_y = 0.0
+			_ghost.reset_flip_3d()
 
 
 func _input(event: InputEvent) -> void:
@@ -87,6 +108,11 @@ func _spawn_ghost(src: CardView, pos: Vector2) -> void:
 	if ghost_layer == null:
 		return
 	_ghost_over_field = false
+	_last_drag_pos = pos
+	_last_drag_usec = Time.get_ticks_usec()
+	_drag_vel = Vector2.ZERO
+	_ghost_tilt_x = 0.0
+	_ghost_tilt_y = 0.0
 	_ghost = CardView.new()
 	ghost_layer.add_child(_ghost)
 	_ghost.setup(src.card_id, src.card_uid, false)
@@ -99,6 +125,12 @@ func _spawn_ghost(src: CardView, pos: Vector2) -> void:
 func _update_drag(pos: Vector2) -> void:
 	var hand_top: float = hand_area.get_global_rect().position.y if hand_area != null else 540.0
 	var over_field: bool = pos.y < hand_top
+	var now_usec: int = Time.get_ticks_usec()
+	var dt: float = clampf(float(now_usec - _last_drag_usec) / 1000000.0, 0.001, 0.12)
+	var inst_vel: Vector2 = (pos - _last_drag_pos) / dt
+	_drag_vel = _drag_vel.lerp(inst_vel, 0.38)
+	_last_drag_pos = pos
+	_last_drag_usec = now_usec
 
 	if _dragging_pulse:
 		_hide_spell_chip()
@@ -115,9 +147,18 @@ func _update_drag(pos: Vector2) -> void:
 		if over_field:
 			_ghost.scale = Vector2(0.36, 0.36)
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.18 + Vector2(0.0, 26.0)
+			_drag_vel = Vector2.ZERO
+			_ghost_tilt_x = 0.0
+			_ghost_tilt_y = 0.0
+			_ghost.reset_flip_3d()
 		else:
 			_ghost.scale = Vector2(1.08, 1.08)
 			_ghost.position = pos - _ghost.custom_minimum_size * 0.5
+			var target_tilt_x: float = clampf(-_drag_vel.y / 1450.0, -0.18, 0.18)
+			var target_tilt_y: float = clampf(_drag_vel.x / 1450.0, -0.22, 0.22)
+			_ghost_tilt_x = lerpf(_ghost_tilt_x, target_tilt_x, 0.45)
+			_ghost_tilt_y = lerpf(_ghost_tilt_y, target_tilt_y, 0.45)
+			_ghost.set_flip_3d(1.0, _ghost_tilt_x, _ghost_tilt_y)
 		if over_field != _ghost_over_field:
 			_ghost_over_field = over_field
 			if _ghost_fade_tw != null and _ghost_fade_tw.is_valid():
@@ -193,6 +234,11 @@ func _finish_drag(pos: Vector2) -> void:
 	var uid: int = cv.card_uid if cv != null else -1
 	_dragging_card = null
 	_finger_index = -1
+	_drag_vel = Vector2.ZERO
+	_ghost_tilt_x = 0.0
+	_ghost_tilt_y = 0.0
+	if _ghost != null and is_instance_valid(_ghost):
+		_ghost.reset_flip_3d()
 	if camera_rig != null:
 		camera_rig.drag_blocked = false
 	_hide_previews()
@@ -351,10 +397,14 @@ func _spawn_spell_throw_flight(from_pos: Vector2, to_pos: Vector2, accent_col: C
 func _clear_ghost() -> void:
 	_hide_spell_chip()
 	_ghost_over_field = false
+	_drag_vel = Vector2.ZERO
+	_ghost_tilt_x = 0.0
+	_ghost_tilt_y = 0.0
 	if _ghost_fade_tw != null and _ghost_fade_tw.is_valid():
 		_ghost_fade_tw.kill()
 	_ghost_fade_tw = null
 	if _ghost != null and is_instance_valid(_ghost):
+		_ghost.reset_flip_3d()
 		_ghost.queue_free()
 	_ghost = null
 

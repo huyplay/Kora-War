@@ -22,7 +22,7 @@ export interface SpellVfxProfile {
   duckDb: number;
 }
 
-export const PRESENTATION_SCHEMA_VERSION = 6 as const;
+export const PRESENTATION_SCHEMA_VERSION = 7 as const;
 
 export interface CombatUiPresentation {
   allyHpColor: string;
@@ -38,6 +38,8 @@ export interface CombatUiPresentation {
   heroCalloutCooldownSec: number;
   manaBarGlow: number;
   sidePillarDetail: number;
+  deckGridColumns: number;
+  mobileTouchScale: number;
 }
 
 export interface EnvironmentPresentation {
@@ -125,6 +127,9 @@ export interface JuicePresentation {
   groundScorchIntensity: number;
   portraitOriginTintStrength: number;
   portraitBackdropVignette: number;
+  cardFlipSpeed: number;
+  cardFlipPerspective: number;
+  cardFlipFoilIntensity: number;
 }
 
 export interface PresentationConfig {
@@ -410,6 +415,9 @@ export const JUICE_PRESETS: Record<
       groundScorchIntensity: 1.35,
       portraitOriginTintStrength: 1.1,
       portraitBackdropVignette: 0.58,
+      cardFlipSpeed: 0.85,
+      cardFlipPerspective: 0.48,
+      cardFlipFoilIntensity: 1.15,
     },
   },
   balanced: {
@@ -431,6 +439,9 @@ export const JUICE_PRESETS: Record<
       groundScorchIntensity: 1.0,
       portraitOriginTintStrength: 0.85,
       portraitBackdropVignette: 0.48,
+      cardFlipSpeed: 1.0,
+      cardFlipPerspective: 0.38,
+      cardFlipFoilIntensity: 0.78,
     },
   },
   esports_light: {
@@ -452,6 +463,9 @@ export const JUICE_PRESETS: Record<
       groundScorchIntensity: 0.55,
       portraitOriginTintStrength: 0.65,
       portraitBackdropVignette: 0.35,
+      cardFlipSpeed: 1.45,
+      cardFlipPerspective: 0.22,
+      cardFlipFoilIntensity: 0.35,
     },
   },
 };
@@ -556,6 +570,8 @@ export function defaultCombatUi(): CombatUiPresentation {
     heroCalloutCooldownSec: 2.2,
     manaBarGlow: 1.15,
     sidePillarDetail: 1.0,
+    deckGridColumns: 0,
+    mobileTouchScale: 1.0,
   };
 }
 
@@ -607,6 +623,9 @@ export function defaultPresentation(): PresentationConfig {
       groundScorchIntensity: 1.0,
       portraitOriginTintStrength: 0.85,
       portraitBackdropVignette: 0.48,
+      cardFlipSpeed: 1.0,
+      cardFlipPerspective: 0.38,
+      cardFlipFoilIntensity: 0.78,
     },
     campaign: {
       chapter1Tint: '#133429',
@@ -619,7 +638,7 @@ export function defaultPresentation(): PresentationConfig {
   };
 }
 
-/** Non-destructively backfill missing v19/v20/v21/v22/v23 keys onto v1..v5 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21/v22/v23/v24 keys onto v1..v6 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -892,6 +911,9 @@ export function validatePresentation(p: PresentationConfig) {
       'groundScorchIntensity',
       'portraitOriginTintStrength',
       'portraitBackdropVignette',
+      'cardFlipSpeed',
+      'cardFlipPerspective',
+      'cardFlipFoilIntensity',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -922,7 +944,10 @@ export function validatePresentation(p: PresentationConfig) {
     !n(j.coreAstrolabeSpeed, 0, 6) ||
     !n(j.groundScorchIntensity, 0, 3) ||
     !n(j.portraitOriginTintStrength, 0, 2.5) ||
-    !n(j.portraitBackdropVignette, 0, 1)
+    !n(j.portraitBackdropVignette, 0, 1) ||
+    !n(j.cardFlipSpeed, 0.35, 3.0) ||
+    !n(j.cardFlipPerspective, 0.05, 0.85) ||
+    !n(j.cardFlipFoilIntensity, 0.0, 2.0)
   )
     fail();
 
@@ -979,6 +1004,8 @@ export function validatePresentation(p: PresentationConfig) {
       'heroCalloutCooldownSec',
       'manaBarGlow',
       'sidePillarDetail',
+      'deckGridColumns',
+      'mobileTouchScale',
     ]) ||
     !hex(cui.allyHpColor) ||
     !hex(cui.enemyHpColor) ||
@@ -992,7 +1019,9 @@ export function validatePresentation(p: PresentationConfig) {
     !n(cui.heroCalloutMax, 0, 10, true) ||
     !n(cui.heroCalloutCooldownSec, 0, 10) ||
     !n(cui.manaBarGlow, 0, 3) ||
-    !n(cui.sidePillarDetail, 0, 1.5)
+    !n(cui.sidePillarDetail, 0, 1.5) ||
+    !n(cui.deckGridColumns, 0, 8, true) ||
+    !n(cui.mobileTouchScale, 0.85, 1.35)
   )
     fail();
 }

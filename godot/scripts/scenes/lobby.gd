@@ -92,8 +92,8 @@ func _ready() -> void:
 	if QA != null and QA.active:
 		if QA.scenario == "settings":
 			call_deferred("_open_settings")
-		elif QA.scenario == "chest" or QA.scenario == "chest-summary":
-			call_deferred("_open_chest_reward")
+		elif QA.scenario == "chest" or QA.scenario == "chest-summary" or QA.scenario == "chest-flip-mid":
+			call_deferred("_open_chest_reward", -1)
 		elif QA.scenario == "store":
 			call_deferred("_open_store_modal")
 		elif QA.scenario == "clan":
@@ -2705,12 +2705,33 @@ func _spawn_chest_ceremony_rig(reset_slot_idx: int, instant_open: bool) -> Node3
 	return rig
 
 
+static func _rarity_key_for_tier(tier: int) -> String:
+	match tier:
+		1:
+			return "common"
+		2:
+			return "rare"
+		3:
+			return "epic"
+		_:
+			return "legendary"
+
+
+func _mobile_touch_scale() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		var cui: Dictionary = GameData.combat_ui()
+		return clampf(float(cui.get("mobileTouchScale", 1.0)), 0.85, 1.35)
+	return 1.0
+
+
 func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal over Live 3D Torchlit Sanctum!
 	_clear_modals()
 	var env_cfg: Dictionary = _pres_env_cfg()
 	var chest_3d_on: bool = bool(env_cfg.get("chest3dCeremonyEnabled", true))
 	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+	var is_qa_flip_mid: bool = (QA != null and QA.active and QA.scenario == "chest-flip-mid")
+	var touch_scale: float = _mobile_touch_scale()
 	for hm: HeroModel in _showcase_models:
 		if is_instance_valid(hm):
 			hm.visible = false
@@ -2783,11 +2804,19 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	var init_step: int = 3 if (QA != null and QA.active and QA.scenario == "chest-summary") else 0
 	var cur_step: Array[int] = [init_step] # 0, 1, 2 = single card reveal; 3 = grand 3-card summary
 
-	# Upper Stage Container (compacted so bottom of cards & badge finishes strictly at y_screen <= 432px)
+	# Upper Stage Container (includes +28px 3D mid-flip perspective headroom while finishing well above _chest_rig_3d)
 	var upper_stage: CenterContainer = CenterContainer.new()
-	upper_stage.custom_minimum_size = Vector2(780.0, 248.0)
+	upper_stage.custom_minimum_size = Vector2(780.0, 276.0)
 	upper_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(upper_stage)
+
+	var swipe_hint_lbl: Label = Label.new()
+	swipe_hint_lbl.text = "↔ Chạm hoặc vuốt ngang để lật thẻ"
+	swipe_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	swipe_hint_lbl.add_theme_font_size_override("font_size", 13)
+	swipe_hint_lbl.add_theme_color_override("font_color", Color(0.88, 0.92, 0.98, 0.80))
+	swipe_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(swipe_hint_lbl)
 
 	var mid_spacer: Control = Control.new()
 	mid_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2853,13 +2882,13 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	bot_row.add_child(cta_vb)
 
 	var flip_btn: CcBevelButton = CcBevelButton.new("LẬT THẺ TIẾP (2)", "blue", 12.0)
-	flip_btn.custom_minimum_size = Vector2(224.0, 50.0)
+	flip_btn.custom_minimum_size = Vector2(224.0, maxf(50.0, round(50.0 * touch_scale)))
 	flip_btn.add_theme_font_size_override("font_size", 16)
 	cta_vb.add_child(flip_btn)
 
 	var ok_btn: CcBevelButton = CcBevelButton.new("NHẬN THƯỞNG", "green", 16.0)
 	ok_btn.set_sparkle(true)
-	ok_btn.custom_minimum_size = Vector2(224.0, 62.0)
+	ok_btn.custom_minimum_size = Vector2(224.0, maxf(62.0, round(62.0 * touch_scale)))
 	ok_btn.add_theme_font_size_override("font_size", 20)
 	ok_btn.pressed.connect(func() -> void:
 		var burst_origin: Vector2 = open_ch.global_position + open_ch.size * 0.5
@@ -2887,13 +2916,142 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	)
 	cta_vb.add_child(ok_btn)
 
+	var active_cv_ref: Array[CardView] = [null]
+	var active_flip_tw_ref: Array[Tween] = [null]
+	var scrub_state: Dictionary = {
+		"down": false,
+		"scrubbing": false,
+		"start_pos": Vector2.ZERO,
+		"last_pos": Vector2.ZERO,
+		"last_usec": 0,
+		"vx": 0.0,
+	}
+
 	var render_step: Array[Callable] = [Callable()]
+	var advance_fn: Callable = func() -> void:
+		if cur_step[0] >= pool_ids.size():
+			return
+		scrub_state["down"] = false
+		scrub_state["scrubbing"] = false
+		cur_step[0] += 1
+		render_step[0].call(true)
+
+	var handle_scrub: Callable = func(ev: InputEvent, src_ctrl: Control, tap_advances: bool) -> void:
+		if cur_step[0] >= pool_ids.size():
+			return
+		var is_press: bool = false
+		var is_release: bool = false
+		var is_move: bool = false
+		var gpos: Vector2 = Vector2.ZERO
+		var ev_vx: float = 0.0
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.button_index != MOUSE_BUTTON_LEFT:
+				return
+			is_press = mb.pressed
+			is_release = not mb.pressed
+			gpos = src_ctrl.get_global_transform_with_canvas() * mb.position
+		elif ev is InputEventMouseMotion:
+			if not bool(scrub_state["down"]):
+				return
+			var mm: InputEventMouseMotion = ev as InputEventMouseMotion
+			is_move = true
+			gpos = src_ctrl.get_global_transform_with_canvas() * mm.position
+			ev_vx = mm.velocity.x
+		elif ev is InputEventScreenTouch:
+			var st: InputEventScreenTouch = ev as InputEventScreenTouch
+			if st.index != 0:
+				return
+			is_press = st.pressed
+			is_release = not st.pressed
+			gpos = src_ctrl.get_global_transform_with_canvas() * st.position
+		elif ev is InputEventScreenDrag:
+			if not bool(scrub_state["down"]):
+				return
+			var sd: InputEventScreenDrag = ev as InputEventScreenDrag
+			if sd.index != 0:
+				return
+			is_move = true
+			gpos = src_ctrl.get_global_transform_with_canvas() * sd.position
+			ev_vx = sd.velocity.x
+		else:
+			return
+
+		if is_press:
+			if bool(scrub_state["down"]):
+				return
+			scrub_state["down"] = true
+			scrub_state["scrubbing"] = false
+			scrub_state["start_pos"] = gpos
+			scrub_state["last_pos"] = gpos
+			scrub_state["last_usec"] = Time.get_ticks_usec()
+			scrub_state["vx"] = 0.0
+		elif is_move:
+			var now_u: int = Time.get_ticks_usec()
+			var dt: float = clampf(float(now_u - int(scrub_state["last_usec"])) / 1000000.0, 0.001, 0.12)
+			var start_p: Vector2 = scrub_state["start_pos"] as Vector2
+			var last_p: Vector2 = scrub_state["last_pos"] as Vector2
+			var dx: float = gpos.x - start_p.x
+			var dy: float = gpos.y - start_p.y
+			var inst_vx: float = (gpos.x - last_p.x) / dt
+			if absf(ev_vx) > absf(inst_vx):
+				inst_vx = ev_vx
+			scrub_state["vx"] = lerpf(float(scrub_state["vx"]), inst_vx, 0.65)
+			scrub_state["last_pos"] = gpos
+			scrub_state["last_usec"] = now_u
+			if not bool(scrub_state["scrubbing"]) and absf(dx) >= 6.0 and absf(dx) >= absf(dy) * 0.55:
+				scrub_state["scrubbing"] = true
+				var ftw: Tween = active_flip_tw_ref[0]
+				if ftw != null and ftw.is_valid():
+					ftw.kill()
+				active_flip_tw_ref[0] = null
+			if bool(scrub_state["scrubbing"]):
+				var cv_cur: CardView = active_cv_ref[0]
+				if cv_cur != null and is_instance_valid(cv_cur):
+					var prog: float = clampf(absf(dx) / 150.0, 0.0, 1.0)
+					var dir_x: float = 1.0 if dx >= 0.0 else -1.0
+					var tilt_x: float = clampf(-dy / 450.0, -0.14, 0.14)
+					var tilt_y: float = clampf(dx / 380.0, -0.20, 0.20)
+					cv_cur.set_flip_3d(prog, tilt_x, tilt_y, dir_x, 0.0, false)
+		elif is_release:
+			if not bool(scrub_state["down"]):
+				return
+			var start_p_r: Vector2 = scrub_state["start_pos"] as Vector2
+			var dx_r: float = gpos.x - start_p_r.x
+			var dy_r: float = gpos.y - start_p_r.y
+			var vx_r: float = float(scrub_state["vx"])
+			var was_scrub: bool = bool(scrub_state["scrubbing"])
+			scrub_state["down"] = false
+			scrub_state["scrubbing"] = false
+			if absf(dx_r) >= 48.0 or absf(vx_r) >= 180.0:
+				advance_fn.call()
+			elif was_scrub:
+				var cv_settle: CardView = active_cv_ref[0]
+				if cv_settle != null and is_instance_valid(cv_settle):
+					cv_settle.reset_flip_3d()
+			elif tap_advances and Vector2(dx_r, dy_r).length() < 14.0:
+				advance_fn.call()
+
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		handle_scrub.call(ev, dim, false)
+	)
+	dim.tree_exiting.connect(func() -> void:
+		active_cv_ref.clear()
+		active_flip_tw_ref.clear()
+		render_step.clear()
+	)
+
 	render_step[0] = func(animate: bool) -> void:
 		_chest_halo_visuals.clear()
+		active_cv_ref[0] = null
+		var prev_ftw: Tween = active_flip_tw_ref[0]
+		if prev_ftw != null and prev_ftw.is_valid():
+			prev_ftw.kill()
+		active_flip_tw_ref[0] = null
 		for ch: Node in upper_stage.get_children():
 			ch.queue_free()
 		var s_idx: int = cur_step[0]
-		if animate:
+		if animate and not is_instant_qa:
 			if chest_3d_on and _chest_rig_3d != null and is_instance_valid(_chest_rig_3d):
 				_chest_rig_3d.scale = Vector3(1.06, 0.80, 1.06) * 0.78
 				var bounce_tw: Tween = _chest_rig_3d.create_tween()
@@ -2915,11 +3073,11 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 					AudioBus.play_archetype_sfx(sfx_key, 0.03, -3.0)
 				else:
 					AudioBus.play_archetype_sfx("chest_burst", 0.03, -3.0)
-			UiFx.spawn_shockwave_sparks(_fx_overlay, _fx_overlay.size * 0.5 + Vector2(90.0, -70.0), Color("#FDE047"), 16)
 
 		if s_idx >= pool_ids.size():
 			# Grand 3-Card Summary View!
 			flip_btn.visible = false
+			swipe_hint_lbl.visible = false
 			top_rib.title_text = "TỔNG KẾT BÁU VẬT ĐÃ NHẬN (3/3 THẺ)"
 			top_rib.queue_redraw()
 			var sum_hb: HBoxContainer = HBoxContainer.new()
@@ -2957,15 +3115,27 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 				pcv.setup(pid, -1, false, Vector2(128.0, 172.0))
 				pcv.set_marker("count:%d" % copy_bonuses[i_all])
 				pcv.set_showcase_foil(true)
-				if animate:
-					sum_halo.scale = Vector2(0.08, 0.90)
-					var stw: Tween = sum_halo.create_tween()
-					stw.tween_interval(float(i_all) * 0.06)
-					stw.tween_property(sum_halo, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				pcv.set_interactive(true)
+				pcv.enable_touch_tilt = true
+				if not is_instant_qa:
+					var pcv_cap: CardView = pcv
+					var prar_cap: String = _rarity_key_for_tier(ptier)
+					UiFx.play_card_flip_3d(pcv, {
+						"delay": float(i_all) * 0.07,
+						"duration": 0.34,
+						"dir": -1.0 if i_all == 0 else 1.0,
+						"axis": 0.0,
+						"on_midpoint": func() -> void:
+							if is_instance_valid(pcv_cap) and _fx_overlay != null and is_instance_valid(_fx_overlay):
+								UiFx.spawn_rarity_flip_burst(_fx_overlay, pcv_cap.get_global_rect().get_center(), prar_cap)
+					})
+				else:
+					pcv.reset_flip_3d()
 			return
 
 		var rem: int = pool_ids.size() - 1 - s_idx
 		flip_btn.visible = true
+		swipe_hint_lbl.visible = true
 		flip_btn.text = ("LẬT THẺ TIẾP (%d)" % rem) if rem > 0 else "XEM TỔNG KẾT (3/3)"
 
 		var cards_row: HBoxContainer = HBoxContainer.new()
@@ -2981,9 +3151,13 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		var back_empty_sb: StyleBoxEmpty = StyleBoxEmpty.new()
 		for st_b: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 			back_btn.add_theme_stylebox_override(st_b, back_empty_sb)
+		var step_at_bind: int = s_idx
 		back_btn.pressed.connect(func() -> void:
-			cur_step[0] += 1
-			render_step[0].call(true)
+			if cur_step[0] == step_at_bind:
+				advance_fn.call()
+		)
+		back_btn.gui_input.connect(func(ev: InputEvent) -> void:
+			handle_scrub.call(ev, back_btn, false)
 		)
 		back_btn.draw.connect(func() -> void:
 			back_btn.draw_circle(back_btn.size * 0.5, 90.0, Color(0.18, 0.58, 0.98, 0.24))
@@ -3032,9 +3206,18 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		r_sub.add_theme_color_override("font_color", halo_col.lightened(0.22))
 		badge_hb.add_child(r_sub)
 
+		var flip_headroom: Control = Control.new()
+		flip_headroom.custom_minimum_size = Vector2(0.0, 26.0)
+		flip_headroom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rev_vb.add_child(flip_headroom)
+
 		var card_halo: Control = Control.new()
 		card_halo.custom_minimum_size = Vector2(160.0, 198.0)
 		card_halo.pivot_offset = Vector2(80.0, 99.0)
+		card_halo.mouse_filter = Control.MOUSE_FILTER_PASS
+		card_halo.gui_input.connect(func(ev: InputEvent) -> void:
+			handle_scrub.call(ev, card_halo, true)
+		)
 		card_halo.draw.connect(func() -> void:
 			_draw_rarity_god_rays(card_halo, halo_col, 92.0, float(s_idx) * 0.7)
 		)
@@ -3047,16 +3230,56 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		cv.setup(reward_id, -1, false, Vector2(144.0, 192.0))
 		cv.set_marker("count:%d" % copy_bonuses[s_idx])
 		cv.set_showcase_foil(true)
+		cv.set_interactive(true)
+		cv.enable_touch_tilt = true
+		active_cv_ref[0] = cv
 
-		if animate:
-			card_halo.scale = Vector2(0.06, 0.94)
-			card_halo.create_tween().tween_property(card_halo, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var rar_key: String = _rarity_key_for_tier(r_tier)
+		if is_qa_flip_mid:
+			cv.set_flip_3d(0.64, -0.05, 0.12, 1.0, 0.0, false)
+			if is_inside_tree():
+				var cv_qa_cap: CardView = cv
+				var rar_qa_cap: String = rar_key
+				get_tree().process_frame.connect(func() -> void:
+					if is_instance_valid(cv_qa_cap):
+						cv_qa_cap.reset_flip_3d()
+						cv_qa_cap.set_flip_3d(0.64, -0.05, 0.12, 1.0, 0.0, false)
+						if _fx_overlay != null and is_instance_valid(_fx_overlay):
+							var qa_center: Vector2 = cv_qa_cap.get_global_rect().get_center()
+							if qa_center.length_squared() < 4.0:
+								qa_center = Vector2(756.0, 268.0)
+							UiFx.spawn_rarity_flip_burst(_fx_overlay, qa_center, rar_qa_cap)
+				, CONNECT_ONE_SHOT)
+		elif not is_instant_qa:
+			var stack_off: Vector2 = Vector2(-232.0, 10.0)
+			if back_btn.size.x > 1.0 and card_halo.size.x > 1.0:
+				stack_off = back_btn.get_global_rect().get_center() - card_halo.get_global_rect().get_center()
+			card_halo.offset_transform_enabled = true
+			card_halo.offset_transform_position = stack_off
+			card_halo.offset_transform_scale = Vector2(0.86, 0.86)
+			var fly_tw: Tween = card_halo.create_tween().set_parallel(true)
+			fly_tw.tween_property(card_halo, "offset_transform_position", Vector2.ZERO, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			fly_tw.tween_property(card_halo, "offset_transform_scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			var cv_cap: CardView = cv
+			var rar_cap: String = rar_key
+			active_flip_tw_ref[0] = UiFx.play_card_flip_3d(cv, {
+				"duration": 0.36,
+				"dir": 1.0,
+				"axis": 0.0,
+				"on_midpoint": func() -> void:
+					if is_instance_valid(cv_cap) and _fx_overlay != null and is_instance_valid(_fx_overlay):
+						var mid_c: Vector2 = cv_cap.get_global_rect().get_center()
+						if mid_c.length_squared() < 4.0:
+							mid_c = _fx_overlay.size * 0.5 + Vector2(90.0, -70.0)
+						UiFx.spawn_rarity_flip_burst(_fx_overlay, mid_c, rar_cap)
+			})
+		else:
+			cv.reset_flip_3d()
 
 	flip_btn.pressed.connect(func() -> void:
-		cur_step[0] += 1
-		render_step[0].call(true)
+		advance_fn.call()
 	)
-	render_step[0].call(false)
+	render_step[0].call(not is_instant_qa)
 
 
 func _open_store_modal() -> void:

@@ -4,6 +4,8 @@ extends Node3D
 
 const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 const CcVsIntro := preload("res://scripts/ui/widgets/cc_vs_intro.gd")
+const LEGACY_MULLIGAN_HINT := "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"
+const DEFAULT_MULLIGAN_HINT := "Chạm hoặc vuốt lên/xuống thẻ để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
@@ -53,7 +55,10 @@ func _ready() -> void:
 		for i: int in range(mini(2, hand.size())):
 			selected_uids.append(int((hand[i] as Dictionary)["uid"]))
 	_refresh_cards()
-	if QA != null and QA.active and QA.scenario == "vs-intro":
+	if QA != null and QA.active and QA.scenario == "mulligan-flip":
+		_apply_qa_mulligan_flip(false)
+		_refresh_qa_mulligan_flip_deferred()
+	elif QA != null and QA.active and QA.scenario == "vs-intro":
 		_show_vs_intro(Callable(), true)
 
 
@@ -91,11 +96,48 @@ func _copy_cfg() -> Dictionary:
 	return {}
 
 
+static func _resolve_mulligan_hint(copy_cfg: Dictionary) -> String:
+	var raw_h: String = str(copy_cfg.get("mulliganHint", "")).strip_edges()
+	if raw_h == "" or raw_h == LEGACY_MULLIGAN_HINT:
+		return DEFAULT_MULLIGAN_HINT
+	return raw_h
+
+
+func _mobile_touch_scale() -> float:
+	if GameData != null and GameData.has_method("combat_ui"):
+		var cui: Dictionary = GameData.combat_ui()
+		return clampf(float(cui.get("mobileTouchScale", 1.0)), 0.85, 1.35)
+	return 1.0
+
+
+func _apply_qa_mulligan_flip(recapture: bool) -> void:
+	if _card_views.size() > 0 and is_instance_valid(_card_views[0]):
+		if recapture:
+			_card_views[0].reset_flip_3d()
+		_card_views[0].set_flip_3d(0.36, 0.0, 0.07, 1.0, 1.0, false)
+	if _card_views.size() > 1 and is_instance_valid(_card_views[1]):
+		if recapture:
+			_card_views[1].reset_flip_3d()
+		_card_views[1].set_flip_3d(0.68, 0.0, -0.06, 1.0, 1.0, false)
+
+
+func _refresh_qa_mulligan_flip_deferred() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	_apply_qa_mulligan_flip(true)
+
+
 func _refresh_copy_labels() -> void:
 	var copy_cfg: Dictionary = _copy_cfg()
 	var title_txt: String = str(copy_cfg.get("mulliganTitle", "CHUẨN BỊ XUẤT TRẬN"))
 	var banner_txt: String = str(copy_cfg.get("mulliganBanner", "CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU"))
-	var hint_txt: String = str(copy_cfg.get("mulliganHint", "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"))
+	var hint_txt: String = _resolve_mulligan_hint(copy_cfg)
 	var cta_txt: String = str(copy_cfg.get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
 	if _header_bar != null:
 		_header_bar.refresh_from_session(title_txt)
@@ -210,8 +252,9 @@ func _build_ui() -> void:
 	var copy_cfg: Dictionary = (GameData.meta().get("copy", {}) as Dictionary) if GameData != null else {}
 	var title_txt: String = str(copy_cfg.get("mulliganTitle", "CHUẨN BỊ XUẤT TRẬN"))
 	var banner_txt: String = str(copy_cfg.get("mulliganBanner", "CHỌN BÀI KHỞI ĐẦU TRẬN ĐẤU"))
-	var hint_txt: String = str(copy_cfg.get("mulliganHint", "Chạm thẻ chi phí cao để đổi bài · Giữ lì thẻ để xem chi tiết Kỹ năng"))
+	var hint_txt: String = _resolve_mulligan_hint(copy_cfg)
 	var cta_txt: String = str(copy_cfg.get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
+	var touch_scale: float = _mobile_touch_scale()
 
 	var vignette: Control = Control.new()
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -330,7 +373,13 @@ func _build_ui() -> void:
 		cv.setup(cid, cuid, false, Vector2(124.0, 166.0))
 		cv.pivot_offset = Vector2(62.0, 83.0)
 		cv.set_interactive(true)
+		cv.enable_touch_tilt = true
+		cv.swipe_axes_mask = Vector2(0.0, 1.0)
 		cv.tapped.connect(func(card: CardView) -> void: toggle_swap(card.card_uid))
+		cv.swiped.connect(func(card: CardView, dir: Vector2, _velocity_px_s: float) -> void:
+			var swipe_dir: float = -1.0 if dir.y < 0.0 else 1.0
+			toggle_swap(card.card_uid, 1.0, swipe_dir)
+		)
 		cv.long_pressed.connect(func(card: CardView) -> void:
 			if _tooltip != null:
 				_tooltip.show_for(card.card_id)
@@ -338,12 +387,9 @@ func _build_ui() -> void:
 		_card_views.append(cv)
 		total_cost += float(cv.cost)
 
-		# Staggered deal-in flip animation when entering Mulligan interactively
-		if QA == null or not QA.active:
-			cv.scale = Vector2(0.05, 0.92)
-			var dtw: Tween = cv.create_tween()
-			dtw.tween_interval(float(idx_c) * 0.045)
-			dtw.tween_property(cv, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# Staggered 3D deal-in flip animation when entering Mulligan interactively
+		if (QA == null or not QA.active) and DisplayServer.get_name() != "headless":
+			UiFx.play_card_flip_3d(cv, { "delay": float(idx_c) * 0.055 })
 
 		# Origin / Spell Category Pill under card (Role icon is already on CardView top-right)
 		var tag_pill: PanelContainer = PanelContainer.new()
@@ -416,7 +462,7 @@ func _build_ui() -> void:
 
 	_confirm_btn = CcBevelButton.new(cta_txt, "green", 18.0)
 	_confirm_btn.set_sparkle(true)
-	_confirm_btn.custom_minimum_size = Vector2(310.0, 72.0)
+	_confirm_btn.custom_minimum_size = Vector2(310.0, maxf(72.0, round(72.0 * touch_scale)))
 	_confirm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_confirm_btn.add_theme_font_size_override("font_size", 25)
 	_confirm_btn.pressed.connect(confirm)
@@ -436,33 +482,44 @@ func _build_ui() -> void:
 	root_ui.add_child(_tooltip)
 
 
-func toggle_swap(uid: int) -> bool:
-	if selected_uids.has(uid):
+func toggle_swap(uid: int, p_axis: float = 1.0, p_dir: float = 0.0) -> bool:
+	var adding: bool = not selected_uids.has(uid)
+	if not adding:
 		selected_uids.erase(uid)
-		_animate_card_flip(uid)
-		_refresh_cards()
-		return true
-	if selected_uids.size() >= _max_swap:
-		_show_toast("Chỉ được đổi tối đa %d thẻ." % _max_swap)
-		return false
-	selected_uids.append(uid)
-	_animate_card_flip(uid)
-	_refresh_cards()
+	else:
+		if selected_uids.size() >= _max_swap:
+			_show_toast("Chỉ được đổi tối đa %d thẻ." % _max_swap)
+			return false
+		selected_uids.append(uid)
+	var use_axis: float = p_axis
+	var use_dir: float = p_dir if not is_zero_approx(p_dir) else (-1.0 if adding else 1.0)
+	_animate_card_flip(uid, use_axis, use_dir)
 	return true
 
 
-func _animate_card_flip(uid: int) -> void:
-	if QA != null and QA.active:
+func _animate_card_flip(uid: int, use_axis: float = 1.0, use_dir: float = 1.0) -> void:
+	var is_instant: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
+	if is_instant:
+		_refresh_cards()
 		return
+	var matched_cv: CardView = null
 	for cv: CardView in _card_views:
 		if cv.card_uid == uid:
-			cv.pivot_offset = cv.size * 0.5
-			var ftw: Tween = cv.create_tween()
-			ftw.tween_property(cv, "scale:x", 0.12, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			ftw.tween_property(cv, "scale:x", 1.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			if AudioBus != null:
-				AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+			matched_cv = cv
 			break
+	if matched_cv == null or not is_instance_valid(matched_cv):
+		_refresh_cards()
+		return
+	if AudioBus != null:
+		AudioBus.play_sfx("res://assets/audio/sfx/ui_click.wav", 0.05, -5.0)
+	UiFx.play_card_flip_3d(matched_cv, {
+		"axis": use_axis,
+		"dir": use_dir,
+		"duration": 0.26,
+		"on_midpoint": func() -> void:
+			if is_inside_tree():
+				_refresh_cards()
+	})
 
 
 func _refresh_cards() -> void:

@@ -28,10 +28,12 @@ var _name_label: Label
 var _mana_crystal: CcManaCrystal
 var _cooldown_mask: ColorRect
 var _frame_overlay: Control
+var _sp_badge: Control = null
 var _marker_layer: Control
 var _merge_hint_layer: Control
 var _merge_hint_star: int = 0
 var _border_col: Color = Color("#D4AF37")
+var _trait_col: Color = Color("#CBD5E1")
 var _bg_col: Color = Color("#161321")
 var _affordable: bool = true
 var _affordable_initialized: bool = false
@@ -51,11 +53,89 @@ var _press_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.connect(_on_portrait_ready)
+	if GameData != null and GameData.has_signal("content_reloaded") and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
 
 
 func _exit_tree() -> void:
 	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
 		Portraits.portrait_ready.disconnect(_on_portrait_ready)
+	if GameData != null and GameData.has_signal("content_reloaded") and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+static func _resolve_spell_data(p_spell_id: String) -> Dictionary:
+	if GameData == null:
+		return {}
+	var sp: Dictionary = GameData.arena_spell(p_spell_id) if GameData.has_method("arena_spell") else {}
+	if sp.is_empty() and GameData.has_method("get_spell"):
+		sp = GameData.get_spell(p_spell_id)
+	return sp
+
+
+static func _apply_portrait_shader_params(pmat: ShaderMaterial, hero_id: String, fallback_aura: Color) -> void:
+	if pmat == null:
+		return
+	pmat.set_shader_parameter("aura_color", fallback_aura)
+	if Portraits != null and Portraits.has_method("apply_portrait_shader_params"):
+		Portraits.call("apply_portrait_shader_params", pmat, hero_id)
+	elif GameData != null:
+		var juice: Dictionary = GameData.presentation().get("juice", {}) as Dictionary
+		var origin_tint: float = clampf(float(juice.get("portraitOriginTintStrength", 0.72)), 0.0, 2.0)
+		var vig: float = clampf(float(juice.get("portraitBackdropVignette", 0.48)), 0.0, 1.0)
+		pmat.set_shader_parameter("origin_tint_strength", origin_tint)
+		pmat.set_shader_parameter("backdrop_vignette", vig)
+		pmat.set_shader_parameter("vignette_strength", vig)
+
+
+func _on_content_reloaded(_revision: int = 0) -> void:
+	if card_id == "" or _root_box == null or not is_instance_valid(_root_box):
+		return
+	var display_name: String = card_id
+	if is_spell:
+		var sp: Dictionary = _resolve_spell_data(card_id)
+		cost = int(sp.get("cost", cost))
+		display_name = str(sp.get("name", card_id))
+		var sc: Color = CcSpellArt.parse_color_value(sp.get("color", "#38BDF8"), Color("#38BDF8"))
+		_trait_col = sc
+		_bg_col = sc.darkened(0.66)
+		_bg_col.a = 0.98
+	else:
+		var h: Dictionary = GameData.get_hero(card_id) if GameData != null else {}
+		cost = int(h.get("cost", cost))
+		display_name = str(h.get("name", card_id))
+		var org: Dictionary = (GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary) if GameData != null else {}
+		_trait_col = CcSpellArt.parse_color_value(org.get("color", "#38BDF8"), Color("#38BDF8"))
+		_bg_col = _trait_col.darkened(0.76)
+		_bg_col.a = 0.98
+	_rarity_tier = rarity_for_cost(cost)
+	_border_col = border_for_rarity(_rarity_tier)
+
+	if _name_label != null and is_instance_valid(_name_label):
+		_name_label.text = display_name
+	if _mana_crystal != null and is_instance_valid(_mana_crystal):
+		_mana_crystal.set_state(cost, _affordable, false)
+	if _portrait_mat != null:
+		_apply_portrait_shader_params(_portrait_mat, card_id, _trait_col)
+		_portrait_mat.set_shader_parameter("desaturate", 0.0 if _affordable else 1.0)
+	if not is_spell and _portrait_rect != null and is_instance_valid(_portrait_rect) and Portraits != null:
+		_portrait_rect.texture = Portraits.get_portrait(card_id)
+	if _spell_art != null and is_instance_valid(_spell_art):
+		_spell_art.queue_redraw()
+	if _frame_overlay != null and is_instance_valid(_frame_overlay):
+		_frame_overlay.queue_redraw()
+	if _sp_badge != null and is_instance_valid(_sp_badge):
+		_sp_badge.queue_redraw()
+
+	var active_b: Color = Color("#FDE047") if _selected_lift else (_border_col if _affordable else Color("#64748B"))
+	var active_bg: Color = _bg_col if _affordable else Color("#1E222D")
+	var sb: StyleBoxFlat = _build_frame_style(active_b, active_bg)
+	if _selected_lift:
+		sb.set_border_width_all(4)
+		sb.shadow_color = Color(0.98, 0.82, 0.18, 0.65)
+		sb.shadow_size = 10
+	add_theme_stylebox_override("panel", sb)
+	_apply_shine_state()
 
 
 func setup(
@@ -82,6 +162,7 @@ func setup(
 	_portrait_rect = null
 	_portrait_mat = null
 	_spell_art = null
+	_sp_badge = null
 	_root_box = null
 	_shine_rect = null
 	_shine_mat = null
@@ -97,10 +178,10 @@ func setup(
 	var role_id: String = ""
 
 	if is_spell:
-		var sp: Dictionary = GameData.get_spell(card_id) if GameData != null else {}
+		var sp: Dictionary = _resolve_spell_data(card_id)
 		cost = int(sp.get("cost", 2))
 		display_name = str(sp.get("name", card_id))
-		var sc: Color = Color(str(sp.get("color", "#38BDF8")))
+		var sc: Color = CcSpellArt.parse_color_value(sp.get("color", "#38BDF8"), Color("#38BDF8"))
 		_bg_col = sc.darkened(0.66)
 		_bg_col.a = 0.98
 		trait_col = sc
@@ -109,11 +190,12 @@ func setup(
 		cost = int(h.get("cost", 2))
 		display_name = str(h.get("name", card_id))
 		role_id = str(h.get("role", "vanguard"))
-		var org: Dictionary = GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary
-		trait_col = Color(str(org.get("color", "#38BDF8")))
+		var org: Dictionary = (GameData.traits_origins.get(str(h.get("origin", "")), {}) as Dictionary) if GameData != null else {}
+		trait_col = CcSpellArt.parse_color_value(org.get("color", "#38BDF8"), Color("#38BDF8"))
 		_bg_col = trait_col.darkened(0.76)
 		_bg_col.a = 0.98
 
+	_trait_col = trait_col
 	_rarity_tier = rarity_for_cost(cost)
 	_border_col = border_for_rarity(_rarity_tier)
 	add_theme_stylebox_override("panel", _build_frame_style(_border_col, _bg_col))
@@ -144,7 +226,7 @@ func setup(
 				_portrait_mat.shader = sh
 				_portrait_mat.set_shader_parameter("desaturate", 0.0)
 				_portrait_mat.set_shader_parameter("sheen_strength", 0.22)
-				_portrait_mat.set_shader_parameter("aura_color", trait_col)
+				_apply_portrait_shader_params(_portrait_mat, card_id, trait_col)
 				_portrait_rect.material = _portrait_mat
 		if Portraits != null:
 			_portrait_rect.texture = Portraits.get_portrait(card_id)
@@ -188,10 +270,7 @@ func setup(
 	fo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fo.z_index = 4
-	var tier_cap: int = _rarity_tier
-	var bcol_cap: Color = _border_col
 	var spell_cap: bool = is_spell
-	var trait_cap: Color = trait_col
 	var has_name_cap: bool = not hide_name
 	var name_h_cap: float = (17.0 if is_mini else 26.0) if not hide_name else 0.0
 	var mini_cap: bool = is_mini
@@ -199,6 +278,9 @@ func setup(
 		var s: Vector2 = fo.size
 		if s.x <= 8.0 or s.y <= 8.0:
 			return
+		var tier_cap: int = _rarity_tier
+		var bcol_cap: Color = _border_col
+		var trait_cap: Color = _trait_col
 		var horizon_y: float = (s.y - name_h_cap) if has_name_cap else (s.y - 4.5)
 		# Diagonal upper-left crystal glass sheen across portrait
 		if s.x >= 56.0:
@@ -403,6 +485,7 @@ func setup(
 	# Top-Right 3D Combat Archetype Badge or Arcane Spell Emblem Badge
 	if is_spell and not is_mini:
 		var sp_badge: Control = Control.new()
+		_sp_badge = sp_badge
 		sp_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		sp_badge.offset_left = -26.0
 		sp_badge.offset_right = -2.0
@@ -410,7 +493,6 @@ func setup(
 		sp_badge.offset_bottom = 26.0
 		sp_badge.z_index = 5
 		sp_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sp_col_cap: Color = trait_col
 		sp_badge.draw.connect(func() -> void:
 			var br: Rect2 = Rect2(Vector2.ZERO, sp_badge.size)
 			CcDraw.draw_beveled_octagon(
@@ -418,7 +500,7 @@ func setup(
 				br,
 				5.0,
 				Color("#1E1B4B"),
-				sp_col_cap.lightened(0.35),
+				_trait_col.lightened(0.35),
 				Color("#09070F"),
 				Color("#FACC15"),
 				1.6,
@@ -799,7 +881,7 @@ func _ensure_shine_overlay() -> bool:
 func _apply_shine_state() -> void:
 	var juice_cfg: Dictionary = {}
 	if GameData != null:
-		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
+		var pres: Dictionary = GameData.presentation()
 		juice_cfg = pres.get("juice", {}) as Dictionary
 	var foil_epic_enabled: bool = bool(juice_cfg.get("cardFoilEpicEnabled", true))
 	var card_holo: float = clampf(float(juice_cfg.get("cardHoloStrength", 0.65)), 0.0, 1.0)

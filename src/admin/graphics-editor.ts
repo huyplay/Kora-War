@@ -40,6 +40,7 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
     `--sanctum-carpet:${esc(e.sanctumCarpetColor)}`,
     `--lava-bounce:${e.lavaBounceEnergy}`,
     `--portal-glow:${e.spawnPortalGlow}`,
+    `--bastion-portal:${e.bastionPortalGlow}`,
   ].join(';');
 
   return `<article class="panel" id="graphics-presets">
@@ -116,10 +117,12 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${rangeInput('presentation.environment.torchEmberCount', 'Số tàn lửa bay', e.torchEmberCount, 0, 24, 1)}
       ${rangeInput('presentation.environment.lavaBounceEnergy', 'Ánh hắt dung nham gầm cầu', e.lavaBounceEnergy, 0, 4, 0.05)}
       ${rangeInput('presentation.environment.spawnPortalGlow', 'Độ sáng cổng Rune xuất quân', e.spawnPortalGlow, 0, 4, 0.05)}
+      ${rangeInput('presentation.environment.bastionPortalGlow', 'Độ sáng cổng vòm Thành Lũy', e.bastionPortalGlow, 0, 4, 0.05)}
     </div>
     <div class="form-grid">
       ${check('presentation.environment.battlementsEnabled', 'Hiển thị lỗ châu mai / tường thành cầu đá (battlementsEnabled)', e.battlementsEnabled)}
       ${check('presentation.environment.vistaRuinsEnabled', 'Hiển thị phế tích cầu cổ đằng xa (vistaRuinsEnabled)', e.vistaRuinsEnabled)}
+      ${check('presentation.environment.bastionTurretsEnabled', 'Hiển thị tháp canh bên sườn Thành Lũy (bastionTurretsEnabled)', e.bastionTurretsEnabled)}
     </div>
   </article>
   <article class="panel" id="graphics-sanctum"><h3>Thánh Điện Sảnh & Màn hình Kết Quả 3D</h3>
@@ -135,6 +138,10 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${input('presentation.environment.sanctumCrestRimColor', 'Màu viền gia huy', e.sanctumCrestRimColor, 'color')}
       ${input('presentation.environment.sanctumSpotColor', 'Màu đèn chiếu sân khấu', e.sanctumSpotColor, 'color')}
       ${rangeInput('presentation.environment.sanctumSpotEnergy', 'Cường độ đèn chiếu', e.sanctumSpotEnergy, 0, 12, 0.1)}
+    </div>
+    <div class="form-grid">
+      ${check('presentation.environment.sanctumVaultArchesEnabled', 'Hiển thị vòm cuốn Gothic trần Thánh Điện (sanctumVaultArchesEnabled)', e.sanctumVaultArchesEnabled)}
+      ${check('presentation.environment.chest3dCeremonyEnabled', 'Bật nghi thức mở Rương 3D tại Thánh Điện (chest3dCeremonyEnabled)', e.chest3dCeremonyEnabled)}
     </div>
   </article>`;
 }
@@ -194,6 +201,10 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.towerRuneGlow', 'Độ sáng rãnh Rune thân trụ', j.towerRuneGlow, 0, 5, 0.05)}
       ${rangeInput('presentation.juice.unitAuraIntensity', 'Độ sáng vòng hào quang chân tướng', j.unitAuraIntensity, 0, 3, 0.01)}
       ${rangeInput('presentation.juice.weaponVfxScale', 'Tỷ lệ hiệu ứng đòn đánh vũ khí', j.weaponVfxScale, 0.5, 2.0, 0.05, '×')}
+      ${rangeInput('presentation.juice.coreAstrolabeSpeed', 'Tốc độ vòng thiên văn Lõi (Astrolabe)', j.coreAstrolabeSpeed, 0, 6, 0.05)}
+      ${rangeInput('presentation.juice.groundScorchIntensity', 'Độ đậm vết cháy sém mặt đất', j.groundScorchIntensity, 0, 3, 0.05)}
+      ${rangeInput('presentation.juice.portraitOriginTintStrength', 'Cường độ ánh màu Tộc nền chân dung', j.portraitOriginTintStrength, 0, 2.5, 0.05)}
+      ${rangeInput('presentation.juice.portraitBackdropVignette', 'Độ tối viền Vignette chân dung 3D', j.portraitBackdropVignette, 0, 1, 0.02)}
     </div>
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
@@ -239,6 +250,8 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.combatUi.hpTickStep', 'Mốc vạch chia thanh máu', cui.hpTickStep, 100, 1000, 25, 'HP')}
       ${rangeInput('presentation.combatUi.heroCalloutMax', 'Số băng rôn chiêu thức tối đa', cui.heroCalloutMax, 0, 10, 1)}
       ${rangeInput('presentation.combatUi.heroCalloutCooldownSec', 'Hồi băng rôn chiêu thức', cui.heroCalloutCooldownSec, 0, 10, 0.1, 's')}
+      ${rangeInput('presentation.combatUi.manaBarGlow', 'Độ phát sáng thanh Mana chất lỏng', cui.manaBarGlow, 0, 3, 0.05)}
+      ${rangeInput('presentation.combatUi.sidePillarDetail', 'Độ chi tiết cột trụ viền HUD hai bên', cui.sidePillarDetail, 0, 1.5, 0.05)}
     </div>
     <div class="form-grid">
       ${check('presentation.combatUi.showSkillBars', 'Hiển thị thanh nạp Kỹ năng dưới thanh máu 3D (showSkillBars)', cui.showSkillBars)}

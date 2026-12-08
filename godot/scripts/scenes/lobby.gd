@@ -11,6 +11,7 @@ const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 const HDRI_PATH := "res://assets/hdri/sky_1k.hdr"
 const GOD_RAY_SHADER_PATH := "res://assets/shaders/env/god_ray.gdshader"
 const STAINED_GLASS_SHADER_PATH := "res://assets/shaders/env/stained_glass.gdshader"
+const CRYSTAL_CORE_SHADER_PATH := "res://assets/shaders/vfx/crystal_core.gdshader"
 const CHEST_SLOT_TIERS: Array[String] = ["silver", "gold", "magic"]
 const CHEST_RESET_SECS: Array[int] = [7200, 10800, 14400]
 
@@ -40,6 +41,10 @@ var _store_deals_rib: CcRibbonHeader = null
 var _open_chest_visual: Control = null
 var _chest_halo_visuals: Array[Control] = []
 var _crest_rune_ring: Node3D = null
+var _monument_3d: Node3D = null
+var _chest_rig_3d: Node3D = null
+var _chest_3d_ceremony_active: bool = false
+var _chest_3d_slot_idx: int = -1
 var _modal_layer: Control
 var _fx_overlay: Control
 var _card_tooltip: CardTooltip = null
@@ -111,6 +116,8 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	if cam != null:
 		var sway_x: float = sin(_time_acc * TAU / 10.0) * 0.28
+		if _chest_rig_3d != null and is_instance_valid(_chest_rig_3d) and _chest_rig_3d.visible:
+			sway_x *= 0.22
 		cam.look_at_from_position(Vector3(sway_x, 2.95, 7.8), Vector3(0.0, 1.15, 0.0), Vector3.UP)
 	_pedestal_yaw = lerpf(_pedestal_yaw, _pedestal_target_yaw, minf(1.0, delta * 14.0))
 	for m_i: int in range(_showcase_models.size()):
@@ -230,7 +237,7 @@ func _setup_env() -> void:
 		_rim_light.name = "SanctumRimLight"
 		_rim_light.shadow_enabled = false
 		add_child(_rim_light)
-	_rim_light.light_color = Color("#60A5FA")
+	_rim_light.light_color = Color(str(env_cfg.get("rimColor", "#60A5FA")))
 	_rim_light.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68))
 	_rim_light.rotation_degrees = Vector3(-28.0, 155.0, 0.0)
 	if cam != null:
@@ -242,6 +249,8 @@ func _build_3d_stage() -> void:
 		ch.queue_free()
 	_torch_lights.clear()
 	_crest_rune_ring = null
+	_monument_3d = null
+	_chest_rig_3d = null
 	_showcase_models.clear()
 	_showcase_ids.clear()
 	_showcase_base_yaws.clear()
@@ -313,18 +322,46 @@ func _build_3d_stage() -> void:
 	banner_mat.roughness = 0.78
 	banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# Gothic Masonry Back Wall + Stone Dado Plinth & Bronze Molding Rail
+	var spandrel_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists(WALL_DIFF):
+		spandrel_mat.albedo_texture = load(WALL_DIFF) as Texture2D
+	if ResourceLoader.exists(STONE_NORM):
+		spandrel_mat.normal_enabled = true
+		spandrel_mat.normal_texture = load(STONE_NORM) as Texture2D
+	if ResourceLoader.exists(STONE_ROUGH):
+		spandrel_mat.roughness_texture = load(STONE_ROUGH) as Texture2D
+	spandrel_mat.albedo_color = pillar_tint.darkened(0.36)
+	spandrel_mat.roughness = 0.88
+	spandrel_mat.uv1_scale = Vector3(8.0, 1.4, 1.0)
+
+	# Gothic Masonry Back Wall + Recessed Upper Spandrel Frieze + Stone Dado Plinth & Bronze Molding Rail
 	var back_wall: MeshInstance3D = MeshInstance3D.new()
 	var bwm: BoxMesh = BoxMesh.new()
-	bwm.size = Vector3(22.0, 6.4, 0.45)
+	bwm.size = Vector3(26.0, 7.2, 0.45)
 	back_wall.mesh = bwm
-	back_wall.position = Vector3(0.0, 2.8, -6.85)
+	back_wall.position = Vector3(0.0, 3.2, -6.85)
 	back_wall.material_override = back_wall_mat
 	stage.add_child(back_wall)
 
+	var spandrel_wall: MeshInstance3D = MeshInstance3D.new()
+	var spwm: BoxMesh = BoxMesh.new()
+	spwm.size = Vector3(24.0, 3.00, 0.28)
+	spandrel_wall.mesh = spwm
+	spandrel_wall.position = Vector3(0.0, 4.70, -6.12)
+	spandrel_wall.material_override = spandrel_mat
+	stage.add_child(spandrel_wall)
+
+	var spandrel_rail: MeshInstance3D = MeshInstance3D.new()
+	var sprm: BoxMesh = BoxMesh.new()
+	sprm.size = Vector3(24.0, 0.08, 0.22)
+	spandrel_rail.mesh = sprm
+	spandrel_rail.position = Vector3(0.0, 3.22, -5.98)
+	spandrel_rail.material_override = bronze_mat
+	stage.add_child(spandrel_rail)
+
 	var dado_plinth: MeshInstance3D = MeshInstance3D.new()
 	var dpm: BoxMesh = BoxMesh.new()
-	dpm.size = Vector3(22.0, 0.94, 0.16)
+	dpm.size = Vector3(26.0, 0.94, 0.16)
 	dado_plinth.mesh = dpm
 	dado_plinth.position = Vector3(0.0, 0.47, -6.59)
 	dado_plinth.material_override = pillar_mat
@@ -332,20 +369,20 @@ func _build_3d_stage() -> void:
 
 	var dado_rail: MeshInstance3D = MeshInstance3D.new()
 	var drm: BoxMesh = BoxMesh.new()
-	drm.size = Vector3(22.0, 0.10, 0.22)
+	drm.size = Vector3(26.0, 0.10, 0.22)
 	dado_rail.mesh = drm
 	dado_rail.position = Vector3(0.0, 0.98, -6.56)
 	dado_rail.material_override = bronze_mat
 	stage.add_child(dado_rail)
 
-	# 5 Gothic Arched Stained-Glass Windows across the Sanctum Back Wall (z = -6.56)
+	# 5 Perspective-Projected Gothic Arched Stained-Glass Windows on z = -6.56 (0% column/banner/pillar occlusion, finials <= 2.79m)
 	var glass_shader: Shader = load(STAINED_GLASS_SHADER_PATH) as Shader if ResourceLoader.exists(STAINED_GLASS_SHADER_PATH) else null
 	var win_specs: Array[Dictionary] = [
-		{ "pos": Vector3(0.0, 2.25, -6.56), "w": 1.84, "h": 2.10, "pri": Color("#2563EB"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(-3.68, 2.30, -6.56), "w": 1.24, "h": 2.15, "pri": Color("#3B82F6"), "acc": Color("#FBBF24") },
-		{ "pos": Vector3(3.68, 2.30, -6.56), "w": 1.24, "h": 2.15, "pri": Color("#3B82F6"), "acc": Color("#FBBF24") },
-		{ "pos": Vector3(-7.15, 2.28, -6.56), "w": 1.15, "h": 2.05, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(7.15, 2.28, -6.56), "w": 1.15, "h": 2.05, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
+		{ "pos": Vector3(0.0, 1.83, -6.56), "w": 1.76, "h": 1.64, "pri": Color("#2563EB"), "acc": Color("#F59E0B") },
+		{ "pos": Vector3(-4.10, 1.83, -6.56), "w": 1.20, "h": 1.64, "pri": Color("#3B82F6"), "acc": Color("#FBBF24") },
+		{ "pos": Vector3(4.10, 1.83, -6.56), "w": 1.20, "h": 1.64, "pri": Color("#3B82F6"), "acc": Color("#FBBF24") },
+		{ "pos": Vector3(-7.74, 1.82, -6.56), "w": 1.08, "h": 1.62, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
+		{ "pos": Vector3(7.74, 1.82, -6.56), "w": 1.08, "h": 1.62, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
 	]
 	for ws: Dictionary in win_specs:
 		_build_gothic_stained_window(
@@ -361,76 +398,26 @@ func _build_3d_stage() -> void:
 			bronze_mat,
 		)
 
-	# Widened outer pillars so 1.24m Gothic window bays open cleanly at x = ±3.68
-	for tx: float in [-5.45, -2.12, 2.12, 5.45]:
-		var r: float = 0.95 if absf(tx) < 2.6 else 1.32
-		var h: float = 6.8 if absf(tx) < 2.6 else 5.5
+	# Slimmer Fluted Gothic Columns (r_inner = 0.62 at ±2.22, r_outer = 0.72 at ±5.55) + On-Screen Capitals (y_cap = 2.80m -> y_spring = 2.94m)
+	var y_cap_lobby: float = 2.80
+	var y_spring_lobby: float = 2.94
+	for tx: float in [-5.55, -2.22, 2.22, 5.55]:
+		var r: float = 0.62 if absf(tx) < 3.0 else 0.72
+		_build_gothic_fluted_column(stage, tx, -5.8, r, y_cap_lobby, pillar_mat, bronze_mat)
 
-		var tw_mi: MeshInstance3D = MeshInstance3D.new()
-		var cyl: CylinderMesh = CylinderMesh.new()
-		cyl.radial_segments = 16
-		cyl.top_radius = r
-		cyl.bottom_radius = r * 1.14
-		cyl.height = h
-		tw_mi.mesh = cyl
-		tw_mi.position = Vector3(tx, h * 0.5 - 0.5, -5.8)
-		tw_mi.material_override = pillar_mat
-		stage.add_child(tw_mi)
-
-		# Octagonal stone base plinth
-		var plinth: MeshInstance3D = MeshInstance3D.new()
-		var plm: CylinderMesh = CylinderMesh.new()
-		plm.radial_segments = 8
-		plm.top_radius = r * 1.24
-		plm.bottom_radius = r * 1.34
-		plm.height = 0.55
-		plinth.mesh = plm
-		plinth.position = Vector3(tx, 0.22, -5.8)
-		plinth.material_override = pillar_mat
-		stage.add_child(plinth)
-
-		# Metallic bronze collar bands
-		for band_y: float in [0.58, h - 1.15]:
-			var collar: MeshInstance3D = MeshInstance3D.new()
-			var clm: CylinderMesh = CylinderMesh.new()
-			clm.radial_segments = 16
-			clm.top_radius = r * 1.14
-			clm.bottom_radius = r * 1.17
-			clm.height = 0.16
-			collar.mesh = clm
-			collar.position = Vector3(tx, band_y, -5.8)
-			collar.material_override = bronze_mat
-			stage.add_child(collar)
-
-		# Carved stone capital + bronze necking
-		var cap_trim: MeshInstance3D = MeshInstance3D.new()
-		var ctm: BoxMesh = BoxMesh.new()
-		ctm.size = Vector3(r * 2.24, 0.12, r * 2.24)
-		cap_trim.mesh = ctm
-		cap_trim.position = Vector3(tx, h - 0.72, -5.8)
-		cap_trim.material_override = bronze_mat
-		stage.add_child(cap_trim)
-
-		var capital: MeshInstance3D = MeshInstance3D.new()
-		var cpm_p: BoxMesh = BoxMesh.new()
-		cpm_p.size = Vector3(r * 2.52, 0.42, r * 2.52)
-		capital.mesh = cpm_p
-		capital.position = Vector3(tx, h - 0.45, -5.8)
-		capital.material_override = pillar_mat
-		stage.add_child(capital)
-
-		# Royal heraldic banners hung on the flanking pillars
-		var banner_z: float = -5.8 + r * 1.08 + 0.08
-		var banner_w: float = 1.05 if absf(tx) < 2.6 else 1.28
-		var banner_h: float = 2.35 if absf(tx) < 2.6 else 2.65
+		# Narrow royal heraldic banners tucked closely against the shaft so silhouette stays narrower than column
+		var banner_z: float = -5.8 + r * 1.12 + 0.025
+		var banner_w: float = r * 1.14
+		var banner_h: float = 1.52 if absf(tx) < 3.0 else 1.56
+		var rod_y: float = y_cap_lobby - 0.28
 		var rod: MeshInstance3D = MeshInstance3D.new()
 		var rdm: CylinderMesh = CylinderMesh.new()
-		rdm.top_radius = 0.045
-		rdm.bottom_radius = 0.045
-		rdm.height = banner_w + 0.24
+		rdm.top_radius = 0.036
+		rdm.bottom_radius = 0.036
+		rdm.height = banner_w + 0.08
 		rod.mesh = rdm
 		rod.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-		rod.position = Vector3(tx, 3.85, banner_z)
+		rod.position = Vector3(tx, rod_y, banner_z)
 		rod.material_override = bronze_mat
 		stage.add_child(rod)
 
@@ -438,33 +425,56 @@ func _build_3d_stage() -> void:
 		var qm: QuadMesh = QuadMesh.new()
 		qm.size = Vector2(banner_w, banner_h)
 		banner.mesh = qm
-		banner.position = Vector3(tx, 3.85 - banner_h * 0.5, banner_z)
+		banner.position = Vector3(tx, rod_y - banner_h * 0.5, banner_z)
 		banner.material_override = banner_mat
 		stage.add_child(banner)
 
-	# 3 Volumetric God-Ray Light Shafts streaming cleanly inside the Gothic window bays
+	for outer_tx: float in [-9.15, 9.15]:
+		_build_gothic_fluted_column(stage, outer_tx, -5.8, 0.62, y_cap_lobby, pillar_mat, bronze_mat)
+
+	# On-Screen Continuous Pointed Gothic Rib-Vault Arches below CcHeaderBar (y_spring = 2.94m -> y_screen ≈ 92..152px)
+	var vault_arches_on: bool = bool(env_cfg.get("sanctumVaultArchesEnabled", true))
+	if vault_arches_on:
+		var lobby_bays: Array[Array] = [
+			[-9.15, -5.55, 0.28],
+			[-5.55, -2.22, 0.31],
+			[-2.22, 2.22, 0.34],
+			[2.22, 5.55, 0.31],
+			[5.55, 9.15, 0.28],
+		]
+		for bay_spec: Array in lobby_bays:
+			_build_gothic_rib_vault_arch(
+				stage,
+				float(bay_spec[0]),
+				float(bay_spec[1]),
+				y_spring_lobby,
+				float(bay_spec[2]),
+				-5.8,
+				-6.56,
+				pillar_mat,
+				bronze_mat,
+			)
+
+	# 3 Volumetric God-Ray Light Shafts originating from window centers [-4.10, 0.0, 4.10] toward center pedestal without touching banners
 	if not low_q and god_ray_intensity > 0.01 and ResourceLoader.exists(GOD_RAY_SHADER_PATH):
 		var ray_shader: Shader = load(GOD_RAY_SHADER_PATH) as Shader
 		if ray_shader != null:
-			var ray_cyl: CylinderMesh = CylinderMesh.new()
-			ray_cyl.top_radius = 0.34
-			ray_cyl.bottom_radius = 0.84
-			ray_cyl.height = 5.4
-			ray_cyl.radial_segments = 24
-			ray_cyl.rings = 4
-			ray_cyl.cap_top = false
-			ray_cyl.cap_bottom = false
-			var ray_positions: Array[Vector3] = [
-				Vector3(-3.68, 2.25, -2.55),
-				Vector3(0.0, 2.35, -2.45),
-				Vector3(3.68, 2.25, -2.55),
+			var ray_endpoints: Array[Array] = [
+				[Vector3(-4.06, 2.30, -5.85), Vector3(-2.88, 0.28, -1.55)],
+				[Vector3(0.0, 2.34, -5.85), Vector3(0.0, 0.32, -1.45)],
+				[Vector3(4.06, 2.30, -5.85), Vector3(2.88, 0.28, -1.55)],
 			]
-			var ray_rotations: Array[Vector3] = [
-				Vector3(-34.0, 0.0, 0.0),
-				Vector3(-35.0, 0.0, 0.0),
-				Vector3(-34.0, 0.0, 0.0),
-			]
-			for r_idx: int in range(ray_positions.size()):
+			for r_idx: int in range(ray_endpoints.size()):
+				var p_top: Vector3 = ray_endpoints[r_idx][0] as Vector3
+				var p_bot: Vector3 = ray_endpoints[r_idx][1] as Vector3
+				var ray_cyl: CylinderMesh = CylinderMesh.new()
+				ray_cyl.top_radius = 0.26
+				ray_cyl.bottom_radius = 0.60
+				ray_cyl.height = p_top.distance_to(p_bot)
+				ray_cyl.radial_segments = 24
+				ray_cyl.rings = 4
+				ray_cyl.cap_top = false
+				ray_cyl.cap_bottom = false
 				var r_mat: ShaderMaterial = ShaderMaterial.new()
 				r_mat.shader = ray_shader
 				r_mat.set_shader_parameter("ray_intensity", god_ray_intensity)
@@ -473,35 +483,26 @@ func _build_3d_stage() -> void:
 				ray_mi.mesh = ray_cyl
 				ray_mi.material_override = r_mat
 				ray_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				ray_mi.position = ray_positions[r_idx]
-				ray_mi.rotation_degrees = ray_rotations[r_idx]
+				var axis_y: Vector3 = (p_top - p_bot).normalized()
+				var axis_x: Vector3 = axis_y.cross(Vector3.FORWARD).normalized()
+				if axis_x.length_squared() < 0.01:
+					axis_x = Vector3.RIGHT
+				var axis_z: Vector3 = axis_x.cross(axis_y).normalized()
+				ray_mi.transform = Transform3D(Basis(axis_x, axis_y, axis_z), (p_top + p_bot) * 0.5)
 				stage.add_child(ray_mi)
 
 	# Inlaid Royal Carpet Runner & Polished Obsidian + 8-Ray Beveled Gold Sunburst Astrolabe Mosaic
 	_build_sanctum_floor_inlay(stage, Vector3(0.0, 0.0, 0.2), 2.35, 3.62, -0.65, 11.70, 2.16, carpet_col)
 
-	# Gothic castle gate lintel + Sculpted 3D Crossed-Greatswords & Royal League Crest Monument
-	var arch_lintel: MeshInstance3D = MeshInstance3D.new()
-	var abm: BoxMesh = BoxMesh.new()
-	abm.size = Vector3(5.2, 0.9, 0.9)
-	arch_lintel.mesh = abm
-	arch_lintel.position = Vector3(0.0, 4.2, -5.6)
-	arch_lintel.material_override = pillar_mat
-	stage.add_child(arch_lintel)
-
-	var arch_trim: MeshInstance3D = MeshInstance3D.new()
-	var atm: BoxMesh = BoxMesh.new()
-	atm.size = Vector3(5.32, 0.14, 0.98)
-	arch_trim.mesh = atm
-	arch_trim.position = Vector3(0.0, 3.78, -5.6)
-	arch_trim.material_override = bronze_mat
-	stage.add_child(arch_trim)
-
+	# Sculpted 3D Crossed-Greatswords & 3-Layer Beveled Sapphire-Obsidian Royal Relief Shield Monument
 	var monument: Node3D = Node3D.new()
+	monument.name = "RoyalCrestMonument"
 	monument.position = Vector3(0.0, 1.92, -1.85)
 	monument.rotation_degrees = Vector3(4.5, 0.0, 0.0)
 	monument.scale = Vector3(0.76, 0.76, 0.76)
+	monument.visible = not _chest_3d_ceremony_active
 	stage.add_child(monument)
+	_monument_3d = monument
 
 	var crest_rim_col: Color = Color(str(env_cfg.get("sanctumCrestRimColor", "#F59E0B")))
 	var crest_gem_col: Color = Color(str(env_cfg.get("sanctumCrestGemColor", "#38BDF8")))
@@ -585,142 +586,11 @@ func _build_3d_stage() -> void:
 		pommel.material_override = gold_mat
 		sw_piv.add_child(pommel)
 
-	# Sculpted 5-Sided Heater Shield: ±8° creased upper beveled plates + tapered lower point + spine + rivets
-	var cmat: StandardMaterial3D = StandardMaterial3D.new()
-	cmat.albedo_color = Color("#31254C")
-	cmat.metallic = 0.62
-	cmat.roughness = 0.32
+	# 3-Layer Stepped Bevel Sapphire-Obsidian Royal Relief Shield
+	_build_heater_shield(monument, gold_mat, bronze_mat, crest_gem_col)
 
-	for plate_s: float in [-1.0, 1.0]:
-		var shield_rim_half: MeshInstance3D = MeshInstance3D.new()
-		var srt_m: BoxMesh = BoxMesh.new()
-		srt_m.size = Vector3(1.46, 1.32, 0.28)
-		shield_rim_half.mesh = srt_m
-		shield_rim_half.position = Vector3(plate_s * 0.71, 0.52, -0.04)
-		shield_rim_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
-		shield_rim_half.material_override = gold_mat
-		monument.add_child(shield_rim_half)
-
-		var crest_top_half: MeshInstance3D = MeshInstance3D.new()
-		var ct_m: BoxMesh = BoxMesh.new()
-		ct_m.size = Vector3(1.28, 1.16, 0.34)
-		crest_top_half.mesh = ct_m
-		crest_top_half.position = Vector3(plate_s * 0.62, 0.52, 0.02)
-		crest_top_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
-		crest_top_half.material_override = cmat
-		monument.add_child(crest_top_half)
-
-		var top_bar_half: MeshInstance3D = MeshInstance3D.new()
-		var tbm: BoxMesh = BoxMesh.new()
-		tbm.size = Vector3(1.55, 0.22, 0.38)
-		top_bar_half.mesh = tbm
-		top_bar_half.position = Vector3(plate_s * 0.75, 1.22, 0.04)
-		top_bar_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
-		top_bar_half.material_override = gold_mat
-		monument.add_child(top_bar_half)
-
-	var shield_rim_bot: MeshInstance3D = MeshInstance3D.new()
-	var srb_m: PrismMesh = PrismMesh.new()
-	srb_m.size = Vector3(2.86, 1.44, 0.28)
-	shield_rim_bot.mesh = srb_m
-	shield_rim_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
-	shield_rim_bot.position = Vector3(0.0, -0.86, -0.04)
-	shield_rim_bot.material_override = gold_mat
-	monument.add_child(shield_rim_bot)
-
-	var crest_bot: MeshInstance3D = MeshInstance3D.new()
-	var cb_m: PrismMesh = PrismMesh.new()
-	cb_m.size = Vector3(2.50, 1.28, 0.34)
-	crest_bot.mesh = cb_m
-	crest_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
-	crest_bot.position = Vector3(0.0, -0.70, 0.02)
-	crest_bot.material_override = cmat
-	monument.add_child(crest_bot)
-
-	# Vertical central spine ridge + 4 metallic bronze corner rivets
-	var spine_ridge: MeshInstance3D = MeshInstance3D.new()
-	var sp_m: BoxMesh = BoxMesh.new()
-	sp_m.size = Vector3(0.15, 2.28, 0.44)
-	spine_ridge.mesh = sp_m
-	spine_ridge.position = Vector3(0.0, 0.0, 0.07)
-	spine_ridge.material_override = gold_mat
-	monument.add_child(spine_ridge)
-
-	for rv_pos: Vector3 in [
-		Vector3(-1.14, 0.96, 0.16),
-		Vector3(1.14, 0.96, 0.16),
-		Vector3(-1.04, -0.08, 0.16),
-		Vector3(1.04, -0.08, 0.16),
-	]:
-		var rivet: MeshInstance3D = MeshInstance3D.new()
-		var rvm: SphereMesh = SphereMesh.new()
-		rvm.radius = 0.09
-		rvm.height = 0.16
-		rivet.mesh = rvm
-		rivet.position = rv_pos
-		rivet.material_override = bronze_mat
-		monument.add_child(rivet)
-
-	var crown_peak: MeshInstance3D = MeshInstance3D.new()
-	var cpk_m: PrismMesh = PrismMesh.new()
-	cpk_m.size = Vector3(0.75, 0.34, 0.36)
-	crown_peak.mesh = cpk_m
-	crown_peak.position = Vector3(0.0, 1.48, 0.09)
-	crown_peak.material_override = gold_mat
-	monument.add_child(crown_peak)
-
-	# Glowing Faceted Crystal Heart + Slowly Rotating Golden Arcane Rune Ring + Rim Light
-	var crest_gem: MeshInstance3D = MeshInstance3D.new()
-	var gsm: SphereMesh = SphereMesh.new()
-	gsm.radius = 0.32
-	gsm.height = 0.64
-	gsm.radial_segments = 8
-	gsm.rings = 4
-	crest_gem.mesh = gsm
-	crest_gem.scale = Vector3(0.78, 1.12, 0.42)
-	crest_gem.position = Vector3(0.0, 0.14, 0.24)
-	var gmat: StandardMaterial3D = StandardMaterial3D.new()
-	gmat.albedo_color = crest_gem_col
-	gmat.metallic = 0.35
-	gmat.roughness = 0.15
-	gmat.emission_enabled = true
-	gmat.emission = crest_gem_col.darkened(0.20)
-	gmat.emission_energy_multiplier = 1.65
-	crest_gem.material_override = gmat
-	monument.add_child(crest_gem)
-
-	var rune_piv: Node3D = Node3D.new()
-	rune_piv.position = Vector3(0.0, 0.14, 0.26)
-	monument.add_child(rune_piv)
-	_crest_rune_ring = rune_piv
-
-	var rune_ring: MeshInstance3D = MeshInstance3D.new()
-	var rrm: TorusMesh = TorusMesh.new()
-	rrm.inner_radius = 0.44
-	rrm.outer_radius = 0.51
-	rune_ring.mesh = rrm
-	rune_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	rune_ring.scale = Vector3(1.0, 0.45, 1.0)
-	rune_ring.material_override = gold_mat
-	rune_piv.add_child(rune_ring)
-
-	for p_ang: int in range(4):
-		var a_rad: float = float(p_ang) * PI * 0.5
-		var pip: MeshInstance3D = MeshInstance3D.new()
-		var pip_m: BoxMesh = BoxMesh.new()
-		pip_m.size = Vector3(0.09, 0.09, 0.09)
-		pip.mesh = pip_m
-		pip.rotation_degrees = Vector3(0.0, 0.0, 45.0)
-		pip.position = Vector3(cos(a_rad) * 0.48, sin(a_rad) * 0.48, 0.02)
-		pip.material_override = gold_mat
-		rune_piv.add_child(pip)
-
-	var crest_light: OmniLight3D = OmniLight3D.new()
-	crest_light.position = Vector3(0.0, 0.15, 0.65)
-	crest_light.light_color = crest_gem_col
-	crest_light.light_energy = 1.15
-	crest_light.omni_range = 3.8
-	monument.add_child(crest_light)
+	if _chest_3d_ceremony_active:
+		_spawn_chest_ceremony_rig(_chest_3d_slot_idx, true)
 
 	# Flanking Flaming Castle Braziers with animated shader flames + embers
 	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
@@ -846,11 +716,604 @@ func _build_3d_stage() -> void:
 		if hm.has_node("FacingPivot"):
 			(hm.get_node("FacingPivot") as Node3D).rotation.y = yaw
 		hm.play_state("idle")
-		if _open_chest_visual != null and is_instance_valid(_open_chest_visual):
+		if _chest_3d_ceremony_active or (_open_chest_visual != null and is_instance_valid(_open_chest_visual)):
 			hm.visible = false
 		_showcase_models.append(hm)
 		_showcase_ids.append(unique_heroes[i])
 		_showcase_base_yaws.append(yaw)
+
+
+static func _make_bipyramid_mesh(rx: float, ry: float, rz: float, sides: int = 8) -> ArrayMesh:
+	var n_sides: int = maxi(4, sides)
+	var verts: PackedVector3Array = PackedVector3Array()
+	var norms: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+
+	var top_v: Vector3 = Vector3(0.0, ry, 0.0)
+	var bot_v: Vector3 = Vector3(0.0, -ry, 0.0)
+	var ring: Array[Vector3] = []
+	for i: int in range(n_sides):
+		var ang: float = float(i) * TAU / float(n_sides)
+		ring.append(Vector3(cos(ang) * rx, 0.0, sin(ang) * rz))
+
+	for i: int in range(n_sides):
+		var p0: Vector3 = ring[i]
+		var p1: Vector3 = ring[(i + 1) % n_sides]
+		var u0: float = float(i) / float(n_sides)
+		var u1: float = float(i + 1) / float(n_sides)
+		var u_mid: float = (u0 + u1) * 0.5
+
+		# Upper facet
+		var mid_up: Vector3 = (top_v + p0 + p1) / 3.0
+		var n_up: Vector3 = (p1 - top_v).cross(p0 - top_v).normalized()
+		if n_up.dot(mid_up) < 0.0:
+			verts.append_array(PackedVector3Array([top_v, p1, p0]))
+			uvs.append_array(PackedVector2Array([Vector2(u_mid, 0.0), Vector2(u1, 0.5), Vector2(u0, 0.5)]))
+			n_up = -n_up
+		else:
+			verts.append_array(PackedVector3Array([top_v, p0, p1]))
+			uvs.append_array(PackedVector2Array([Vector2(u_mid, 0.0), Vector2(u0, 0.5), Vector2(u1, 0.5)]))
+		norms.append_array(PackedVector3Array([n_up, n_up, n_up]))
+
+		# Lower facet
+		var mid_dn: Vector3 = (bot_v + p0 + p1) / 3.0
+		var n_dn: Vector3 = (p0 - bot_v).cross(p1 - bot_v).normalized()
+		if n_dn.dot(mid_dn) < 0.0:
+			verts.append_array(PackedVector3Array([bot_v, p0, p1]))
+			uvs.append_array(PackedVector2Array([Vector2(u_mid, 1.0), Vector2(u0, 0.5), Vector2(u1, 0.5)]))
+			n_dn = -n_dn
+		else:
+			verts.append_array(PackedVector3Array([bot_v, p1, p0]))
+			uvs.append_array(PackedVector2Array([Vector2(u_mid, 1.0), Vector2(u1, 0.5), Vector2(u0, 0.5)]))
+		norms.append_array(PackedVector3Array([n_dn, n_dn, n_dn]))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _make_crystal_gem_material(gem_col: Color, glow_mult: float = 0.95) -> Material:
+	if ResourceLoader.exists(CRYSTAL_CORE_SHADER_PATH):
+		var sh: Shader = load(CRYSTAL_CORE_SHADER_PATH) as Shader
+		if sh != null:
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = sh
+			smat.set_shader_parameter("core_color", gem_col)
+			smat.set_shader_parameter("fresnel_power", 2.25)
+			smat.set_shader_parameter("pulse_speed", 2.4)
+			smat.set_shader_parameter("glow_energy", glow_mult)
+			return smat
+	var gmat: StandardMaterial3D = StandardMaterial3D.new()
+	gmat.albedo_color = gem_col
+	gmat.metallic = 0.35
+	gmat.roughness = 0.14
+	gmat.emission_enabled = true
+	gmat.emission = gem_col.darkened(0.18)
+	gmat.emission_energy_multiplier = glow_mult * 0.78
+	return gmat
+
+
+func _build_heater_shield(
+	monument: Node3D,
+	gold_mat: StandardMaterial3D,
+	bronze_mat: StandardMaterial3D,
+	crest_gem_col: Color,
+) -> void:
+	var obsidian_mat: StandardMaterial3D = StandardMaterial3D.new()
+	obsidian_mat.albedo_color = Color("#110D1C")
+	obsidian_mat.metallic = 0.48
+	obsidian_mat.roughness = 0.24
+
+	var sapphire_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sapphire_mat.albedo_color = Color("#0E2963")
+	sapphire_mat.metallic = 0.44
+	sapphire_mat.roughness = 0.20
+	sapphire_mat.emission_enabled = true
+	sapphire_mat.emission = Color("#0B2255")
+	sapphire_mat.emission_energy_multiplier = 0.22
+
+	# 3-Layer Stepped Bevel Heater Hull (±8° dihedral crease on upper plates + pointed lower prism)
+	for plate_s: float in [-1.0, 1.0]:
+		# Layer 1: Obsidian backing plate
+		var obs_top_half: MeshInstance3D = MeshInstance3D.new()
+		var obs_tm: BoxMesh = BoxMesh.new()
+		obs_tm.size = Vector3(1.56, 1.40, 0.22)
+		obs_top_half.mesh = obs_tm
+		obs_top_half.position = Vector3(plate_s * 0.76, 0.52, -0.10)
+		obs_top_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		obs_top_half.material_override = obsidian_mat
+		monument.add_child(obs_top_half)
+
+		# Layer 2: Forged gold bevel rim
+		var shield_rim_half: MeshInstance3D = MeshInstance3D.new()
+		var srt_m: BoxMesh = BoxMesh.new()
+		srt_m.size = Vector3(1.44, 1.30, 0.26)
+		shield_rim_half.mesh = srt_m
+		shield_rim_half.position = Vector3(plate_s * 0.70, 0.52, -0.02)
+		shield_rim_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		shield_rim_half.material_override = gold_mat
+		monument.add_child(shield_rim_half)
+
+		# Layer 3: Deep royal sapphire-enamel relief face (#0E2963)
+		var sap_top_half: MeshInstance3D = MeshInstance3D.new()
+		var sap_tm: BoxMesh = BoxMesh.new()
+		sap_tm.size = Vector3(1.24, 1.12, 0.26)
+		sap_top_half.mesh = sap_tm
+		sap_top_half.position = Vector3(plate_s * 0.60, 0.50, 0.06)
+		sap_top_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		sap_top_half.material_override = sapphire_mat
+		monument.add_child(sap_top_half)
+
+		# Stepped top gold cornice bar
+		var top_bar_half: MeshInstance3D = MeshInstance3D.new()
+		var tbm: BoxMesh = BoxMesh.new()
+		tbm.size = Vector3(1.54, 0.20, 0.36)
+		top_bar_half.mesh = tbm
+		top_bar_half.position = Vector3(plate_s * 0.74, 1.22, 0.03)
+		top_bar_half.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		top_bar_half.material_override = gold_mat
+		monument.add_child(top_bar_half)
+
+		# Inner gold filigree border track (top + side + diagonal lower V-track)
+		var fil_top: MeshInstance3D = MeshInstance3D.new()
+		var ft_m: BoxMesh = BoxMesh.new()
+		ft_m.size = Vector3(0.98, 0.055, 0.06)
+		fil_top.mesh = ft_m
+		fil_top.position = Vector3(plate_s * 0.54, 0.98, 0.17)
+		fil_top.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		fil_top.material_override = gold_mat
+		monument.add_child(fil_top)
+
+		var fil_side: MeshInstance3D = MeshInstance3D.new()
+		var fs_m: BoxMesh = BoxMesh.new()
+		fs_m.size = Vector3(0.058, 1.02, 0.06)
+		fil_side.mesh = fs_m
+		fil_side.position = Vector3(plate_s * 1.04, 0.49, 0.13)
+		fil_side.rotation_degrees = Vector3(0.0, plate_s * 8.0, 0.0)
+		fil_side.material_override = gold_mat
+		monument.add_child(fil_side)
+
+		var fil_diag: MeshInstance3D = MeshInstance3D.new()
+		var fd_m: BoxMesh = BoxMesh.new()
+		fd_m.size = Vector3(0.058, 1.44, 0.06)
+		fil_diag.mesh = fd_m
+		fil_diag.position = Vector3(plate_s * 0.52, -0.58, 0.17)
+		fil_diag.rotation_degrees = Vector3(0.0, plate_s * 6.0, plate_s * 42.5)
+		fil_diag.material_override = gold_mat
+		monument.add_child(fil_diag)
+
+		# Upper eagle-wing gold relief sweeps (3 tiered feather blades per wing)
+		for wing_i: int in range(3):
+			var wf: float = float(wing_i)
+			var feather: MeshInstance3D = MeshInstance3D.new()
+			var fm: BoxMesh = BoxMesh.new()
+			fm.size = Vector3(0.58 - wf * 0.09, 0.082 - wf * 0.010, 0.065)
+			feather.mesh = fm
+			feather.position = Vector3(
+				plate_s * (0.58 + wf * 0.11),
+				0.74 - wf * 0.12,
+				0.18,
+			)
+			feather.rotation_degrees = Vector3(0.0, plate_s * 8.0, plate_s * (22.0 - wf * 7.0))
+			feather.material_override = gold_mat
+			monument.add_child(feather)
+
+	# Lower pointed triangular shield layers (Obsidian -> Gold Bevel -> Sapphire Relief)
+	var obs_bot: MeshInstance3D = MeshInstance3D.new()
+	var ob_m: PrismMesh = PrismMesh.new()
+	ob_m.size = Vector3(3.06, 1.54, 0.22)
+	obs_bot.mesh = ob_m
+	obs_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	obs_bot.position = Vector3(0.0, -0.92, -0.10)
+	obs_bot.material_override = obsidian_mat
+	monument.add_child(obs_bot)
+
+	var shield_rim_bot: MeshInstance3D = MeshInstance3D.new()
+	var srb_m: PrismMesh = PrismMesh.new()
+	srb_m.size = Vector3(2.82, 1.42, 0.26)
+	shield_rim_bot.mesh = srb_m
+	shield_rim_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	shield_rim_bot.position = Vector3(0.0, -0.84, -0.02)
+	shield_rim_bot.material_override = gold_mat
+	monument.add_child(shield_rim_bot)
+
+	var crest_bot: MeshInstance3D = MeshInstance3D.new()
+	var cb_m: PrismMesh = PrismMesh.new()
+	cb_m.size = Vector3(2.42, 1.24, 0.26)
+	crest_bot.mesh = cb_m
+	crest_bot.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	crest_bot.position = Vector3(0.0, -0.68, 0.06)
+	crest_bot.material_override = sapphire_mat
+	monument.add_child(crest_bot)
+
+	# Central gold spine ridge + 2 relief gold chevrons on the lower sapphire field
+	var spine_ridge: MeshInstance3D = MeshInstance3D.new()
+	var sp_m: BoxMesh = BoxMesh.new()
+	sp_m.size = Vector3(0.10, 2.22, 0.09)
+	spine_ridge.mesh = sp_m
+	spine_ridge.position = Vector3(0.0, 0.04, 0.19)
+	spine_ridge.material_override = gold_mat
+	monument.add_child(spine_ridge)
+
+	var chevron_specs: Array[Array] = [
+		[-0.36, 0.64, 0.082],
+		[-0.64, 0.46, 0.072],
+	]
+	for ch_spec: Array in chevron_specs:
+		var ch_y: float = float(ch_spec[0])
+		var ch_len: float = float(ch_spec[1])
+		var ch_th: float = float(ch_spec[2])
+		for side_s: float in [-1.0, 1.0]:
+			var chev_arm: MeshInstance3D = MeshInstance3D.new()
+			var cam_b: BoxMesh = BoxMesh.new()
+			cam_b.size = Vector3(ch_len, ch_th, 0.075)
+			chev_arm.mesh = cam_b
+			chev_arm.position = Vector3(side_s * (ch_len * 0.42), ch_y, 0.21)
+			chev_arm.rotation_degrees = Vector3(0.0, side_s * 7.0, side_s * 26.0)
+			chev_arm.material_override = gold_mat
+			monument.add_child(chev_arm)
+
+	# 6 Forged rivets along the outer gold bevel rim
+	for rv_pos: Vector3 in [
+		Vector3(-1.18, 0.98, 0.14),
+		Vector3(1.18, 0.98, 0.14),
+		Vector3(-1.12, 0.02, 0.14),
+		Vector3(1.12, 0.02, 0.14),
+		Vector3(-0.62, -0.78, 0.14),
+		Vector3(0.62, -0.78, 0.14),
+	]:
+		var rivet: MeshInstance3D = MeshInstance3D.new()
+		var rvm: SphereMesh = SphereMesh.new()
+		rvm.radius = 0.075
+		rvm.height = 0.14
+		rivet.mesh = rvm
+		rivet.position = rv_pos
+		rivet.material_override = bronze_mat
+		monument.add_child(rivet)
+
+	var crown_peak: MeshInstance3D = MeshInstance3D.new()
+	var cpk_m: PrismMesh = PrismMesh.new()
+	cpk_m.size = Vector3(0.80, 0.36, 0.36)
+	crown_peak.mesh = cpk_m
+	crown_peak.position = Vector3(0.0, 1.48, 0.08)
+	crown_peak.material_override = gold_mat
+	monument.add_child(crown_peak)
+
+	# Octagonal Gold Bezel + 8-Sided Bipyramid crystal_core.gdshader Gem
+	var gem_center: Vector3 = Vector3(0.0, 0.20, 0.22)
+	var bezel_outer: MeshInstance3D = MeshInstance3D.new()
+	var bzm: CylinderMesh = CylinderMesh.new()
+	bzm.radial_segments = 8
+	bzm.top_radius = 0.34
+	bzm.bottom_radius = 0.42
+	bzm.height = 0.11
+	bezel_outer.mesh = bzm
+	bezel_outer.rotation_degrees = Vector3(90.0, 0.0, 22.5)
+	bezel_outer.position = gem_center
+	bezel_outer.material_override = gold_mat
+	monument.add_child(bezel_outer)
+
+	var bezel_seat: MeshInstance3D = MeshInstance3D.new()
+	var bsm: CylinderMesh = CylinderMesh.new()
+	bsm.radial_segments = 8
+	bsm.top_radius = 0.28
+	bsm.bottom_radius = 0.28
+	bsm.height = 0.12
+	bezel_seat.mesh = bsm
+	bezel_seat.rotation_degrees = Vector3(90.0, 0.0, 22.5)
+	bezel_seat.position = gem_center + Vector3(0.0, 0.0, 0.01)
+	bezel_seat.material_override = obsidian_mat
+	monument.add_child(bezel_seat)
+
+	for prong_i: int in range(4):
+		var pa: float = float(prong_i) * PI * 0.5 + PI * 0.25
+		var prong: MeshInstance3D = MeshInstance3D.new()
+		var prm: BoxMesh = BoxMesh.new()
+		prm.size = Vector3(0.065, 0.065, 0.14)
+		prong.mesh = prm
+		prong.position = gem_center + Vector3(cos(pa) * 0.29, sin(pa) * 0.29, 0.06)
+		prong.rotation.z = pa
+		prong.material_override = gold_mat
+		monument.add_child(prong)
+
+	var crest_gem: MeshInstance3D = MeshInstance3D.new()
+	crest_gem.mesh = _make_bipyramid_mesh(0.26, 0.38, 0.16, 8)
+	crest_gem.position = gem_center + Vector3(0.0, 0.0, 0.08)
+	crest_gem.material_override = _make_crystal_gem_material(crest_gem_col, 2.15)
+	monument.add_child(crest_gem)
+
+	var rune_piv: Node3D = Node3D.new()
+	rune_piv.position = gem_center + Vector3(0.0, 0.0, 0.06)
+	monument.add_child(rune_piv)
+	_crest_rune_ring = rune_piv
+
+	var rune_ring: MeshInstance3D = MeshInstance3D.new()
+	var rrm: TorusMesh = TorusMesh.new()
+	rrm.inner_radius = 0.46
+	rrm.outer_radius = 0.53
+	rune_ring.mesh = rrm
+	rune_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	rune_ring.scale = Vector3(1.0, 0.45, 1.0)
+	rune_ring.material_override = gold_mat
+	rune_piv.add_child(rune_ring)
+
+	for p_ang: int in range(4):
+		var a_rad: float = float(p_ang) * PI * 0.5
+		var pip: MeshInstance3D = MeshInstance3D.new()
+		var pip_m: BoxMesh = BoxMesh.new()
+		pip_m.size = Vector3(0.09, 0.09, 0.09)
+		pip.mesh = pip_m
+		pip.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		pip.position = Vector3(cos(a_rad) * 0.50, sin(a_rad) * 0.50, 0.02)
+		pip.material_override = gold_mat
+		rune_piv.add_child(pip)
+
+	var crest_light: OmniLight3D = OmniLight3D.new()
+	crest_light.position = Vector3(0.0, 0.20, 0.68)
+	crest_light.light_color = crest_gem_col
+	crest_light.light_energy = 1.15
+	crest_light.omni_range = 3.8
+	monument.add_child(crest_light)
+
+
+static func _build_gothic_fluted_column(
+	parent: Node3D,
+	cx: float,
+	cz: float,
+	r: float,
+	y_cap: float,
+	stone_mat: StandardMaterial3D,
+	bronze_mat: StandardMaterial3D,
+) -> Node3D:
+	var col_root: Node3D = Node3D.new()
+	col_root.position = Vector3(cx, 0.0, cz)
+	parent.add_child(col_root)
+
+	# 1. Stepped octagonal fluted stone base
+	var base_low: MeshInstance3D = MeshInstance3D.new()
+	var bl_m: CylinderMesh = CylinderMesh.new()
+	bl_m.radial_segments = 8
+	bl_m.top_radius = r * 1.28
+	bl_m.bottom_radius = r * 1.38
+	bl_m.height = 0.34
+	base_low.mesh = bl_m
+	base_low.position = Vector3(0.0, 0.17, 0.0)
+	base_low.material_override = stone_mat
+	col_root.add_child(base_low)
+
+	var base_hi: MeshInstance3D = MeshInstance3D.new()
+	var bh_m: CylinderMesh = CylinderMesh.new()
+	bh_m.radial_segments = 8
+	bh_m.top_radius = r * 1.14
+	bh_m.bottom_radius = r * 1.26
+	bh_m.height = 0.24
+	base_hi.mesh = bh_m
+	base_hi.position = Vector3(0.0, 0.46, 0.0)
+	base_hi.material_override = stone_mat
+	col_root.add_child(base_hi)
+
+	# 2. Bronze torus scotia ring
+	var scotia: MeshInstance3D = MeshInstance3D.new()
+	var sc_m: TorusMesh = TorusMesh.new()
+	sc_m.inner_radius = r * 0.92
+	sc_m.outer_radius = r * 1.16
+	scotia.mesh = sc_m
+	scotia.scale = Vector3(1.0, 0.42, 1.0)
+	scotia.position = Vector3(0.0, 0.60, 0.0)
+	scotia.material_override = bronze_mat
+	col_root.add_child(scotia)
+
+	# 3. Main stone shaft + 8 vertical attached shaft colonnette ribs
+	var shaft_bot_y: float = 0.60
+	var shaft_top_y: float = y_cap - 0.18
+	var shaft_h: float = maxf(1.2, shaft_top_y - shaft_bot_y)
+	var shaft_mid_y: float = (shaft_bot_y + shaft_top_y) * 0.5
+
+	var shaft: MeshInstance3D = MeshInstance3D.new()
+	var sh_m: CylinderMesh = CylinderMesh.new()
+	sh_m.radial_segments = 16
+	sh_m.top_radius = r * 0.92
+	sh_m.bottom_radius = r * 1.02
+	sh_m.height = shaft_h
+	shaft.mesh = sh_m
+	shaft.position = Vector3(0.0, shaft_mid_y, 0.0)
+	shaft.material_override = stone_mat
+	col_root.add_child(shaft)
+
+	var rib_m: CylinderMesh = CylinderMesh.new()
+	rib_m.radial_segments = 8
+	rib_m.top_radius = r * 0.13
+	rib_m.bottom_radius = r * 0.145
+	rib_m.height = shaft_h - 0.04
+	for k: int in range(8):
+		var ang: float = float(k) * TAU / 8.0
+		var rib_mi: MeshInstance3D = MeshInstance3D.new()
+		rib_mi.mesh = rib_m
+		rib_mi.position = Vector3(cos(ang) * r * 0.95, shaft_mid_y, sin(ang) * r * 0.95)
+		rib_mi.material_override = stone_mat
+		col_root.add_child(rib_mi)
+
+	# Mid-shaft bronze annulet collar binding the 8 colonnettes
+	var mid_collar: MeshInstance3D = MeshInstance3D.new()
+	var mc_m: TorusMesh = TorusMesh.new()
+	mc_m.inner_radius = r * 0.92
+	mc_m.outer_radius = r * 1.12
+	mid_collar.mesh = mc_m
+	mid_collar.scale = Vector3(1.0, 0.36, 1.0)
+	mid_collar.position = Vector3(0.0, shaft_mid_y, 0.0)
+	mid_collar.material_override = bronze_mat
+	col_root.add_child(mid_collar)
+
+	# 4. On-screen stepped Gothic impost capital centered at y_cap (abacus half-width <= r * 1.16, top = y_cap + 0.14 = y_spring)
+	var necking: MeshInstance3D = MeshInstance3D.new()
+	var nk_m: TorusMesh = TorusMesh.new()
+	nk_m.inner_radius = r * 0.86
+	nk_m.outer_radius = r * 1.08
+	necking.mesh = nk_m
+	necking.scale = Vector3(1.0, 0.38, 1.0)
+	necking.position = Vector3(0.0, y_cap - 0.18, 0.0)
+	necking.material_override = bronze_mat
+	col_root.add_child(necking)
+
+	var cap_bell: MeshInstance3D = MeshInstance3D.new()
+	var cb_m: CylinderMesh = CylinderMesh.new()
+	cb_m.radial_segments = 8
+	cb_m.top_radius = r * 1.10
+	cb_m.bottom_radius = r * 0.92
+	cb_m.height = 0.20
+	cap_bell.mesh = cb_m
+	cap_bell.position = Vector3(0.0, y_cap - 0.07, 0.0)
+	cap_bell.material_override = stone_mat
+	col_root.add_child(cap_bell)
+
+	var cap_frieze: MeshInstance3D = MeshInstance3D.new()
+	var cf_m: BoxMesh = BoxMesh.new()
+	cf_m.size = Vector3(r * 2.18, 0.055, r * 2.18)
+	cap_frieze.mesh = cf_m
+	cap_frieze.position = Vector3(0.0, y_cap + 0.02, 0.0)
+	cap_frieze.material_override = bronze_mat
+	col_root.add_child(cap_frieze)
+
+	var abacus: MeshInstance3D = MeshInstance3D.new()
+	var ab_m: BoxMesh = BoxMesh.new()
+	ab_m.size = Vector3(r * 2.30, 0.11, r * 2.30)
+	abacus.mesh = ab_m
+	abacus.position = Vector3(0.0, y_cap + 0.085, 0.0)
+	abacus.material_override = stone_mat
+	col_root.add_child(abacus)
+
+	# Upper vaulting respond shaft above capital
+	var upper_pier: MeshInstance3D = MeshInstance3D.new()
+	var up_m: CylinderMesh = CylinderMesh.new()
+	up_m.radial_segments = 12
+	up_m.top_radius = r * 0.62
+	up_m.bottom_radius = r * 0.66
+	up_m.height = 2.4
+	upper_pier.mesh = up_m
+	upper_pier.position = Vector3(0.0, y_cap + 1.34, 0.0)
+	upper_pier.material_override = stone_mat
+	col_root.add_child(upper_pier)
+
+	return col_root
+
+
+static func _build_gothic_rib_vault_arch(
+	parent: Node3D,
+	x_left: float,
+	x_right: float,
+	y_spring: float,
+	arch_rise: float,
+	z_arch: float,
+	_z_wall: float,
+	stone_mat: StandardMaterial3D,
+	bronze_mat: StandardMaterial3D,
+) -> Node3D:
+	var arch_root: Node3D = Node3D.new()
+	parent.add_child(arch_root)
+
+	var x_mid: float = (x_left + x_right) * 0.5
+	var half_span: float = absf(x_right - x_left) * 0.5
+	var segs: int = 10
+	var theta_max: float = PI * 0.38
+	var cos_max: float = cos(theta_max)
+	var sin_max: float = sin(theta_max)
+
+	var miter_pin_mesh: CylinderMesh = CylinderMesh.new()
+	miter_pin_mesh.radial_segments = 12
+	miter_pin_mesh.top_radius = 0.108
+	miter_pin_mesh.bottom_radius = 0.108
+	miter_pin_mesh.height = 0.42
+
+	for side_s: float in [-1.0, 1.0]:
+		for s_i: int in range(segs):
+			var u0: float = float(s_i) / float(segs)
+			var u1: float = float(s_i + 1) / float(segs)
+			var th0: float = u0 * theta_max
+			var th1: float = u1 * theta_max
+			var nx0: float = (cos(th0) - cos_max) / maxf(0.001, 1.0 - cos_max)
+			var ny0: float = sin(th0) / maxf(0.001, sin_max)
+			var nx1: float = (cos(th1) - cos_max) / maxf(0.001, 1.0 - cos_max)
+			var ny1: float = sin(th1) / maxf(0.001, sin_max)
+
+			var p0: Vector2 = Vector2(x_mid + side_s * half_span * nx0, y_spring + arch_rise * ny0)
+			var p1: Vector2 = Vector2(x_mid + side_s * half_span * nx1, y_spring + arch_rise * ny1)
+			var mid: Vector2 = (p0 + p1) * 0.5
+			var seg_len: float = p0.distance_to(p1)
+			var ang_z: float = atan2(p1.y - p0.y, p1.x - p0.x)
+			var tangent: Vector2 = (p1 - p0).normalized()
+			var inward_n: Vector2 = Vector2(tangent.y, -tangent.x)
+			if inward_n.y > 0.0:
+				inward_n = -inward_n
+			var outward_n: Vector2 = -inward_n
+
+			var vous_pos: Vector2 = mid + outward_n * 0.075
+			var voussoir: MeshInstance3D = MeshInstance3D.new()
+			var vm: BoxMesh = BoxMesh.new()
+			vm.size = Vector3(seg_len * 1.26, 0.215, 0.42)
+			voussoir.mesh = vm
+			voussoir.position = Vector3(vous_pos.x, vous_pos.y, z_arch)
+			voussoir.rotation.z = ang_z
+			voussoir.material_override = stone_mat
+			arch_root.add_child(voussoir)
+
+			if s_i < segs - 1:
+				var joint_pos: Vector2 = p1 + outward_n * 0.075
+				var miter_pin: MeshInstance3D = MeshInstance3D.new()
+				miter_pin.mesh = miter_pin_mesh
+				miter_pin.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				miter_pin.position = Vector3(joint_pos.x, joint_pos.y, z_arch)
+				miter_pin.material_override = stone_mat
+				arch_root.add_child(miter_pin)
+
+			# Continuous overlapping bronze soffit molding along the inner underside of the pointed arch
+			var soffit_pos: Vector2 = mid - inward_n * 0.045
+			soffit_pos.y = maxf(y_spring + 0.01, soffit_pos.y)
+			var soffit: MeshInstance3D = MeshInstance3D.new()
+			var sm: BoxMesh = BoxMesh.new()
+			sm.size = Vector3(seg_len * 1.24, 0.068, 0.46)
+			soffit.mesh = sm
+			soffit.position = Vector3(soffit_pos.x, soffit_pos.y, z_arch)
+			soffit.rotation.z = ang_z
+			soffit.material_override = bronze_mat
+			arch_root.add_child(soffit)
+
+	# Carved stone keystone + gilded bronze boss rosette at pointed apex
+	var apex_y: float = y_spring + arch_rise + 0.05
+	var keystone: MeshInstance3D = MeshInstance3D.new()
+	var km: BoxMesh = BoxMesh.new()
+	km.size = Vector3(0.28, 0.28, 0.50)
+	keystone.mesh = km
+	keystone.position = Vector3(x_mid, apex_y, z_arch)
+	keystone.material_override = stone_mat
+	arch_root.add_child(keystone)
+
+	var boss_ring: MeshInstance3D = MeshInstance3D.new()
+	var brm: CylinderMesh = CylinderMesh.new()
+	brm.radial_segments = 8
+	brm.top_radius = 0.13
+	brm.bottom_radius = 0.155
+	brm.height = 0.54
+	boss_ring.mesh = brm
+	boss_ring.rotation_degrees = Vector3(90.0, 0.0, 22.5)
+	boss_ring.position = Vector3(x_mid, apex_y, z_arch)
+	boss_ring.material_override = bronze_mat
+	arch_root.add_child(boss_ring)
+
+	var boss_gem: MeshInstance3D = MeshInstance3D.new()
+	var bgm: SphereMesh = SphereMesh.new()
+	bgm.radius = 0.078
+	bgm.height = 0.156
+	boss_gem.mesh = bgm
+	boss_gem.position = Vector3(x_mid, apex_y, z_arch + 0.27)
+	boss_gem.material_override = bronze_mat
+	arch_root.add_child(boss_gem)
+
+	return arch_root
 
 
 static func _make_gothic_arch_pane_mesh(w: float, h: float) -> ArrayMesh:
@@ -991,9 +1454,9 @@ static func _build_gothic_stained_window(
 
 	var finial: MeshInstance3D = MeshInstance3D.new()
 	var fnm: PrismMesh = PrismMesh.new()
-	fnm.size = Vector3(0.18, 0.20, 0.14)
+	fnm.size = Vector3(0.16, 0.16, 0.14)
 	finial.mesh = fnm
-	finial.position = Vector3(0.0, half_h + 0.08, 0.035)
+	finial.position = Vector3(0.0, half_h + 0.06, 0.035)
 	finial.material_override = bronze_mat
 	root_w.add_child(finial)
 
@@ -1447,28 +1910,68 @@ func _build_ui() -> void:
 	right_vb.add_child(deck_plaque)
 	btn_deck = deck_plaque
 
-	# Side Drawer Pull Tabs (`>` Clan left, `<` Event right)
-	var clan_tab: CcBevelButton = CcBevelButton.new(">", "blue", 6.0)
-	clan_tab.custom_minimum_size = Vector2(22.0, 84.0)
-	clan_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	clan_tab.offset_left = 52.0
-	clan_tab.offset_right = 74.0
-	clan_tab.offset_top = -42.0
-	clan_tab.offset_bottom = 42.0
+	# Side Drawer Pull Tabs (`>` Clan left at x = 58..84, `<` Event right at x = 1196..1222 — 0px overlap with 58px CcSidePillars!)
+	var tab_sb: StyleBoxFlat = StyleBoxFlat.new()
+	tab_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	tab_sb.draw_center = false
+	tab_sb.set_border_width_all(0)
+	tab_sb.content_margin_left = 2.0
+	tab_sb.content_margin_right = 2.0
+	tab_sb.content_margin_top = 4.0
+	tab_sb.content_margin_bottom = 4.0
+
+	var clan_tab: CcBevelButton = CcBevelButton.new("", "blue", 6.0)
+	clan_tab.custom_minimum_size = Vector2(26.0, 84.0)
 	clan_tab.pressed.connect(_open_clan_drawer)
 	root_ui.add_child(clan_tab)
+	var clan_glyph: Control = Control.new()
+	clan_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clan_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clan_glyph.draw.connect(func() -> void:
+		var f_tab: Font = ThemeFactory.font_bold()
+		if f_tab != null:
+			var by: float = clan_glyph.size.y * 0.5 + 6.5 + (2.0 if clan_tab.button_pressed else 0.0)
+			clan_glyph.draw_string(f_tab, Vector2(0.0, by + 2.0), ">", HORIZONTAL_ALIGNMENT_CENTER, clan_glyph.size.x, 18, Color(0.0, 0.0, 0.0, 0.68))
+			clan_glyph.draw_string_outline(f_tab, Vector2(0.0, by), ">", HORIZONTAL_ALIGNMENT_CENTER, clan_glyph.size.x, 18, 5, Color("#09070F"))
+			clan_glyph.draw_string(f_tab, Vector2(0.0, by), ">", HORIZONTAL_ALIGNMENT_CENTER, clan_glyph.size.x, 18, Color("#FEF9C3") if clan_tab.is_hovered() else Color("#FFFFFF"))
+	)
+	clan_tab.add_child(clan_glyph)
+	for st_k: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		clan_tab.add_theme_stylebox_override(st_k, tab_sb)
+	clan_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	clan_tab.offset_left = 58.0
+	clan_tab.offset_right = 84.0
+	clan_tab.offset_top = -42.0
+	clan_tab.offset_bottom = 42.0
+	clan_tab.size = Vector2(26.0, 84.0)
 	_clan_tab = clan_tab
 
-	var event_tab: CcBevelButton = CcBevelButton.new("<", "purple", 6.0)
+	var event_tab: CcBevelButton = CcBevelButton.new("", "purple", 6.0)
 	event_tab.set_badge("!", Color("#DC2626"))
-	event_tab.custom_minimum_size = Vector2(22.0, 84.0)
-	event_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	event_tab.offset_left = -74.0
-	event_tab.offset_right = -52.0
-	event_tab.offset_top = -42.0
-	event_tab.offset_bottom = 42.0
+	event_tab.custom_minimum_size = Vector2(26.0, 84.0)
 	event_tab.pressed.connect(_open_event_drawer)
 	root_ui.add_child(event_tab)
+	var event_glyph: Control = Control.new()
+	event_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	event_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	event_glyph.draw.connect(func() -> void:
+		var f_tab: Font = ThemeFactory.font_bold()
+		if f_tab != null:
+			var y_off: float = 10.5 if event_tab.badge_text != "" else 6.5
+			var by: float = event_glyph.size.y * 0.5 + y_off + (2.0 if event_tab.button_pressed else 0.0)
+			event_glyph.draw_string(f_tab, Vector2(0.0, by + 2.0), "<", HORIZONTAL_ALIGNMENT_CENTER, event_glyph.size.x, 18, Color(0.0, 0.0, 0.0, 0.68))
+			event_glyph.draw_string_outline(f_tab, Vector2(0.0, by), "<", HORIZONTAL_ALIGNMENT_CENTER, event_glyph.size.x, 18, 5, Color("#09070F"))
+			event_glyph.draw_string(f_tab, Vector2(0.0, by), "<", HORIZONTAL_ALIGNMENT_CENTER, event_glyph.size.x, 18, Color("#FEF9C3") if event_tab.is_hovered() else Color("#FFFFFF"))
+	)
+	event_tab.add_child(event_glyph)
+	for st_k: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		event_tab.add_theme_stylebox_override(st_k, tab_sb)
+	event_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	event_tab.offset_left = -84.0
+	event_tab.offset_right = -58.0
+	event_tab.offset_top = -42.0
+	event_tab.offset_bottom = 42.0
+	event_tab.size = Vector2(26.0, 84.0)
 	_event_tab = event_tab
 
 	# BOTTOM DOCK: Raised Bronze-and-Gold Trapezoid Pedestal + 6 Illustrated 3D Emblem Buttons!
@@ -1618,6 +2121,14 @@ func _clear_modals() -> void:
 	_store_deals_rib = null
 	_open_chest_visual = null
 	_chest_halo_visuals.clear()
+	_chest_3d_ceremony_active = false
+	_chest_3d_slot_idx = -1
+	if _chest_rig_3d != null and is_instance_valid(_chest_rig_3d):
+		_chest_rig_3d.visible = false
+		_chest_rig_3d.queue_free()
+	_chest_rig_3d = null
+	if _monument_3d != null and is_instance_valid(_monument_3d):
+		_monument_3d.visible = true
 	for hm: HeroModel in _showcase_models:
 		if is_instance_valid(hm):
 			hm.visible = true
@@ -1679,7 +2190,8 @@ func _draw_chest_sanctum_vignette(vig: Control) -> void:
 	var ry_max: float = s.y * 0.74
 	var rings: int = 10
 	var segs: int = 36
-	var col_center: Color = Color(0.05, 0.03, 0.11, 0.30)
+	var center_alpha: float = 0.10 if _chest_3d_ceremony_active else 0.30
+	var col_center: Color = Color(0.05, 0.03, 0.11, center_alpha)
 	var col_edge: Color = Color(0.03, 0.02, 0.08, 0.86)
 	for r_i: int in range(rings):
 		var t0: float = float(r_i) / float(rings)
@@ -1747,12 +2259,470 @@ func _draw_rarity_god_rays(ctrl: Control, halo_col: Color, radius: float, phase_
 		ctrl.draw_circle(sc, 1.6 * twk, Color(1.0, 1.0, 1.0, 0.92 * twk))
 
 
+func _spawn_chest_ceremony_rig(reset_slot_idx: int, instant_open: bool) -> Node3D:
+	if _chest_rig_3d != null and is_instance_valid(_chest_rig_3d):
+		_chest_rig_3d.queue_free()
+		_chest_rig_3d = null
+
+	var hull_col: Color = Color("#23103A")
+	var trim_col: Color = Color("#FACC15")
+	var trim_metal: float = 0.90
+	var trim_rough: float = 0.20
+	var trim_emit: float = 0.28
+	var gem_col: Color = Color("#E879F9")
+	var aura_col: Color = Color("#F0ABFC")
+	var liner_col: Color = Color("#581C87")
+
+	if reset_slot_idx == -2:
+		# Victory: rich mahogany & burnished bronze
+		hull_col = Color("#4A2012")
+		trim_col = Color("#C28240")
+		trim_metal = 0.84
+		trim_rough = 0.26
+		trim_emit = 0.16
+		gem_col = Color("#F59E0B")
+		aura_col = Color("#FDE68A")
+		liner_col = Color("#7C2D12")
+	elif reset_slot_idx == 0:
+		# Silver: dark slate, forged iron/silver & sapphire
+		hull_col = Color("#263142")
+		trim_col = Color("#CBD5E1")
+		trim_metal = 0.92
+		trim_rough = 0.20
+		trim_emit = 0.14
+		gem_col = Color("#38BDF8")
+		aura_col = Color("#93C5FD")
+		liner_col = Color("#1E3A5F")
+	elif reset_slot_idx == 1:
+		# Gold: crimson-ebony & mirror-gold
+		hull_col = Color("#3A0E1B")
+		trim_col = Color("#F59E0B")
+		trim_metal = 0.94
+		trim_rough = 0.16
+		trim_emit = 0.26
+		gem_col = Color("#EF4444")
+		aura_col = Color("#FDE047")
+		liner_col = Color("#7F1D1D")
+	else:
+		# Magic (2 / -1): amethyst-obsidian, royal-gold & magenta
+		hull_col = Color("#23103A")
+		trim_col = Color("#FACC15")
+		trim_metal = 0.92
+		trim_rough = 0.18
+		trim_emit = 0.30
+		gem_col = Color("#E879F9")
+		aura_col = Color("#F5D0FE")
+		liner_col = Color("#581C87")
+
+	var hull_mat: StandardMaterial3D = StandardMaterial3D.new()
+	hull_mat.albedo_color = hull_col
+	hull_mat.metallic = 0.24
+	hull_mat.roughness = 0.42
+
+	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	trim_mat.albedo_color = trim_col
+	trim_mat.metallic = trim_metal
+	trim_mat.roughness = trim_rough
+	trim_mat.emission_enabled = true
+	trim_mat.emission = trim_col.darkened(0.28)
+	trim_mat.emission_energy_multiplier = trim_emit
+
+	var liner_mat: StandardMaterial3D = StandardMaterial3D.new()
+	liner_mat.albedo_color = liner_col.darkened(0.22)
+	liner_mat.metallic = 0.15
+	liner_mat.roughness = 0.68
+	liner_mat.emission_enabled = true
+	liner_mat.emission = aura_col.darkened(0.45)
+	liner_mat.emission_energy_multiplier = 0.16
+
+	var ingot_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ingot_mat.albedo_color = Color("#FACC15")
+	ingot_mat.metallic = 0.92
+	ingot_mat.roughness = 0.18
+	ingot_mat.emission_enabled = true
+	ingot_mat.emission = Color("#B45309")
+	ingot_mat.emission_energy_multiplier = 0.20
+
+	var crevice_mat: StandardMaterial3D = StandardMaterial3D.new()
+	crevice_mat.albedo_color = Color("#2A1605")
+	crevice_mat.metallic = 0.52
+	crevice_mat.roughness = 0.66
+
+	var gold_bed_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_bed_mat.albedo_color = Color("#92400E")
+	gold_bed_mat.metallic = 0.82
+	gold_bed_mat.roughness = 0.32
+
+	var dais_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dais_stone_mat.albedo_color = Color("#352E44")
+	dais_stone_mat.roughness = 0.58
+
+	var dais_gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dais_gold_mat.albedo_color = Color("#D4AF37")
+	dais_gold_mat.metallic = 0.88
+	dais_gold_mat.roughness = 0.24
+
+	var rig: Node3D = Node3D.new()
+	rig.name = "RoyalTreasureChest3D"
+	rig.position = Vector3(0.0, 0.20, 2.65)
+	rig.rotation_degrees = Vector3(6.0, 0.0, 0.0)
+	rig.scale = Vector3.ONE * 0.78
+	stage.add_child(rig)
+	_chest_rig_3d = rig
+
+	var z_mid: float = -0.09
+	var depth_d: float = 0.56 # spans [-0.37, +0.19], matching rear hinge at z = -0.37
+	var z_front: float = z_mid + depth_d * 0.5
+
+	# 0. Stepped 3D Volcanic-Stone & Forged-Gold Chest Dais Plinth (level on Sanctum carpet y = 0.055..0.20m)
+	var dais_root: Node3D = Node3D.new()
+	dais_root.name = "ChestDaisPlinth"
+	dais_root.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
+	rig.add_child(dais_root)
+
+	var dais_lower: MeshInstance3D = MeshInstance3D.new()
+	var dl_m: BoxMesh = BoxMesh.new()
+	dl_m.size = Vector3(1.42, 0.10, depth_d + 0.34)
+	dais_lower.mesh = dl_m
+	dais_lower.position = Vector3(0.0, -0.135, z_mid)
+	dais_lower.material_override = dais_stone_mat
+	dais_root.add_child(dais_lower)
+
+	var dais_collar: MeshInstance3D = MeshInstance3D.new()
+	var dc_m: BoxMesh = BoxMesh.new()
+	dc_m.size = Vector3(1.30, 0.055, depth_d + 0.22)
+	dais_collar.mesh = dc_m
+	dais_collar.position = Vector3(0.0, -0.058, z_mid)
+	dais_collar.material_override = dais_gold_mat
+	dais_root.add_child(dais_collar)
+
+	var dais_pad: MeshInstance3D = MeshInstance3D.new()
+	var dp_m: BoxMesh = BoxMesh.new()
+	dp_m.size = Vector3(1.18, 0.036, depth_d + 0.12)
+	dais_pad.mesh = dp_m
+	dais_pad.position = Vector3(0.0, -0.015, z_mid)
+	dais_pad.material_override = dais_stone_mat
+	dais_root.add_child(dais_pad)
+
+	# 1. ChestBase (beveled hull, 4 corner metal straps, plinth molding, front heraldic lock escutcheon + faceted gem, 8 rivets)
+	var chest_base: Node3D = Node3D.new()
+	chest_base.name = "ChestBase"
+	rig.add_child(chest_base)
+
+	var plinth_foot: MeshInstance3D = MeshInstance3D.new()
+	var pf_m: BoxMesh = BoxMesh.new()
+	pf_m.size = Vector3(1.12, 0.07, depth_d + 0.08)
+	plinth_foot.mesh = pf_m
+	plinth_foot.position = Vector3(0.0, 0.035, z_mid)
+	plinth_foot.material_override = trim_mat
+	chest_base.add_child(plinth_foot)
+
+	var plinth_step: MeshInstance3D = MeshInstance3D.new()
+	var ps_m: BoxMesh = BoxMesh.new()
+	ps_m.size = Vector3(1.06, 0.05, depth_d + 0.03)
+	plinth_step.mesh = ps_m
+	plinth_step.position = Vector3(0.0, 0.085, z_mid)
+	plinth_step.material_override = hull_mat
+	chest_base.add_child(plinth_step)
+
+	var hull_core: MeshInstance3D = MeshInstance3D.new()
+	var hc_m: BoxMesh = BoxMesh.new()
+	hc_m.size = Vector3(1.00, 0.40, depth_d)
+	hull_core.mesh = hc_m
+	hull_core.position = Vector3(0.0, 0.29, z_mid)
+	hull_core.material_override = hull_mat
+	chest_base.add_child(hull_core)
+
+	var upper_lip: MeshInstance3D = MeshInstance3D.new()
+	var ul_m: BoxMesh = BoxMesh.new()
+	ul_m.size = Vector3(1.08, 0.055, depth_d + 0.05)
+	upper_lip.mesh = ul_m
+	upper_lip.position = Vector3(0.0, 0.50, z_mid)
+	upper_lip.material_override = trim_mat
+	chest_base.add_child(upper_lip)
+
+	var mid_band: MeshInstance3D = MeshInstance3D.new()
+	var mb_m: BoxMesh = BoxMesh.new()
+	mb_m.size = Vector3(1.05, 0.05, depth_d + 0.03)
+	mid_band.mesh = mb_m
+	mid_band.position = Vector3(0.0, 0.28, z_mid)
+	mid_band.material_override = trim_mat
+	chest_base.add_child(mid_band)
+
+	# 4 corner metal straps
+	for sx_s: float in [-1.0, 1.0]:
+		for sz_s: float in [-1.0, 1.0]:
+			var strap: MeshInstance3D = MeshInstance3D.new()
+			var st_m: BoxMesh = BoxMesh.new()
+			st_m.size = Vector3(0.09, 0.46, 0.09)
+			strap.mesh = st_m
+			strap.position = Vector3(sx_s * 0.50, 0.28, z_mid + sz_s * (depth_d * 0.5))
+			strap.material_override = trim_mat
+			chest_base.add_child(strap)
+
+	# Front heraldic lock escutcheon + faceted gem
+	var lock_plate: MeshInstance3D = MeshInstance3D.new()
+	var lp_m: BoxMesh = BoxMesh.new()
+	lp_m.size = Vector3(0.22, 0.18, 0.05)
+	lock_plate.mesh = lp_m
+	lock_plate.position = Vector3(0.0, 0.36, z_front + 0.025)
+	lock_plate.material_override = trim_mat
+	chest_base.add_child(lock_plate)
+
+	var lock_tip: MeshInstance3D = MeshInstance3D.new()
+	var lt_m: PrismMesh = PrismMesh.new()
+	lt_m.size = Vector3(0.22, 0.10, 0.05)
+	lock_tip.mesh = lt_m
+	lock_tip.rotation_degrees = Vector3(0.0, 0.0, 180.0)
+	lock_tip.position = Vector3(0.0, 0.22, z_front + 0.025)
+	lock_tip.material_override = trim_mat
+	chest_base.add_child(lock_tip)
+
+	var lock_gem: MeshInstance3D = MeshInstance3D.new()
+	lock_gem.mesh = _make_bipyramid_mesh(0.058, 0.078, 0.042, 8)
+	lock_gem.position = Vector3(0.0, 0.34, z_front + 0.058)
+	lock_gem.material_override = _make_crystal_gem_material(gem_col, 0.95)
+	chest_base.add_child(lock_gem)
+
+	# 8 metallic rivets across front straps
+	var rivet_mesh: SphereMesh = SphereMesh.new()
+	rivet_mesh.radius = 0.024
+	rivet_mesh.height = 0.048
+	for rx_s: float in [-1.0, 1.0]:
+		for ry_v: float in [0.14, 0.24, 0.36, 0.45]:
+			var rv_mi: MeshInstance3D = MeshInstance3D.new()
+			rv_mi.mesh = rivet_mesh
+			rv_mi.position = Vector3(rx_s * 0.50, ry_v, z_front + 0.048)
+			rv_mi.material_override = trim_mat
+			chest_base.add_child(rv_mi)
+
+	# 2. TreasurePile inside upper cavity (velvet liner + burnished gold mound + 5 raised/pitched gold ingots + 4 vivid jewel gems)
+	var treasure_pile: Node3D = Node3D.new()
+	treasure_pile.name = "TreasurePile"
+	treasure_pile.position = Vector3(0.0, 0.47, z_mid)
+	rig.add_child(treasure_pile)
+
+	var cavity_liner: MeshInstance3D = MeshInstance3D.new()
+	var cl_m: BoxMesh = BoxMesh.new()
+	cl_m.size = Vector3(0.92, 0.05, depth_d - 0.08)
+	cavity_liner.mesh = cl_m
+	cavity_liner.material_override = liner_mat
+	treasure_pile.add_child(cavity_liner)
+
+	var gold_bed: MeshInstance3D = MeshInstance3D.new()
+	var gb_m: BoxMesh = BoxMesh.new()
+	gb_m.size = Vector3(0.84, 0.058, depth_d - 0.12)
+	gold_bed.mesh = gb_m
+	gold_bed.position = Vector3(0.0, 0.048, -0.01)
+	gold_bed.material_override = gold_bed_mat
+	treasure_pile.add_child(gold_bed)
+
+	var ingot_specs: Array[Array] = [
+		[Vector3(-0.26, 0.098, 0.03), Vector3(18.0, 16.0, -5.0)],
+		[Vector3(0.0, 0.128, 0.04), Vector3(21.0, -5.0, 3.0)],
+		[Vector3(0.26, 0.098, 0.03), Vector3(17.0, -18.0, 6.0)],
+		[Vector3(-0.14, 0.118, -0.09), Vector3(16.0, 22.0, 4.0)],
+		[Vector3(0.14, 0.120, -0.08), Vector3(19.0, -20.0, -4.0)],
+	]
+	for ing_spec: Array in ingot_specs:
+		var ing_root: Node3D = Node3D.new()
+		ing_root.position = ing_spec[0] as Vector3
+		ing_root.rotation_degrees = ing_spec[1] as Vector3
+		treasure_pile.add_child(ing_root)
+
+		var bar_crevice: MeshInstance3D = MeshInstance3D.new()
+		var bc_m: BoxMesh = BoxMesh.new()
+		bc_m.size = Vector3(0.228, 0.022, 0.126)
+		bar_crevice.mesh = bc_m
+		bar_crevice.position = Vector3(0.0, -0.020, 0.0)
+		bar_crevice.material_override = crevice_mat
+		ing_root.add_child(bar_crevice)
+
+		var bar_base: MeshInstance3D = MeshInstance3D.new()
+		var bb_m: BoxMesh = BoxMesh.new()
+		bb_m.size = Vector3(0.212, 0.048, 0.110)
+		bar_base.mesh = bb_m
+		bar_base.material_override = ingot_mat
+		ing_root.add_child(bar_base)
+
+		var bar_bevel: MeshInstance3D = MeshInstance3D.new()
+		var bv_m: BoxMesh = BoxMesh.new()
+		bv_m.size = Vector3(0.172, 0.026, 0.078)
+		bar_bevel.mesh = bv_m
+		bar_bevel.position = Vector3(0.0, 0.034, 0.0)
+		bar_bevel.material_override = ingot_mat
+		ing_root.add_child(bar_bevel)
+
+	# 4 faceted bipyramid gems with saturated jewel tones (glow_energy = 0.95 — zero AGX whiteout): Ruby, Sapphire, Emerald, Amethyst
+	var gem_specs: Array[Array] = [
+		[Vector3(-0.32, 0.118, 0.14), Color("#DC2626"), Vector3(16.0, 20.0, -12.0)],
+		[Vector3(-0.11, 0.132, 0.16), Color("#0284C7"), Vector3(20.0, -15.0, 10.0)],
+		[Vector3(0.11, 0.130, 0.15), Color("#16A34A"), Vector3(15.0, 25.0, 14.0)],
+		[Vector3(0.32, 0.118, 0.14), Color("#9333EA"), Vector3(18.0, -24.0, -10.0)],
+	]
+	var treasure_gem_mesh: ArrayMesh = _make_bipyramid_mesh(0.064, 0.088, 0.064, 8)
+	for gm_spec: Array in gem_specs:
+		var gm_mi: MeshInstance3D = MeshInstance3D.new()
+		gm_mi.mesh = treasure_gem_mesh
+		gm_mi.position = gm_spec[0] as Vector3
+		gm_mi.rotation_degrees = gm_spec[2] as Vector3
+		gm_mi.material_override = _make_crystal_gem_material(gm_spec[1] as Color, 0.95)
+		treasure_pile.add_child(gm_mi)
+
+	# 3. LidHingePivot at (0.0, 0.52, -0.37) with vaulted 3D barrel lid + 3 curved arch ribs + front clasp jewel
+	var lid_pivot: Node3D = Node3D.new()
+	lid_pivot.name = "LidHingePivot"
+	lid_pivot.position = Vector3(0.0, 0.52, -0.37)
+	rig.add_child(lid_pivot)
+
+	var lid_mid_z: float = depth_d * 0.5
+	var lid_half_z: float = depth_d * 0.5
+	var arch_vault_h: float = 0.15
+
+	# Hollow lid perimeter frame bars so open lid underside looks authentically recessed
+	for fz_off: float in [0.035, depth_d - 0.035]:
+		var fbar: MeshInstance3D = MeshInstance3D.new()
+		var fb_m: BoxMesh = BoxMesh.new()
+		fb_m.size = Vector3(1.08, 0.055, 0.07)
+		fbar.mesh = fb_m
+		fbar.position = Vector3(0.0, 0.028, fz_off)
+		fbar.material_override = trim_mat
+		lid_pivot.add_child(fbar)
+
+	for fx_s: float in [-1.0, 1.0]:
+		var sbar: MeshInstance3D = MeshInstance3D.new()
+		var sb_m: BoxMesh = BoxMesh.new()
+		sb_m.size = Vector3(0.07, 0.055, depth_d)
+		sbar.mesh = sb_m
+		sbar.position = Vector3(fx_s * 0.505, 0.028, lid_mid_z)
+		sbar.material_override = trim_mat
+		lid_pivot.add_child(sbar)
+
+		# Side barrel tympanum end-wall
+		var end_cap: MeshInstance3D = MeshInstance3D.new()
+		var ec_m: CylinderMesh = CylinderMesh.new()
+		ec_m.radial_segments = 14
+		ec_m.top_radius = lid_half_z - 0.02
+		ec_m.bottom_radius = lid_half_z - 0.02
+		ec_m.height = 0.045
+		end_cap.mesh = ec_m
+		end_cap.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		end_cap.scale = Vector3(arch_vault_h / maxf(0.1, lid_half_z), 1.0, 1.0)
+		end_cap.position = Vector3(fx_s * 0.49, 0.05, lid_mid_z)
+		end_cap.material_override = hull_mat
+		lid_pivot.add_child(end_cap)
+
+	# Vaulted barrel staves + 3 curved metallic arch ribs
+	var stave_cnt: int = 7
+	for st_i: int in range(stave_cnt):
+		var a0: float = lerpf(-PI * 0.44, PI * 0.44, float(st_i) / float(stave_cnt))
+		var a1: float = lerpf(-PI * 0.44, PI * 0.44, float(st_i + 1) / float(stave_cnt))
+		var p0: Vector2 = Vector2(lid_mid_z + sin(a0) * lid_half_z, 0.04 + cos(a0) * arch_vault_h)
+		var p1: Vector2 = Vector2(lid_mid_z + sin(a1) * lid_half_z, 0.04 + cos(a1) * arch_vault_h)
+		var p_mid: Vector2 = (p0 + p1) * 0.5
+		var st_len: float = p0.distance_to(p1)
+		var pitch_x: float = -atan2(p1.y - p0.y, p1.x - p0.x)
+
+		var stave: MeshInstance3D = MeshInstance3D.new()
+		var sv_m: BoxMesh = BoxMesh.new()
+		sv_m.size = Vector3(1.00, 0.042, st_len + 0.025)
+		stave.mesh = sv_m
+		stave.position = Vector3(0.0, p_mid.y, p_mid.x)
+		stave.rotation.x = pitch_x
+		stave.material_override = hull_mat
+		lid_pivot.add_child(stave)
+
+		for rib_x: float in [-0.49, 0.0, 0.49]:
+			var arch_rib: MeshInstance3D = MeshInstance3D.new()
+			var ar_m: BoxMesh = BoxMesh.new()
+			ar_m.size = Vector3(0.085, 0.062, st_len + 0.03)
+			arch_rib.mesh = ar_m
+			arch_rib.position = Vector3(rib_x, p_mid.y + 0.012, p_mid.x)
+			arch_rib.rotation.x = pitch_x
+			arch_rib.material_override = trim_mat
+			lid_pivot.add_child(arch_rib)
+
+	# Front clasp jewel on the vaulted lid front lip
+	var clasp_hasp: MeshInstance3D = MeshInstance3D.new()
+	var ch_m: BoxMesh = BoxMesh.new()
+	ch_m.size = Vector3(0.16, 0.12, 0.05)
+	clasp_hasp.mesh = ch_m
+	clasp_hasp.position = Vector3(0.0, 0.01, depth_d + 0.02)
+	clasp_hasp.material_override = trim_mat
+	lid_pivot.add_child(clasp_hasp)
+
+	var clasp_jewel: MeshInstance3D = MeshInstance3D.new()
+	clasp_jewel.mesh = _make_bipyramid_mesh(0.045, 0.062, 0.036, 8)
+	clasp_jewel.position = Vector3(0.0, 0.01, depth_d + 0.052)
+	clasp_jewel.material_override = _make_crystal_gem_material(gem_col, 0.95)
+	lid_pivot.add_child(clasp_jewel)
+
+	# 4. Softened LightAuraShaft (ray_intensity = 0.38, max alpha <= 0.14, shifted slightly back) + low-energy OmniLight3D
+	if ResourceLoader.exists(GOD_RAY_SHADER_PATH):
+		var ray_sh: Shader = load(GOD_RAY_SHADER_PATH) as Shader
+		if ray_sh != null:
+			var shaft_mi: MeshInstance3D = MeshInstance3D.new()
+			shaft_mi.name = "LightAuraShaft"
+			var shaft_cyl: CylinderMesh = CylinderMesh.new()
+			shaft_cyl.top_radius = 0.42
+			shaft_cyl.bottom_radius = 0.26
+			shaft_cyl.height = 0.34
+			shaft_cyl.radial_segments = 24
+			shaft_cyl.rings = 3
+			shaft_cyl.cap_top = false
+			shaft_cyl.cap_bottom = false
+			shaft_mi.mesh = shaft_cyl
+			var shaft_mat: ShaderMaterial = ShaderMaterial.new()
+			shaft_mat.shader = ray_sh
+			shaft_mat.set_shader_parameter("ray_color", Color(aura_col.r, aura_col.g, aura_col.b, 0.13))
+			shaft_mat.set_shader_parameter("ray_intensity", 0.38)
+			shaft_mat.set_shader_parameter("fresnel_power", 2.2)
+			shaft_mi.material_override = shaft_mat
+			shaft_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			shaft_mi.position = Vector3(0.0, 0.66, z_mid - 0.05)
+			rig.add_child(shaft_mi)
+
+	var chest_light: OmniLight3D = OmniLight3D.new()
+	chest_light.name = "TreasureGlowLight"
+	chest_light.shadow_enabled = false
+	chest_light.omni_range = 2.2
+	chest_light.light_energy = 0.55
+	chest_light.light_color = aura_col
+	chest_light.position = Vector3(0.0, 0.66, z_mid + 0.16)
+	rig.add_child(chest_light)
+
+	if instant_open:
+		lid_pivot.rotation_degrees.x = -52.0
+	else:
+		lid_pivot.rotation_degrees.x = 0.0
+		rig.scale = Vector3.ONE * 0.66
+		var open_tw: Tween = rig.create_tween()
+		open_tw.tween_property(rig, "scale", Vector3.ONE * 0.78, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var lid_tw: Tween = lid_pivot.create_tween()
+		lid_tw.tween_property(lid_pivot, "rotation_degrees:x", -58.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		lid_tw.tween_property(lid_pivot, "rotation_degrees:x", -52.0, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	return rig
+
+
 func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	# Interactive Multi-Step 3D Card-Flip Castle Crush Chest Reveal over Live 3D Torchlit Sanctum!
 	_clear_modals()
+	var env_cfg: Dictionary = _pres_env_cfg()
+	var chest_3d_on: bool = bool(env_cfg.get("chest3dCeremonyEnabled", true))
+	var is_instant_qa: bool = (QA != null and QA.active) or DisplayServer.get_name() == "headless"
 	for hm: HeroModel in _showcase_models:
 		if is_instance_valid(hm):
 			hm.visible = false
+	if chest_3d_on:
+		_chest_3d_ceremony_active = true
+		_chest_3d_slot_idx = reset_slot_idx
+		if _monument_3d != null and is_instance_valid(_monument_3d):
+			_monument_3d.visible = false
+		_spawn_chest_ceremony_rig(reset_slot_idx, is_instant_qa)
+		if cam != null:
+			var sway_x_init: float = sin(_time_acc * TAU / 10.0) * 0.28 * 0.22
+			cam.look_at_from_position(Vector3(sway_x_init, 2.95, 7.8), Vector3(0.0, 1.15, 0.0), Vector3.UP)
 	if _lobby_hub_container != null:
 		_lobby_hub_container.visible = false
 	if _clan_tab != null:
@@ -1774,13 +2744,15 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	stage_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage_ctrl.offset_left = 68.0
 	stage_ctrl.offset_right = -68.0
+	stage_ctrl.offset_top = 74.0
+	stage_ctrl.offset_bottom = -32.0
 	stage_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_modal_layer.add_child(stage_ctrl)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 12)
+	vb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	vb.add_theme_constant_override("separation", 6)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_ctrl.add_child(vb)
 
@@ -1790,7 +2762,7 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	vb.add_child(top_hb)
 
 	var top_rib: CcRibbonHeader = CcRibbonHeader.new("MỞ RƯƠNG BÁU VẬT THÀNH ELYNDRA", "gold")
-	top_rib.custom_minimum_size = Vector2(540.0, 44.0)
+	top_rib.custom_minimum_size = Vector2(520.0, 40.0)
 	top_hb.add_child(top_rib)
 
 	# Build 3-card reward sequence from player's unique deck heroes
@@ -1811,11 +2783,16 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	var init_step: int = 3 if (QA != null and QA.active and QA.scenario == "chest-summary") else 0
 	var cur_step: Array[int] = [init_step] # 0, 1, 2 = single card reveal; 3 = grand 3-card summary
 
-	# Upper Stage Container (rebuilt / animated on each 3D card flip)
+	# Upper Stage Container (compacted so bottom of cards & badge finishes strictly at y_screen <= 432px)
 	var upper_stage: CenterContainer = CenterContainer.new()
-	upper_stage.custom_minimum_size = Vector2(780.0, 256.0)
+	upper_stage.custom_minimum_size = Vector2(780.0, 248.0)
 	upper_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(upper_stage)
+
+	var mid_spacer: Control = Control.new()
+	mid_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(mid_spacer)
 
 	# Lower Row: 3D Gold Coin Stack (+120) | Open Glowing Treasure Chest w/ Rays | Flip & Claim CTAs
 	var bot_row: HBoxContainer = HBoxContainer.new()
@@ -1825,6 +2802,8 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 
 	var gold_vb: VBoxContainer = VBoxContainer.new()
 	gold_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	if chest_3d_on:
+		gold_vb.custom_minimum_size.x = 224.0
 	bot_row.add_child(gold_vb)
 	var coin_art: Control = Control.new()
 	coin_art.custom_minimum_size = Vector2(110.0, 92.0)
@@ -1853,14 +2832,20 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 	gold_vb.add_child(g_lbl)
 
 	var open_ch: Control = Control.new()
-	open_ch.custom_minimum_size = Vector2(204.0, 168.0)
-	open_ch.pivot_offset = Vector2(102.0, 120.0)
-	open_ch.draw.connect(func() -> void:
-		CcDraw.draw_open_chest_rays(open_ch, Rect2(Vector2.ZERO, open_ch.size), _time_acc * 1.45)
-	)
+	if chest_3d_on:
+		open_ch.custom_minimum_size = Vector2(252.0, 172.0)
+		open_ch.pivot_offset = Vector2(126.0, 122.0)
+		open_ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	else:
+		open_ch.custom_minimum_size = Vector2(204.0, 168.0)
+		open_ch.pivot_offset = Vector2(102.0, 120.0)
+		open_ch.draw.connect(func() -> void:
+			CcDraw.draw_open_chest_rays(open_ch, Rect2(Vector2.ZERO, open_ch.size), _time_acc * 1.45)
+		)
 	bot_row.add_child(open_ch)
-	_open_chest_visual = open_ch
-	UiFx.shake_control(open_ch, 9.0, 0.32)
+	_open_chest_visual = null if chest_3d_on else open_ch
+	if not chest_3d_on:
+		UiFx.shake_control(open_ch, 9.0, 0.32)
 
 	var cta_vb: VBoxContainer = VBoxContainer.new()
 	cta_vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1909,9 +2894,18 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 			ch.queue_free()
 		var s_idx: int = cur_step[0]
 		if animate:
-			open_ch.scale = Vector2(1.16, 0.86)
-			open_ch.create_tween().tween_property(open_ch, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			UiFx.shake_control(open_ch, 7.5, 0.24)
+			if chest_3d_on and _chest_rig_3d != null and is_instance_valid(_chest_rig_3d):
+				_chest_rig_3d.scale = Vector3(1.06, 0.80, 1.06) * 0.78
+				var bounce_tw: Tween = _chest_rig_3d.create_tween()
+				bounce_tw.tween_property(_chest_rig_3d, "scale", Vector3.ONE * 0.78, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				var lid_piv_n: Node3D = _chest_rig_3d.get_node_or_null("LidHingePivot") as Node3D
+				if lid_piv_n != null:
+					lid_piv_n.rotation_degrees.x = -58.0
+					lid_piv_n.create_tween().tween_property(lid_piv_n, "rotation_degrees:x", -52.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			else:
+				open_ch.scale = Vector2(1.16, 0.86)
+				open_ch.create_tween().tween_property(open_ch, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				UiFx.shake_control(open_ch, 7.5, 0.24)
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("card_flip", 0.05, -4.5)
 				if s_idx < pool_ids.size():
@@ -1982,13 +2976,17 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 		# Left Interactive 3D Blue Shield Card Stack with Remaining Counter Badge!
 		var back_btn: Button = Button.new()
 		back_btn.flat = true
-		back_btn.custom_minimum_size = Vector2(154.0, 206.0)
+		back_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		back_btn.custom_minimum_size = Vector2(146.0, 194.0)
+		var back_empty_sb: StyleBoxEmpty = StyleBoxEmpty.new()
+		for st_b: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+			back_btn.add_theme_stylebox_override(st_b, back_empty_sb)
 		back_btn.pressed.connect(func() -> void:
 			cur_step[0] += 1
 			render_step[0].call(true)
 		)
 		back_btn.draw.connect(func() -> void:
-			back_btn.draw_circle(back_btn.size * 0.5, 96.0, Color(0.18, 0.58, 0.98, 0.24))
+			back_btn.draw_circle(back_btn.size * 0.5, 90.0, Color(0.18, 0.58, 0.98, 0.24))
 			for stk: int in [1, 0]:
 				var soff: Vector2 = Vector2(float(stk) * 4.0, float(stk) * 4.0)
 				CcDraw.draw_card_back(back_btn, Rect2(Vector2(6.0, 6.0) + soff, back_btn.size - Vector2(18.0, 18.0)), false)
@@ -2013,40 +3011,40 @@ func _open_chest_reward(reset_slot_idx: int = -1) -> void:
 
 		var rev_vb: VBoxContainer = VBoxContainer.new()
 		rev_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		rev_vb.add_theme_constant_override("separation", 3)
+		rev_vb.add_theme_constant_override("separation", 2)
 		cards_row.add_child(rev_vb)
 
 		var r_title: Label = Label.new()
 		r_title.text = "%s  +%d Thẻ" % [str(h_data.get("name", "Solan")), copy_bonuses[s_idx]]
 		r_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		r_title.add_theme_font_size_override("font_size", 22)
+		r_title.add_theme_font_size_override("font_size", 20)
 		rev_vb.add_child(r_title)
 
 		var badge_hb: HBoxContainer = HBoxContainer.new()
 		badge_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		badge_hb.add_theme_constant_override("separation", 5)
 		rev_vb.add_child(badge_hb)
-		badge_hb.add_child(CcIcons.make_control("role", role_id, Vector2(16.0, 16.0), true))
-		badge_hb.add_child(CcIcons.make_control("origin", orig_id, Vector2(16.0, 16.0), true))
+		badge_hb.add_child(CcIcons.make_control("role", role_id, Vector2(15.0, 15.0), true))
+		badge_hb.add_child(CcIcons.make_control("origin", orig_id, Vector2(15.0, 15.0), true))
 		var r_sub: Label = Label.new()
 		r_sub.text = CardView.rarity_name_vi(r_tier)
-		r_sub.add_theme_font_size_override("font_size", 15)
+		r_sub.add_theme_font_size_override("font_size", 14)
 		r_sub.add_theme_color_override("font_color", halo_col.lightened(0.22))
 		badge_hb.add_child(r_sub)
 
 		var card_halo: Control = Control.new()
-		card_halo.custom_minimum_size = Vector2(166.0, 206.0)
-		card_halo.pivot_offset = Vector2(83.0, 103.0)
+		card_halo.custom_minimum_size = Vector2(160.0, 198.0)
+		card_halo.pivot_offset = Vector2(80.0, 99.0)
 		card_halo.draw.connect(func() -> void:
-			_draw_rarity_god_rays(card_halo, halo_col, 104.0, float(s_idx) * 0.7)
+			_draw_rarity_god_rays(card_halo, halo_col, 92.0, float(s_idx) * 0.7)
 		)
 		rev_vb.add_child(card_halo)
 		_chest_halo_visuals.append(card_halo)
 
 		var cv: CardView = CardView.new()
-		cv.position = Vector2(9.0, 4.0)
+		cv.position = Vector2(8.0, 3.0)
 		card_halo.add_child(cv)
-		cv.setup(reward_id, -1, false, Vector2(148.0, 196.0))
+		cv.setup(reward_id, -1, false, Vector2(144.0, 192.0))
 		cv.set_marker("count:%d" % copy_bonuses[s_idx])
 		cv.set_showcase_foil(true)
 

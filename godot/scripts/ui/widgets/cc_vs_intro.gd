@@ -189,6 +189,7 @@ func _complete_intro() -> void:
 
 func _rebuild_visuals() -> void:
 	for ch: Node in get_children():
+		remove_child(ch)
 		ch.queue_free()
 	_portrait_rects.clear()
 	_built = false
@@ -408,6 +409,15 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 			p_mat.set_shader_parameter("desaturate", 0.0)
 			p_mat.set_shader_parameter("sheen_strength", 0.24)
 			p_mat.set_shader_parameter("aura_color", aura_col)
+			if Portraits != null and Portraits.has_method("apply_portrait_shader_params"):
+				Portraits.call("apply_portrait_shader_params", p_mat, hid)
+			elif GameData != null:
+				var juice_p: Dictionary = GameData.presentation().get("juice", {}) as Dictionary
+				var origin_tint: float = clampf(float(juice_p.get("portraitOriginTintStrength", 0.72)), 0.0, 2.0)
+				var vig: float = clampf(float(juice_p.get("portraitBackdropVignette", 0.48)), 0.0, 1.0)
+				p_mat.set_shader_parameter("origin_tint_strength", origin_tint)
+				p_mat.set_shader_parameter("backdrop_vignette", vig)
+				p_mat.set_shader_parameter("vignette_strength", vig)
 			tex_rect.material = p_mat
 		if Portraits != null:
 			tex_rect.texture = Portraits.get_portrait(hid)

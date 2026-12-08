@@ -124,7 +124,16 @@ static func draw_beveled_octagon(
 	ci.draw_polyline(close_polyline(outer_pts), Color(0.05, 0.03, 0.09, 0.92), 1.6, true)
 
 
-static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active: bool = true, empty_slot: bool = false, gold_frame: bool = false) -> void:
+static func draw_mana_hex(
+	ci: CanvasItem,
+	center: Vector2,
+	radius: float,
+	active: bool = true,
+	empty_slot: bool = false,
+	gold_frame: bool = false,
+	charge_ratio: float = -1.0,
+	overdrive: bool = false,
+) -> void:
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(6):
 		var ang: float = -PI * 0.5 + float(i) * (TAU / 6.0)
@@ -132,13 +141,80 @@ static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active
 
 	ci.draw_colored_polygon(shift_poly(pts, Vector2(0.0, 2.5)), Color(0.0, 0.0, 0.0, 0.62))
 
-	if empty_slot:
-		draw_grad_poly(ci, pts, Color("#1E293B"), Color("#090D16"))
-		var in_pts_e: PackedVector2Array = PackedVector2Array()
+	# Recessed 6-facet obsidian socket for empty pips and fractional charging pip (i == whole)
+	var is_charging_pip: bool = (not active) and (charge_ratio > 0.01)
+	if empty_slot or is_charging_pip:
+		var sock_rim_top: Color = Color("#4A2036") if overdrive else Color("#243044")
+		var sock_rim_bot: Color = Color("#080B14")
+		draw_grad_poly(ci, pts, sock_rim_top, sock_rim_bot)
+
+		var floor_pts: PackedVector2Array = PackedVector2Array()
 		for p: Vector2 in pts:
-			in_pts_e.append(center + (p - center) * 0.76)
-		draw_grad_poly(ci, in_pts_e, Color("#0B111E"), Color("#172033"))
-		ci.draw_polyline(close_polyline(pts), Color("#475569"), 1.6, true)
+			floor_pts.append(center + (p - center) * 0.64)
+
+		var sock_facets: Array[Color] = [
+			Color("#050811"),                                       # 0: Top-right sunken shadow
+			Color("#0B111E"),                                       # 1: Right recessed wall
+			Color("#3B1C32") if overdrive else Color("#1E293B"),    # 2: Bottom-right upward bounce
+			Color("#4A223B") if overdrive else Color("#263449"),    # 3: Bottom-left upward bounce
+			Color("#0D1526"),                                       # 4: Left recessed wall
+			Color("#04060E"),                                       # 5: Top-left deepest recess
+		]
+		for i: int in range(6):
+			var ni: int = (i + 1) % 6
+			ci.draw_colored_polygon(PackedVector2Array([pts[i], pts[ni], floor_pts[ni], floor_pts[i]]), sock_facets[i])
+
+		draw_grad_poly(
+			ci,
+			floor_pts,
+			Color("#060913"),
+			Color("#231122") if overdrive else Color("#111A2B"),
+		)
+		for i: int in range(6):
+			ci.draw_line(pts[i], floor_pts[i], Color(0.02, 0.02, 0.05, 0.72), 1.0)
+		ci.draw_polyline(
+			close_polyline(pts),
+			Color("#B45309") if overdrive else Color("#475569"),
+			1.5,
+			true,
+		)
+
+		if is_charging_pip:
+			# Growing inner crystal core inside recessed socket as fractional mana charges!
+			var chg: float = clampf(charge_ratio, 0.0, 1.0)
+			var aura_c: Color = Color(0.98, 0.65, 0.20, 0.36 * chg) if overdrive else Color(0.22, 0.74, 0.97, 0.34 * chg)
+			ci.draw_circle(center, radius * (0.28 + 0.56 * chg), aura_c)
+
+			var g_scale: float = lerpf(0.26, 0.86, chg)
+			var g_outer: PackedVector2Array = PackedVector2Array()
+			var g_core: PackedVector2Array = PackedVector2Array()
+			for p: Vector2 in pts:
+				g_outer.append(center + (p - center) * g_scale)
+				g_core.append(center + (p - center) * (g_scale * 0.56))
+
+			var chg_facets: Array[Color] = [
+				Color("#FEF08A") if overdrive else Color("#E0F2FE"),
+				Color("#FACC15") if overdrive else Color("#38BDF8"),
+				Color("#F43F5E") if overdrive else Color("#0284C7"),
+				Color("#BE123C") if overdrive else Color("#0369A1"),
+				Color("#D97706") if overdrive else Color("#075985"),
+				Color("#FFFBEB") if overdrive else Color("#7DD3FC"),
+			]
+			for i: int in range(6):
+				var ni: int = (i + 1) % 6
+				ci.draw_colored_polygon(PackedVector2Array([g_outer[i], g_outer[ni], g_core[ni], g_core[i]]), chg_facets[i])
+			draw_grad_poly(
+				ci,
+				g_core,
+				Color("#FFFBEB") if overdrive else Color("#BAE6FD"),
+				Color("#F59E0B") if overdrive else Color("#0284C7"),
+			)
+			ci.draw_polyline(
+				close_polyline(g_outer),
+				Color("#FEF9C3") if overdrive else Color("#BAE6FD"),
+				1.2,
+				true,
+			)
 		return
 
 	if gold_frame:
@@ -149,13 +225,20 @@ static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active
 		draw_grad_poly(ci, g_pts, Color("#FEF08A"), Color("#92400E"))
 		ci.draw_polyline(close_polyline(g_pts), Color("#451A03"), 1.8, true)
 
-	var rim_top: Color = Color("#E0F2FE") if active else Color("#CBD5E1")
-	var rim_bot: Color = Color("#082F49") if active else Color("#1E293B")
+	if overdrive and active:
+		var od_halo: PackedVector2Array = PackedVector2Array()
+		for p: Vector2 in pts:
+			od_halo.append(center + (p - center) * 1.12)
+		ci.draw_colored_polygon(od_halo, Color(0.96, 0.25, 0.45, 0.28))
+
+	var rim_top: Color = (Color("#FEF08A") if overdrive else Color("#E0F2FE")) if active else Color("#CBD5E1")
+	var rim_bot: Color = (Color("#E11D48") if overdrive else Color("#082F49")) if active else Color("#1E293B")
 	draw_grad_poly(ci, pts, rim_top, rim_bot)
 
+	var inner_scale: float = 0.85 if (overdrive and active) else 0.88
 	var inner: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
-		inner.append(center + (p - center) * 0.88)
+		inner.append(center + (p - center) * inner_scale)
 
 	var core: PackedVector2Array = PackedVector2Array()
 	for p: Vector2 in pts:
@@ -163,7 +246,7 @@ static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active
 
 	# 6 individual 3D jewel facets radiating around crystal core
 	var f_cols_on: Array[Color] = [
-		Color("#BAE6FD"), Color("#38BDF8"), Color("#0284C7"),
+		Color("#E0F2FE"), Color("#38BDF8"), Color("#0284C7"),
 		Color("#0369A1"), Color("#075985"), Color("#7DD3FC"),
 	]
 	var f_cols_off: Array[Color] = [
@@ -175,14 +258,41 @@ static func draw_mana_hex(ci: CanvasItem, center: Vector2, radius: float, active
 		var fquad: PackedVector2Array = PackedVector2Array([inner[i], inner[ni], core[ni], core[i]])
 		ci.draw_colored_polygon(fquad, f_cols_on[i] if active else f_cols_off[i])
 
-	draw_grad_poly(ci, core, Color("#38BDF8") if active else Color("#94A3B8"), Color("#0284C7") if active else Color("#475569"))
+	draw_grad_poly(ci, core, Color("#7DD3FC") if active else Color("#94A3B8"), Color("#0284C7") if active else Color("#475569"))
+
 	# Specular white glint on top-left facet
 	ci.draw_colored_polygon(PackedVector2Array([
 		center + Vector2(-radius * 0.36, -radius * 0.42),
 		center + Vector2(0.0, -radius * 0.68),
 		center + Vector2(-radius * 0.08, -radius * 0.26),
-	]), Color(1.0, 1.0, 1.0, 0.58 if active else 0.25))
-	ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
+	]), Color(1.0, 1.0, 1.0, 0.62 if active else 0.25))
+
+	if active:
+		# Crisp facet ridge hairlines + inner table rim + 4-point star glint
+		for i: int in range(6):
+			var ridge_a: float = 0.52 if (i == 0 or i == 1 or i == 5) else 0.24
+			ci.draw_line(inner[i], core[i], Color(0.90, 0.98, 1.0, ridge_a), 1.0)
+		ci.draw_polyline(close_polyline(core), Color(0.88, 0.97, 1.0, 0.45), 1.0, true)
+		if radius >= 7.5:
+			var gc: Vector2 = center + Vector2(-radius * 0.24, -radius * 0.44)
+			var sr: float = clampf(radius * 0.20, 1.8, 4.2)
+			var star_pts: PackedVector2Array = PackedVector2Array([
+				gc + Vector2(0.0, -sr),
+				gc + Vector2(sr * 0.28, -sr * 0.28),
+				gc + Vector2(sr, 0.0),
+				gc + Vector2(sr * 0.28, sr * 0.28),
+				gc + Vector2(0.0, sr),
+				gc + Vector2(-sr * 0.28, sr * 0.28),
+				gc + Vector2(-sr, 0.0),
+				gc + Vector2(-sr * 0.28, -sr * 0.28),
+			])
+			ci.draw_colored_polygon(star_pts, Color(1.0, 1.0, 1.0, 0.90))
+
+	if overdrive and active:
+		ci.draw_polyline(close_polyline(inner), Color(1.0, 0.94, 0.54, 0.72), 1.1, true)
+		ci.draw_polyline(close_polyline(pts), Color("#451A03"), 1.6, true)
+	else:
+		ci.draw_polyline(close_polyline(pts), Color("#09070F"), 1.5, true)
 
 
 static func draw_crown_shield(ci: CanvasItem, center: Vector2, radius: float, fill_col: Color, rim_col: Color) -> void:

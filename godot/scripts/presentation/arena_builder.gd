@@ -15,6 +15,7 @@ const SH_BASALT_CLIFF := "res://assets/shaders/env/basalt_cliff.gdshader"
 const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
 const SH_LANE_CONDUIT := "res://assets/shaders/env/lane_conduit.gdshader"
 const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
+const SH_ARCANE_PORTAL := "res://assets/shaders/env/arcane_portal.gdshader"
 const SH_TACTICAL_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
 
 var tower_views: Dictionary = {}
@@ -40,6 +41,13 @@ var _enemy_crystal_mat: Material = null
 var _torch_lights: Array[OmniLight3D] = []
 var _lava_bounce_lights: Array[OmniLight3D] = []
 var _vista_ruins_root: Node3D = null
+var _parapet_battlements_root: Node3D = null
+var _bastion_crenellations_root: Node3D = null
+var _bastion_turrets_root: Node3D = null
+var _ally_gate_portal_mat: Material = null
+var _enemy_gate_portal_mat: Material = null
+var _ally_turret_slit_mat: StandardMaterial3D = null
+var _enemy_turret_slit_mat: StandardMaterial3D = null
 var _ally_portal_mats: Array[Material] = []
 var _enemy_portal_mats: Array[Material] = []
 var _ally_portal_core_mat: StandardMaterial3D = null
@@ -92,6 +100,13 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_ally_crystal_mat = null
 	_enemy_crystal_mat = null
 	_vista_ruins_root = null
+	_parapet_battlements_root = null
+	_bastion_crenellations_root = null
+	_bastion_turrets_root = null
+	_ally_gate_portal_mat = null
+	_enemy_gate_portal_mat = null
+	_ally_turret_slit_mat = null
+	_enemy_turret_slit_mat = null
 	_ally_portal_core_mat = null
 	_enemy_portal_core_mat = null
 	_holo_root = null
@@ -151,6 +166,9 @@ func apply_config() -> void:
 	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
 	var lava_bounce: float = float(env.get("lavaBounceEnergy", 1.35))
 	var spawn_portal_glow: float = float(env.get("spawnPortalGlow", 1.55))
+	var bastion_portal_glow: float = float(env.get("bastionPortalGlow", 1.45))
+	var batt_enabled: bool = bool(env.get("battlementsEnabled", true))
+	var turrets_enabled: bool = bool(env.get("bastionTurretsEnabled", true))
 	var vista_enabled: bool = bool(env.get("vistaRuinsEnabled", true))
 	var low_q: bool = Session != null and str(Session.get_settings().get("quality", "high")) == "low"
 
@@ -203,6 +221,31 @@ func apply_config() -> void:
 		_vista_ruins_root.visible = vista_enabled and not low_q
 	elif vista_enabled and not low_q:
 		_build_vista_ruins(env)
+
+	if _parapet_battlements_root != null and is_instance_valid(_parapet_battlements_root):
+		_parapet_battlements_root.visible = batt_enabled
+	if _bastion_crenellations_root != null and is_instance_valid(_bastion_crenellations_root):
+		_bastion_crenellations_root.visible = batt_enabled
+	if _bastion_turrets_root != null and is_instance_valid(_bastion_turrets_root):
+		_bastion_turrets_root.visible = turrets_enabled
+
+	if _ally_gate_portal_mat is ShaderMaterial:
+		(_ally_gate_portal_mat as ShaderMaterial).set_shader_parameter("glow_intensity", bastion_portal_glow)
+	elif _ally_gate_portal_mat is StandardMaterial3D:
+		(_ally_gate_portal_mat as StandardMaterial3D).emission_energy_multiplier = bastion_portal_glow
+	if _enemy_gate_portal_mat is ShaderMaterial:
+		(_enemy_gate_portal_mat as ShaderMaterial).set_shader_parameter("glow_intensity", bastion_portal_glow)
+	elif _enemy_gate_portal_mat is StandardMaterial3D:
+		(_enemy_gate_portal_mat as StandardMaterial3D).emission_energy_multiplier = bastion_portal_glow
+
+	if _ally_turret_slit_mat != null:
+		_ally_turret_slit_mat.albedo_color = crys_ally.lightened(0.25)
+		_ally_turret_slit_mat.emission = crys_ally
+		_ally_turret_slit_mat.emission_energy_multiplier = 1.45 * maxf(0.4, bastion_portal_glow)
+	if _enemy_turret_slit_mat != null:
+		_enemy_turret_slit_mat.albedo_color = crys_enemy.lightened(0.20)
+		_enemy_turret_slit_mat.emission = crys_enemy
+		_enemy_turret_slit_mat.emission_energy_multiplier = 1.45 * maxf(0.4, bastion_portal_glow)
 
 	var ally_pcol: Color = Color(crys_ally.r, crys_ally.g, crys_ally.b, 0.62)
 	for apm_i: Material in _ally_portal_mats:
@@ -549,28 +592,31 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 	add_child(floor_mesh)
 
 	# Crenellated stone battlements along top and bottom bridge parapet walls
-	if batt_enabled:
-		var merlon_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.22), Vector3(1.0, 1.0, 1.0))
-		var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
-		trim_mat.albedo_color = bronze_col
-		trim_mat.metallic = 0.55
-		trim_mat.roughness = 0.42
-		var merlon_bm: BoxMesh = BoxMesh.new()
-		merlon_bm.size = Vector3(1.15, 0.44, 0.46)
-		var trim_bm: BoxMesh = BoxMesh.new()
-		trim_bm.size = Vector3(1.24, 0.09, 0.52)
-		for bz_par: float in [-7.05, 7.05]:
-			for bx_par: float in [-13.6, -10.2, -6.8, -3.4, 0.0, 3.4, 6.8, 10.2, 13.6]:
-				var merlon: MeshInstance3D = MeshInstance3D.new()
-				merlon.mesh = merlon_bm
-				merlon.position = Vector3(bx_par, 0.44, bz_par)
-				merlon.material_override = merlon_mat
-				add_child(merlon)
-				var mcap: MeshInstance3D = MeshInstance3D.new()
-				mcap.mesh = trim_bm
-				mcap.position = Vector3(bx_par, 0.69, bz_par)
-				mcap.material_override = trim_mat
-				add_child(mcap)
+	_parapet_battlements_root = Node3D.new()
+	_parapet_battlements_root.name = "BridgeParapetBattlements"
+	_parapet_battlements_root.visible = batt_enabled
+	add_child(_parapet_battlements_root)
+	var merlon_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.22), Vector3(1.0, 1.0, 1.0))
+	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	trim_mat.albedo_color = bronze_col
+	trim_mat.metallic = 0.55
+	trim_mat.roughness = 0.42
+	var merlon_bm: BoxMesh = BoxMesh.new()
+	merlon_bm.size = Vector3(1.15, 0.44, 0.46)
+	var trim_bm: BoxMesh = BoxMesh.new()
+	trim_bm.size = Vector3(1.24, 0.09, 0.52)
+	for bz_par: float in [-7.05, 7.05]:
+		for bx_par: float in [-13.6, -10.2, -6.8, -3.4, 0.0, 3.4, 6.8, 10.2, 13.6]:
+			var merlon: MeshInstance3D = MeshInstance3D.new()
+			merlon.mesh = merlon_bm
+			merlon.position = Vector3(bx_par, 0.44, bz_par)
+			merlon.material_override = merlon_mat
+			_parapet_battlements_root.add_child(merlon)
+			var mcap: MeshInstance3D = MeshInstance3D.new()
+			mcap.mesh = trim_bm
+			mcap.position = Vector3(bx_par, 0.69, bz_par)
+			mcap.material_override = trim_mat
+			_parapet_battlements_root.add_child(mcap)
 
 
 func _build_vista_ruins(env: Dictionary) -> void:
@@ -1182,14 +1228,133 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
 	var ember_cnt: int = int(env.get("torchEmberCount", 5))
 	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
+	var cliff_tint: Color = Color(str(env.get("cliffTint", "#4A3835")))
+	var crys_ally: Color = Color(str(env.get("crystalAllyColor", "#38BDF8")))
+	var crys_enemy: Color = Color(str(env.get("crystalEnemyColor", "#FB7185")))
+	var batt_enabled: bool = bool(env.get("battlementsEnabled", true))
+	var turrets_enabled: bool = bool(env.get("bastionTurretsEnabled", true))
+	var bastion_portal_glow: float = float(env.get("bastionPortalGlow", 1.45))
 	var low_q: bool = Session != null and str(Session.get_settings().get("quality", "high")) == "low"
 
-	var bastion_wall_mat: StandardMaterial3D = _wall_pbr_mat(Color("#5C4C45"), Vector3(4.2, 1.4, 1.0))
+	var bastion_wall_mat: StandardMaterial3D = _wall_pbr_mat(Color("#5C4C45"), Vector3(2.2, 1.4, 1.0))
+	var pilaster_stone_mat: StandardMaterial3D = _wall_pbr_mat(Color("#66544C"), Vector3(1.1, 2.4, 1.0))
+	var voussoir_stone_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.20), Vector3(0.8, 0.8, 1.0))
+	var merlon_stone_mat: StandardMaterial3D = _wall_pbr_mat(cliff_tint.lightened(0.22), Vector3(1.0, 1.0, 1.0))
+	var turret_stone_mat: StandardMaterial3D = _wall_pbr_mat(Color("#564741"), Vector3(3.0, 2.2, 1.0))
 	var brazier_stone_mat: StandardMaterial3D = _wall_pbr_mat(Color("#574842"), Vector3(2.0, 1.2, 1.0))
 	var bronze_trim_mat: StandardMaterial3D = StandardMaterial3D.new()
 	bronze_trim_mat.albedo_color = bronze_col
 	bronze_trim_mat.metallic = 0.60
 	bronze_trim_mat.roughness = 0.38
+
+	var iron_portcullis_mat: StandardMaterial3D = StandardMaterial3D.new()
+	iron_portcullis_mat.albedo_color = Color("#1E222D")
+	iron_portcullis_mat.metallic = 0.78
+	iron_portcullis_mat.roughness = 0.32
+
+	var slate_spire_mat: StandardMaterial3D = StandardMaterial3D.new()
+	slate_spire_mat.albedo_color = Color("#343240").lerp(bronze_col, 0.28)
+	slate_spire_mat.metallic = 0.52
+	slate_spire_mat.roughness = 0.44
+
+	var slit_recess_mat: StandardMaterial3D = StandardMaterial3D.new()
+	slit_recess_mat.albedo_color = Color("#120E18")
+	slit_recess_mat.roughness = 0.92
+
+	_ally_turret_slit_mat = StandardMaterial3D.new()
+	_ally_turret_slit_mat.albedo_color = crys_ally.lightened(0.25)
+	_ally_turret_slit_mat.emission_enabled = true
+	_ally_turret_slit_mat.emission = crys_ally
+	_ally_turret_slit_mat.emission_energy_multiplier = 1.45 * maxf(0.4, bastion_portal_glow)
+
+	_enemy_turret_slit_mat = StandardMaterial3D.new()
+	_enemy_turret_slit_mat.albedo_color = crys_enemy.lightened(0.20)
+	_enemy_turret_slit_mat.emission_enabled = true
+	_enemy_turret_slit_mat.emission = crys_enemy
+	_enemy_turret_slit_mat.emission_energy_multiplier = 1.45 * maxf(0.4, bastion_portal_glow)
+
+	_bastion_crenellations_root = Node3D.new()
+	_bastion_crenellations_root.name = "BastionCurtainCrenellations"
+	_bastion_crenellations_root.visible = batt_enabled
+	add_child(_bastion_crenellations_root)
+
+	_bastion_turrets_root = Node3D.new()
+	_bastion_turrets_root.name = "BastionWatchTurrets"
+	_bastion_turrets_root.visible = turrets_enabled
+	add_child(_bastion_turrets_root)
+
+	var portal_sh: Shader = load(SH_ARCANE_PORTAL) as Shader if ResourceLoader.exists(SH_ARCANE_PORTAL) else null
+
+	# Shared Curtain Wall & Gatehouse Meshes
+	var wall_wing_bm: BoxMesh = BoxMesh.new()
+	wall_wing_bm.size = Vector3(2.2, 2.8, 6.05)
+	var wall_back_bm: BoxMesh = BoxMesh.new()
+	wall_back_bm.size = Vector3(1.7, 2.8, 3.2)
+
+	var pilaster_bm: BoxMesh = BoxMesh.new()
+	pilaster_bm.size = Vector3(0.62, 3.60, 0.72)
+	var pilaster_step_bm: BoxMesh = BoxMesh.new()
+	pilaster_step_bm.size = Vector3(0.76, 0.40, 0.82)
+	var plinth_band_bm: BoxMesh = BoxMesh.new()
+	plinth_band_bm.size = Vector3(0.78, 0.14, 0.86)
+	var impost_band_bm: BoxMesh = BoxMesh.new()
+	impost_band_bm.size = Vector3(0.74, 0.14, 0.82)
+
+	var voussoir_bm: BoxMesh = BoxMesh.new()
+	voussoir_bm.size = Vector3(0.46, 0.36, 0.76)
+	var voussoir_trim_bm: BoxMesh = BoxMesh.new()
+	voussoir_trim_bm.size = Vector3(0.48, 0.075, 0.80)
+	var keystone_pm: PrismMesh = PrismMesh.new()
+	keystone_pm.size = Vector3(0.52, 0.48, 0.84)
+
+	var port_vbar_bm: BoxMesh = BoxMesh.new()
+	port_vbar_bm.size = Vector3(0.085, 1.60, 0.085)
+	var port_spike_pm: PrismMesh = PrismMesh.new()
+	port_spike_pm.size = Vector3(0.13, 0.26, 0.13)
+	var port_hbar_bm: BoxMesh = BoxMesh.new()
+	port_hbar_bm.size = Vector3(2.86, 0.10, 0.105)
+
+	var portal_qm: QuadMesh = QuadMesh.new()
+	portal_qm.size = Vector2(2.96, 3.44)
+
+	var cw_merlon_bm: BoxMesh = BoxMesh.new()
+	cw_merlon_bm.size = Vector3(0.66, 0.50, 0.74)
+	var cw_coping_bm: BoxMesh = BoxMesh.new()
+	cw_coping_bm.size = Vector3(0.74, 0.09, 0.82)
+
+	var tur_shaft_cm: CylinderMesh = CylinderMesh.new()
+	tur_shaft_cm.radial_segments = 8
+	tur_shaft_cm.bottom_radius = 1.16
+	tur_shaft_cm.top_radius = 1.00
+	tur_shaft_cm.height = 3.55
+
+	var tur_corbel_cm: CylinderMesh = CylinderMesh.new()
+	tur_corbel_cm.radial_segments = 8
+	tur_corbel_cm.bottom_radius = 1.01
+	tur_corbel_cm.top_radius = 1.14
+	tur_corbel_cm.height = 0.12
+
+	var tur_parapet_cm: CylinderMesh = CylinderMesh.new()
+	tur_parapet_cm.radial_segments = 8
+	tur_parapet_cm.bottom_radius = 1.13
+	tur_parapet_cm.top_radius = 1.15
+	tur_parapet_cm.height = 0.16
+
+	var tur_merlon_bm: BoxMesh = BoxMesh.new()
+	tur_merlon_bm.size = Vector3(0.42, 0.34, 0.24)
+	var tur_merlon_cap_bm: BoxMesh = BoxMesh.new()
+	tur_merlon_cap_bm.size = Vector3(0.46, 0.06, 0.28)
+
+	var tur_spire_cm: CylinderMesh = CylinderMesh.new()
+	tur_spire_cm.radial_segments = 8
+	tur_spire_cm.bottom_radius = 0.94
+	tur_spire_cm.top_radius = 0.06
+	tur_spire_cm.height = 0.68
+
+	var slit_recess_bm: BoxMesh = BoxMesh.new()
+	slit_recess_bm.size = Vector3(0.24, 0.96, 0.10)
+	var slit_glow_bm: BoxMesh = BoxMesh.new()
+	slit_glow_bm.size = Vector3(0.10, 0.80, 0.12)
 
 	var bowl_rim_tm: TorusMesh = TorusMesh.new()
 	bowl_rim_tm.inner_radius = 0.62
@@ -1205,17 +1370,235 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 	rod_cm.bottom_radius = 0.045
 	rod_cm.height = 1.36
 
+	var arch_steps: Array[Array] = [
+		[1.56, 2.98, 22.0],
+		[1.24, 3.34, 38.0],
+		[0.82, 3.64, 52.0],
+		[0.38, 3.84, 66.0],
+	]
+
 	for side_dir: float in [-1.0, 1.0]:
-		var wall: MeshInstance3D = MeshInstance3D.new()
-		var wbm: BoxMesh = BoxMesh.new()
-		wbm.size = Vector3(2.2, 2.8, 15.2)
-		wall.mesh = wbm
-		wall.position = Vector3(side_dir * 15.6, 1.1, 0.0)
-		wall.material_override = bastion_wall_mat
-		add_child(wall)
+		var is_ally_side: bool = (side_dir < 0.0)
+		var side_idx: int = 0 if is_ally_side else 1
+
+		# Split curtain wall into left/right wings + recessed gatehouse back wall so the central archway alcove is open
+		for wz_wing: float in [-4.575, 4.575]:
+			var wall_wing: MeshInstance3D = MeshInstance3D.new()
+			wall_wing.mesh = wall_wing_bm
+			wall_wing.position = Vector3(side_dir * 15.6, 1.1, wz_wing)
+			wall_wing.material_override = bastion_wall_mat
+			add_child(wall_wing)
+
+		var wall_back: MeshInstance3D = MeshInstance3D.new()
+		wall_back.mesh = wall_back_bm
+		wall_back.position = Vector3(side_dir * 15.85, 1.1, 0.0)
+		wall_back.material_override = bastion_wall_mat
+		add_child(wall_back)
+
+		# 3D Bastion Gatehouse Portcullis Archway & Dimensional Sanctum Portal
+		var gatehouse: Node3D = Node3D.new()
+		gatehouse.name = "BastionGatehouse_%d" % side_idx
+		gatehouse.position = Vector3(side_dir * 14.62, 0.0, 0.0)
+		gatehouse.rotation.y = -side_dir * PI * 0.5
+		add_child(gatehouse)
+
+		for px_sgn: float in [-1.0, 1.0]:
+			var pil_x: float = px_sgn * 1.82
+			var pilaster: MeshInstance3D = MeshInstance3D.new()
+			pilaster.mesh = pilaster_bm
+			pilaster.position = Vector3(pil_x, 1.80, 0.0)
+			pilaster.material_override = pilaster_stone_mat
+			gatehouse.add_child(pilaster)
+
+			var pil_step: MeshInstance3D = MeshInstance3D.new()
+			pil_step.mesh = pilaster_step_bm
+			pil_step.position = Vector3(pil_x, 0.20, 0.0)
+			pil_step.material_override = voussoir_stone_mat
+			gatehouse.add_child(pil_step)
+
+			var plinth_band: MeshInstance3D = MeshInstance3D.new()
+			plinth_band.mesh = plinth_band_bm
+			plinth_band.position = Vector3(pil_x, 0.42, 0.0)
+			plinth_band.material_override = bronze_trim_mat
+			gatehouse.add_child(plinth_band)
+
+			var impost_band: MeshInstance3D = MeshInstance3D.new()
+			impost_band.mesh = impost_band_bm
+			impost_band.position = Vector3(pil_x, 2.88, 0.0)
+			impost_band.material_override = bronze_trim_mat
+			gatehouse.add_child(impost_band)
+
+			for vi: int in range(arch_steps.size()):
+				var vspec: Array = arch_steps[vi]
+				var vx: float = px_sgn * float(vspec[0])
+				var vy: float = float(vspec[1])
+				var vrot: float = -px_sgn * float(vspec[2])
+
+				var voussoir: MeshInstance3D = MeshInstance3D.new()
+				voussoir.mesh = voussoir_bm
+				voussoir.position = Vector3(vx, vy, 0.02)
+				voussoir.rotation_degrees.z = vrot
+				voussoir.material_override = voussoir_stone_mat if (vi % 2 == 0) else pilaster_stone_mat
+				gatehouse.add_child(voussoir)
+
+				var v_trim: MeshInstance3D = MeshInstance3D.new()
+				v_trim.mesh = voussoir_trim_bm
+				v_trim.position = Vector3(vx, vy + 0.16, 0.02)
+				v_trim.rotation_degrees.z = vrot
+				v_trim.material_override = bronze_trim_mat
+				gatehouse.add_child(v_trim)
+
+		var keystone: MeshInstance3D = MeshInstance3D.new()
+		keystone.mesh = keystone_pm
+		keystone.position = Vector3(0.0, 3.96, 0.06)
+		keystone.rotation_degrees.z = 180.0
+		keystone.material_override = bronze_trim_mat
+		gatehouse.add_child(keystone)
+
+		# Forged Iron Portcullis Grille raised partway (y = 1.85..3.45, spikes at y = 1.72)
+		for bx_port: float in [-1.08, -0.54, 0.0, 0.54, 1.08]:
+			var vbar: MeshInstance3D = MeshInstance3D.new()
+			vbar.mesh = port_vbar_bm
+			vbar.position = Vector3(bx_port, 2.65, 0.10)
+			vbar.material_override = iron_portcullis_mat
+			gatehouse.add_child(vbar)
+
+			var spike: MeshInstance3D = MeshInstance3D.new()
+			spike.mesh = port_spike_pm
+			spike.position = Vector3(bx_port, 1.72, 0.10)
+			spike.rotation_degrees.z = 180.0
+			spike.material_override = iron_portcullis_mat
+			gatehouse.add_child(spike)
+
+		for hy_port: float in [2.04, 2.84]:
+			var hbar: MeshInstance3D = MeshInstance3D.new()
+			hbar.mesh = port_hbar_bm
+			hbar.position = Vector3(0.0, hy_port, 0.10)
+			hbar.material_override = iron_portcullis_mat
+			gatehouse.add_child(hbar)
+
+		# Dimensional Sanctum Portal Plane
+		var p_primary: Color = Color("#0284C7") if is_ally_side else Color("#DC2626")
+		var p_accent: Color = Color("#7DD3FC") if is_ally_side else Color("#FB923C")
+		var gate_pmat: Material = null
+		if portal_sh != null:
+			var gsm: ShaderMaterial = ShaderMaterial.new()
+			gsm.shader = portal_sh
+			gsm.set_shader_parameter("portal_primary", p_primary)
+			gsm.set_shader_parameter("portal_accent", p_accent)
+			gsm.set_shader_parameter("void_color", Color(0.03, 0.02, 0.07, 0.96))
+			gsm.set_shader_parameter("swirl_speed", 1.35)
+			gsm.set_shader_parameter("glow_intensity", bastion_portal_glow)
+			gate_pmat = gsm
+		else:
+			var gfb: StandardMaterial3D = StandardMaterial3D.new()
+			gfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			gfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gfb.cull_mode = BaseMaterial3D.CULL_DISABLED
+			gfb.albedo_color = Color(p_primary.r, p_primary.g, p_primary.b, 0.88)
+			gfb.emission_enabled = true
+			gfb.emission = p_accent
+			gfb.emission_energy_multiplier = bastion_portal_glow
+			gate_pmat = gfb
+
+		if is_ally_side:
+			_ally_gate_portal_mat = gate_pmat
+		else:
+			_enemy_gate_portal_mat = gate_pmat
+
+		var portal_plane: MeshInstance3D = MeshInstance3D.new()
+		portal_plane.name = "DimensionalSanctumPortal"
+		portal_plane.mesh = portal_qm
+		portal_plane.position = Vector3(0.0, 1.82, -0.14)
+		portal_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		portal_plane.material_override = gate_pmat
+		gatehouse.add_child(portal_plane)
+
+		# Curtain-Wall Crenellations flanking the gatehouse
+		for cw_z: float in [-5.85, -4.60, -3.35, 3.35, 4.60, 5.85]:
+			var cw_merlon: MeshInstance3D = MeshInstance3D.new()
+			cw_merlon.mesh = cw_merlon_bm
+			cw_merlon.position = Vector3(side_dir * 14.88, 2.75, cw_z)
+			cw_merlon.material_override = merlon_stone_mat
+			_bastion_crenellations_root.add_child(cw_merlon)
+
+			var cw_cap: MeshInstance3D = MeshInstance3D.new()
+			cw_cap.mesh = cw_coping_bm
+			cw_cap.position = Vector3(side_dir * 14.88, 3.04, cw_z)
+			cw_cap.material_override = bronze_trim_mat
+			_bastion_crenellations_root.add_child(cw_cap)
+
+		# Corner Octagonal Watch-Turrets (2 per side, y_max = 4.40, zero new OmniLight3Ds)
+		var slit_mat: StandardMaterial3D = _ally_turret_slit_mat if is_ally_side else _enemy_turret_slit_mat
+		for tz: float in [-7.35, 7.35]:
+			var turret: Node3D = Node3D.new()
+			turret.name = "BastionTurret_%d_%s" % [side_idx, "N" if tz < 0.0 else "S"]
+			turret.position = Vector3(side_dir * 15.65, 0.0, tz)
+			turret.rotation.y = -side_dir * PI * 0.5
+			_bastion_turrets_root.add_child(turret)
+
+			var t_shaft: MeshInstance3D = MeshInstance3D.new()
+			t_shaft.mesh = tur_shaft_cm
+			t_shaft.position = Vector3(0.0, 1.775, 0.0)
+			t_shaft.material_override = turret_stone_mat
+			turret.add_child(t_shaft)
+
+			var t_corbel: MeshInstance3D = MeshInstance3D.new()
+			t_corbel.mesh = tur_corbel_cm
+			t_corbel.position = Vector3(0.0, 3.52, 0.0)
+			t_corbel.material_override = bronze_trim_mat
+			turret.add_child(t_corbel)
+
+			var t_parapet: MeshInstance3D = MeshInstance3D.new()
+			t_parapet.mesh = tur_parapet_cm
+			t_parapet.position = Vector3(0.0, 3.63, 0.0)
+			t_parapet.material_override = voussoir_stone_mat
+			turret.add_child(t_parapet)
+
+			for mi_c: int in range(6):
+				var mang: float = float(mi_c) * (TAU / 6.0)
+				var mx: float = cos(mang) * 1.02
+				var mz: float = sin(mang) * 1.02
+				var myaw: float = -mang + PI * 0.5
+
+				var t_merlon: MeshInstance3D = MeshInstance3D.new()
+				t_merlon.mesh = tur_merlon_bm
+				t_merlon.position = Vector3(mx, 3.84, mz)
+				t_merlon.rotation.y = myaw
+				t_merlon.material_override = merlon_stone_mat
+				turret.add_child(t_merlon)
+
+				var t_mcap: MeshInstance3D = MeshInstance3D.new()
+				t_mcap.mesh = tur_merlon_cap_bm
+				t_mcap.position = Vector3(mx, 4.03, mz)
+				t_mcap.rotation.y = myaw
+				t_mcap.material_override = bronze_trim_mat
+				turret.add_child(t_mcap)
+
+			var t_spire: MeshInstance3D = MeshInstance3D.new()
+			t_spire.mesh = tur_spire_cm
+			t_spire.position = Vector3(0.0, 4.06, 0.0)
+			t_spire.material_override = slate_spire_mat
+			turret.add_child(t_spire)
+
+			# Inward-facing glowing team-colored vertical arrow-slit
+			var slit_piv: Node3D = Node3D.new()
+			slit_piv.rotation.y = (-0.22 * (-side_dir)) if tz < 0.0 else 0.0
+			turret.add_child(slit_piv)
+
+			var slit_recess: MeshInstance3D = MeshInstance3D.new()
+			slit_recess.mesh = slit_recess_bm
+			slit_recess.position = Vector3(0.0, 2.24, 1.04)
+			slit_recess.material_override = slit_recess_mat
+			slit_piv.add_child(slit_recess)
+
+			var slit_glow: MeshInstance3D = MeshInstance3D.new()
+			slit_glow.mesh = slit_glow_bm
+			slit_glow.position = Vector3(0.0, 2.24, 1.06)
+			slit_glow.material_override = slit_mat
+			slit_piv.add_child(slit_glow)
 
 		# 2 inward-facing heraldic team pennants per side hung on bastion inner wall (visible inside 1280x720)
-		var is_ally_side: bool = (side_dir < 0.0)
 		var pen_tex_p: String = BANNER_BLUE if is_ally_side else BANNER_RED
 		var pen_team_col: Color = Color("#2563EB") if is_ally_side else Color("#DC2626")
 		var pen_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -1281,8 +1664,8 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 
 func _build_banners() -> void:
 	var infos: Array[Dictionary] = [
-		{ "x": -16.2, "tex": BANNER_BLUE, "tint": Color("#2563EB"), "rot": PI * 0.5 },
-		{ "x": 16.2, "tex": BANNER_RED, "tint": Color("#DC2626"), "rot": -PI * 0.5 },
+		{ "x": -16.82, "tex": BANNER_BLUE, "tint": Color("#2563EB"), "rot": PI * 0.5 },
+		{ "x": 16.82, "tex": BANNER_RED, "tint": Color("#DC2626"), "rot": -PI * 0.5 },
 	]
 	for idx: int in range(infos.size()):
 		var info: Dictionary = infos[idx]

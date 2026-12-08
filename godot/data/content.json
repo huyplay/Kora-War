@@ -3604,7 +3604,11 @@
       "vistaRuinsEnabled": true,
       "sanctumWindowGlow": 1.35,
       "sanctumGodRayIntensity": 1,
-      "sanctumCarpetColor": "#6D1D3A"
+      "sanctumCarpetColor": "#6D1D3A",
+      "bastionPortalGlow": 1.45,
+      "bastionTurretsEnabled": true,
+      "sanctumVaultArchesEnabled": true,
+      "chest3dCeremonyEnabled": true
     },
     "camera": {
       "baseDistance": 24,
@@ -3647,7 +3651,11 @@
       "towerRuneGlow": 1.75,
       "towerBannersEnabled": true,
       "unitAuraIntensity": 1.28,
-      "weaponVfxScale": 1
+      "weaponVfxScale": 1,
+      "coreAstrolabeSpeed": 1.25,
+      "groundScorchIntensity": 1,
+      "portraitOriginTintStrength": 0.85,
+      "portraitBackdropVignette": 0.48
     },
     "campaign": {
       "chapter1Tint": "#133429",
@@ -3748,7 +3756,9 @@
       "deployInvalidColor": "#EF4444",
       "laneHighlightColor": "#FACC15",
       "heroCalloutMax": 4,
-      "heroCalloutCooldownSec": 2.2
+      "heroCalloutCooldownSec": 2.2,
+      "manaBarGlow": 1.15,
+      "sidePillarDetail": 1
     }
   },
   "items": [

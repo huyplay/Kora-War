@@ -108,7 +108,7 @@ func _setup_env() -> void:
 		rim.name = "SanctumRimLight"
 		rim.shadow_enabled = false
 		add_child(rim)
-	rim.light_color = Color("#60A5FA")
+	rim.light_color = Color(str(env_cfg.get("rimColor", "#60A5FA")))
 	rim.light_energy = float(env_cfg.get("sanctumRimEnergy", 0.68))
 	rim.rotation_degrees = Vector3(-34.0, 155.0, 0.0)
 
@@ -247,38 +247,66 @@ func _build_3d() -> void:
 	banner_mat.roughness = 0.78
 	banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# Gothic Masonry Back Wall + Stone Dado Plinth & Bronze Dado Rail (z = -5.85 / -5.56)
+	var spandrel_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/arena/arena-wall-diffuse.webp"):
+		spandrel_mat.albedo_texture = load("res://assets/textures/arena/arena-wall-diffuse.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-normal.webp"):
+		spandrel_mat.normal_enabled = true
+		spandrel_mat.normal_texture = load("res://assets/textures/arena/arena-stone-normal.webp") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/arena/arena-stone-roughness.webp"):
+		spandrel_mat.roughness_texture = load("res://assets/textures/arena/arena-stone-roughness.webp") as Texture2D
+	spandrel_mat.albedo_color = pillar_tint.darkened(0.36)
+	spandrel_mat.roughness = 0.88
+	spandrel_mat.uv1_scale = Vector3(8.0, 1.4, 1.0)
+
+	# Gothic Masonry Back Wall + Recessed Upper Spandrel Frieze + Stone Dado Plinth & Bronze Dado Rail (z = -5.85 / -5.56)
 	var back_wall: MeshInstance3D = MeshInstance3D.new()
 	var bwm: BoxMesh = BoxMesh.new()
-	bwm.size = Vector3(22.0, 6.4, 0.45)
+	bwm.size = Vector3(26.0, 7.2, 0.45)
 	back_wall.mesh = bwm
-	back_wall.position = Vector3(0.0, 2.8, -5.85)
+	back_wall.position = Vector3(-1.5, 3.2, -5.85)
 	back_wall.material_override = back_wall_mat
 	stage.add_child(back_wall)
 
+	var spandrel_wall: MeshInstance3D = MeshInstance3D.new()
+	var spwm: BoxMesh = BoxMesh.new()
+	spwm.size = Vector3(26.0, 2.85, 0.28)
+	spandrel_wall.mesh = spwm
+	spandrel_wall.position = Vector3(-1.5, 4.775, -5.08)
+	spandrel_wall.material_override = spandrel_mat
+	stage.add_child(spandrel_wall)
+
+	var spandrel_rail: MeshInstance3D = MeshInstance3D.new()
+	var sprm: BoxMesh = BoxMesh.new()
+	sprm.size = Vector3(26.0, 0.08, 0.22)
+	spandrel_rail.mesh = sprm
+	spandrel_rail.position = Vector3(-1.5, 3.36, -4.96)
+	spandrel_rail.material_override = bronze_mat
+	stage.add_child(spandrel_rail)
+
 	var dado_plinth: MeshInstance3D = MeshInstance3D.new()
 	var dpm: BoxMesh = BoxMesh.new()
-	dpm.size = Vector3(22.0, 0.94, 0.16)
+	dpm.size = Vector3(26.0, 0.94, 0.16)
 	dado_plinth.mesh = dpm
-	dado_plinth.position = Vector3(0.0, 0.47, -5.59)
+	dado_plinth.position = Vector3(-1.5, 0.47, -5.59)
 	dado_plinth.material_override = col_mat
 	stage.add_child(dado_plinth)
 
 	var dado_rail: MeshInstance3D = MeshInstance3D.new()
 	var drm: BoxMesh = BoxMesh.new()
-	drm.size = Vector3(22.0, 0.10, 0.22)
+	drm.size = Vector3(26.0, 0.10, 0.22)
 	dado_rail.mesh = drm
-	dado_rail.position = Vector3(0.0, 0.98, -5.56)
+	dado_rail.position = Vector3(-1.5, 0.98, -5.56)
 	dado_rail.material_override = bronze_mat
 	stage.add_child(dado_rail)
 
-	# 4 Gothic Arched Stained-Glass Windows between columns [-4.4, -1.55, 1.4, 4.2]
+	# 4 Offset-Camera Perspective-Projected Stained-Glass Windows on z = -5.56 (cam.x = +1.55, 0% occlusion, finials <= 2.84m)
 	var glass_shader: Shader = load(STAINED_GLASS_SHADER_PATH) as Shader if ResourceLoader.exists(STAINED_GLASS_SHADER_PATH) else null
 	var win_specs: Array[Dictionary] = [
-		{ "pos": Vector3(-5.85, 2.28, -5.56), "w": 1.18, "h": 2.10, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(-2.98, 2.30, -5.56), "w": 1.22, "h": 2.15, "pri": Color("#2563EB"), "acc": Color("#FBBF24") },
-		{ "pos": Vector3(-0.08, 2.30, -5.56), "w": 1.22, "h": 2.15, "pri": Color("#3B82F6"), "acc": Color("#F59E0B") },
-		{ "pos": Vector3(2.80, 2.28, -5.56), "w": 1.18, "h": 2.10, "pri": Color("#4F46E5"), "acc": Color("#FBBF24") },
+		{ "pos": Vector3(-6.44, 1.87, -5.56), "w": 0.96, "h": 1.66, "pri": Color("#4F46E5"), "acc": Color("#F59E0B") },
+		{ "pos": Vector3(-3.27, 1.87, -5.56), "w": 1.04, "h": 1.66, "pri": Color("#2563EB"), "acc": Color("#FBBF24") },
+		{ "pos": Vector3(-0.18, 1.87, -5.56), "w": 1.14, "h": 1.66, "pri": Color("#3B82F6"), "acc": Color("#F59E0B") },
+		{ "pos": Vector3(2.96, 1.87, -5.56), "w": 1.12, "h": 1.66, "pri": Color("#4F46E5"), "acc": Color("#FBBF24") },
 	]
 	for ws: Dictionary in win_specs:
 		_build_gothic_stained_window(
@@ -294,79 +322,55 @@ func _build_3d() -> void:
 			bronze_mat,
 		)
 
-	for cx_pos: float in [-4.4, -1.55, 1.4, 4.2]:
-		var plinth: MeshInstance3D = MeshInstance3D.new()
-		var pl_mesh: CylinderMesh = CylinderMesh.new()
-		pl_mesh.radial_segments = 8
-		pl_mesh.top_radius = 0.96
-		pl_mesh.bottom_radius = 1.06
-		pl_mesh.height = 0.65
-		plinth.mesh = pl_mesh
-		plinth.position = Vector3(cx_pos, 0.325, -4.8)
-		plinth.material_override = col_mat
-		stage.add_child(plinth)
+	var y_cap_res: float = 2.86
+	var y_spring_res: float = 3.00
+	var col_r_res: float = 0.56
+	for cx_pos: float in [-7.4, -4.4, -1.55, 1.4, 4.35]:
+		_build_gothic_fluted_column(stage, cx_pos, -4.8, col_r_res, y_cap_res, col_mat, bronze_mat)
 
-		var low_collar: MeshInstance3D = MeshInstance3D.new()
-		var lc_mesh: TorusMesh = TorusMesh.new()
-		lc_mesh.inner_radius = 0.76
-		lc_mesh.outer_radius = 0.90
-		low_collar.mesh = lc_mesh
-		low_collar.scale = Vector3(1.0, 0.45, 1.0)
-		low_collar.position = Vector3(cx_pos, 0.70, -4.8)
-		low_collar.material_override = bronze_mat
-		stage.add_child(low_collar)
-
-		var col_mi: MeshInstance3D = MeshInstance3D.new()
-		var ccm: CylinderMesh = CylinderMesh.new()
-		ccm.radial_segments = 12
-		ccm.top_radius = 0.70
-		ccm.bottom_radius = 0.82
-		ccm.height = 5.4
-		col_mi.mesh = ccm
-		col_mi.position = Vector3(cx_pos, 3.35, -4.8)
-		col_mi.material_override = col_mat
-		stage.add_child(col_mi)
-
-		var hi_collar: MeshInstance3D = MeshInstance3D.new()
-		var hc_mesh: TorusMesh = TorusMesh.new()
-		hc_mesh.inner_radius = 0.68
-		hc_mesh.outer_radius = 0.84
-		hi_collar.mesh = hc_mesh
-		hi_collar.scale = Vector3(1.0, 0.45, 1.0)
-		hi_collar.position = Vector3(cx_pos, 5.85, -4.8)
-		hi_collar.material_override = bronze_mat
-		stage.add_child(hi_collar)
-
-		var cap: MeshInstance3D = MeshInstance3D.new()
-		var cap_mesh: CylinderMesh = CylinderMesh.new()
-		cap_mesh.radial_segments = 8
-		cap_mesh.top_radius = 1.08
-		cap_mesh.bottom_radius = 0.74
-		cap_mesh.height = 0.56
-		cap.mesh = cap_mesh
-		cap.position = Vector3(cx_pos, 6.20, -4.8)
-		cap.material_override = col_mat
-		stage.add_child(cap)
-
-		if cx_pos < 2.0:
+		if cx_pos > -6.0 and cx_pos < 2.0:
+			var rod_y: float = 2.56
+			var banner_z: float = -4.8 + col_r_res * 1.12 + 0.025
+			var banner_w: float = 0.64
+			var banner_h: float = 1.56
 			var bar: MeshInstance3D = MeshInstance3D.new()
 			var bar_mesh: CylinderMesh = CylinderMesh.new()
-			bar_mesh.top_radius = 0.045
-			bar_mesh.bottom_radius = 0.045
-			bar_mesh.height = 1.12
+			bar_mesh.top_radius = 0.036
+			bar_mesh.bottom_radius = 0.036
+			bar_mesh.height = banner_w + 0.06
 			bar.mesh = bar_mesh
 			bar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-			bar.position = Vector3(cx_pos, 4.55, -3.96)
+			bar.position = Vector3(cx_pos, rod_y, banner_z)
 			bar.material_override = bronze_mat
 			stage.add_child(bar)
 
 			var banner: MeshInstance3D = MeshInstance3D.new()
 			var b_quad: QuadMesh = QuadMesh.new()
-			b_quad.size = Vector2(0.94, 2.15)
+			b_quad.size = Vector2(banner_w, banner_h)
 			banner.mesh = b_quad
-			banner.position = Vector3(cx_pos, 3.45, -3.94)
+			banner.position = Vector3(cx_pos, rod_y - banner_h * 0.5, banner_z + 0.008)
 			banner.material_override = banner_mat
 			stage.add_child(banner)
+
+	if bool(env_cfg.get("sanctumVaultArchesEnabled", true)):
+		var res_bays: Array[Array] = [
+			[-7.4, -4.4, 0.36],
+			[-4.4, -1.55, 0.38],
+			[-1.55, 1.4, 0.38],
+			[1.4, 4.35, 0.36],
+		]
+		for bay_spec: Array in res_bays:
+			_build_gothic_rib_vault_arch(
+				stage,
+				float(bay_spec[0]),
+				float(bay_spec[1]),
+				y_spring_res,
+				float(bay_spec[2]),
+				-4.8,
+				-5.56,
+				col_mat,
+				bronze_mat,
+			)
 
 	var torch_col: Color = Color(str(env_cfg.get("torchFlameColor", "#FB923C")))
 	var torch_energy: float = float(env_cfg.get("torchLightEnergy", 2.2))
@@ -451,19 +455,21 @@ func _build_3d() -> void:
 	if not low_q and god_ray_intensity > 0.01 and ResourceLoader.exists(GOD_RAY_SHADER_PATH):
 		var ray_shader: Shader = load(GOD_RAY_SHADER_PATH) as Shader
 		if ray_shader != null:
-			var ray_cyl: CylinderMesh = CylinderMesh.new()
-			ray_cyl.top_radius = 0.32
-			ray_cyl.bottom_radius = 0.80
-			ray_cyl.height = 5.2
-			ray_cyl.radial_segments = 24
-			ray_cyl.rings = 4
-			ray_cyl.cap_top = false
-			ray_cyl.cap_bottom = false
-			var ray_positions: Array[Vector3] = [
-				Vector3(-2.98, 2.22, -2.25),
-				Vector3(-0.08, 2.25, -2.25),
+			var ray_endpoints: Array[Array] = [
+				[Vector3(-3.10, 2.32, -4.95), Vector3(-1.68, 0.48, -0.75)],
+				[Vector3(-0.12, 2.32, -4.95), Vector3(-0.18, 0.48, -0.75)],
 			]
-			for r_idx: int in range(ray_positions.size()):
+			for r_idx: int in range(ray_endpoints.size()):
+				var p_top: Vector3 = ray_endpoints[r_idx][0] as Vector3
+				var p_bot: Vector3 = ray_endpoints[r_idx][1] as Vector3
+				var ray_cyl: CylinderMesh = CylinderMesh.new()
+				ray_cyl.top_radius = 0.24
+				ray_cyl.bottom_radius = 0.56
+				ray_cyl.height = p_top.distance_to(p_bot)
+				ray_cyl.radial_segments = 24
+				ray_cyl.rings = 4
+				ray_cyl.cap_top = false
+				ray_cyl.cap_bottom = false
 				var r_mat: ShaderMaterial = ShaderMaterial.new()
 				r_mat.shader = ray_shader
 				r_mat.set_shader_parameter("ray_intensity", god_ray_intensity)
@@ -472,8 +478,12 @@ func _build_3d() -> void:
 				ray_mi.mesh = ray_cyl
 				ray_mi.material_override = r_mat
 				ray_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				ray_mi.position = ray_positions[r_idx]
-				ray_mi.rotation_degrees = Vector3(-34.0, 0.0, 0.0)
+				var axis_y: Vector3 = (p_top - p_bot).normalized()
+				var axis_x: Vector3 = axis_y.cross(Vector3.FORWARD).normalized()
+				if axis_x.length_squared() < 0.01:
+					axis_x = Vector3.RIGHT
+				var axis_z: Vector3 = axis_x.cross(axis_y).normalized()
+				ray_mi.transform = Transform3D(Basis(axis_x, axis_y, axis_z), (p_top + p_bot) * 0.5)
 				stage.add_child(ray_mi)
 
 	# Glowing rotating arcane rune ring + rising victory light motes around MVP pedestal
@@ -1490,9 +1500,9 @@ static func _build_gothic_stained_window(
 
 	var finial: MeshInstance3D = MeshInstance3D.new()
 	var fnm: PrismMesh = PrismMesh.new()
-	fnm.size = Vector3(0.18, 0.20, 0.14)
+	fnm.size = Vector3(0.16, 0.16, 0.14)
 	finial.mesh = fnm
-	finial.position = Vector3(0.0, half_h + 0.08, 0.035)
+	finial.position = Vector3(0.0, half_h + 0.06, 0.035)
 	finial.material_override = bronze_mat
 	root_w.add_child(finial)
 
@@ -1686,6 +1696,257 @@ static func _build_sanctum_floor_inlay(
 	inlay_root.add_child(front_fringe)
 
 	return inlay_root
+
+
+static func _build_gothic_fluted_column(
+	parent: Node3D,
+	cx: float,
+	cz: float,
+	r: float,
+	y_cap: float,
+	stone_mat: StandardMaterial3D,
+	bronze_mat: StandardMaterial3D,
+) -> Node3D:
+	var col_root: Node3D = Node3D.new()
+	col_root.position = Vector3(cx, 0.0, cz)
+	parent.add_child(col_root)
+
+	# 1. Stepped octagonal fluted stone base
+	var base_low: MeshInstance3D = MeshInstance3D.new()
+	var bl_m: CylinderMesh = CylinderMesh.new()
+	bl_m.radial_segments = 8
+	bl_m.top_radius = r * 1.28
+	bl_m.bottom_radius = r * 1.38
+	bl_m.height = 0.34
+	base_low.mesh = bl_m
+	base_low.position = Vector3(0.0, 0.17, 0.0)
+	base_low.material_override = stone_mat
+	col_root.add_child(base_low)
+
+	var base_hi: MeshInstance3D = MeshInstance3D.new()
+	var bh_m: CylinderMesh = CylinderMesh.new()
+	bh_m.radial_segments = 8
+	bh_m.top_radius = r * 1.14
+	bh_m.bottom_radius = r * 1.26
+	bh_m.height = 0.24
+	base_hi.mesh = bh_m
+	base_hi.position = Vector3(0.0, 0.46, 0.0)
+	base_hi.material_override = stone_mat
+	col_root.add_child(base_hi)
+
+	# 2. Bronze torus scotia ring
+	var scotia: MeshInstance3D = MeshInstance3D.new()
+	var sc_m: TorusMesh = TorusMesh.new()
+	sc_m.inner_radius = r * 0.92
+	sc_m.outer_radius = r * 1.16
+	scotia.mesh = sc_m
+	scotia.scale = Vector3(1.0, 0.42, 1.0)
+	scotia.position = Vector3(0.0, 0.60, 0.0)
+	scotia.material_override = bronze_mat
+	col_root.add_child(scotia)
+
+	# 3. Main stone shaft + 8 vertical attached shaft colonnette ribs
+	var shaft_bot_y: float = 0.60
+	var shaft_top_y: float = y_cap - 0.18
+	var shaft_h: float = maxf(1.2, shaft_top_y - shaft_bot_y)
+	var shaft_mid_y: float = (shaft_bot_y + shaft_top_y) * 0.5
+
+	var shaft: MeshInstance3D = MeshInstance3D.new()
+	var sh_m: CylinderMesh = CylinderMesh.new()
+	sh_m.radial_segments = 16
+	sh_m.top_radius = r * 0.92
+	sh_m.bottom_radius = r * 1.02
+	sh_m.height = shaft_h
+	shaft.mesh = sh_m
+	shaft.position = Vector3(0.0, shaft_mid_y, 0.0)
+	shaft.material_override = stone_mat
+	col_root.add_child(shaft)
+
+	var rib_m: CylinderMesh = CylinderMesh.new()
+	rib_m.radial_segments = 8
+	rib_m.top_radius = r * 0.13
+	rib_m.bottom_radius = r * 0.145
+	rib_m.height = shaft_h - 0.04
+	for k: int in range(8):
+		var ang: float = float(k) * TAU / 8.0
+		var rib_mi: MeshInstance3D = MeshInstance3D.new()
+		rib_mi.mesh = rib_m
+		rib_mi.position = Vector3(cos(ang) * r * 0.95, shaft_mid_y, sin(ang) * r * 0.95)
+		rib_mi.material_override = stone_mat
+		col_root.add_child(rib_mi)
+
+	var mid_collar: MeshInstance3D = MeshInstance3D.new()
+	var mc_m: TorusMesh = TorusMesh.new()
+	mc_m.inner_radius = r * 0.92
+	mc_m.outer_radius = r * 1.12
+	mid_collar.mesh = mc_m
+	mid_collar.scale = Vector3(1.0, 0.36, 1.0)
+	mid_collar.position = Vector3(0.0, shaft_mid_y, 0.0)
+	mid_collar.material_override = bronze_mat
+	col_root.add_child(mid_collar)
+
+	# 4. On-screen stepped Gothic impost capital centered at y_cap (abacus half-width <= r * 1.16, top = y_cap + 0.14 = y_spring)
+	var necking: MeshInstance3D = MeshInstance3D.new()
+	var nk_m: TorusMesh = TorusMesh.new()
+	nk_m.inner_radius = r * 0.86
+	nk_m.outer_radius = r * 1.08
+	necking.mesh = nk_m
+	necking.scale = Vector3(1.0, 0.38, 1.0)
+	necking.position = Vector3(0.0, y_cap - 0.18, 0.0)
+	necking.material_override = bronze_mat
+	col_root.add_child(necking)
+
+	var cap_bell: MeshInstance3D = MeshInstance3D.new()
+	var cb_m: CylinderMesh = CylinderMesh.new()
+	cb_m.radial_segments = 8
+	cb_m.top_radius = r * 1.10
+	cb_m.bottom_radius = r * 0.92
+	cb_m.height = 0.20
+	cap_bell.mesh = cb_m
+	cap_bell.position = Vector3(0.0, y_cap - 0.07, 0.0)
+	cap_bell.material_override = stone_mat
+	col_root.add_child(cap_bell)
+
+	var cap_frieze: MeshInstance3D = MeshInstance3D.new()
+	var cf_m: BoxMesh = BoxMesh.new()
+	cf_m.size = Vector3(r * 2.18, 0.055, r * 2.18)
+	cap_frieze.mesh = cf_m
+	cap_frieze.position = Vector3(0.0, y_cap + 0.02, 0.0)
+	cap_frieze.material_override = bronze_mat
+	col_root.add_child(cap_frieze)
+
+	var abacus: MeshInstance3D = MeshInstance3D.new()
+	var ab_m: BoxMesh = BoxMesh.new()
+	ab_m.size = Vector3(r * 2.30, 0.11, r * 2.30)
+	abacus.mesh = ab_m
+	abacus.position = Vector3(0.0, y_cap + 0.085, 0.0)
+	abacus.material_override = stone_mat
+	col_root.add_child(abacus)
+
+	var upper_pier: MeshInstance3D = MeshInstance3D.new()
+	var up_m: CylinderMesh = CylinderMesh.new()
+	up_m.radial_segments = 12
+	up_m.top_radius = r * 0.62
+	up_m.bottom_radius = r * 0.66
+	up_m.height = 2.4
+	upper_pier.mesh = up_m
+	upper_pier.position = Vector3(0.0, y_cap + 1.34, 0.0)
+	upper_pier.material_override = stone_mat
+	col_root.add_child(upper_pier)
+
+	return col_root
+
+
+static func _build_gothic_rib_vault_arch(
+	parent: Node3D,
+	x_left: float,
+	x_right: float,
+	y_spring: float,
+	arch_rise: float,
+	z_arch: float,
+	_z_wall: float,
+	stone_mat: StandardMaterial3D,
+	bronze_mat: StandardMaterial3D,
+) -> Node3D:
+	var arch_root: Node3D = Node3D.new()
+	parent.add_child(arch_root)
+
+	var x_mid: float = (x_left + x_right) * 0.5
+	var half_span: float = absf(x_right - x_left) * 0.5
+	var segs: int = 10
+	var theta_max: float = PI * 0.38
+	var cos_max: float = cos(theta_max)
+	var sin_max: float = sin(theta_max)
+
+	var miter_pin_mesh: CylinderMesh = CylinderMesh.new()
+	miter_pin_mesh.radial_segments = 12
+	miter_pin_mesh.top_radius = 0.098
+	miter_pin_mesh.bottom_radius = 0.098
+	miter_pin_mesh.height = 0.38
+
+	for side_s: float in [-1.0, 1.0]:
+		for s_i: int in range(segs):
+			var u0: float = float(s_i) / float(segs)
+			var u1: float = float(s_i + 1) / float(segs)
+			var th0: float = u0 * theta_max
+			var th1: float = u1 * theta_max
+			var nx0: float = (cos(th0) - cos_max) / maxf(0.001, 1.0 - cos_max)
+			var ny0: float = sin(th0) / maxf(0.001, sin_max)
+			var nx1: float = (cos(th1) - cos_max) / maxf(0.001, 1.0 - cos_max)
+			var ny1: float = sin(th1) / maxf(0.001, sin_max)
+
+			var p0: Vector2 = Vector2(x_mid + side_s * half_span * nx0, y_spring + arch_rise * ny0)
+			var p1: Vector2 = Vector2(x_mid + side_s * half_span * nx1, y_spring + arch_rise * ny1)
+			var mid: Vector2 = (p0 + p1) * 0.5
+			var seg_len: float = p0.distance_to(p1)
+			var ang_z: float = atan2(p1.y - p0.y, p1.x - p0.x)
+			var tangent: Vector2 = (p1 - p0).normalized()
+			var inward_n: Vector2 = Vector2(tangent.y, -tangent.x)
+			if inward_n.y > 0.0:
+				inward_n = -inward_n
+			var outward_n: Vector2 = -inward_n
+
+			var vous_pos: Vector2 = mid + outward_n * 0.068
+			var voussoir: MeshInstance3D = MeshInstance3D.new()
+			var vm: BoxMesh = BoxMesh.new()
+			vm.size = Vector3(seg_len * 1.26, 0.196, 0.38)
+			voussoir.mesh = vm
+			voussoir.position = Vector3(vous_pos.x, vous_pos.y, z_arch)
+			voussoir.rotation.z = ang_z
+			voussoir.material_override = stone_mat
+			arch_root.add_child(voussoir)
+
+			if s_i < segs - 1:
+				var joint_pos: Vector2 = p1 + outward_n * 0.068
+				var miter_pin: MeshInstance3D = MeshInstance3D.new()
+				miter_pin.mesh = miter_pin_mesh
+				miter_pin.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				miter_pin.position = Vector3(joint_pos.x, joint_pos.y, z_arch)
+				miter_pin.material_override = stone_mat
+				arch_root.add_child(miter_pin)
+
+			var soffit_pos: Vector2 = mid - inward_n * 0.042
+			soffit_pos.y = maxf(y_spring + 0.01, soffit_pos.y)
+			var soffit: MeshInstance3D = MeshInstance3D.new()
+			var sm: BoxMesh = BoxMesh.new()
+			sm.size = Vector3(seg_len * 1.24, 0.062, 0.42)
+			soffit.mesh = sm
+			soffit.position = Vector3(soffit_pos.x, soffit_pos.y, z_arch)
+			soffit.rotation.z = ang_z
+			soffit.material_override = bronze_mat
+			arch_root.add_child(soffit)
+
+	var apex_y: float = y_spring + arch_rise + 0.05
+	var keystone: MeshInstance3D = MeshInstance3D.new()
+	var km: BoxMesh = BoxMesh.new()
+	km.size = Vector3(0.26, 0.26, 0.46)
+	keystone.mesh = km
+	keystone.position = Vector3(x_mid, apex_y, z_arch)
+	keystone.material_override = stone_mat
+	arch_root.add_child(keystone)
+
+	var boss_ring: MeshInstance3D = MeshInstance3D.new()
+	var brm: CylinderMesh = CylinderMesh.new()
+	brm.radial_segments = 8
+	brm.top_radius = 0.12
+	brm.bottom_radius = 0.145
+	brm.height = 0.50
+	boss_ring.mesh = brm
+	boss_ring.rotation_degrees = Vector3(90.0, 0.0, 22.5)
+	boss_ring.position = Vector3(x_mid, apex_y, z_arch)
+	boss_ring.material_override = bronze_mat
+	arch_root.add_child(boss_ring)
+
+	var boss_gem: MeshInstance3D = MeshInstance3D.new()
+	var bgm: SphereMesh = SphereMesh.new()
+	bgm.radius = 0.072
+	bgm.height = 0.144
+	boss_gem.mesh = bgm
+	boss_gem.position = Vector3(x_mid, apex_y, z_arch + 0.25)
+	boss_gem.material_override = bronze_mat
+	arch_root.add_child(boss_gem)
+
+	return arch_root
 
 
 static func _add_cell(grid: GridContainer, txt: String, col: Color, align: HorizontalAlignment) -> Label:

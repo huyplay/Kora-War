@@ -7,6 +7,7 @@ const QA_ROUTES: Dictionary = {
 	"battle-spell": "res://scenes/battle.tscn",
 	"battle-spells": "res://scenes/battle.tscn",
 	"battle-spells-support": "res://scenes/battle.tscn",
+	"battle-spells-tactical": "res://scenes/battle.tscn",
 	"battle-x2": "res://scenes/battle.tscn",
 	"battle-emote": "res://scenes/battle.tscn",
 	"battle-vfx": "res://scenes/battle.tscn",

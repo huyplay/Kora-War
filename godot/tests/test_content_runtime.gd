@@ -335,6 +335,104 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_near(float(live_juice_v5.get("unitAuraIntensity", 0.0)), 2.15, 0.001, "content_runtime: presentation v5 merges unitAuraIntensity")
 	t.assert_near(float(live_juice_v5.get("weaponVfxScale", 0.0)), 1.35, 0.001, "content_runtime: presentation v5 merges weaponVfxScale")
 
+	# 7. v23 presentation v6 keys bundled in content.json + deep-merge of partial presentation & combat_ui()
+	var bnd_cui_v6: Dictionary = bnd_pres_v5.get("combatUi", {}) as Dictionary
+	for env_v6_k: String in ["bastionPortalGlow", "bastionTurretsEnabled", "sanctumVaultArchesEnabled", "chest3dCeremonyEnabled"]:
+		t.assert_true(bnd_env_v5.has(env_v6_k), "content_runtime: bundled presentation.environment has v6 key %s" % env_v6_k)
+	for juice_v6_k: String in ["coreAstrolabeSpeed", "groundScorchIntensity", "portraitOriginTintStrength", "portraitBackdropVignette"]:
+		t.assert_true(bnd_juice_v5.has(juice_v6_k), "content_runtime: bundled presentation.juice has v6 key %s" % juice_v6_k)
+	for cui_v6_k: String in ["manaBarGlow", "sidePillarDetail"]:
+		t.assert_true(bnd_cui_v6.has(cui_v6_k), "content_runtime: bundled presentation.combatUi has v6 key %s" % cui_v6_k)
+
+	var partial_pres_remote: Dictionary = {
+		"presentation": {
+			"environment": {
+				"sunEnergy": 1.95,
+			},
+			"juice": {
+				"hitStopScale": 1.45,
+			},
+			"combatUi": {
+				"allyHpColor": "#14B8A6",
+			},
+			"spellVfx": {
+				"fire": {
+					"scale": 1.75,
+				},
+			},
+		},
+	}
+	var partial_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, partial_pres_remote) as Dictionary
+	t.assert_true(not partial_merged.is_empty(), "content_runtime: merge_remote_content accepts partial presentation payload")
+	gd.call("_apply_content", partial_merged)
+	gd.emit_signal("content_reloaded", 230)
+
+	var dp_pres: Dictionary = gd.call("presentation") as Dictionary
+	var dp_env: Dictionary = dp_pres.get("environment", {}) as Dictionary
+	var dp_juice: Dictionary = dp_pres.get("juice", {}) as Dictionary
+	var dp_cam: Dictionary = dp_pres.get("camera", {}) as Dictionary
+	var dp_camp: Dictionary = dp_pres.get("campaign", {}) as Dictionary
+	var dp_cui: Dictionary = gd.call("combat_ui") as Dictionary
+	var dp_fire_sv: Dictionary = gd.call("spell_vfx", "fire") as Dictionary
+	var dp_bolt_sv: Dictionary = gd.call("spell_vfx", "lightning") as Dictionary
+
+	t.assert_near(float(dp_env.get("sunEnergy", 0.0)), 1.95, 0.001, "content_runtime: partial presentation overrides environment.sunEnergy")
+	t.assert_near(float(dp_env.get("bastionPortalGlow", 0.0)), 1.45, 0.001, "content_runtime: partial presentation preserves v6 bastionPortalGlow")
+	t.assert_eq(bool(dp_env.get("bastionTurretsEnabled", false)), true, "content_runtime: partial presentation preserves v6 bastionTurretsEnabled")
+	t.assert_eq(bool(dp_env.get("sanctumVaultArchesEnabled", false)), true, "content_runtime: partial presentation preserves v6 sanctumVaultArchesEnabled")
+	t.assert_eq(bool(dp_env.get("chest3dCeremonyEnabled", false)), true, "content_runtime: partial presentation preserves v6 chest3dCeremonyEnabled")
+	t.assert_near(float(dp_juice.get("hitStopScale", 0.0)), 1.45, 0.001, "content_runtime: partial presentation overrides juice.hitStopScale")
+	t.assert_near(float(dp_juice.get("coreAstrolabeSpeed", 0.0)), 1.25, 0.001, "content_runtime: partial presentation preserves v6 coreAstrolabeSpeed")
+	t.assert_near(float(dp_juice.get("groundScorchIntensity", 0.0)), 1.0, 0.001, "content_runtime: partial presentation preserves v6 groundScorchIntensity")
+	t.assert_near(float(dp_juice.get("portraitOriginTintStrength", 0.0)), 0.85, 0.001, "content_runtime: partial presentation preserves v6 portraitOriginTintStrength")
+	t.assert_near(float(dp_juice.get("portraitBackdropVignette", 0.0)), 0.48, 0.001, "content_runtime: partial presentation preserves v6 portraitBackdropVignette")
+	t.assert_near(float(dp_cam.get("baseDistance", 0.0)), 24.0, 0.001, "content_runtime: partial presentation preserves omitted camera sub-dict")
+	t.assert_eq(str(dp_camp.get("chapter1Tint", "")), "#133429", "content_runtime: partial presentation preserves omitted campaign sub-dict")
+	t.assert_eq(str(dp_cui.get("allyHpColor", "")), "#14B8A6", "content_runtime: combat_ui() reflects partial allyHpColor override")
+	t.assert_near(float(dp_cui.get("manaBarGlow", 0.0)), 1.15, 0.001, "content_runtime: combat_ui() preserves v6 manaBarGlow")
+	t.assert_near(float(dp_cui.get("sidePillarDetail", 0.0)), 1.0, 0.001, "content_runtime: combat_ui() preserves v6 sidePillarDetail")
+	t.assert_near(float(dp_fire_sv.get("scale", 0.0)), 1.75, 0.001, "content_runtime: spell_vfx(fire) reflects partial scale override")
+	t.assert_eq(bool(dp_fire_sv.get("launchArc", true)), false, "content_runtime: spell_vfx(fire) preserves sibling launchArc == false")
+	t.assert_near(float(dp_bolt_sv.get("trauma", 0.0)), 0.48, 0.001, "content_runtime: spell_vfx(lightning) preserved when omitted from partial remote")
+
+	var v23_override_remote: Dictionary = {
+		"presentation": {
+			"environment": {
+				"bastionPortalGlow": 2.35,
+				"bastionTurretsEnabled": false,
+				"sanctumVaultArchesEnabled": false,
+				"chest3dCeremonyEnabled": false,
+			},
+			"juice": {
+				"coreAstrolabeSpeed": 2.4,
+				"groundScorchIntensity": 1.85,
+				"portraitOriginTintStrength": 1.4,
+				"portraitBackdropVignette": 0.62,
+			},
+			"combatUi": {
+				"manaBarGlow": 2.1,
+				"sidePillarDetail": 1.25,
+			},
+		},
+	}
+	var v23_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v23_override_remote) as Dictionary
+	gd.call("_apply_content", v23_merged)
+	gd.emit_signal("content_reloaded", 231)
+	var live_pres_v6: Dictionary = gd.call("presentation") as Dictionary
+	var live_env_v6: Dictionary = live_pres_v6.get("environment", {}) as Dictionary
+	var live_juice_v6: Dictionary = live_pres_v6.get("juice", {}) as Dictionary
+	var live_cui_v6: Dictionary = gd.call("combat_ui") as Dictionary
+	t.assert_near(float(live_env_v6.get("bastionPortalGlow", 0.0)), 2.35, 0.001, "content_runtime: presentation v6 merges bastionPortalGlow")
+	t.assert_eq(bool(live_env_v6.get("bastionTurretsEnabled", true)), false, "content_runtime: presentation v6 merges bastionTurretsEnabled")
+	t.assert_eq(bool(live_env_v6.get("sanctumVaultArchesEnabled", true)), false, "content_runtime: presentation v6 merges sanctumVaultArchesEnabled")
+	t.assert_eq(bool(live_env_v6.get("chest3dCeremonyEnabled", true)), false, "content_runtime: presentation v6 merges chest3dCeremonyEnabled")
+	t.assert_near(float(live_juice_v6.get("coreAstrolabeSpeed", 0.0)), 2.4, 0.001, "content_runtime: presentation v6 merges coreAstrolabeSpeed")
+	t.assert_near(float(live_juice_v6.get("groundScorchIntensity", 0.0)), 1.85, 0.001, "content_runtime: presentation v6 merges groundScorchIntensity")
+	t.assert_near(float(live_juice_v6.get("portraitOriginTintStrength", 0.0)), 1.4, 0.001, "content_runtime: presentation v6 merges portraitOriginTintStrength")
+	t.assert_near(float(live_juice_v6.get("portraitBackdropVignette", 0.0)), 0.62, 0.001, "content_runtime: presentation v6 merges portraitBackdropVignette")
+	t.assert_near(float(live_cui_v6.get("manaBarGlow", 0.0)), 2.1, 0.001, "content_runtime: combat_ui() merges manaBarGlow")
+	t.assert_near(float(live_cui_v6.get("sidePillarDetail", 0.0)), 1.25, 0.001, "content_runtime: combat_ui() merges sidePillarDetail")
+
 	# Restore clean GameData.content & Session unconditionally
 	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)

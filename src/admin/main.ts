@@ -217,7 +217,10 @@ function setPath(path: string, value: unknown) {
       !state.draft.presentation?.spellVfx ||
       !state.draft.presentation?.combatUi ||
       state.draft.presentation.environment.sanctumGodRayIntensity === undefined ||
-      state.draft.presentation.juice?.unitAuraIntensity === undefined)
+      state.draft.presentation.environment.bastionPortalGlow === undefined ||
+      state.draft.presentation.juice?.unitAuraIntensity === undefined ||
+      state.draft.presentation.juice?.coreAstrolabeSpeed === undefined ||
+      state.draft.presentation.combatUi.manaBarGlow === undefined)
   ) {
     state.draft.presentation = presentationOf(state.draft);
   } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {
@@ -344,6 +347,7 @@ function syncLivePreviews(path: string) {
       atmo.style.setProperty('--sanctum-carpet', e.sanctumCarpetColor);
       atmo.style.setProperty('--lava-bounce', String(e.lavaBounceEnergy));
       atmo.style.setProperty('--portal-glow', String(e.spawnPortalGlow));
+      atmo.style.setProperty('--bastion-portal', String(e.bastionPortalGlow));
     }
   }
   if (path.startsWith('vfx.') || path === 'presentation.juice.critColor') {

@@ -1488,7 +1488,16 @@ func _refresh_detail_panel() -> void:
 		var slot: PanelContainer = PanelContainer.new()
 		slot.custom_minimum_size = Vector2(36.0, 42.0)
 		var is_sp: bool = DrawDeck.is_spell_id(cid)
-		var border_c: Color = Color("#38BDF8") if is_sp else CardView.border_for_rarity(CardView.rarity_for_cost(int(GameData.get_hero(cid).get("cost", 3)) if GameData != null else 3))
+		var border_c: Color = Color("#38BDF8")
+		if is_sp:
+			var sp_cfg: Dictionary = {}
+			if GameData != null:
+				sp_cfg = GameData.arena_spell(cid) if GameData.has_method("arena_spell") else {}
+				if sp_cfg.is_empty() and GameData.has_method("get_spell"):
+					sp_cfg = GameData.get_spell(cid)
+			border_c = CcSpellArt.parse_color_value(sp_cfg.get("color", "#38BDF8"), Color("#38BDF8"))
+		else:
+			border_c = CardView.border_for_rarity(CardView.rarity_for_cost(int(GameData.get_hero(cid).get("cost", 3)) if GameData != null else 3))
 		slot.add_theme_stylebox_override("panel", ThemeFactory._flat(Color("#141024"), border_c, 2, 6, 2, 2))
 		_det_deck_flow.add_child(slot)
 

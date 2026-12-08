@@ -24,6 +24,7 @@ var _last_hp: float = -1.0
 var _time_acc: float = 0.0
 var _halo_boost_t: float = 0.0
 var _halo_angle: float = 0.0
+var _astrolabe_angle: float = 0.0
 var _dot_fct_cd: float = 0.0
 var _dot_dmg_acc: float = 0.0
 
@@ -32,6 +33,13 @@ var _orb_mat: StandardMaterial3D = null
 var _orb_shader_mat: ShaderMaterial = null
 var _halo_ring_a: MeshInstance3D = null
 var _halo_ring_b: MeshInstance3D = null
+var _core_astrolabe: Node3D = null
+var _astrolabe_outer: Node3D = null
+var _astrolabe_inner: Node3D = null
+var _astrolabe_outer_mat: StandardMaterial3D = null
+var _astrolabe_inner_mat: StandardMaterial3D = null
+var _satellite_orbit: Node3D = null
+var _core_satellites: Array[Node3D] = []
 var _core_plinth: Node3D = null
 var _buttress_root: Node3D = null
 var _rune_channel_mat: StandardMaterial3D = null
@@ -57,7 +65,15 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_half_damaged = false
 	_core_low_danger = false
 	_low_hp_danger = false
+	_astrolabe_angle = 0.0
 	_banner_pennants.clear()
+	_core_satellites.clear()
+	_core_astrolabe = null
+	_astrolabe_outer = null
+	_astrolabe_inner = null
+	_astrolabe_outer_mat = null
+	_astrolabe_inner_mat = null
+	_satellite_orbit = null
 
 	model = HeroModel.new()
 	model.name = "Model"
@@ -170,6 +186,10 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 	_halo_ring_b.material_override = halo_mat_b
 	_turret_orb.add_child(_halo_ring_b)
 
+	# Core Citadel Double-Gimbal Astrolabe Rings + 3 Orbiting Faceted Bipyramid Crystal Satellites
+	if is_core:
+		_build_core_astrolabe(target_height, team_col, core_glow, use_mat)
+
 	# 8-sided stone & bronze collar masonry plinth on both Towers and Cores
 	_build_masonry_plinth(is_core)
 
@@ -200,9 +220,34 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 
 func apply_config() -> void:
 	var juice: Dictionary = _juice_cfg()
+	var fresnel_p: float = float(juice.get("crystalFresnelPower", 2.4))
+	var pulse_spd: float = float(juice.get("crystalPulseSpeed", 2.6))
+	var core_glow: float = float(juice.get("coreGlowEnergy", 2.2))
 	var rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
 	var banners_enabled: bool = bool(juice.get("towerBannersEnabled", true))
 	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
+
+	if not _collapsed:
+		if _orb_shader_mat != null:
+			_orb_shader_mat.set_shader_parameter("fresnel_power", fresnel_p)
+			_orb_shader_mat.set_shader_parameter("pulse_speed", pulse_spd)
+			if not _core_low_danger:
+				_orb_shader_mat.set_shader_parameter("core_color", team_col)
+				_orb_shader_mat.set_shader_parameter("glow_energy", core_glow)
+		elif _orb_mat != null and not _core_low_danger:
+			_orb_mat.albedo_color = team_col.lightened(0.25)
+			_orb_mat.emission = team_col
+			_orb_mat.emission_energy_multiplier = core_glow
+
+		if _astrolabe_outer_mat != null and not _core_low_danger:
+			_astrolabe_outer_mat.albedo_color = Color("#C89B4B")
+			_astrolabe_outer_mat.emission = team_col.lerp(Color("#F59E0B"), 0.58)
+			_astrolabe_outer_mat.emission_energy_multiplier = 0.46 * (core_glow / 2.2)
+
+		if _astrolabe_inner_mat != null and not _core_low_danger:
+			_astrolabe_inner_mat.albedo_color = team_col.lightened(0.24)
+			_astrolabe_inner_mat.emission = team_col
+			_astrolabe_inner_mat.emission_energy_multiplier = 0.84 * core_glow
 
 	if _rune_channel_mat != null and not _collapsed:
 		if not _low_hp_danger:
@@ -249,6 +294,38 @@ func _process(delta: float) -> void:
 			_halo_ring_a.rotation.y = _halo_angle
 		if _halo_ring_b != null:
 			_halo_ring_b.rotation.y = -_halo_angle * 1.25
+
+	if _core_astrolabe != null and _core_astrolabe.visible:
+		var astro_spd: float = float(juice.get("coreAstrolabeSpeed", 1.25))
+		if _core_low_danger:
+			astro_spd *= 2.85
+		if _halo_boost_t > 0.0:
+			astro_spd *= 1.75
+		_astrolabe_angle += delta * astro_spd
+		_core_astrolabe.position.y = (_height - 0.44) + sin(_time_acc * 2.6) * 0.06
+		if _astrolabe_outer != null:
+			_astrolabe_outer.basis = Basis.from_euler(Vector3(deg_to_rad(24.0), _astrolabe_angle * 0.28, deg_to_rad(14.0))) * Basis(Vector3.UP, _astrolabe_angle)
+		if _astrolabe_inner != null:
+			_astrolabe_inner.basis = Basis.from_euler(Vector3(deg_to_rad(-18.0), -_astrolabe_angle * 0.36, deg_to_rad(-32.0))) * Basis(Vector3.UP, -_astrolabe_angle * 1.35)
+		if _satellite_orbit != null:
+			_satellite_orbit.rotation.y = _astrolabe_angle * 0.82
+		for si: int in range(_core_satellites.size()):
+			var sat: Node3D = _core_satellites[si]
+			if sat != null and is_instance_valid(sat):
+				var phase_off: float = float(si) * (TAU / 3.0)
+				sat.position.y = sin(_time_acc * 3.4 + phase_off) * 0.10
+				sat.rotation.y = -_astrolabe_angle * 2.1 + phase_off
+		if _core_low_danger:
+			var a_pulse: float = 0.5 + 0.5 * sin(_time_acc * 9.0)
+			var a_dcol: Color = Color("#EF4444").lerp(Color("#F97316"), a_pulse)
+			var c_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+			if _astrolabe_outer_mat != null:
+				_astrolabe_outer_mat.emission = a_dcol
+				_astrolabe_outer_mat.emission_energy_multiplier = (0.72 + 0.58 * a_pulse) * (c_glow / 2.2)
+			if _astrolabe_inner_mat != null:
+				_astrolabe_inner_mat.albedo_color = a_dcol.lightened(0.22)
+				_astrolabe_inner_mat.emission = a_dcol
+				_astrolabe_inner_mat.emission_energy_multiplier = c_glow * (1.05 + 0.48 * a_pulse)
 
 	if _low_hp_danger and _rune_channel_mat != null:
 		var pulse_active: bool = (_rune_pulse_tw != null and _rune_pulse_tw.is_running())
@@ -306,8 +383,9 @@ func play_fire_pulse() -> void:
 static func _juice_cfg() -> Dictionary:
 	if GameData == null:
 		return {}
-	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
-	return pres.get("juice", {}) as Dictionary
+	var pres: Dictionary = GameData.presentation()
+	var j: Variant = pres.get("juice", {})
+	return j as Dictionary if j is Dictionary else {}
 
 
 func update_hp(hp: float, max_hp: float) -> void:
@@ -347,6 +425,8 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_crater_node.visible = false
 		if _turret_orb != null:
 			_turret_orb.visible = true
+		if _core_astrolabe != null:
+			_core_astrolabe.visible = true
 		if _base_ring != null:
 			_base_ring.visible = true
 		if _ring_mat != null:
@@ -363,6 +443,14 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_orb_mat.albedo_color = team_col.lightened(0.25)
 			_orb_mat.emission = team_col
 			_orb_mat.emission_energy_multiplier = base_glow
+		if _astrolabe_outer_mat != null:
+			_astrolabe_outer_mat.albedo_color = Color("#C89B4B")
+			_astrolabe_outer_mat.emission = team_col.lerp(Color("#F59E0B"), 0.58)
+			_astrolabe_outer_mat.emission_energy_multiplier = 0.46 * (base_glow / 2.2)
+		if _astrolabe_inner_mat != null:
+			_astrolabe_inner_mat.albedo_color = team_col.lightened(0.24)
+			_astrolabe_inner_mat.emission = team_col
+			_astrolabe_inner_mat.emission_energy_multiplier = 0.84 * base_glow
 		if _rune_channel_mat != null:
 			_rune_channel_mat.albedo_color = team_col.lightened(0.26)
 			_rune_channel_mat.emission = team_col
@@ -374,8 +462,27 @@ func update_hp(hp: float, max_hp: float) -> void:
 
 	var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 	var prev_danger: bool = _low_hp_danger
+	var prev_core_danger: bool = _core_low_danger
 	_low_hp_danger = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
 	_core_low_danger = (_struct_key == "core" and _low_hp_danger)
+
+	if prev_core_danger and not _core_low_danger and not _collapsed and hp > 0.0:
+		var c_base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+		if _orb_shader_mat != null:
+			_orb_shader_mat.set_shader_parameter("core_color", team_col)
+			_orb_shader_mat.set_shader_parameter("glow_energy", c_base_glow)
+		elif _orb_mat != null:
+			_orb_mat.albedo_color = team_col.lightened(0.25)
+			_orb_mat.emission = team_col
+			_orb_mat.emission_energy_multiplier = c_base_glow
+		if _astrolabe_outer_mat != null:
+			_astrolabe_outer_mat.albedo_color = Color("#C89B4B")
+			_astrolabe_outer_mat.emission = team_col.lerp(Color("#F59E0B"), 0.58)
+			_astrolabe_outer_mat.emission_energy_multiplier = 0.46 * (c_base_glow / 2.2)
+		if _astrolabe_inner_mat != null:
+			_astrolabe_inner_mat.albedo_color = team_col.lightened(0.24)
+			_astrolabe_inner_mat.emission = team_col
+			_astrolabe_inner_mat.emission_energy_multiplier = 0.84 * c_base_glow
 
 	if _rune_channel_mat != null and not _collapsed and hp > 0.0:
 		if _low_hp_danger:
@@ -422,6 +529,8 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_fire_particles.emitting = false
 		if _turret_orb != null:
 			_turret_orb.visible = false
+		if _core_astrolabe != null:
+			_core_astrolabe.visible = false
 		if _base_ring != null:
 			_base_ring.visible = false
 		if hp_bar != null:
@@ -519,6 +628,137 @@ func _show_half_damage_cracks() -> void:
 		crack.position = Vector3(0.0, _height * y_frac, 0.36 if ci == 0 else -0.34)
 		crack.rotation_degrees = Vector3(0.0, 18.0 if ci == 0 else -24.0, 28.0 if ci == 0 else -32.0)
 		_crack_node.add_child(crack)
+
+
+func _build_core_astrolabe(target_height: float, team_col: Color, core_glow: float, orb_use_mat: Material) -> void:
+	if _core_astrolabe != null and is_instance_valid(_core_astrolabe):
+		_core_astrolabe.queue_free()
+	_core_satellites.clear()
+
+	_core_astrolabe = Node3D.new()
+	_core_astrolabe.name = "CoreCitadelAstrolabe"
+	_core_astrolabe.position = Vector3(0.0, target_height - 0.44, 0.0)
+	add_child(_core_astrolabe)
+
+	# Outer Gimbal Ring (tilt x = 24 deg, z = 14 deg): burnished gold-bronze + 8 pointer teeth every 45 deg
+	_astrolabe_outer = Node3D.new()
+	_astrolabe_outer.name = "AstrolabeOuterGimbal"
+	_astrolabe_outer.rotation_degrees = Vector3(24.0, 0.0, 14.0)
+	_core_astrolabe.add_child(_astrolabe_outer)
+
+	_astrolabe_outer_mat = StandardMaterial3D.new()
+	_astrolabe_outer_mat.albedo_color = Color("#C89B4B")
+	_astrolabe_outer_mat.metallic = 0.72
+	_astrolabe_outer_mat.roughness = 0.26
+	_astrolabe_outer_mat.emission_enabled = true
+	_astrolabe_outer_mat.emission = team_col.lerp(Color("#F59E0B"), 0.58)
+	_astrolabe_outer_mat.emission_energy_multiplier = 0.46 * (core_glow / 2.2)
+
+	var outer_tm: TorusMesh = TorusMesh.new()
+	outer_tm.inner_radius = 1.06
+	outer_tm.outer_radius = 1.18
+	outer_tm.rings = 28
+	outer_tm.ring_segments = 8
+	var outer_ring_mi: MeshInstance3D = MeshInstance3D.new()
+	outer_ring_mi.mesh = outer_tm
+	outer_ring_mi.scale = Vector3(1.0, 0.30, 1.0)
+	outer_ring_mi.material_override = _astrolabe_outer_mat
+	_astrolabe_outer.add_child(outer_ring_mi)
+
+	var tooth_pm: PrismMesh = PrismMesh.new()
+	tooth_pm.size = Vector3(0.13, 0.19, 0.065)
+	for ti: int in range(8):
+		var tang: float = float(ti) * (TAU / 8.0)
+		var tooth: MeshInstance3D = MeshInstance3D.new()
+		tooth.mesh = tooth_pm
+		tooth.position = Vector3(cos(tang) * 0.98, 0.0, sin(tang) * 0.98)
+		tooth.rotation = Vector3(0.0, -tang - PI * 0.5, 0.0)
+		tooth.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		tooth.material_override = _astrolabe_outer_mat
+		_astrolabe_outer.add_child(tooth)
+
+	# Inner Gimbal Ring (tilt x = -18 deg, z = -32 deg): emissive team-colored + 4 cardinal diamond pips
+	_astrolabe_inner = Node3D.new()
+	_astrolabe_inner.name = "AstrolabeInnerGimbal"
+	_astrolabe_inner.rotation_degrees = Vector3(-18.0, 0.0, -32.0)
+	_core_astrolabe.add_child(_astrolabe_inner)
+
+	_astrolabe_inner_mat = StandardMaterial3D.new()
+	_astrolabe_inner_mat.albedo_color = team_col.lightened(0.24)
+	_astrolabe_inner_mat.metallic = 0.28
+	_astrolabe_inner_mat.roughness = 0.20
+	_astrolabe_inner_mat.emission_enabled = true
+	_astrolabe_inner_mat.emission = team_col
+	_astrolabe_inner_mat.emission_energy_multiplier = 0.84 * core_glow
+
+	var inner_tm: TorusMesh = TorusMesh.new()
+	inner_tm.inner_radius = 0.82
+	inner_tm.outer_radius = 0.92
+	inner_tm.rings = 24
+	inner_tm.ring_segments = 8
+	var inner_ring_mi: MeshInstance3D = MeshInstance3D.new()
+	inner_ring_mi.mesh = inner_tm
+	inner_ring_mi.scale = Vector3(1.0, 0.26, 1.0)
+	inner_ring_mi.material_override = _astrolabe_inner_mat
+	_astrolabe_inner.add_child(inner_ring_mi)
+
+	var pip_bm: BoxMesh = BoxMesh.new()
+	pip_bm.size = Vector3(0.13, 0.075, 0.13)
+	for pi: int in range(4):
+		var pang: float = float(pi) * (TAU / 4.0)
+		var pip: MeshInstance3D = MeshInstance3D.new()
+		pip.mesh = pip_bm
+		pip.position = Vector3(cos(pang) * 0.95, 0.0, sin(pang) * 0.95)
+		pip.rotation = Vector3(0.0, -pang + PI * 0.25, 0.0)
+		pip.material_override = _astrolabe_inner_mat
+		_astrolabe_inner.add_child(pip)
+
+	# 3 Orbiting Faceted Bipyramid Crystal Satellites at orbit_r = 1.38m around local (0.0, -0.22, 0.0)
+	_satellite_orbit = Node3D.new()
+	_satellite_orbit.name = "CoreSatelliteOrbit"
+	_satellite_orbit.position = Vector3(0.0, -0.22, 0.0)
+	_core_astrolabe.add_child(_satellite_orbit)
+
+	var sat_cone_m: CylinderMesh = CylinderMesh.new()
+	sat_cone_m.radial_segments = 6
+	sat_cone_m.top_radius = 0.0
+	sat_cone_m.bottom_radius = 0.145
+	sat_cone_m.height = 0.24
+
+	var sat_collar_tm: TorusMesh = TorusMesh.new()
+	sat_collar_tm.inner_radius = 0.135
+	sat_collar_tm.outer_radius = 0.18
+	sat_collar_tm.rings = 14
+	sat_collar_tm.ring_segments = 6
+
+	var orbit_r: float = 1.38
+	for si: int in range(3):
+		var sang: float = float(si) * (TAU / 3.0)
+		var sat: Node3D = Node3D.new()
+		sat.name = "CrystalSatellite_%d" % si
+		sat.position = Vector3(cos(sang) * orbit_r, 0.0, sin(sang) * orbit_r)
+		_satellite_orbit.add_child(sat)
+
+		var s_top: MeshInstance3D = MeshInstance3D.new()
+		s_top.mesh = sat_cone_m
+		s_top.position = Vector3(0.0, 0.12, 0.0)
+		s_top.material_override = orb_use_mat
+		sat.add_child(s_top)
+
+		var s_bot: MeshInstance3D = MeshInstance3D.new()
+		s_bot.mesh = sat_cone_m
+		s_bot.position = Vector3(0.0, -0.12, 0.0)
+		s_bot.rotation_degrees.x = 180.0
+		s_bot.material_override = orb_use_mat
+		sat.add_child(s_bot)
+
+		var s_collar: MeshInstance3D = MeshInstance3D.new()
+		s_collar.mesh = sat_collar_tm
+		s_collar.scale = Vector3(1.0, 0.28, 1.0)
+		s_collar.material_override = _astrolabe_outer_mat
+		sat.add_child(s_collar)
+
+		_core_satellites.append(sat)
 
 
 func _build_masonry_plinth(is_core: bool) -> void:

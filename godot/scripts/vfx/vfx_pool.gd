@@ -16,9 +16,12 @@ const SH_DOME := "res://assets/shaders/vfx/energy_dome.gdshader"
 const SH_PILLAR := "res://assets/shaders/vfx/elemental_pillar.gdshader"
 const SH_TORNADO := "res://assets/shaders/vfx/wind_tornado.gdshader"
 const SH_CRATER := "res://assets/shaders/vfx/molten_crater.gdshader"
+const SH_SCORCH := "res://assets/shaders/vfx/ground_scorch.gdshader"
 const SH_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
 const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
 const SH_TORCH_FLAME := "res://assets/shaders/env/torch_flame.gdshader"
+const BRIDGE_HALF_X: float = 13.85
+const BRIDGE_HALF_Z: float = 6.75
 
 var _num_pool: Array[Label3D] = []
 var _proj_pool: Array[MeshInstance3D] = []
@@ -35,6 +38,9 @@ var _pillar_pool: Array[MeshInstance3D] = []
 var _burst_pool: Array[CPUParticles3D] = []
 var _dust_pool: Array[CPUParticles3D] = []
 var _soul_pool: Array[CPUParticles3D] = []
+var _scorch_pool: Array[Dictionary] = []
+var _active_scorches: Array[Dictionary] = []
+var _scorch_seq: int = 0
 var _spell_zones: Dictionary = {}
 var _transient_spell_fx: Array[Node3D] = []
 var _active_callouts: Array[Dictionary] = []
@@ -49,6 +55,7 @@ var _sh_dome: Shader = null
 var _sh_pillar: Shader = null
 var _sh_tornado: Shader = null
 var _sh_crater: Shader = null
+var _sh_scorch: Shader = null
 var _sh_reticle: Shader = null
 var _sh_crystal: Shader = null
 var _sh_torch: Shader = null
@@ -63,6 +70,7 @@ func _ready() -> void:
 	_sh_pillar = load(SH_PILLAR) as Shader if ResourceLoader.exists(SH_PILLAR) else null
 	_sh_tornado = load(SH_TORNADO) as Shader if ResourceLoader.exists(SH_TORNADO) else null
 	_sh_crater = load(SH_CRATER) as Shader if ResourceLoader.exists(SH_CRATER) else null
+	_sh_scorch = load(SH_SCORCH) as Shader if ResourceLoader.exists(SH_SCORCH) else null
 	_sh_reticle = load(SH_RETICLE) as Shader if ResourceLoader.exists(SH_RETICLE) else null
 	_sh_crystal = load(SH_CRYSTAL_SHARD) as Shader if ResourceLoader.exists(SH_CRYSTAL_SHARD) else null
 	_sh_torch = load(SH_TORCH_FLAME) as Shader if ResourceLoader.exists(SH_TORCH_FLAME) else null
@@ -129,6 +137,7 @@ func _exit_tree() -> void:
 		if fx != null and is_instance_valid(fx) and not fx.is_queued_for_deletion():
 			fx.free()
 	_transient_spell_fx.clear()
+	_recycle_all_scorches()
 	_active_callouts.clear()
 	_hero_callout_last_ms.clear()
 
@@ -296,6 +305,36 @@ func _init_pools() -> void:
 		var sp: CPUParticles3D = _make_soul_particles()
 		add_child(sp)
 		_soul_pool.append(sp)
+
+	# 18-item Persistent Ground Scorch & Elemental Scar Pool (zero runtime allocations)
+	var scorch_pm: PlaneMesh = PlaneMesh.new()
+	scorch_pm.size = Vector2(2.0, 2.0)
+	for i: int in range(18):
+		var sc_mi: MeshInstance3D = MeshInstance3D.new()
+		sc_mi.mesh = scorch_pm
+		sc_mi.visible = false
+		sc_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sc_smat: ShaderMaterial = null
+		var sc_fb: StandardMaterial3D = null
+		if _sh_scorch != null:
+			sc_smat = ShaderMaterial.new()
+			sc_smat.shader = _sh_scorch
+			sc_mi.material_override = sc_smat
+		else:
+			sc_fb = StandardMaterial3D.new()
+			sc_fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			sc_fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			sc_fb.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			sc_fb.cull_mode = BaseMaterial3D.CULL_DISABLED
+			sc_fb.albedo_color = Color(0.06, 0.04, 0.04, 0.72)
+			sc_mi.material_override = sc_fb
+		add_child(sc_mi)
+		_scorch_pool.append({
+			"mi": sc_mi,
+			"smat": sc_smat,
+			"fb_mat": sc_fb,
+			"tween": null,
+		})
 
 
 func _init_composite_projectile_pools() -> void:
@@ -968,6 +1007,7 @@ func weapon_melee_attack(pos: Vector3, dir_sign: float, hero_id: String, scale_m
 			var imp_p: Vector3 = pos + Vector3(dir_sign * 0.70, 0.0, 0.0)
 			_spawn_single_slash(pos + Vector3(dir_sign * 0.16, -0.58, 0.0), dir_sign, c_pri, w_scale * 1.24, 4.0, 2, c_acc)
 			spawn_ring(imp_p, c_pri, 1.38 * w_scale, 0.34)
+			spawn_ground_scorch(imp_p, 1.18 * w_scale, 4, c_pri, 2.4, 0.9)
 			_spawn_impact_dust(imp_p, c_acc)
 			hit_spark(imp_p + Vector3(0.0, 0.08, 0.0), c_acc)
 		_:
@@ -981,6 +1021,7 @@ func guardian_slam(pos: Vector3, dir_sign: float, color: Color, scale_mult: floa
 	var imp_p: Vector3 = pos + Vector3(dir_sign * 0.68, 0.0, 0.0)
 	_spawn_single_slash(pos + Vector3(dir_sign * 0.14, -0.58, 0.0), dir_sign, color, w_scale * 1.22, 4.0, 2, color.lightened(0.22))
 	spawn_ring(imp_p, color, 1.35 * w_scale, 0.32)
+	spawn_ground_scorch(imp_p, 1.22 * w_scale, 4, color, 2.5, 0.95)
 	_spawn_impact_dust(imp_p, color)
 	hit_spark(imp_p + Vector3(0.0, 0.1, 0.0), Color("#FEF08A"))
 
@@ -1206,9 +1247,13 @@ func skill_callout(
 						if int(u_o.get("id", -1)) != suid and float(u_o.get("hp", 0.0)) > 0.0 and int(u_o.get("lane", -1)) == ulane and absf(float(u_o.get("x", 0.0)) - ux) < 2.4:
 							has_close_ally = true
 							break
-					var uz_list: Array[float] = [base_lz - 0.85, base_lz + UnitView.z_jitter(suid), base_lz + 0.75] if has_close_ally else [base_lz + UnitView.z_jitter(suid)]
+					var uz_list: Array[float] = [base_lz + UnitView.z_jitter(suid)]
+					if has_close_ally:
+						uz_list = [base_lz - 0.85, base_lz + UnitView.z_jitter(suid), base_lz + 0.75]
 					var walk_dx: float = 0.55 if uside == 0 else -0.55
-					var sample_ys: Array[float] = [2.55, 3.15, 3.65] if ustar >= 3 else [2.48, 3.02, 3.35]
+					var sample_ys: Array[float] = [2.48, 3.02, 3.35]
+					if ustar >= 3:
+						sample_ys = [2.55, 3.15, 3.65]
 					for uz_s: float in uz_list:
 						for sample_x: float in [ux, ux + walk_dx]:
 							for sample_y: float in sample_ys:
@@ -1682,10 +1727,13 @@ func hit_spark(pos: Vector3, color: Color) -> void:
 func spawn_ring(pos: Vector3, color: Color, radius: float = 1.35, duration: float = 0.45) -> void:
 	if _rune_pool.is_empty():
 		return
+	var eff_r: float = minf(maxf(0.25, radius), 3.2)
+	var cx: float = clampf(pos.x, -BRIDGE_HALF_X + eff_r * 0.82, BRIDGE_HALF_X - eff_r * 0.82)
+	var cz: float = clampf(pos.z, -BRIDGE_HALF_Z + eff_r * 0.88, BRIDGE_HALF_Z - eff_r * 0.88)
 	var rmi: MeshInstance3D = _rune_pool.pop_back()
 	rmi.visible = true
-	rmi.position = Vector3(pos.x, 0.055, pos.z)
-	rmi.scale = Vector3(radius, 1.0, radius)
+	rmi.position = Vector3(cx, 0.055, cz)
+	rmi.scale = Vector3(eff_r, 1.0, eff_r)
 	var rmat: ShaderMaterial = rmi.material_override as ShaderMaterial
 	if rmat != null:
 		rmat.set_shader_parameter("rune_color", color)
@@ -1702,6 +1750,127 @@ func spawn_ring(pos: Vector3, color: Color, radius: float = 1.35, duration: floa
 	else:
 		rmi.visible = false
 		_rune_pool.append(rmi)
+
+
+static func _scorch_char_color_for(kind: int) -> Color:
+	match kind:
+		0:
+			return Color(0.065, 0.032, 0.028, 1.0)
+		1:
+			return Color(0.045, 0.055, 0.115, 1.0)
+		2:
+			return Color(0.035, 0.135, 0.245, 1.0)
+		3:
+			return Color(0.075, 0.022, 0.135, 1.0)
+		_:
+			return Color(0.075, 0.062, 0.058, 1.0)
+
+
+func spawn_ground_scorch(
+	pos: Vector3,
+	radius: float,
+	kind: int,
+	primary_col: Color,
+	hold_sec: float = 3.2,
+	fade_sec: float = 1.1,
+) -> void:
+	if not is_inside_tree():
+		return
+	var scorch_int: float = float(_juice_cfg().get("groundScorchIntensity", 1.0))
+	if scorch_int <= 0.01:
+		return
+
+	var rec: Dictionary = {}
+	if not _scorch_pool.is_empty():
+		rec = _scorch_pool.pop_back()
+	elif not _active_scorches.is_empty():
+		rec = _active_scorches.pop_front()
+		var old_tw: Tween = rec.get("tween", null) as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+		rec["tween"] = null
+	else:
+		return
+
+	var mi: MeshInstance3D = rec.get("mi", null) as MeshInstance3D
+	if mi == null or not is_instance_valid(mi):
+		return
+
+	var cx: float = clampf(pos.x, -13.6, 13.6)
+	var cz: float = clampf(pos.z, -6.35, 6.35)
+	var cy: float = 0.0272 + float(_scorch_seq % 6) * 0.0008
+	var seq_idx: int = _scorch_seq
+	_scorch_seq += 1
+
+	var use_kind: int = clampi(kind, 0, 4)
+	var char_col: Color = _scorch_char_color_for(use_kind)
+	var eff_r: float = clampf(radius, 0.45, 3.6)
+	var yaw: float = float((seq_idx * 73) % 360) * (PI / 180.0)
+
+	mi.position = Vector3(cx, cy, cz)
+	mi.rotation = Vector3(0.0, yaw, 0.0)
+	mi.scale = Vector3(eff_r * 0.58, 1.0, eff_r * 0.58)
+	mi.visible = true
+
+	var smat: ShaderMaterial = rec.get("smat", null) as ShaderMaterial
+	var fb_mat: StandardMaterial3D = rec.get("fb_mat", null) as StandardMaterial3D
+	if smat != null:
+		smat.set_shader_parameter("scorch_kind", use_kind)
+		smat.set_shader_parameter("char_color", char_col)
+		smat.set_shader_parameter("accent_color", primary_col)
+		smat.set_shader_parameter("intensity", scorch_int)
+		smat.set_shader_parameter("fade", 1.0)
+		smat.set_shader_parameter("seed_offset", float(seq_idx) * 1.618)
+	elif fb_mat != null:
+		var fb_a: float = clampf(0.68 * clampf(scorch_int, 0.0, 1.35), 0.0, 0.86)
+		fb_mat.albedo_color = Color(char_col.r, char_col.g, char_col.b, fb_a)
+
+	_active_scorches.append(rec)
+
+	var use_hold: float = maxf(0.10, hold_sec)
+	var use_fade: float = maxf(0.15, fade_sec)
+	var tw: Tween = _track_tween(create_tween())
+	rec["tween"] = tw
+	tw.tween_property(mi, "scale", Vector3(eff_r, 1.0, eff_r), 0.10).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(use_hold)
+	tw.tween_method(func(f: float) -> void:
+		if smat != null:
+			smat.set_shader_parameter("fade", f)
+		elif fb_mat != null:
+			var cur_a: float = clampf(0.68 * clampf(scorch_int, 0.0, 1.35) * f, 0.0, 0.86)
+			fb_mat.albedo_color = Color(char_col.r, char_col.g, char_col.b, cur_a)
+	, 1.0, 0.0, use_fade).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		_recycle_single_scorch(rec)
+	)
+
+
+func _recycle_single_scorch(rec: Dictionary) -> void:
+	var old_tw: Tween = rec.get("tween", null) as Tween
+	if old_tw != null and old_tw.is_valid():
+		old_tw.kill()
+	rec["tween"] = null
+	var mi: MeshInstance3D = rec.get("mi", null) as MeshInstance3D
+	if mi != null and is_instance_valid(mi):
+		mi.visible = false
+	_active_scorches.erase(rec)
+	if not _scorch_pool.has(rec):
+		_scorch_pool.append(rec)
+
+
+func _recycle_all_scorches() -> void:
+	for i: int in range(_active_scorches.size() - 1, -1, -1):
+		var rec: Dictionary = _active_scorches[i]
+		var old_tw: Tween = rec.get("tween", null) as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+		rec["tween"] = null
+		var mi: MeshInstance3D = rec.get("mi", null) as MeshInstance3D
+		if mi != null and is_instance_valid(mi):
+			mi.visible = false
+		if not _scorch_pool.has(rec):
+			_scorch_pool.append(rec)
+	_active_scorches.clear()
 
 
 func spawn_pillar(pos: Vector3, color: Color, radius: float = 0.95, height_s: float = 1.0, duration: float = 0.55, intensity_mult: float = 1.0) -> void:
@@ -1812,11 +1981,13 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 			_spawn_sky_sword(imp, c_pri, 0.24, c_acc)
 			spawn_pillar(imp, c_acc, 1.15 * w_scale, 1.25, 0.62)
 			spawn_ring(imp, c_pri, 2.4, 0.58)
+			spawn_ground_scorch(imp, 1.95 * w_scale, 0, c_pri, 3.4, 1.1)
 			_trigger_burst(imp + Vector3(0, 0.8, 0), c_acc, 24)
 		"seren": # Thái Dương Ấn — Radiant Solar Flare column + Stun Rune
 			spawn_pillar(imp, c_acc, 1.35 * w_scale, 1.5, 0.65)
 			spawn_ring(imp, c_pri, 2.5, 0.62)
 			spawn_dome(imp, c_acc, 1.6, 0.48)
+			spawn_ground_scorch(imp, 2.05 * w_scale, 0, c_acc, 3.4, 1.1)
 		"aurelia": # Ánh Sáng Hộ Mệnh — Prismatic Beam + Barrier Dome
 			spawn_beam(caster_pos, caster_pos + Vector3(dir_s * 1.6, 0, 0), c_acc, 1.2 * w_scale, 0.42)
 			spawn_dome(caster_pos, c_pri, 1.55, 0.72)
@@ -1828,6 +1999,7 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 		"brann": # Rễ Nguồn — Nature Pulse + Healing Pillar
 			spawn_ring(caster_pos, c_pri, 3.0, 0.68)
 			spawn_pillar(caster_pos, c_acc, 1.1, 0.85, 0.65)
+			spawn_ground_scorch(caster_pos, 2.15 * w_scale, 4, c_pri, 3.3, 1.1)
 			_trigger_burst(caster_pos + Vector3(0, 0.8, 0), c_acc, 22)
 		"lyra": # Mưa Tên — 5-Arrow Volley!
 			spawn_ring(caster_pos, c_pri, 1.3, 0.35)
@@ -1849,9 +2021,11 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 			spawn_ring(imp, c_pri, 3.0, 0.78)
 			spawn_pillar(imp, c_pri.darkened(0.12), 1.25, 0.9, 0.68)
 			spawn_beam(caster_pos, imp, c_acc, 1.1 * w_scale, 0.35)
+			spawn_ground_scorch(imp, 2.15 * w_scale, 3, c_pri, 3.5, 1.2)
 		"zhar": # Nuốt Chửng — Jagged Void Spikes Erupting!
 			_spawn_crystal_spikes(imp, c_pri, 5)
 			spawn_ring(imp, c_acc, 2.1, 0.55)
+			spawn_ground_scorch(imp, 1.80 * w_scale, 3, c_pri, 3.2, 1.1)
 			ranged_projectile(imp, caster_pos, "zhar", c_acc, 0.45)
 		"vael": # Mưa Hư Không — 6 Homing Void Arrows/Missiles!
 			for m_i: int in range(6):
@@ -1861,13 +2035,16 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 			spawn_dome(caster_pos, c_pri, 1.75, 0.75)
 			spawn_ring(imp, c_acc, 2.5, 0.58)
 			_spawn_crystal_spikes(imp, c_acc, 4)
+			spawn_ground_scorch(imp, 1.90 * w_scale, 2, c_acc, 3.3, 1.1)
 		"isolde": # Ngục Băng — Giant Ice Obelisk + Frost Nova!
 			_spawn_crystal_spikes(imp, c_pri, 6)
 			spawn_dome(imp, c_acc, 2.1, 0.68)
 			spawn_ring(imp, c_acc.lightened(0.15), 2.6, 0.65)
+			spawn_ground_scorch(imp, 2.05 * w_scale, 2, c_pri, 3.4, 1.1)
 		"bjorn": # Băng Lao — Heavy Tectonic Frost Cleave + Blizzard Vortex
 			melee_slash(imp, dir_s, c_pri, 1.65 * w_scale, 8.0 if w_style == 2 else 14.0, false, w_style, c_acc)
 			spawn_ring(imp, c_pri, 2.2, 0.55)
+			spawn_ground_scorch(imp, 1.85 * w_scale, 2, c_pri, 3.2, 1.1)
 			_trigger_burst(imp + Vector3(0, 0.9, 0), c_acc, 20)
 		"mira": # Suối Ngọc — Cascading Healing Wave!
 			spawn_beam(caster_pos, caster_pos + Vector3(dir_s * 2.4, 0, 0), c_pri, 1.65 * w_scale, 0.48)
@@ -1878,9 +2055,11 @@ func hero_skill_vfx(hero_id: String, caster_pos: Vector3, target_pos: Vector3, s
 			spawn_beam(caster_pos, imp, c_acc, 1.25 * w_scale, 0.28)
 			spawn_beam(imp, imp + Vector3(dir_s * 1.6, 0.2, 0.55), c_pri, 0.95 * w_scale, 0.30)
 			spawn_ring(imp, c_pri, 2.4, 0.48)
+			spawn_ground_scorch(imp, 1.80 * w_scale, 1, c_pri, 3.2, 1.1)
 		"orin": # Thiên Lôi — Storm Forge Pillar + Runic Shockwave
 			spawn_pillar(imp, c_pri, 1.15, 1.15, 0.55)
 			spawn_ring(imp, c_acc, 2.2, 0.52)
+			spawn_ground_scorch(imp, 1.85 * w_scale, 1, c_acc, 3.2, 1.1)
 			_trigger_burst(imp + Vector3(0, 1.0, 0), c_acc, 26)
 		"zephyr": # Mắt Bão — Swirling Wind Pillar + Storm Dome
 			spawn_pillar(caster_pos, c_acc, 1.25, 1.35, 0.68)
@@ -2007,10 +2186,13 @@ func deploy_dust(pos: Vector3, team_col: Color = Color("#CBD5E1")) -> void:
 func charge_ring(pos: Vector3, color: Color, radius: float = 1.9, duration: float = 0.26) -> void:
 	if _rune_pool.is_empty():
 		return
+	var eff_r: float = minf(maxf(0.25, radius), 3.2)
+	var cx: float = clampf(pos.x, -BRIDGE_HALF_X + eff_r * 0.82, BRIDGE_HALF_X - eff_r * 0.82)
+	var cz: float = clampf(pos.z, -BRIDGE_HALF_Z + eff_r * 0.88, BRIDGE_HALF_Z - eff_r * 0.88)
 	var rmi: MeshInstance3D = _rune_pool.pop_back()
 	rmi.visible = true
-	rmi.position = Vector3(pos.x, 0.06, pos.z)
-	rmi.scale = Vector3(radius, 1.0, radius)
+	rmi.position = Vector3(cx, 0.06, cz)
+	rmi.scale = Vector3(eff_r, 1.0, eff_r)
 	var rmat: ShaderMaterial = rmi.material_override as ShaderMaterial
 	if rmat != null:
 		rmat.set_shader_parameter("rune_color", color)
@@ -2020,7 +2202,7 @@ func charge_ring(pos: Vector3, color: Color, radius: float = 1.9, duration: floa
 		tw.tween_method(func(v: float) -> void:
 			rmat.set_shader_parameter("progress", v)
 		, 0.92, 0.12, duration)
-		tw.tween_property(rmi, "scale", Vector3(radius * 0.42, 1.0, radius * 0.42), duration).set_ease(Tween.EASE_IN)
+		tw.tween_property(rmi, "scale", Vector3(eff_r * 0.42, 1.0, eff_r * 0.42), duration).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(func() -> void:
 			rmi.visible = false
 			_rune_pool.append(rmi)
@@ -2157,6 +2339,7 @@ func boss_signature_vfx(boss_hero: String, pos: Vector3, kind: String, lane_z: f
 			# Frost ring of cyan/ice spikes + cold shock ring
 			_spawn_crystal_spikes(p, Color("#38BDF8"), 7, 0.52 * dm)
 			spawn_ring(p, Color("#BAE6FD"), 2.8, 0.58 * dm)
+			spawn_ground_scorch(p, 2.35, 2, Color("#38BDF8"), 3.6, 1.2)
 			_trigger_burst(p + Vector3(0.0, 0.9, 0.0), Color("#7DD3FC"), 24)
 		"faelynn":
 			# Swirling green-pink spore/pollen burst + soft emerald/magenta dome
@@ -2169,12 +2352,14 @@ func boss_signature_vfx(boss_hero: String, pos: Vector3, kind: String, lane_z: f
 			spawn_pillar(p, Color("#BAE6FD"), 1.35, 1.75, 0.68 * dm)
 			spawn_dome(p, Color("#38BDF8"), 2.45, 0.70 * dm)
 			spawn_ring(p, Color("#7DD3FC"), 2.7, 0.58 * dm)
+			spawn_ground_scorch(p, 2.35, 2, Color("#7DD3FC"), 3.6, 1.2)
 		"brann":
 			# Ring of jagged earth-brown & vine-green root spikes + earth rings
 			_spawn_crystal_spikes(p, Color("#84CC16"), 7, 0.56 * dm)
 			_spawn_crystal_spikes(p + Vector3(0.45, 0.0, 0.35), Color("#92400E"), 5, 0.56 * dm)
 			spawn_ring(p, Color("#A16207"), 2.95, 0.62 * dm)
 			spawn_ring(p, Color("#4ADE80"), 2.05, 0.52 * dm)
+			spawn_ground_scorch(p, 2.45, 4, Color("#84CC16"), 3.6, 1.2)
 			_trigger_burst(p + Vector3(0.0, 0.8, 0.0), Color("#86EFAC"), 24)
 		"nyx":
 			# Dark violet smoke clouds + rapid magenta/purple shadow-clone flash beams
@@ -2189,23 +2374,27 @@ func boss_signature_vfx(boss_hero: String, pos: Vector3, kind: String, lane_z: f
 				spawn_beam(p + l_off + Vector3(0.25, 8.5, 0.0), p + l_off, Color("#60A5FA"), 1.15, 0.42 * dm)
 				spawn_beam(p + l_off + Vector3(-0.15, 6.2, 0.2), p + l_off, Color("#FEF08A"), 0.65, 0.38 * dm)
 			spawn_ring(p, Color("#38BDF8"), 2.85, 0.58 * dm)
+			spawn_ground_scorch(p, 2.40, 1, Color("#38BDF8"), 3.6, 1.2)
 		"seren":
 			# Radiant holy golden pillar + crimson/gold sword rune ring
 			spawn_pillar(p, Color("#FDE047"), 1.35, 1.65, 0.65 * dm)
 			_spawn_sky_sword(p, Color("#FACC15"), 0.45 * dm)
 			spawn_ring(p, Color("#EF4444"), 2.75, 0.58 * dm)
 			spawn_ring(p, Color("#FACC15"), 1.95, 0.48 * dm)
+			spawn_ground_scorch(p, 2.35, 0, Color("#FACC15"), 3.6, 1.2)
 		"zhar":
 			# Dark void vortex rings shrinking inward with deep indigo/crimson core burst
 			charge_ring(p, Color("#6D28D9"), 3.05, 0.44 * dm)
 			charge_ring(p, Color("#DC2626"), 2.15, 0.36 * dm)
 			spawn_dome(p, Color("#7C3AED"), 1.85, 0.56 * dm)
+			spawn_ground_scorch(p, 2.35, 3, Color("#7C3AED"), 3.6, 1.2)
 			_trigger_burst(p + Vector3(0.0, 0.9, 0.0), Color("#EF4444"), 26)
 		"vesper":
 			# Cosmic nebula star burst in vivid magenta & electric cyan
 			star_burst(p, dm)
 			spawn_ring(p, Color("#E879F9"), 3.15, 0.65 * dm)
 			spawn_ring(p, Color("#22D3EE"), 2.25, 0.55 * dm)
+			spawn_ground_scorch(p, 2.45, 3, Color("#E879F9"), 3.6, 1.2)
 			spawn_pillar(p + Vector3(-0.75, 0.0, 0.35), Color("#E879F9"), 0.85, 1.45, 0.65 * dm)
 			spawn_pillar(p + Vector3(0.75, 0.0, -0.35), Color("#22D3EE"), 0.85, 1.45, 0.65 * dm)
 		_:
@@ -2219,6 +2408,7 @@ func boss_signature_vfx(boss_hero: String, pos: Vector3, kind: String, lane_z: f
 func big_burst(pos: Vector3) -> void:
 	spawn_pillar(pos, Color("#FB923C"), 1.4, 1.3, 0.55)
 	spawn_ring(pos, Color("#EF4444"), 2.5, 0.55)
+	spawn_ground_scorch(pos, 2.15, 0, Color("#FB923C"), 4.0, 1.4)
 	_trigger_burst(pos + Vector3(0.0, 1.4, 0.0), Color("#FDBA74"), 32)
 
 
@@ -2778,6 +2968,7 @@ func _activate_fire_crater(holder: Node3D, pos: Vector3, rad: float, dm: float, 
 	spawn_pillar(pos, Color("#EA580C"), rad * 0.42, 0.25, 0.24, 0.85)
 	spawn_ring(pos, Color("#EF4444"), rad * 0.74, 0.38 * dm)
 	spawn_ring(pos, Color("#FB923C"), rad * 1.15, 0.56 * dm)
+	spawn_ground_scorch(pos, rad * 1.05, 0, Color("#F97316"), 4.2, 1.4)
 	_trigger_burst(pos + Vector3(0.0, 0.48, 0.0), Color("#F97316"), 28)
 	_spawn_molten_rock_chunks(pos, rad, dm)
 
@@ -2951,6 +3142,7 @@ func _spawn_lightning_strike(pos: Vector3, rad: float, dm: float, flash_m: float
 
 	spawn_ring(pos, Color("#38BDF8"), rad * 0.96, 0.52 * dm)
 	spawn_ring(pos, Color("#FEF08A"), rad * 0.62, 0.38 * dm)
+	spawn_ground_scorch(pos, rad * 0.96, 1, Color("#38BDF8"), 3.4, 1.2)
 	_trigger_burst(pos + Vector3(0.0, 0.55, 0.0), Color("#FEF08A"), 24)
 
 	# Double-strobe flash choreography
@@ -3062,6 +3254,7 @@ func _build_hex_spire_node(height_m: float, base_r: float, mat: Material) -> Nod
 func _spawn_ice_glacier_cluster(pos: Vector3, rad: float, dm: float) -> void:
 	# Faceted 3D Glacier Cluster (NO spawn_dome!): 1 central 3.0m hexagonal ice obelisk + 8 outward-angled 1.5m-2.1m perimeter spires
 	spawn_ring(pos, Color("#0284C7"), rad * 1.12, 0.62 * dm)
+	spawn_ground_scorch(pos, rad * 0.98, 2, Color("#7DD3FC"), 3.5, 1.2)
 
 	var glacier: Node3D = Node3D.new()
 	glacier.name = "IceGlacierCluster"
@@ -3499,6 +3692,7 @@ func _spawn_shield_bastion(pos: Vector3, rad: float, dm: float) -> void:
 
 func _spawn_weaken_abyss(pos: Vector3, rad: float, dm: float) -> void:
 	# Dark Subtractive Abyssal Miasma Pool + Hovering 3D Cursed Obsidian Sundered-Blade / Skull Totem at y=2.7m + 4 Interlocking Torus-Link Chains + Crushing Gravity Rings
+	spawn_ground_scorch(pos, rad * 0.98, 3, Color("#A855F7"), 3.6, 1.2)
 	var flash_m: float = _flash_scale()
 	var hex_root: Node3D = Node3D.new()
 	hex_root.name = "WeakenAbyss3D"
@@ -3878,4 +4072,22 @@ func clear_all_spell_zones() -> void:
 		if fx != null and is_instance_valid(fx):
 			fx.queue_free()
 	_transient_spell_fx.clear()
+	_recycle_all_scorches()
 	_hero_callout_last_ms.clear()
+
+
+func clear_all() -> void:
+	clear_all_spell_zones()
+	_active_callouts.clear()
+	for sp: CPUParticles3D in _spark_pool:
+		if sp != null and is_instance_valid(sp):
+			sp.emitting = false
+	for bp: CPUParticles3D in _burst_pool:
+		if bp != null and is_instance_valid(bp):
+			bp.emitting = false
+	for dp: CPUParticles3D in _dust_pool:
+		if dp != null and is_instance_valid(dp):
+			dp.emitting = false
+	for slp: CPUParticles3D in _soul_pool:
+		if slp != null and is_instance_valid(slp):
+			slp.emitting = false

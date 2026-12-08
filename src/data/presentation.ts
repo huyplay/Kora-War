@@ -22,7 +22,7 @@ export interface SpellVfxProfile {
   duckDb: number;
 }
 
-export const PRESENTATION_SCHEMA_VERSION = 5 as const;
+export const PRESENTATION_SCHEMA_VERSION = 6 as const;
 
 export interface CombatUiPresentation {
   allyHpColor: string;
@@ -36,6 +36,8 @@ export interface CombatUiPresentation {
   laneHighlightColor: string;
   heroCalloutMax: number;
   heroCalloutCooldownSec: number;
+  manaBarGlow: number;
+  sidePillarDetail: number;
 }
 
 export interface EnvironmentPresentation {
@@ -88,6 +90,10 @@ export interface EnvironmentPresentation {
   sanctumWindowGlow: number;
   sanctumGodRayIntensity: number;
   sanctumCarpetColor: string;
+  bastionPortalGlow: number;
+  bastionTurretsEnabled: boolean;
+  sanctumVaultArchesEnabled: boolean;
+  chest3dCeremonyEnabled: boolean;
 }
 
 export interface JuicePresentation {
@@ -115,6 +121,10 @@ export interface JuicePresentation {
   towerBannersEnabled: boolean;
   unitAuraIntensity: number;
   weaponVfxScale: number;
+  coreAstrolabeSpeed: number;
+  groundScorchIntensity: number;
+  portraitOriginTintStrength: number;
+  portraitBackdropVignette: number;
 }
 
 export interface PresentationConfig {
@@ -205,6 +215,10 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumWindowGlow: 1.35,
     sanctumGodRayIntensity: 1.0,
     sanctumCarpetColor: '#6D1D3A',
+    bastionPortalGlow: 1.45,
+    bastionTurretsEnabled: true,
+    sanctumVaultArchesEnabled: true,
+    chest3dCeremonyEnabled: true,
   },
   elyndra_sunlit: {
     themePreset: 'elyndra_sunlit',
@@ -256,6 +270,10 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumWindowGlow: 1.55,
     sanctumGodRayIntensity: 1.25,
     sanctumCarpetColor: '#1E3A8A',
+    bastionPortalGlow: 1.35,
+    bastionTurretsEnabled: true,
+    sanctumVaultArchesEnabled: true,
+    chest3dCeremonyEnabled: true,
   },
   void_nebula: {
     themePreset: 'void_nebula',
@@ -307,6 +325,10 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumWindowGlow: 1.6,
     sanctumGodRayIntensity: 0.95,
     sanctumCarpetColor: '#3B1554',
+    bastionPortalGlow: 1.75,
+    bastionTurretsEnabled: true,
+    sanctumVaultArchesEnabled: true,
+    chest3dCeremonyEnabled: true,
   },
   frost_aurora: {
     themePreset: 'frost_aurora',
@@ -358,6 +380,10 @@ export const ENVIRONMENT_PRESETS: Record<
     sanctumWindowGlow: 1.45,
     sanctumGodRayIntensity: 1.1,
     sanctumCarpetColor: '#163E5C',
+    bastionPortalGlow: 1.55,
+    bastionTurretsEnabled: true,
+    sanctumVaultArchesEnabled: true,
+    chest3dCeremonyEnabled: true,
   },
 };
 
@@ -380,6 +406,10 @@ export const JUICE_PRESETS: Record<
       towerBannersEnabled: true,
       unitAuraIntensity: 1.45,
       weaponVfxScale: 1.15,
+      coreAstrolabeSpeed: 1.65,
+      groundScorchIntensity: 1.35,
+      portraitOriginTintStrength: 1.1,
+      portraitBackdropVignette: 0.58,
     },
   },
   balanced: {
@@ -397,6 +427,10 @@ export const JUICE_PRESETS: Record<
       towerBannersEnabled: true,
       unitAuraIntensity: 1.28,
       weaponVfxScale: 1.0,
+      coreAstrolabeSpeed: 1.25,
+      groundScorchIntensity: 1.0,
+      portraitOriginTintStrength: 0.85,
+      portraitBackdropVignette: 0.48,
     },
   },
   esports_light: {
@@ -414,6 +448,10 @@ export const JUICE_PRESETS: Record<
       towerBannersEnabled: false,
       unitAuraIntensity: 1.05,
       weaponVfxScale: 0.85,
+      coreAstrolabeSpeed: 0.65,
+      groundScorchIntensity: 0.55,
+      portraitOriginTintStrength: 0.65,
+      portraitBackdropVignette: 0.35,
     },
   },
 };
@@ -516,6 +554,8 @@ export function defaultCombatUi(): CombatUiPresentation {
     laneHighlightColor: '#FACC15',
     heroCalloutMax: 4,
     heroCalloutCooldownSec: 2.2,
+    manaBarGlow: 1.15,
+    sidePillarDetail: 1.0,
   };
 }
 
@@ -563,6 +603,10 @@ export function defaultPresentation(): PresentationConfig {
       towerBannersEnabled: true,
       unitAuraIntensity: 1.28,
       weaponVfxScale: 1.0,
+      coreAstrolabeSpeed: 1.25,
+      groundScorchIntensity: 1.0,
+      portraitOriginTintStrength: 0.85,
+      portraitBackdropVignette: 0.48,
     },
     campaign: {
       chapter1Tint: '#133429',
@@ -575,14 +619,16 @@ export function defaultPresentation(): PresentationConfig {
   };
 }
 
-/** Non-destructively backfill missing v19/v20/v21/v22 keys onto v1..v4 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21/v22/v23 keys onto v1..v5 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const defined = <T extends object>(obj: T): Partial<T> =>
+    Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
   const r = structuredClone(raw) as Partial<PresentationConfig>;
   const rEnv =
     r.environment && typeof r.environment === 'object' && !Array.isArray(r.environment)
-      ? r.environment
+      ? defined(r.environment)
       : undefined;
   const envPreset =
     rEnv && typeof rEnv.themePreset === 'string' && Object.hasOwn(ENVIRONMENT_PRESETS, rEnv.themePreset)
@@ -597,36 +643,37 @@ export function upgradePresentation(raw: unknown): PresentationConfig {
     for (const id of SPELL_VFX_IDS) {
       const entry = rSpellVfx[id];
       if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-        spellVfx[id] = { ...def.spellVfx[id], ...entry };
+        spellVfx[id] = { ...def.spellVfx[id], ...defined(entry) };
       }
     }
   }
+  const rJuice =
+    r.juice && typeof r.juice === 'object' && !Array.isArray(r.juice) ? defined(r.juice) : undefined;
   return {
     formation:
       r.formation && typeof r.formation === 'object' && !Array.isArray(r.formation)
-        ? { ...def.formation, ...r.formation }
+        ? { ...def.formation, ...defined(r.formation) }
         : def.formation,
     environment: rEnv ? { ...def.environment, ...envPreset, ...rEnv } : def.environment,
     camera:
       r.camera && typeof r.camera === 'object' && !Array.isArray(r.camera)
-        ? { ...def.camera, ...r.camera }
+        ? { ...def.camera, ...defined(r.camera) }
         : def.camera,
-    juice:
-      r.juice && typeof r.juice === 'object' && !Array.isArray(r.juice)
-        ? {
-            ...def.juice,
-            ...r.juice,
-            starScales: r.juice.starScales ?? def.juice.starScales,
-          }
-        : def.juice,
+    juice: rJuice
+      ? {
+          ...def.juice,
+          ...rJuice,
+          starScales: rJuice.starScales ?? def.juice.starScales,
+        }
+      : def.juice,
     campaign:
       r.campaign && typeof r.campaign === 'object' && !Array.isArray(r.campaign)
-        ? { ...def.campaign, ...r.campaign }
+        ? { ...def.campaign, ...defined(r.campaign) }
         : def.campaign,
     spellVfx,
     combatUi:
       r.combatUi && typeof r.combatUi === 'object' && !Array.isArray(r.combatUi)
-        ? { ...def.combatUi, ...r.combatUi }
+        ? { ...def.combatUi, ...defined(r.combatUi) }
         : def.combatUi,
   };
 }
@@ -721,6 +768,10 @@ export function validatePresentation(p: PresentationConfig) {
       'sanctumWindowGlow',
       'sanctumGodRayIntensity',
       'sanctumCarpetColor',
+      'bastionPortalGlow',
+      'bastionTurretsEnabled',
+      'sanctumVaultArchesEnabled',
+      'chest3dCeremonyEnabled',
     ]) ||
     !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
       e.themePreset,
@@ -772,7 +823,11 @@ export function validatePresentation(p: PresentationConfig) {
     typeof e.vistaRuinsEnabled !== 'boolean' ||
     !n(e.sanctumWindowGlow, 0, 4) ||
     !n(e.sanctumGodRayIntensity, 0, 2.5) ||
-    !hex(e.sanctumCarpetColor)
+    !hex(e.sanctumCarpetColor) ||
+    !n(e.bastionPortalGlow, 0, 4) ||
+    typeof e.bastionTurretsEnabled !== 'boolean' ||
+    typeof e.sanctumVaultArchesEnabled !== 'boolean' ||
+    typeof e.chest3dCeremonyEnabled !== 'boolean'
   )
     fail();
 
@@ -833,6 +888,10 @@ export function validatePresentation(p: PresentationConfig) {
       'towerBannersEnabled',
       'unitAuraIntensity',
       'weaponVfxScale',
+      'coreAstrolabeSpeed',
+      'groundScorchIntensity',
+      'portraitOriginTintStrength',
+      'portraitBackdropVignette',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -859,7 +918,11 @@ export function validatePresentation(p: PresentationConfig) {
     !n(j.towerRuneGlow, 0, 5) ||
     typeof j.towerBannersEnabled !== 'boolean' ||
     !n(j.unitAuraIntensity, 0, 3) ||
-    !n(j.weaponVfxScale, 0.5, 2.0)
+    !n(j.weaponVfxScale, 0.5, 2.0) ||
+    !n(j.coreAstrolabeSpeed, 0, 6) ||
+    !n(j.groundScorchIntensity, 0, 3) ||
+    !n(j.portraitOriginTintStrength, 0, 2.5) ||
+    !n(j.portraitBackdropVignette, 0, 1)
   )
     fail();
 
@@ -914,6 +977,8 @@ export function validatePresentation(p: PresentationConfig) {
       'laneHighlightColor',
       'heroCalloutMax',
       'heroCalloutCooldownSec',
+      'manaBarGlow',
+      'sidePillarDetail',
     ]) ||
     !hex(cui.allyHpColor) ||
     !hex(cui.enemyHpColor) ||
@@ -925,7 +990,9 @@ export function validatePresentation(p: PresentationConfig) {
     !hex(cui.deployInvalidColor) ||
     !hex(cui.laneHighlightColor) ||
     !n(cui.heroCalloutMax, 0, 10, true) ||
-    !n(cui.heroCalloutCooldownSec, 0, 10)
+    !n(cui.heroCalloutCooldownSec, 0, 10) ||
+    !n(cui.manaBarGlow, 0, 3) ||
+    !n(cui.sidePillarDetail, 0, 1.5)
   )
     fail();
 }

@@ -373,6 +373,11 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 					out_decks[d_key] = (rd[d_key] as Array).duplicate(true)
 			out["decks"] = out_decks
 			continue
+		if key == "presentation" and val is Dictionary:
+			var b_pres_var: Variant = out.get("presentation", null)
+			var b_pres: Dictionary = b_pres_var as Dictionary if b_pres_var is Dictionary else {}
+			out["presentation"] = _merge_presentation(b_pres, val as Dictionary)
+			continue
 		if val is Dictionary:
 			out[key] = (val as Dictionary).duplicate(true)
 		elif val is Array:
@@ -390,6 +395,56 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 	if not (out_gp_d.get("spells", null) is Dictionary) or (out_gp_d["spells"] as Dictionary).is_empty():
 		return {}
 	return out
+
+
+static func _merge_flat_dict(base_dict: Dictionary, patch_dict: Dictionary) -> Dictionary:
+	var merged: Dictionary = base_dict.duplicate(true)
+	for k: Variant in patch_dict.keys():
+		var v: Variant = patch_dict[k]
+		if v == null:
+			continue
+		if v is Dictionary:
+			merged[k] = (v as Dictionary).duplicate(true)
+		elif v is Array:
+			merged[k] = (v as Array).duplicate(true)
+		else:
+			merged[k] = v
+	return merged
+
+
+static func _merge_presentation(base_pres: Dictionary, remote_pres: Dictionary) -> Dictionary:
+	var out_pres: Dictionary = base_pres.duplicate(true)
+	for section_key: String in ["formation", "environment", "camera", "juice", "campaign", "combatUi"]:
+		var r_sec: Variant = remote_pres.get(section_key, null)
+		if r_sec is Dictionary:
+			var b_sec_var: Variant = out_pres.get(section_key, null)
+			var b_sec: Dictionary = b_sec_var as Dictionary if b_sec_var is Dictionary else {}
+			out_pres[section_key] = _merge_flat_dict(b_sec, r_sec as Dictionary)
+	var r_sv_var: Variant = remote_pres.get("spellVfx", null)
+	if r_sv_var is Dictionary:
+		var r_sv_map: Dictionary = r_sv_var as Dictionary
+		var b_sv_var: Variant = out_pres.get("spellVfx", null)
+		var out_sv_map: Dictionary = (b_sv_var as Dictionary).duplicate(true) if b_sv_var is Dictionary else {}
+		for spell_key_var: Variant in r_sv_map.keys():
+			var spell_key: String = str(spell_key_var)
+			var r_entry: Variant = r_sv_map[spell_key_var]
+			if r_entry is Dictionary:
+				var b_entry_var: Variant = out_sv_map.get(spell_key, null)
+				var b_entry: Dictionary = b_entry_var as Dictionary if b_entry_var is Dictionary else {}
+				out_sv_map[spell_key] = _merge_flat_dict(b_entry, r_entry as Dictionary)
+		out_pres["spellVfx"] = out_sv_map
+	for extra_key_var: Variant in remote_pres.keys():
+		var extra_key: String = str(extra_key_var)
+		if extra_key in ["formation", "environment", "camera", "juice", "campaign", "combatUi", "spellVfx"]:
+			continue
+		var extra_val: Variant = remote_pres[extra_key_var]
+		if extra_val is Dictionary:
+			out_pres[extra_key] = (extra_val as Dictionary).duplicate(true)
+		elif extra_val is Array:
+			out_pres[extra_key] = (extra_val as Array).duplicate(true)
+		elif extra_val != null:
+			out_pres[extra_key] = extra_val
+	return out_pres
 
 
 func meta() -> Dictionary:
@@ -442,29 +497,29 @@ func presentation() -> Dictionary:
 
 
 func spell_vfx(spell_id: String) -> Dictionary:
-	var pres: Dictionary = presentation()
-	var sv_map: Variant = pres.get("spellVfx", null)
-	if sv_map is Dictionary and (sv_map as Dictionary).get(spell_id, null) is Dictionary:
-		return ((sv_map as Dictionary)[spell_id] as Dictionary).duplicate(true)
+	var bnd_entry: Dictionary = {}
 	var bnd_pres: Variant = _bundled_content.get("presentation", null)
 	if bnd_pres is Dictionary:
 		var bnd_sv: Variant = (bnd_pres as Dictionary).get("spellVfx", null)
 		if bnd_sv is Dictionary and (bnd_sv as Dictionary).get(spell_id, null) is Dictionary:
-			return ((bnd_sv as Dictionary)[spell_id] as Dictionary).duplicate(true)
-	return {}
+			bnd_entry = ((bnd_sv as Dictionary)[spell_id] as Dictionary).duplicate(true)
+	var pres: Dictionary = presentation()
+	var sv_map: Variant = pres.get("spellVfx", null)
+	if sv_map is Dictionary and (sv_map as Dictionary).get(spell_id, null) is Dictionary:
+		return _merge_flat_dict(bnd_entry, (sv_map as Dictionary)[spell_id] as Dictionary)
+	return bnd_entry
 
 
 func combat_ui() -> Dictionary:
+	var bnd_cui: Dictionary = {}
+	var bnd_pres: Variant = _bundled_content.get("presentation", null)
+	if bnd_pres is Dictionary and (bnd_pres as Dictionary).get("combatUi", null) is Dictionary:
+		bnd_cui = ((bnd_pres as Dictionary)["combatUi"] as Dictionary).duplicate(true)
 	var pres: Dictionary = presentation()
 	var cui: Variant = pres.get("combatUi", null)
 	if cui is Dictionary and not (cui as Dictionary).is_empty():
-		return (cui as Dictionary).duplicate(true)
-	var bnd_pres: Variant = _bundled_content.get("presentation", null)
-	if bnd_pres is Dictionary:
-		var bnd_cui: Variant = (bnd_pres as Dictionary).get("combatUi", null)
-		if bnd_cui is Dictionary:
-			return (bnd_cui as Dictionary).duplicate(true)
-	return {}
+		return _merge_flat_dict(bnd_cui, cui as Dictionary)
+	return bnd_cui
 
 
 func map_cfg() -> Dictionary:

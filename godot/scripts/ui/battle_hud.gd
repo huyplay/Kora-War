@@ -49,6 +49,8 @@ const DEFAULT_EMOJI_TEXT: Dictionary = {
 	"heart": "💙",
 }
 
+const SHADER_MANA_BAR := "res://assets/shaders/ui/mana_bar_fill.gdshader"
+
 var controller: BattleController
 var card_drag: CardDrag
 var camera_rig: CameraRig
@@ -85,6 +87,8 @@ var _pause_btn: Button
 var _mana_big_crystal: CcManaCrystal
 var _mana_max_lbl: Label
 var _mana_gems_wrap: Control = null
+var _mana_bar_fill: ColorRect = null
+var _mana_bar_mat: ShaderMaterial = null
 var _mana_gems_hb: HBoxContainer = null
 var _mana_x2_glow: Control = null
 var _mana_gems: Array[CcManaCrystal] = []
@@ -283,6 +287,9 @@ func refresh_from_config() -> void:
 	if _mana_max_lbl != null:
 		var max_m_int: int = int(round(max_mf))
 		_mana_max_lbl.text = ("⚡ MANA X2 · TỐI ĐA: %d" % max_m_int) if _is_double_mana_phase else ("TỐI ĐA: %d" % max_m_int)
+	_apply_core_hp_bar_colors()
+	var cur_m_cfg: float = controller.sim.mana[0] if (controller != null and controller.sim != null) else minf(3.0, max_mf)
+	_update_mana_bar_shader(cur_m_cfg, max_mf)
 	if _mana_gems_wrap != null:
 		_mana_gems_wrap.queue_redraw()
 	if controller != null and controller.sim != null:
@@ -705,6 +712,8 @@ func _build_top_bar(parent: Control) -> void:
 	_e_name_lbl.add_theme_font_size_override("font_size", 15)
 	e_row2.add_child(_e_name_lbl)
 
+	_apply_core_hp_bar_colors()
+
 
 func _build_bottom_bar(parent: Control) -> void:
 	_bottom_bar = Control.new()
@@ -797,6 +806,7 @@ func _build_bottom_bar(parent: Control) -> void:
 	var init_max_mana_f: float = _configured_max_mana_f()
 	var mana_row_wrap: Control = Control.new()
 	mana_row_wrap.custom_minimum_size = Vector2(312.0, 48.0)
+	mana_row_wrap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	mana_row_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_stack.add_child(mana_row_wrap)
 
@@ -810,7 +820,7 @@ func _build_bottom_bar(parent: Control) -> void:
 		var gs: Vector2 = _mana_x2_glow.size
 		var aura_c: Color = Color("#EC4899").lerp(Color("#FACC15"), p)
 		var rim_c: Color = Color("#FACC15").lerp(Color("#F43F5E"), p)
-		var gr: Rect2 = Rect2(Vector2(-4.0, 0.0), gs + Vector2(8.0, 2.0))
+		var gr: Rect2 = Rect2(Vector2(-4.0, 0.0), gs + Vector2(2.0, 2.0))
 		_mana_x2_glow.draw_rect(gr, Color(aura_c.r, aura_c.g, aura_c.b, 0.14 + 0.10 * p))
 		_mana_x2_glow.draw_rect(gr, rim_c, false, 2.4)
 		_mana_x2_glow.draw_rect(gr.grow(-2.0), Color("#FEF08A", 0.45 + 0.35 * p), false, 1.2)
@@ -846,7 +856,9 @@ func _build_bottom_bar(parent: Control) -> void:
 	gems_wrap.custom_minimum_size = Vector2(256.0, 24.0)
 	gems_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gems_wrap.draw.connect(func() -> void:
-		# Glowing Cyan (or Gold-Magenta Shimmer in MANA X2) Mana Conduit Pipe connecting Big Mana Hexagon through Crystal Gems!
+		if _mana_bar_mat != null:
+			return
+		# Fallback procedural Mana Conduit Pipe if shader resource is unavailable
 		var py: float = gems_wrap.size.y * 0.5
 		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#09070F"), 7.0)
 		gems_wrap.draw_line(Vector2(-8.0, py), Vector2(gems_wrap.size.x - 8.0, py), Color("#2E1025") if _is_double_mana_phase else Color("#1E293B"), 3.6)
@@ -866,6 +878,21 @@ func _build_bottom_bar(parent: Control) -> void:
 	)
 	track_vb.add_child(gems_wrap)
 
+	if ResourceLoader.exists(SHADER_MANA_BAR):
+		var m_sh: Shader = load(SHADER_MANA_BAR) as Shader
+		if m_sh != null:
+			_mana_bar_fill = ColorRect.new()
+			_mana_bar_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_mana_bar_fill.offset_left = -8.0
+			_mana_bar_fill.offset_right = -4.0
+			_mana_bar_fill.offset_top = 1.0
+			_mana_bar_fill.offset_bottom = -1.0
+			_mana_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_mana_bar_mat = ShaderMaterial.new()
+			_mana_bar_mat.shader = m_sh
+			_mana_bar_fill.material = _mana_bar_mat
+			gems_wrap.add_child(_mana_bar_fill)
+
 	var gems_hb: HBoxContainer = HBoxContainer.new()
 	_mana_gems_hb = gems_hb
 	gems_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -874,6 +901,7 @@ func _build_bottom_bar(parent: Control) -> void:
 	gems_wrap.add_child(gems_hb)
 
 	_rebuild_mana_gems(init_max_mana_f)
+	_update_mana_bar_shader(minf(3.0, init_max_mana_f), init_max_mana_f)
 
 	# BOTTOM-RIGHT: Stacked Blue Shield Deck Pile + "ĐẦY TAY! / CỘNG HƯỞNG!" Status
 	var deck_col: VBoxContainer = VBoxContainer.new()
@@ -1289,10 +1317,44 @@ static func _make_hp_glass_overlay() -> Control:
 	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gl.draw.connect(func() -> void:
 		var s: Vector2 = gl.size
-		# Glossy upper glass reflection band + Castle Crush double rim (white inner + black outer)
-		gl.draw_rect(Rect2(Vector2(3.0, 3.0), Vector2(maxf(4.0, s.x - 6.0), s.y * 0.34)), Color(1.0, 1.0, 1.0, 0.24))
-		gl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color("#FFFFFF"), false, 1.8)
+		if s.x <= 8.0 or s.y <= 6.0:
+			return
+		# Glossy upper cylindrical glass reflection band
+		gl.draw_rect(Rect2(Vector2(3.5, 2.5), Vector2(maxf(4.0, s.x - 7.0), s.y * 0.34)), Color(1.0, 1.0, 1.0, 0.24))
+
+		# 25% / 50% / 75% engraved notches along top & bottom rails (clear of centered HP number)
+		for frac: float in [0.25, 0.50, 0.75]:
+			var nx: float = round(s.x * frac)
+			var nh: float = 6.2 if is_equal_approx(frac, 0.50) else 4.6
+			gl.draw_line(Vector2(nx, 1.5), Vector2(nx, 1.5 + nh), Color(0.03, 0.02, 0.06, 0.80), 2.0)
+			gl.draw_line(Vector2(nx + 1.0, 1.5), Vector2(nx + 1.0, 1.0 + nh), Color(1.0, 0.96, 0.82, 0.42), 1.0)
+			gl.draw_line(Vector2(nx, s.y - 1.5 - nh), Vector2(nx, s.y - 1.5), Color(0.03, 0.02, 0.06, 0.80), 2.0)
+			gl.draw_line(Vector2(nx + 1.0, s.y - 1.0 - nh), Vector2(nx + 1.0, s.y - 1.5), Color(1.0, 0.96, 0.82, 0.42), 1.0)
+
+		# Castle Crush double rim (metallic inner highlight + dark obsidian outer border)
+		gl.draw_rect(Rect2(Vector2(2.0, 2.0), s - Vector2(4.0, 4.0)), Color(1.0, 1.0, 1.0, 0.78), false, 1.6)
 		gl.draw_rect(Rect2(Vector2(0.5, 0.5), s - Vector2(1.0, 1.0)), Color("#09070F"), false, 2.0)
+
+		# 4 Burnished-Bronze Corner Clasps
+		var arm: float = minf(8.0, minf(s.x, s.y) * 0.30)
+		var thk: float = 3.0
+		for sx: float in [0.0, 1.0]:
+			for sy: float in [0.0, 1.0]:
+				var cx: float = 0.5 if sx < 0.5 else (s.x - 0.5)
+				var cy: float = 0.5 if sy < 0.5 else (s.y - 0.5)
+				var dx: float = 1.0 if sx < 0.5 else -1.0
+				var dy: float = 1.0 if sy < 0.5 else -1.0
+				var clasp: PackedVector2Array = PackedVector2Array([
+					Vector2(cx, cy),
+					Vector2(cx + dx * arm, cy),
+					Vector2(cx + dx * (arm - 1.2), cy + dy * thk),
+					Vector2(cx + dx * thk, cy + dy * thk),
+					Vector2(cx + dx * thk, cy + dy * (arm - 1.2)),
+					Vector2(cx, cy + dy * arm),
+				])
+				CcDraw.draw_grad_poly(gl, clasp, Color("#FEF08A"), Color("#92400E"))
+				gl.draw_polyline(CcDraw.close_polyline(clasp), Color("#271505"), 1.1, true)
+				gl.draw_circle(Vector2(cx + dx * 2.1, cy + dy * 2.1), 0.95, Color("#FFFBEB"))
 	)
 	return gl
 
@@ -1462,16 +1524,18 @@ func _on_state_changed() -> void:
 		_enemy_hand_count = (sim.hands[1] as Array).size()
 		_enemy_fan_ctrl.queue_redraw()
 
+	var ally_pip_c: Color = _ally_hp_color().lightened(0.18)
+	var enemy_pip_c: Color = _enemy_hp_color().lightened(0.10)
 	for t: Dictionary in sim.towers:
 		var t_side: int = int(t.get("side", 0))
 		var t_lane: int = int(t.get("lane", 0))
 		var alive: bool = float(t.get("hp", 0.0)) > 0.0
 		var pips: Array[Panel] = _p_pips if t_side == 0 else _e_pips
 		if t_lane >= 0 and t_lane < pips.size():
-			var act_col: Color = Color("#38BDF8") if t_side == 0 else Color("#EF4444")
+			var act_col: Color = ally_pip_c if t_side == 0 else enemy_pip_c
 			pips[t_lane].add_theme_stylebox_override(
 				"panel",
-				ThemeFactory.pill(act_col if alive else Color("#334155"), Color("#E2E8F0") if alive else Color("#475569")),
+				ThemeFactory.pill(act_col if alive else Color("#334155"), act_col.lightened(0.55) if alive else Color("#475569")),
 			)
 
 	# Timer & Pacing Phase Pill
@@ -1560,13 +1624,14 @@ func _on_state_changed() -> void:
 		create_tween().tween_property(_mana_big_crystal, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK)
 	elif whole < _last_whole_mana:
 		_last_whole_mana = whole
-	_mana_big_crystal.set_state(whole, whole > 0, false)
+	_mana_big_crystal.set_state(whole, whole > 0, false, -1.0, _is_double_mana_phase)
 	if _is_double_mana_phase:
 		_mana_max_lbl.text = "⚡ MANA X2 · TỐI ĐA: %d" % max_m
 		_mana_max_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	else:
 		_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
 		_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+	_update_mana_bar_shader(cur_mana, max_mana_f)
 	if _mana_gems_wrap != null:
 		_mana_gems_wrap.queue_redraw()
 	if _mana_x2_glow != null:
@@ -1576,16 +1641,18 @@ func _on_state_changed() -> void:
 	if max_mana_f <= 14.0:
 		for i: int in range(_mana_gems.size()):
 			var filled: bool = i < whole
-			var charging: bool = (i == whole and cur_mana - float(whole) > 0.35)
-			_mana_gems[i].set_state(i + 1, filled, not filled and not charging)
+			var frac: float = clampf(cur_mana - float(whole), 0.0, 1.0) if i == whole else (1.0 if filled else 0.0)
+			var is_empty: bool = (not filled) and (frac <= 0.02)
+			_mana_gems[i].set_state(i + 1, filled, is_empty, frac, _is_double_mana_phase)
 	else:
 		var scaled_mana: float = clampf(cur_mana / max_mana_f, 0.0, 1.0) * float(gem_total)
 		var scaled_whole: int = int(floor(scaled_mana + 1e-6))
 		for i: int in range(_mana_gems.size()):
 			var filled: bool = i < scaled_whole
-			var charging: bool = (i == scaled_whole and (scaled_mana - float(scaled_whole)) > 0.35)
+			var frac: float = clampf(scaled_mana - float(scaled_whole), 0.0, 1.0) if i == scaled_whole else (1.0 if filled else 0.0)
+			var is_empty: bool = (not filled) and (frac <= 0.02)
 			var gem_num: int = int(round(float(i + 1) * max_mana_f / float(gem_total)))
-			_mana_gems[i].set_state(gem_num, filled, not filled and not charging)
+			_mana_gems[i].set_state(gem_num, filled, is_empty, frac, _is_double_mana_phase)
 
 	# Hand affordability (grayscale shader when unaffordable; lift only while actively dragged)
 	var cd_map: Dictionary = sim.cooldowns[0]
@@ -1598,7 +1665,7 @@ func _on_state_changed() -> void:
 		var on_cd: bool = cd_end > sim.time
 		cv.set_affordable(ok_mana and not on_cd)
 		if on_cd:
-			var sp_cd: float = float((sim.gameplay.get("spells", {}) as Dictionary).get(cv.card_id, {}).get("cooldown", total_cd_ref)) if cv.is_spell else total_cd_ref
+			var sp_cd: float = _resolve_spell_cooldown(sim, cv.card_id, total_cd_ref) if cv.is_spell else total_cd_ref
 			cv.set_cooldown(clampf((cd_end - sim.time) / maxf(0.1, sp_cd), 0.0, 1.0))
 		else:
 			cv.set_cooldown(0.0)
@@ -2908,10 +2975,7 @@ func _open_qa_ult_splash() -> void:
 
 
 func _on_spell_impacted(_spell_id: String, color: Color, _side: int) -> void:
-	var juice_cfg: Dictionary = {}
-	if GameData != null:
-		var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
-		juice_cfg = pres.get("juice", {}) as Dictionary
+	var juice_cfg: Dictionary = _juice_cfg()
 	var max_a: float = clampf(float(juice_cfg.get("spellEdgeTintAlpha", 0.26)), 0.0, 0.75)
 	_spell_edge_col = color
 	_spell_edge_alpha = max_a * (0.38 if _is_reduce_flash() else 1.0)
@@ -3822,11 +3886,88 @@ static func _default_ai_opponent_name() -> String:
 	return "Azael · AI Cao Thủ"
 
 
+static func _combat_ui_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	if GameData.has_method("combat_ui"):
+		return GameData.combat_ui()
+	return GameData.presentation().get("combatUi", {}) as Dictionary
+
+
+static func _juice_cfg() -> Dictionary:
+	if GameData == null:
+		return {}
+	return GameData.presentation().get("juice", {}) as Dictionary
+
+
+static func _ally_hp_color() -> Color:
+	return CcSpellArt.parse_color_value(_combat_ui_cfg().get("allyHpColor", "#2563EB"), Color("#2563EB"))
+
+
+static func _enemy_hp_color() -> Color:
+	return CcSpellArt.parse_color_value(_combat_ui_cfg().get("enemyHpColor", "#DC2626"), Color("#DC2626"))
+
+
+func _apply_core_hp_bar_colors() -> void:
+	var ally_c: Color = _ally_hp_color()
+	var enemy_c: Color = _enemy_hp_color()
+	if _p_core_bar != null:
+		_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(ally_c, ally_c.lightened(0.32)))
+	if _e_core_bar != null:
+		_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(enemy_c, enemy_c.lightened(0.32)))
+	if controller == null or controller.sim == null:
+		var ap: Color = ally_c.lightened(0.18)
+		var ep: Color = enemy_c.lightened(0.10)
+		for pip: Panel in _p_pips:
+			pip.add_theme_stylebox_override("panel", ThemeFactory.pill(ap, ap.lightened(0.55)))
+		for epip: Panel in _e_pips:
+			epip.add_theme_stylebox_override("panel", ThemeFactory.pill(ep, ep.lightened(0.55)))
+
+
+func _update_mana_bar_shader(cur_mana: float, max_mana_f: float) -> void:
+	if _mana_bar_mat == null:
+		return
+	var ratio: float = clampf(cur_mana / maxf(1.0, max_mana_f), 0.0, 1.0)
+	var cui: Dictionary = _combat_ui_cfg()
+	var juice: Dictionary = _juice_cfg()
+	var glow_val: float = clampf(float(cui.get("manaBarGlow", juice.get("manaBarGlow", 1.15))), 0.0, 3.0)
+	var stop_flow: bool = _is_reduce_flash() or (QA != null and QA.active)
+	var spd: float = 0.0 if stop_flow else (1.85 if _is_double_mana_phase else 1.0)
+	_mana_bar_mat.set_shader_parameter("fill_ratio", ratio)
+	_mana_bar_mat.set_shader_parameter("overdrive", 1.0 if _is_double_mana_phase else 0.0)
+	_mana_bar_mat.set_shader_parameter("glow_intensity", glow_val)
+	_mana_bar_mat.set_shader_parameter("flow_speed", spd)
+	_mana_bar_mat.set_shader_parameter("notch_count", clampf(float(maxi(1, _mana_gems.size())), 1.0, 14.0))
+
+
+static func _resolve_spell_cooldown(sim: BattleSim, spell_id: String, fallback_cd: float) -> float:
+	if sim != null:
+		var arena_d: Dictionary = sim.gameplay.get("arena", {}) as Dictionary
+		var arena_spells: Dictionary = arena_d.get("spells", {}) as Dictionary
+		var ov_v: Variant = arena_spells.get(spell_id, null)
+		if ov_v is Dictionary and (ov_v as Dictionary).has("cooldown"):
+			return float((ov_v as Dictionary).get("cooldown", fallback_cd))
+	if GameData != null and GameData.has_method("arena_spell"):
+		var gd_arena_d: Dictionary = (_gameplay_cfg().get("arena", {}) as Dictionary).get("spells", {}) as Dictionary
+		var gd_ov: Variant = gd_arena_d.get(spell_id, null)
+		if gd_ov is Dictionary and (gd_ov as Dictionary).has("cooldown"):
+			return float((gd_ov as Dictionary).get("cooldown", fallback_cd))
+	if sim != null:
+		var base_spells: Dictionary = sim.gameplay.get("spells", {}) as Dictionary
+		var sp_v: Variant = base_spells.get(spell_id, null)
+		if sp_v is Dictionary and (sp_v as Dictionary).has("cooldown"):
+			return float((sp_v as Dictionary).get("cooldown", fallback_cd))
+	if GameData != null and GameData.has_method("arena_spell"):
+		var gd_sp: Dictionary = GameData.arena_spell(spell_id)
+		if gd_sp.has("cooldown"):
+			return float(gd_sp.get("cooldown", fallback_cd))
+	return fallback_cd
+
+
 static func _core_danger_hp_ratio() -> float:
 	if GameData == null:
 		return 0.35
-	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
-	var juice: Dictionary = pres.get("juice", {}) as Dictionary
+	var juice: Dictionary = _juice_cfg()
 	return clampf(float(juice.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
 
 

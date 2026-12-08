@@ -552,13 +552,33 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   }
   assert.ok(mapEnvHtml.includes('data-path="map.exposure"'));
   assert.ok(mapEnvHtml.includes('data-range-for="map.exposure"'));
-  for (const boolKey of ['fogEnabled', 'glowEnabled', 'battlementsEnabled', 'vistaRuinsEnabled']) {
-    assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`));
+  for (const boolKey of [
+    'fogEnabled',
+    'glowEnabled',
+    'battlementsEnabled',
+    'vistaRuinsEnabled',
+    'bastionTurretsEnabled',
+    'sanctumVaultArchesEnabled',
+    'chest3dCeremonyEnabled',
+  ]) {
+    assert.ok(mapEnvHtml.includes(`data-bool="presentation.environment.${boolKey}"`), `missing env bool ${boolKey}`);
   }
   assert.ok(mapEnvHtml.includes('id="arena-atmosphere-preview"'));
   assert.ok(mapEnvHtml.includes('--sanctum-carpet:#6D1D3A'));
+  assert.ok(mapEnvHtml.includes('--bastion-portal:1.45'));
   for (const key of Object.keys(c.presentation!.environment)) {
-    if (['themePreset', 'fogEnabled', 'glowEnabled', 'battlementsEnabled', 'vistaRuinsEnabled'].includes(key))
+    if (
+      [
+        'themePreset',
+        'fogEnabled',
+        'glowEnabled',
+        'battlementsEnabled',
+        'vistaRuinsEnabled',
+        'bastionTurretsEnabled',
+        'sanctumVaultArchesEnabled',
+        'chest3dCeremonyEnabled',
+      ].includes(key)
+    )
       continue;
     assert.ok(
       mapEnvHtml.includes(`data-path="presentation.environment.${key}"`),
@@ -568,14 +588,24 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   for (const label of [
     'Ánh hắt dung nham gầm cầu',
     'Độ sáng cổng Rune xuất quân',
+    'Độ sáng cổng vòm Thành Lũy',
     'Hiển thị phế tích cầu cổ đằng xa',
+    'Hiển thị tháp canh bên sườn Thành Lũy',
     'Độ sáng kính màu Gothic',
     'Cường độ luồng sáng God-Ray',
     'Màu thảm hoàng gia Thánh Điện',
+    'Hiển thị vòm cuốn Gothic trần Thánh Điện',
+    'Bật nghi thức mở Rương 3D tại Thánh Điện',
   ]) {
-    assert.ok(mapEnvHtml.includes(label), `missing v22 environment label "${label}"`);
+    assert.ok(mapEnvHtml.includes(label), `missing v22/v23 environment label "${label}"`);
   }
-  for (const rangeKey of ['lavaBounceEnergy', 'spawnPortalGlow', 'sanctumWindowGlow', 'sanctumGodRayIntensity']) {
+  for (const rangeKey of [
+    'lavaBounceEnergy',
+    'spawnPortalGlow',
+    'bastionPortalGlow',
+    'sanctumWindowGlow',
+    'sanctumGodRayIntensity',
+  ]) {
     assert.ok(mapEnvHtml.includes(`data-range-for="presentation.environment.${rangeKey}"`));
   }
 
@@ -615,10 +645,22 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'towerRuneGlow',
     'unitAuraIntensity',
     'weaponVfxScale',
+    'coreAstrolabeSpeed',
+    'groundScorchIntensity',
+    'portraitOriginTintStrength',
+    'portraitBackdropVignette',
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.juice.${key}"`), `missing juice field ${key}`);
   }
-  for (const rangeKey of ['towerRuneGlow', 'unitAuraIntensity', 'weaponVfxScale']) {
+  for (const rangeKey of [
+    'towerRuneGlow',
+    'unitAuraIntensity',
+    'weaponVfxScale',
+    'coreAstrolabeSpeed',
+    'groundScorchIntensity',
+    'portraitOriginTintStrength',
+    'portraitBackdropVignette',
+  ]) {
     assert.ok(cjHtml.includes(`data-range-for="presentation.juice.${rangeKey}"`));
   }
   for (const label of [
@@ -626,8 +668,12 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
     'Hiển thị cờ hiệu &amp; gờ đồng trên Trụ',
     'Độ sáng vòng hào quang chân tướng',
     'Tỷ lệ hiệu ứng đòn đánh vũ khí',
+    'Tốc độ vòng thiên văn Lõi (Astrolabe)',
+    'Độ đậm vết cháy sém mặt đất',
+    'Cường độ ánh màu Tộc nền chân dung',
+    'Độ tối viền Vignette chân dung 3D',
   ]) {
-    assert.ok(cjHtml.includes(label), `missing v22 juice label "${label}"`);
+    assert.ok(cjHtml.includes(label), `missing v22/v23 juice label "${label}"`);
   }
   for (const key of ['chapter1Tint', 'chapter2Tint', 'leyLineSpeed', 'bossAuraIntensity']) {
     assert.ok(cjHtml.includes(`data-path="presentation.campaign.${key}"`), `missing campaign pres field ${key}`);
@@ -656,10 +702,18 @@ test('graphics-editor renders all 3D environment presets/fields, camera sliders,
   ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${colorKey}"`), `missing combatUi.${colorKey}`);
   }
-  for (const rangeKey of ['hpTickStep', 'heroCalloutMax', 'heroCalloutCooldownSec']) {
+  for (const rangeKey of [
+    'hpTickStep',
+    'heroCalloutMax',
+    'heroCalloutCooldownSec',
+    'manaBarGlow',
+    'sidePillarDetail',
+  ]) {
     assert.ok(cjHtml.includes(`data-path="presentation.combatUi.${rangeKey}"`), `missing combatUi.${rangeKey}`);
     assert.ok(cjHtml.includes(`data-range-for="presentation.combatUi.${rangeKey}"`), `missing combatUi slider ${rangeKey}`);
   }
+  assert.ok(cjHtml.includes('Độ phát sáng thanh Mana chất lỏng'));
+  assert.ok(cjHtml.includes('Độ chi tiết cột trụ viền HUD hai bên'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showSkillBars"'));
   assert.ok(cjHtml.includes('data-bool="presentation.combatUi.showStatusIcons"'));
 });
@@ -827,6 +881,22 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
       c.presentation!.environment.sanctumCarpetColor,
       ENVIRONMENT_PRESETS[envPreset].sanctumCarpetColor,
     );
+    assert.equal(
+      c.presentation!.environment.bastionPortalGlow,
+      ENVIRONMENT_PRESETS[envPreset].bastionPortalGlow,
+    );
+    assert.equal(
+      c.presentation!.environment.bastionTurretsEnabled,
+      ENVIRONMENT_PRESETS[envPreset].bastionTurretsEnabled,
+    );
+    assert.equal(
+      c.presentation!.environment.sanctumVaultArchesEnabled,
+      ENVIRONMENT_PRESETS[envPreset].sanctumVaultArchesEnabled,
+    );
+    assert.equal(
+      c.presentation!.environment.chest3dCeremonyEnabled,
+      ENVIRONMENT_PRESETS[envPreset].chest3dCeremonyEnabled,
+    );
     assert.doesNotThrow(() => validateContent(c));
   }
 
@@ -841,6 +911,22 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
     );
     assert.equal(c.presentation!.juice.unitAuraIntensity, JUICE_PRESETS[juicePreset].juice.unitAuraIntensity);
     assert.equal(c.presentation!.juice.weaponVfxScale, JUICE_PRESETS[juicePreset].juice.weaponVfxScale);
+    assert.equal(
+      c.presentation!.juice.coreAstrolabeSpeed,
+      JUICE_PRESETS[juicePreset].juice.coreAstrolabeSpeed,
+    );
+    assert.equal(
+      c.presentation!.juice.groundScorchIntensity,
+      JUICE_PRESETS[juicePreset].juice.groundScorchIntensity,
+    );
+    assert.equal(
+      c.presentation!.juice.portraitOriginTintStrength,
+      JUICE_PRESETS[juicePreset].juice.portraitOriginTintStrength,
+    );
+    assert.equal(
+      c.presentation!.juice.portraitBackdropVignette,
+      JUICE_PRESETS[juicePreset].juice.portraitBackdropVignette,
+    );
     assert.doesNotThrow(() => validateContent(c));
   }
 
@@ -864,6 +950,10 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   c.vfx.intensity = 2.5;
   c.presentation!.spellVfx.fire.trauma = 0.99;
   c.presentation!.combatUi.hpTickStep = 750;
+  c.presentation!.combatUi.manaBarGlow = 2.4;
+  c.presentation!.combatUi.sidePillarDetail = 0.35;
+  c.presentation!.environment.bastionPortalGlow = 3.2;
+  c.presentation!.juice.coreAstrolabeSpeed = 4.5;
   c.audio!.master = 0.1;
   c.communication!.cooldownSeconds = 9;
   c.gameplay!.startingMana = 7;
@@ -917,6 +1007,13 @@ test('presets, item->deal sync, and per-section resets produce valid ContentConf
   assert.equal(c.vfx.intensity, def.vfx.intensity);
   assert.equal(c.presentation!.spellVfx.fire.trauma, def.presentation!.spellVfx.fire.trauma);
   assert.equal(c.presentation!.combatUi.hpTickStep, def.presentation!.combatUi.hpTickStep);
+  assert.equal(c.presentation!.combatUi.manaBarGlow, def.presentation!.combatUi.manaBarGlow);
+  assert.equal(c.presentation!.combatUi.sidePillarDetail, def.presentation!.combatUi.sidePillarDetail);
+  assert.equal(
+    c.presentation!.environment.bastionPortalGlow,
+    def.presentation!.environment.bastionPortalGlow,
+  );
+  assert.equal(c.presentation!.juice.coreAstrolabeSpeed, def.presentation!.juice.coreAstrolabeSpeed);
   assert.equal(c.audio!.master, def.audio!.master);
   assert.equal(c.communication!.cooldownSeconds, def.communication!.cooldownSeconds);
   assert.equal(c.gameplay!.startingMana, def.gameplay!.startingMana);

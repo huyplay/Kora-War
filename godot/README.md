@@ -67,3 +67,7 @@ godot --headless --path godot --export-pack "iOS" build/ios/KoraWar.pck
   - [ART-BIBLE.md](../docs/godot/ART-BIBLE.md)
   - [UX-SPEC.md](../docs/godot/UX-SPEC.md)
   - [PERF.md](../docs/godot/PERF.md)
+
+---
+
+**Copyright © 2026 huyplay.** All rights reserved.

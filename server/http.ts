@@ -1,4 +1,3 @@
-import { CompetitionStore } from './competition-store';
 import { createServer, type IncomingMessage } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
@@ -8,6 +7,7 @@ import { importAsset } from './assets';
 import { startMatch, finishMatch, buyItem, openChest, upgradeCard } from './game-service';
 import { assetServiceStatus, syncManagedAsset, readManagedAsset } from './asset-service';
 import { PvpRooms } from './pvp';
+import { MatchmakingQueue } from './matchmaking';
 
 async function body(req: IncomingMessage, limit = 1024 * 1024) {
   const parts: Buffer[] = [];
@@ -22,11 +22,19 @@ async function body(req: IncomingMessage, limit = 1024 * 1024) {
 const cookies = (req: IncomingMessage) =>
   Object.fromEntries((req.headers.cookie || '').split(';').map((s) => s.trim().split('=')));
 export function createGameServer(store: GameDatabase, staticDir = resolve('dist')) {
-  const competition = new CompetitionStore(store);
-  competition.recover();
-  const pvp = new PvpRooms(undefined, competition);
+  const pvp = new PvpRooms(undefined, (info) => {
+    if (info.mode === 'ranked' && info.players.length === 2) {
+      store.recordRanked(info.code, info.players[0], info.players[1], info.winner);
+    }
+  });
+  const matchmaking = new MatchmakingQueue(
+    pvp,
+    () => store.config().published,
+    (id) => store.ratingOf(id).mmr,
+  );
   const attempts = new Map<string, { count: number; until: number }>();
-  const server = createServer(async (req, res) => {
+  const loginAttempts = new Map<string, { count: number; until: number }>();
+  return createServer(async (req, res) => {
     const send = (status: number, data: unknown) => {
       res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -56,6 +64,10 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
       res.setHeader('Referrer-Policy', 'same-origin');
       if (!['GET', 'HEAD'].includes(req.method || '')) {
         const origin = req.headers.origin;
+        const publicOrigins = (process.env.KORA_PUBLIC_ORIGIN || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
         if (
           origin &&
           ![
@@ -65,6 +77,7 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
             'http://localhost:4173',
             `http://${req.headers.host}`,
             process.env.KORA_ORIGIN,
+            ...publicOrigins,
           ].includes(origin)
         )
           throw new Error('Origin không được phép.');
@@ -131,34 +144,7 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
             draft: store.ruleModules.read('draft'),
             published: store.ruleModules.read('published'),
           });
-        if (path === '/api/admin/fairplay/policy' && req.method === 'GET')
-          return send(200, competition.review.policy());
-        if (path === '/api/admin/matches' && req.method === 'GET')
-          return send(
-            200,
-            competition.review.list({
-              kind: url.searchParams.get('kind') ?? undefined,
-              player: url.searchParams.get('player') ?? undefined,
-              id: url.searchParams.get('id') ?? undefined,
-              mode: url.searchParams.get('mode') ?? undefined,
-              status: url.searchParams.get('status') ?? undefined,
-              offset: Number(url.searchParams.get('offset') ?? 0),
-            }),
-          );
-        if (path === '/api/admin/match' && req.method === 'GET')
-          return send(
-            200,
-            competition.review.detail(
-              url.searchParams.get('kind') ?? 'pvp',
-              url.searchParams.get('id') ?? '',
-            ),
-          );
         const input = JSON.parse((await body(req)).toString());
-        if (path === '/api/admin/fairplay/policy' && req.method === 'PUT')
-          return send(200, competition.review.savePolicy(input.policy, input.version));
-        if (path === '/api/admin/moderation' && req.method === 'POST')
-          return send(200, competition.review.moderate(input));
-
         if (path.startsWith('/api/admin/rule-modules/') && req.method === 'PUT')
           return send(
             200,
@@ -211,10 +197,79 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
         return send(200, store.wallet(id));
       }
       if (path === '/api/player' && req.method === 'GET') return send(200, store.wallet(player()));
+      if (path.startsWith('/api/account/')) {
+        if (path === '/api/account/me' && req.method === 'GET') {
+          const id = store.subject(cookies(req).kw_player || '', 'player');
+          const acc = id ? store.accountOf(id) : null;
+          return send(
+            200,
+            acc && id
+              ? { loggedIn: true, username: acc.username, player: id, rating: store.ratingOf(id) }
+              : { loggedIn: false, player: id ?? null, rating: null },
+          );
+        }
+        if (path === '/api/account/logout' && req.method === 'POST') {
+          store.db.prepare('DELETE FROM sessions WHERE token=?').run(cookies(req).kw_player || '');
+          cookie('kw_player', '', 0);
+          return send(200, { ok: true });
+        }
+        if (req.method !== 'POST') return send(405, { error: 'Method không hợp lệ.' });
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (path === '/api/account/register') {
+          const currentId = store.subject(cookies(req).kw_player || '', 'player');
+          const created = store.registerAccount(input.username, input.password, currentId);
+          cookie('kw_player', created.token, 90 * 86400);
+          return send(201, {
+            loggedIn: true,
+            username: created.username,
+            player: created.player,
+            rating: store.ratingOf(created.player),
+          });
+        }
+        if (path === '/api/account/login') {
+          const key = req.socket.remoteAddress || 'local';
+          const now = Date.now();
+          const prior = loginAttempts.get(key);
+          if (prior && prior.until > now && prior.count >= 5)
+            return send(429, { error: 'Quá nhiều lần đăng nhập. Thử lại sau 1 phút.' });
+          try {
+            const auth = store.loginAccount(input.username, input.password);
+            loginAttempts.delete(key);
+            cookie('kw_player', auth.token, 90 * 86400);
+            return send(200, {
+              loggedIn: true,
+              username: auth.username,
+              player: auth.player,
+              rating: store.ratingOf(auth.player),
+            });
+          } catch (e) {
+            loginAttempts.set(key, {
+              count: prior && prior.until > now ? prior.count + 1 : 1,
+              until: now + 60000,
+            });
+            return send(401, { error: e instanceof Error ? e.message : 'Đăng nhập thất bại.' });
+          }
+        }
+        return send(404, { error: 'Không có endpoint.' });
+      }
+      if (path.startsWith('/api/ranked/')) {
+        if (path === '/api/ranked/leaderboard' && req.method === 'GET') {
+          return send(200, { entries: store.leaderboard(50) });
+        }
+        const id = player();
+        const acc = store.accountOf(id);
+        if (!acc) throw new Error('AUTH: Cần đăng nhập tài khoản để đấu xếp hạng.');
+        if (path === '/api/ranked/me' && req.method === 'GET') return send(200, store.ratingOf(id));
+        if (path === '/api/ranked/status' && req.method === 'GET') return send(200, matchmaking.status(id));
+        if (req.method !== 'POST') return send(405, { error: 'Method không hợp lệ.' });
+        const raw = await body(req, 4096);
+        const input = raw.length ? JSON.parse(raw.toString()) : {};
+        if (path === '/api/ranked/queue') return send(200, matchmaking.enqueue(id, input.spells));
+        if (path === '/api/ranked/cancel') return send(200, matchmaking.cancel(id));
+        return send(404, { error: 'Không có endpoint.' });
+      }
       if (path.startsWith('/api/pvp/')) {
         const id = player();
-        if (path === '/api/pvp/overview' && req.method === 'GET')
-          return send(200, competition.overview(id, store.config().published));
         if (path === '/api/pvp/current' && req.method === 'GET') return send(200, pvp.current(id));
         if (path === '/api/pvp/state' && req.method === 'GET')
           return send(
@@ -223,18 +278,9 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
           );
         if (req.method !== 'POST') return send(405, { error: 'Method không hợp lệ.' });
         const input = JSON.parse((await body(req, 4096)).toString());
-        if (path === '/api/pvp/create' || path === '/api/pvp/queue') {
-          const config = store.config();
-          if (path.endsWith('/queue') && input.revision !== config.revision)
-            throw new Error('CONFLICT: Nội dung game đã cập nhật. Tải lại trang trước khi tìm trận.');
-          return send(
-            201,
-            path.endsWith('/queue')
-              ? pvp.enqueue(id, input, config.published, input.mode, config.revision)
-              : pvp.create(id, input, config.published, config.revision),
-          );
-        }
+        if (path === '/api/pvp/create') return send(201, pvp.create(id, input, store.config().published));
         if (path === '/api/pvp/join') return send(200, pvp.join(id, input.code, input));
+        if (path === '/api/pvp/draft') return send(200, pvp.draftAction(id, input.code, input));
         if (path === '/api/pvp/command') return send(200, pvp.command(id, input.code, input.command));
         if (path === '/api/pvp/reaction') return send(200, pvp.reaction(id, input.code, input.command));
         if (path === '/api/pvp/leave') return send(200, pvp.leave(id, input.code));
@@ -244,7 +290,19 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
         const id = player(),
           input = JSON.parse((await body(req)).toString());
         if (path === '/api/game/start')
-          return send(200, startMatch(store, id, input.deck, input.difficulty, input.spells, input.cards));
+          return send(
+            200,
+            startMatch(
+              store,
+              id,
+              input.deck,
+              input.difficulty,
+              input.spells,
+              input.cards,
+              input.ruleset,
+              input.enemyCards,
+            ),
+          );
         if (path === '/api/game/finish')
           return send(200, finishMatch(store, id, input.id, input.commands, input.debug));
         if (typeof input.request !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(input.request))
@@ -287,16 +345,6 @@ export function createGameServer(store: GameDatabase, staticDir = resolve('dist'
       });
     }
   });
-  const timer = setInterval(() => {
-    try {
-      pvp.tick();
-    } catch (error) {
-      console.error('PvP tick failed:', error);
-    }
-  }, 250);
-  timer.unref();
-  server.on('close', () => clearInterval(timer));
-  return server;
 }
 function requireSeparator() {
   return process.platform === 'win32' ? '\\' : '/';

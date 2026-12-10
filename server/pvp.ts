@@ -1,13 +1,4 @@
-import {
-  competitionOf,
-  modeContent,
-  type MatchMode,
-  type QueueMode,
-  type MatchOutcome,
-  type AutomatedOpponent,
-} from '../src/data/competition';
-import type { CompetitionStore } from './competition-store';
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { ContentConfig } from '../src/data/content';
 import { validateSpellDeck, isSpell, type SpellId } from '../src/data/spells';
 import { tacticalBattle } from '../src/core/tactical';
@@ -15,17 +6,32 @@ import { onlineState } from '../src/core/online-state';
 import type { Battle } from '../src/core/Battle';
 import type { Side } from '../src/core/types';
 import { cycleBattle } from '../src/core/cycle-battle';
+import { arenaBattle } from '../src/core/arena-battle';
+import { Draft } from '../src/core/draft';
+import { COMPAT_GAMEPLAY, gameplayOf } from '../src/data/gameplay';
 import { communicationOf, type ReactionPacket } from '../src/data/communication';
 const WAITING_TTL = 600000;
 const FINISHED_TTL = 300000;
+const DEFAULT_DRAFT_SPELLS: SpellId[] = ['wind', 'fire', 'heal', 'shield'];
+function seededRng(seed: number) {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
 export interface Loadout {
   deck: string[];
   spells: SpellId[];
   cards?: string[];
+  mode?: 'custom' | 'draft' | 'ranked';
+  ruleset?: 'cycle-v1' | 'arena-v2';
 }
 export interface PvpCommand {
   id: string;
-  type: 'play' | 'spell' | 'pulse' | 'mulligan';
+  type: 'play' | 'pulse' | 'spell' | 'mulligan';
   cardUid?: number;
   cards?: number[];
   card?: string;
@@ -33,158 +39,121 @@ export interface PvpCommand {
   x: number;
 }
 interface Room {
-  id: string;
-  mode: MatchMode;
-  revision: number;
-  rating: number;
-  contentKey: string;
-  outcomes?: MatchOutcome[];
-  reason?: string;
   code: string;
+  mode: 'custom' | 'draft' | 'ranked';
+  ruleset?: 'cycle-v1' | 'arena-v2';
   players: string[];
   loadouts: Loadout[];
   content: ContentConfig;
   seed: number;
+  draft?: Draft;
+  draftDeadline?: number;
   battle?: Battle;
   created: number;
   started: number;
   openingEnds?: number;
   seen: number[];
   finished?: number;
+  endNotified?: boolean;
   replies: Map<string, string | null>[];
   version: number;
   reactions: { id: number; side: Side; reactionId: string; expires: number }[];
   nextReaction: number;
   reactionAt: number[];
   reactionReplies: Map<string, string | null>[];
-  automation?: AutomatedOpponent;
 }
-/** Single-process authoritative combat; competition store persists locked results and Elo. */
+/** Single-process authoritative server rooms supporting custom, draft, and ranked modes. */
 export class PvpRooms {
   private rooms = new Map<string, Room>();
   // Room lifetimes use elapsed time, so changing the system clock cannot pause a match.
   constructor(
     private now = () => performance.now(),
-    private competition?: CompetitionStore,
+    private onMatchEnd?: (info: {
+      code: string;
+      mode: Room['mode'];
+      players: string[];
+      winner: Side | null;
+    }) => void,
   ) {}
-  tick() {
-    const at = this.now();
-    for (const r of this.rooms.values()) this.advance(r, at);
-    this.prune(at);
-    for (const [code, r] of this.rooms)
-      if (!r.battle) {
-        try {
-          this.competition?.review.assertAllowed(r.players[0]);
-          r.rating = this.competition?.score(r.players[0], r.content) ?? r.rating;
-        } catch {
-          this.rooms.delete(code);
-        }
-      }
-    const waiting = [...this.rooms.values()].filter((r) => !r.battle && r.mode !== 'friendly');
-    for (let i = 0; i < waiting.length; i++) {
-      const a = waiting[i];
-      if (!this.rooms.has(a.code) || a.battle) continue;
-      for (const b of waiting.slice(i + 1)) {
-        if (
-          !this.rooms.has(b.code) ||
-          b.battle ||
-          a.mode !== b.mode ||
-          a.revision !== b.revision ||
-          a.contentKey !== b.contentKey
-        )
-          continue;
-        const q = competitionOf(a.content).queue;
-        const range = Math.min(
-          q.maximumRange,
-          q.initialRange + ((at - Math.min(a.created, b.created)) / 1000) * q.expandPerSecond,
-        );
-        if (a.mode === 'ranked' && Math.abs(a.rating - b.rating) > range) continue;
-        this.rooms.delete(b.code);
-        try {
-          this.join(b.players[0], a.code, b.loadouts[0], true);
-        } catch (error) {
-          this.rooms.set(b.code, b);
-          throw error;
-        }
-        // Polling the previous queue token must discover the new room without exposing it to others.
-        this.redirects.set(b.code, { player: b.players[0], code: a.code, expires: at + WAITING_TTL });
-        break;
-      }
-    }
-    // Exhaust compatible human pairs first, including on the fallback deadline tick.
-    for (const r of waiting) {
-      const fallback = competitionOf(r.content).queue.fallback;
-      if (
-        !this.rooms.has(r.code) ||
-        r.battle ||
-        !['casual', 'ranked'].includes(r.mode) ||
-        !fallback?.enabled ||
-        at - r.created < fallback.afterSeconds * 1000
-      )
-        continue;
-      const input = this.validate(
-        { deck: [], spells: [], cards: r.content.gameplay!.deck.aiCards },
-        r.content,
-      );
-      this.startBattle(r, `automated-${r.id}`, input, at, {
-        side: 1,
-        rating: r.rating,
-        difficulty: fallback.difficulty,
-        waitSeconds: (at - r.created) / 1000,
-      });
-    }
-  }
-  private redirects = new Map<string, { player: string; code: string; expires: number }>();
-  private settle(r: Room) {
-    if (r.battle?.phase === 'ended' && !r.outcomes && this.competition) {
-      this.competition.review.finish(r.id, {
-        tick: r.battle.tick,
-        time: r.battle.time,
-        winner: r.battle.winner,
-        cores: r.battle.cores,
-        stats: r.battle.stats,
-        reason: r.reason ?? 'combat',
-      });
-      r.outcomes = this.competition.finish(r.id, r.battle.winner, r.reason ?? 'combat');
-    }
-  }
-  private validate(input: Loadout, content: ContentConfig) {
+  private validate(input: Loadout, content: ContentConfig): Loadout {
     if (!input || !Array.isArray(input.deck)) throw new Error('Đội hình không hợp lệ.');
+    const mode = input.mode ?? 'custom';
+    if (!['custom', 'draft', 'ranked'].includes(mode)) throw new Error('Chế độ phòng không hợp lệ.');
+    if (mode === 'draft' || mode === 'ranked') {
+      const preferred = [
+        ...(Array.isArray(input.spells) ? input.spells : []),
+        ...(Array.isArray(input.cards) ? input.cards.filter(isSpell) : []),
+        ...DEFAULT_DRAFT_SPELLS,
+      ].filter((id, i, arr) => isSpell(id) && arr.indexOf(id) === i) as SpellId[];
+      return { deck: [], spells: preferred.slice(0, 4), mode, ruleset: 'arena-v2' };
+    }
     if (input.cards !== undefined) {
-      cycleBattle(input.cards, content, 1);
+      if (input.ruleset === 'arena-v2') {
+        arenaBattle(input.cards, content, 1);
+      } else {
+        cycleBattle(input.cards, content, 1);
+      }
       return {
         cards: input.cards.slice(),
         deck: [...new Set(input.cards.filter((id) => !isSpell(id)))],
         spells: [...new Set(input.cards.filter(isSpell))],
+        ...(input.mode ? { mode } : {}),
+        ...(input.ruleset ? { ruleset: input.ruleset === 'arena-v2' ? 'arena-v2' : 'cycle-v1' } : {}),
       };
     }
     validateSpellDeck(input.spells);
     tacticalBattle(input.deck, input.spells, content, 1);
-    return { deck: input.deck.slice(), spells: input.spells.slice() };
+    return {
+      deck: input.deck.slice(),
+      spells: input.spells.slice(),
+      ...(input.mode ? { mode } : {}),
+    };
+  }
+  private notifyEnd(r: Room) {
+    if (r.endNotified || !r.battle || r.battle.phase !== 'ended') return;
+    r.endNotified = true;
+    this.onMatchEnd?.({
+      code: r.code,
+      mode: r.mode,
+      players: r.players.slice(),
+      winner: r.battle.winner,
+    });
+  }
+  private startBattleFromDraft(r: Room, at: number) {
+    const deck0 = r.draft!.deck(0, r.loadouts[0].spells);
+    const deck1 = r.draft!.deck(1, r.loadouts[1].spells);
+    r.loadouts[0].cards = deck0;
+    r.loadouts[1].cards = deck1;
+    r.battle = arenaBattle(deck0, r.content, r.seed, deck1);
+    r.battle.aiEnabled = false;
+    r.battle.start();
+    r.openingEnds = at + r.battle.gameplay.match.openingSeconds * 1000;
+    r.started = at;
   }
   private advance(r: Room, at = this.now()) {
+    if (r.draft && r.draft.phase !== 'done') {
+      const arena = gameplayOf(r.content).arena ?? COMPAT_GAMEPLAY.arena!;
+      while ((r.draft.phase as string) !== 'done' && at >= r.draftDeadline!) {
+        r.draft.timeout();
+        if ((r.draft.phase as string) === 'pick') {
+          r.draftDeadline = r.draftDeadline! + arena.draft.pickSeconds * 1000;
+        } else if ((r.draft.phase as string) === 'done') {
+          this.startBattleFromDraft(r, r.draftDeadline!);
+        }
+      }
+    }
     const b = r.battle;
     if (!b) return;
     if (b.cycling && b.phase === 'ready' && at >= r.openingEnds!) {
-      for (const side of [0, 1] as const)
-        if (!b.mulliganDone[side]) {
-          b.mulligan(side, []);
-          this.competition?.review.record(
-            r.id,
-            r.players[side],
-            0,
-            { id: `auto-keep-${side}`, type: 'mulligan', cards: [], lane: 0, x: 0 },
-            null,
-          );
-        }
+      for (const side of [0, 1] as const) if (!b.mulliganDone[side]) b.mulligan(side, []);
       b.start();
       r.started = r.openingEnds!;
     }
     if (b.phase !== 'playing') {
-      this.settle(r);
+      if (b.phase === 'ended') this.notifyEnd(r);
       return;
     }
-    const disconnected = r.automation ? 0 : r.seen[0] <= r.seen[1] ? 0 : 1;
+    const disconnected = r.seen[0] <= r.seen[1] ? 0 : 1;
     const deadline = r.seen[disconnected] + b.gameplay.match.reconnectSeconds * 1000;
     const timedOut = at > deadline;
     // Resolve in chronological order: combat must not run past a disconnect deadline.
@@ -195,78 +164,33 @@ export class PvpRooms {
     while (b.tick < target && b.phase === 'playing') b.step();
     if (b.phase !== 'playing') {
       r.finished = r.started + (b.tick * 1000) / b.content.rules.tickRate;
+      this.notifyEnd(r);
     } else if (timedOut) {
       b.winner = (1 - disconnected) as Side;
       b.phase = 'ended';
       r.finished = deadline;
-      r.reason = 'disconnect';
+      this.notifyEnd(r);
     }
-    this.settle(r);
   }
   private expired(r: Room, at: number) {
     return (
-      (!r.battle &&
-        at - r.created >
-          (r.mode === 'friendly' ? WAITING_TTL : competitionOf(r.content).queue.timeoutSeconds * 1000)) ||
-      (!r.battle &&
-        r.mode !== 'friendly' &&
-        at - r.seen[0] > r.content.gameplay!.match.reconnectSeconds * 1000) ||
+      (!r.battle && !r.draft && at - r.created > WAITING_TTL) ||
       (r.finished !== undefined && at - r.finished > FINISHED_TTL) ||
       at - Math.max(...r.seen) > WAITING_TTL
     );
   }
   private prune(at = this.now()) {
-    for (const [code, redirect] of this.redirects) if (at > redirect.expires) this.redirects.delete(code);
     for (const [code, r] of this.rooms) {
       // A room can finish while nobody polls it; reclaim it from its real deadline.
       if (
         r.battle?.phase === 'playing' &&
-        at - (r.automation ? r.seen[0] : Math.min(...r.seen)) >
-          r.battle.gameplay.match.reconnectSeconds * 1000 + FINISHED_TTL
+        at - Math.min(...r.seen) > r.battle.gameplay.match.reconnectSeconds * 1000 + FINISHED_TTL
       )
         this.advance(r, at);
       if (this.expired(r, at)) this.rooms.delete(code);
     }
   }
-  create(player: string, input: Loadout, content: ContentConfig, revision = 0) {
-    this.competition?.review.assertAllowed(player);
-    if (!competitionOf(content).modes.friendly.enabled) throw new Error('Đấu bạn bè đang tạm đóng.');
-    return this.createRoom(player, input, content, 'friendly', revision);
-  }
-  enqueue(player: string, input: Loadout, base: ContentConfig, mode: QueueMode, revision: number) {
-    this.competition?.review.assertAllowed(player);
-    if (!['casual', 'ranked', 'challenge'].includes(mode) || !competitionOf(base).modes[mode]?.enabled)
-      throw new Error('Chế độ đang tạm đóng hoặc không hợp lệ.');
-    if (!input?.cards) throw new Error('Ghép trận yêu cầu deck cycle-v1.');
-    const current = this.current(player);
-    if (current) {
-      if (current.mode !== mode) throw new Error('Hãy rời phòng/chế độ hiện tại trước.');
-      return current;
-    }
-    const content = modeContent(base, mode);
-    const contentKey = JSON.stringify(content);
-    input = this.validate(input, content);
-    const rating = this.competition?.score(player, content) ?? competitionOf(content).rating.initial;
-    const at = this.now(),
-      config = competitionOf(content).queue;
-    for (const r of this.rooms.values()) {
-      if (r.battle || r.mode !== mode || r.revision !== revision || r.contentKey !== contentKey) continue;
-      const range = Math.min(
-        config.maximumRange,
-        config.initialRange + ((at - r.created) / 1000) * config.expandPerSecond,
-      );
-      if (mode === 'ranked' && Math.abs(r.rating - rating) > range) continue;
-      return this.join(player, r.code, input, true);
-    }
-    return this.createRoom(player, input, content, mode, revision);
-  }
-  private createRoom(
-    player: string,
-    input: Loadout,
-    content: ContentConfig,
-    mode: MatchMode,
-    revision: number,
-  ) {
+  create(player: string, input: Loadout, content: ContentConfig) {
     this.prune();
     input = this.validate(input, content);
     const current = this.current(player);
@@ -274,12 +198,9 @@ export class PvpRooms {
     if (this.rooms.size >= 200) throw new Error('Máy chủ đầy phòng. Thử lại sau.');
     const code = randomBytes(6).toString('hex').toUpperCase();
     this.rooms.set(code, {
-      id: randomUUID(),
-      mode,
-      revision,
-      contentKey: JSON.stringify(content),
-      rating: this.competition?.score(player, content) ?? competitionOf(content).rating.initial,
       code,
+      mode: input.mode ?? 'custom',
+      ruleset: input.ruleset,
       players: [player],
       loadouts: [structuredClone(input)],
       content: structuredClone(content),
@@ -296,6 +217,48 @@ export class PvpRooms {
     });
     return this.state(player, code);
   }
+  createRanked(
+    p0: string,
+    p1: string,
+    content: ContentConfig,
+    spells0: SpellId[] = DEFAULT_DRAFT_SPELLS,
+    spells1: SpellId[] = DEFAULT_DRAFT_SPELLS,
+  ) {
+    const at = this.now();
+    this.prune(at);
+    if (p0 === p1) throw new Error('Không thể ghép trận với chính mình.');
+    if (this.current(p0) || this.current(p1)) throw new Error('Người chơi đang có trận hoạt động.');
+    if (this.rooms.size >= 200) throw new Error('Máy chủ đầy phòng. Thử lại sau.');
+    const code = randomBytes(6).toString('hex').toUpperCase();
+    const seed = randomInt(1, 0x7fffffff);
+    const clonedContent = structuredClone(content);
+    const arena = gameplayOf(clonedContent).arena ?? COMPAT_GAMEPLAY.arena!;
+    const draft = new Draft(clonedContent, seededRng(seed));
+    this.rooms.set(code, {
+      code,
+      mode: 'ranked',
+      ruleset: 'arena-v2',
+      players: [p0, p1],
+      loadouts: [
+        { deck: [], spells: spells0.slice(0, 4), mode: 'ranked', ruleset: 'arena-v2' },
+        { deck: [], spells: spells1.slice(0, 4), mode: 'ranked', ruleset: 'arena-v2' },
+      ],
+      content: clonedContent,
+      seed,
+      draft,
+      draftDeadline: at + (draft.phase === 'ban' ? arena.draft.banSeconds : arena.draft.pickSeconds) * 1000,
+      created: at,
+      started: 0,
+      seen: [at, at],
+      replies: [new Map(), new Map()],
+      version: 0,
+      reactions: [],
+      nextReaction: 1,
+      reactionAt: [-Infinity, -Infinity],
+      reactionReplies: [new Map(), new Map()],
+    });
+    return { code };
+  }
   current(player: string) {
     const at = this.now();
     this.prune(at);
@@ -310,16 +273,13 @@ export class PvpRooms {
     }
     return null;
   }
-  join(player: string, code: string, input: Loadout, matched = false) {
+  join(player: string, code: string, input: Loadout) {
     const at = this.now();
     this.prune(at);
     const r = this.rooms.get(code);
     if (!r) throw new Error('Phòng không tồn tại hoặc đã hết hạn.');
     if (r.players.includes(player)) return this.state(player, code);
-    this.competition?.review.assertAllowed(player);
-    this.competition?.review.assertAllowed(r.players[0]);
-    if (r.mode !== 'friendly' && !matched) throw new Error('Phòng ghép trận không nhận mã mời.');
-    if (r.players.length !== 1 || r.battle) throw new Error('Phòng đã đủ người.');
+    if (r.players.length !== 1 || r.battle || r.draft) throw new Error('Phòng đã đủ người.');
     for (const other of this.rooms.values()) {
       if (other === r || !other.players.includes(player)) continue;
       this.advance(other, at);
@@ -331,55 +291,37 @@ export class PvpRooms {
         throw new Error('Bạn đang có phòng khác.');
     }
     input = this.validate(input, r.content);
-    if (!!input.cards !== !!r.loadouts[0].cards) throw new Error('Hai người cần cùng phiên bản deck.');
-    this.startBattle(r, player, input, at);
-    return this.state(player, code);
-  }
-  private startBattle(r: Room, player: string, input: Loadout, at: number, automation?: AutomatedOpponent) {
+    if (
+      (input.mode ?? 'custom') !== r.mode ||
+      input.ruleset !== r.ruleset ||
+      !!input.cards !== !!r.loadouts[0].cards
+    )
+      throw new Error('Hai người cần cùng chế độ và phiên bản deck.');
     r.players.push(player);
     r.loadouts.push(structuredClone(input));
-    r.automation = automation;
-    r.battle = input.cards
-      ? cycleBattle(r.loadouts[0].cards!, r.content, r.seed, input.cards, automation?.difficulty)
-      : tacticalBattle(r.loadouts[0].deck, r.loadouts[0].spells, r.content, r.seed, input.deck, input.spells);
-    try {
-      this.competition?.start({
-        id: r.id,
-        players: r.players,
-        mode: r.mode,
-        content: r.content,
-        revision: r.revision,
-        seed: r.seed,
-        loadouts: r.loadouts,
-        automation,
-      });
-    } catch (error) {
-      r.players.pop();
-      r.loadouts.pop();
-      r.battle = undefined;
-      r.automation = undefined;
-      throw error;
+    if (r.mode === 'draft') {
+      const arena = gameplayOf(r.content).arena ?? COMPAT_GAMEPLAY.arena!;
+      r.draft = new Draft(r.content, seededRng(r.seed));
+      r.draftDeadline =
+        at + (r.draft.phase === 'ban' ? arena.draft.banSeconds : arena.draft.pickSeconds) * 1000;
+      r.seen = [at, at];
+      return this.state(player, code);
     }
-    r.battle.aiEnabled = !!automation;
-    if (automation) {
-      r.battle.mulligan(1, []);
-      this.competition?.review.record(
-        r.id,
-        player,
-        0,
-        { id: 'auto-keep-1', type: 'mulligan', cards: [], lane: 0, x: 0 },
-        null,
-      );
-    }
+    r.battle =
+      r.ruleset === 'arena-v2'
+        ? arenaBattle(r.loadouts[0].cards!, r.content, r.seed, input.cards!)
+        : input.cards
+          ? cycleBattle(r.loadouts[0].cards!, r.content, r.seed, input.cards)
+          : tacticalBattle(r.loadouts[0].deck, r.loadouts[0].spells, r.content, r.seed, input.deck, input.spells);
+    r.battle.aiEnabled = false;
     r.battle.start();
     if (input.cards) r.openingEnds = at + r.battle.gameplay.match.openingSeconds * 1000;
     r.started = at;
     r.seen = [at, at];
+    return this.state(player, code);
   }
   private member(player: string, code: string, at = this.now()) {
     this.prune(at);
-    const redirect = this.redirects.get(code);
-    if (redirect?.player === player && redirect.expires >= at) code = redirect.code;
     const r = this.rooms.get(code),
       side = r?.players.indexOf(player);
     if (!r || side === undefined || side < 0) throw new Error('Không có quyền truy cập phòng.');
@@ -392,28 +334,42 @@ export class PvpRooms {
   }
   state(player: string, code: string, metadata = true) {
     const at = this.now();
-    const redirect = this.redirects.get(code);
-    if (redirect?.player === player && redirect.expires >= at) {
-      code = redirect.code;
-      metadata = true;
-    }
     const { r, side } = this.member(player, code, at);
     r.seen[side] = at;
+    let draftView;
+    if (r.draft && r.draft.phase !== 'done') {
+      const raw = r.draft.view(side);
+      draftView =
+        side === 0
+          ? raw
+          : {
+              ...raw,
+              bans: [raw.bans[1], raw.bans[0]] as [string[], string[]],
+              banSubmitted: [raw.banSubmitted[1], raw.banSubmitted[0]] as [boolean, boolean],
+              picks: [raw.picks[1], raw.picks[0]] as [string[], string[]],
+              currentSide: raw.currentSide === null ? null : ((1 - raw.currentSide) as Side),
+              order: raw.order.map((s) => 1 - s),
+            };
+    }
     return {
       code,
       mode: r.mode,
-      revision: r.revision,
-      outcome: structuredClone(r.outcomes?.[side]),
-      queueSeconds: Math.max(0, Math.floor((at - r.created) / 1000)),
       version: ++r.version,
-      waiting: !r.battle,
-      seed: r.loadouts[0].cards ? 0 : r.seed,
+      waiting: !r.battle && !r.draft,
+      seed: r.loadouts[0].cards || r.draft ? 0 : r.seed,
       ...(metadata ? { content: structuredClone(r.content) } : {}),
       loadout: structuredClone(r.loadouts[side]),
-      opponent: r.loadouts[1 - side]?.cards
-        ? { deck: [], spells: [] }
-        : structuredClone(r.loadouts[1 - side]),
+      opponent:
+        r.loadouts[1 - side]?.cards || r.draft
+          ? { deck: [], spells: [] }
+          : structuredClone(r.loadouts[1 - side]),
       state: r.battle ? onlineState(r.battle, side) : undefined,
+      ...(draftView
+        ? {
+            draft: draftView,
+            draftSeconds: Math.max(0, Math.ceil((r.draftDeadline! - at) / 1000)),
+          }
+        : {}),
       reactions: r.reactions
         .filter((e) => e.expires > at)
         .map(
@@ -428,26 +384,37 @@ export class PvpRooms {
       ...(r.battle?.cycling ? { openingSeconds: Math.max(0, Math.ceil((r.openingEnds! - at) / 1000)) } : {}),
     };
   }
-  command(player: string, code: string, c: PvpCommand) {
-    const { r } = this.member(player, code);
-    const tick = r.battle?.tick ?? 0;
-    try {
-      const result = this.applyCommand(player, code, c);
-      if (r.battle) this.competition?.review.record(r.id, player, tick, c, result.error ?? null);
-      return result;
-    } catch (error) {
-      if (r.battle)
-        this.competition?.review.record(
-          r.id,
-          player,
-          tick,
-          c,
-          error instanceof Error ? error.message : 'Lệnh bị từ chối',
-        );
-      throw error;
+  draftAction(
+    player: string,
+    code: string,
+    input: { action: 'ban' | 'pick'; heroes?: string[]; hero?: string },
+  ) {
+    const at = this.now();
+    const { r, side } = this.member(player, code, at);
+    r.seen[side] = at;
+    if (!r.draft || r.draft.phase === 'done') throw new Error('Phòng không ở giai đoạn cấm/chọn.');
+    const arena = gameplayOf(r.content).arena ?? COMPAT_GAMEPLAY.arena!;
+    let error: string | null = null;
+    if (input.action === 'ban') {
+      error = r.draft.submitBans(side, input.heroes ?? []);
+      if (!error && r.draft.phase === 'pick') {
+        r.draftDeadline = at + arena.draft.pickSeconds * 1000;
+      }
+    } else if (input.action === 'pick') {
+      error = r.draft.pick(side, input.hero ?? '');
+      if (!error) {
+        if ((r.draft.phase as string) === 'pick') {
+          r.draftDeadline = at + arena.draft.pickSeconds * 1000;
+        } else if ((r.draft.phase as string) === 'done') {
+          this.startBattleFromDraft(r, at);
+        }
+      }
+    } else {
+      throw new Error('Hành động draft không hợp lệ.');
     }
+    return { error, ...this.state(player, code) };
   }
-  private applyCommand(player: string, code: string, c: PvpCommand) {
+  command(player: string, code: string, c: PvpCommand) {
     const at = this.now();
     const { r, side } = this.member(player, code, at);
     if (!c || typeof c.id !== 'string' || !/^[a-zA-Z0-9-]{8,64}$/.test(c.id))
@@ -521,13 +488,20 @@ export class PvpRooms {
   leave(player: string, code: string) {
     const at = this.now();
     const { r, side } = this.member(player, code, at);
-    if (!r.battle) this.rooms.delete(code);
-    else if (['ready', 'playing'].includes(r.battle.phase)) {
+    if (!r.battle && !r.draft) {
+      this.rooms.delete(code);
+    } else if (r.draft && r.draft.phase !== 'done') {
+      while ((r.draft.phase as string) !== 'done') r.draft.timeout();
+      this.startBattleFromDraft(r, at);
+      r.battle!.winner = (1 - side) as Side;
+      r.battle!.phase = 'ended';
+      r.finished = at;
+      this.notifyEnd(r);
+    } else if (r.battle && ['ready', 'playing'].includes(r.battle.phase)) {
       r.battle.winner = (1 - side) as Side;
       r.battle.phase = 'ended';
       r.finished = at;
-      r.reason = 'surrender';
-      this.settle(r);
+      this.notifyEnd(r);
     }
     return { ok: true };
   }

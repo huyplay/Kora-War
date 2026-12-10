@@ -1,16 +1,15 @@
 # Quy tắc triển khai Kora War
 
-## Mở rộng tướng — quyết định 16/10/2026
+## Các quyết định mới đã chốt ngày 04/12/2026 (Kora War v14 — `arena-v2`)
 
-- Người dùng yêu cầu thêm tướng mới và đã chọn đợt đầu 4 tướng dùng model Leona, Ahri, Zed, Volibear. Tên/lore Elyndra lần lượt là Elara, Seryn, Kharos, Torvyn; dùng các handler hiệu ứng hiện có. Quyết định này mở rộng catalog hiện hành lên 14 tướng, thay thế giới hạn 10 tướng cho content mới; 10 tướng gốc và preset/replay lịch sử giữ nguyên.
-- Catalog, chỉ số, kỹ năng, model/clip và mảnh nâng cấp lấy từ content database được phát hành; không đưa tướng mới vào preset legacy. `npm run assets:heroes` cài gói có kiểm tra checksum, backup và transaction, giữ bản nháp admin và không ghi đè ID đã phát hành.
-- Giữ deck 14 thẻ khác nhau, tay 6, mana/triển khai và chỉ số chiến đấu chuẩn hóa đã chốt. Mở rộng catalog không tự đổi deck của người chơi hay AI. Xem `docs/NEW-HEROES.md`.
-
-## Tiền tuyến triển khai — quyết định 15/10/2026
-
-- Người dùng yêu cầu tướng chỉ được thả phía căn cứ mình, trước quân địch còn sống gần căn cứ nhất trong cùng lane. Chỉ phép được miễn giới hạn tiền tuyến; chưa có tướng/thẻ vật phẩm ngoại lệ.
-- Khi quân địch ép hết vùng triển khai để đánh lõi, tự mở vùng thủ ở cuối lane đó để vẫn gọi được tướng phòng thủ. Hai phe áp dụng đối xứng; quân chết hoặc lane khác không chặn vùng thả.
-- `gameplay.board.deployment` trong module `board` schema 2 lưu bật/tắt, khoảng cách trước địch và bề rộng vùng thủ; admin lưu nháp/phát hành. Server, AI, quick deploy và renderer dùng chung hàm thuần. Snapshot cycle cũ thiếu policy giữ luật cũ, không backfill trận/replay lịch sử.
+- **Nhịp độ theo pha cho `arena-v2`** (thay thế mức cố định `1,05 mana/giây` và `1,8 giây` cooldown thẻ tướng **chỉ** trong `arena-v2`; giữ nguyên `1,05/s` & `1,8s` cho `cycle-v1`, `tactical-v1` và `legacy`):
+  - `0–60s` (`opening` — KHAI CUỘC): `0.7 mana/giây`, `cardCooldown = 2.6s`.
+  - `60–120s` (`clash` — GIAO TRANH): `1.05 mana/giây`, `cardCooldown = 2.0s`.
+  - `120s+` (`double` — MANA X2): `2.1 mana/giây`, `cardCooldown = 1.4s`.
+- **Cân bằng phép & sát thương công trình cho `arena-v2`** (`gameplay.arena.spells` ghi đè lên `gameplay.spells` khi khởi tạo trận arena; `cycle-v1` giữ nguyên `gameplay.spells` gốc):
+  - Gió `60` dmg / đẩy `3m`, Lửa `70/s × 3s`, Sét `330` dmg / choáng `0,8s`, Băng `90` dmg / đóng băng `2,5s`, Hồi Sinh Lực `60 + 30% maxHp`, Khiên Aether `60 + 25% maxHp` (trần `min(cap, 50% maxHp)`), Suy Yếu giảm `35%` (`0.65`) trong `4,5s`, Gia Tốc tăng `40%` (`1.4`) trong `4s`.
+  - `arena.spellStructureMultiplier = 0.35`: hiệu ứng `"damage"` từ phép gây `35%` sát thương lên trụ đối phương cùng lane và lõi đối phương qua đường gây sát thương công trình dùng chung (thứ tự tất định: quân -> trụ theo thứ tự mảng -> lõi).
+- Module `arena` nâng lên `schemaVersion: 2` trong `src/data/rule-modules.ts`, tự động migrate bổ sung các khóa tùy chọn mới cho dữ liệu lưu cũ.
 
 ## Các quyết định mới đã chốt ngày 14/10/2026
 
@@ -22,7 +21,11 @@
 - Giữ 10 tướng Aetherfall; catalog có 8 phép: Gió, Lửa, Sét, Băng, Hồi Sinh Lực, Khiên Aether, Suy Yếu, Gia Tốc. Người dùng đã chọn thêm 4 phép hỗ trợ để có lựa chọn xây deck.
 - Băng trong `cycle-v1` đóng băng, dừng di chuyển/đánh/kỹ năng trong 2 giây. Làm chậm khác vẫn giữ hiệu ứng mạnh nhất còn hiệu lực. Nyx ưu tiên áp sát hậu tuyến đánh xa, đặc biệt Du Hiệp, trong 5m.
 - Giữ ba lane, mana đầu 4/10, hồi 1,05/giây, trụ/lõi, quá tải 180 giây, lore và chỉ số chuẩn hóa. Không áp dụng luật của game tham khảo ngoài các thay đổi được xác nhận.
-- `new Battle()` và `tacticalBattle()` phục vụ fixture/replay cũ; không đổi hash golden. App mới gọi `cycleBattle()`; replay lưu ruleset và mã thẻ trên tay.
+- `new Battle()` và `tacticalBattle()` phục vụ fixture/replay cũ; không đổi hash golden. App mới gọi `cycleBattle()` hoặc `arenaBattle()` (`ruleset: 'arena-v2'`).
+- Quy tắc `arena-v2`:
+  - Sử dụng factory `arenaBattle()` (`src/core/arena-battle.ts`), cấu hình qua module `arena` trong `GameplayConfig.arena` và `RULE_MODULES`.
+  - Không gán `star`, `baseMaxHp`, `baseAttack` hoặc chạy logic gộp sao / `updateFieldSynergies` trên các trận không phải `arena-v2` (để bảo toàn `cycle-v1`, `tactical-v1`, và golden hash).
+  - `Draft` (`src/core/draft.ts`) và `MatchmakingQueue` (`server/matchmaking.ts`) phải thuần xác định / dùng clock tiêm vào (`now`).
 
 ## Các quyết định đã chốt ngày 13/10/2026
 
@@ -60,49 +63,19 @@ Xem [kiến trúc](docs/ARCHITECTURE.md) và [quyết định](docs/DECISIONS.md
 - Mobile-first, chỉ chơi ở màn hình ngang; thao tác chạm/kéo thả, ít chữ.
 - Commit từng task đã kiểm thử và push lên origin hiện có theo yêu cầu người dùng.
 
-## Codex phụ trách toàn bộ dự án — quyết định 15/10/2026
+## Bản dựng Mobile 3D trên Godot 4.7.2 (`godot/`)
 
-- Người dùng đã dừng phân công Gemini: Codex trực tiếp quản lý, thiết kế, lập trình, QA và tích hợp. Quyết định này thay thế các mục phân công Gemini bên dưới (giữ để tra cứu lịch sử).
-- Không giao task mới cho Gemini hoặc phát triển cầu nối Codex–Gemini. Issue #8 đóng vì không còn cần; bản nháp chưa merge được giữ trong worktree riêng.
-- Task #4 (arena) và #5 (HUD) chuyển sang Codex. Giữ các asset Gemini đã được nghiệm thu trong main; không xóa hay sửa checkout của phiên ngoài.
-- Tiếp tục GitHub issue, nhánh task và PR; Codex QA local rồi merge đúng commit đã kiểm tra. CI/CD vẫn tắt.
+- Mã nguồn Godot nằm tại `godot/`, tài liệu kiến trúc/mỹ thuật/UX/hiệu năng nằm tại `docs/godot/`.
+- `godot/scripts/core/` bắt buộc chỉ kế thừa `RefCounted`, chạy cố định 20 Hz, dùng `Prng` và `StableSort` — cấm gọi `Node`, `Time`, hay `randi()`/`randf()` toàn cục để bảo toàn tính tất định với `tests/test_parity.gd` và máy chủ Godot Headless tương lai.
+- Sau khi sửa mã GDScript hoặc dữ liệu, bắt buộc chạy cả `godot --headless --path godot --script res://tests/run_all.gd` và `npm run check`.
+- Tuyệt đối không commit tệp nhị phân `.glb` trong `godot/assets/riot/`, thư mục `.godot/`, tệp `*.import`, `UI-baseline/` hoặc `godot/build/`.
+- **Cấu hình Web Admin & Đồng bộ Đồ hoạ/Gameplay/UI Mobile Godot (`v16`–`v25`):** Toàn bộ danh tính, chỉ số & `models` (`height`, `yaw`, `clips`) của 20 tướng (kèm dải chỉ số `1★/2★/3★`, ma trận `5×5` Tộc/Hệ, bảng cân bằng nhanh 20 tướng, thẻ xem trước Castle Crush/DPS & 6 mẫu kỹ năng), thông số Arena v2 (`pacing.phases` + biểu đồ SVG & 3 Preset, `spellStructureMultiplier` + máy tính sát thương phép, `arena.spells`, `draft.bans`, `draft.aiThinkSeconds`, chip đảo lượt Draft), Đồ hoạ 3D/Ánh sáng/Shader/VFX 8 Phép/Combat UI/3D Card Flip/Mobile UX/Camera/Juice/Bản đồ Chiến dịch (`presentation` `schemaVersion: 8` gồm `spellVfx`, `combatUi` và 38 khoá đồ hoạ & UX `v22`–`v25` như `lavaBounceEnergy`, `spawnPortalGlow`, `vistaRuinsEnabled`, `sanctumWindowGlow`, `sanctumGodRayIntensity`, `sanctumCarpetColor`, `bastionPortalGlow`, `bastionTurretsEnabled`, `sanctumVaultArchesEnabled`, `chest3dCeremonyEnabled`, `towerRuneGlow`, `towerBannersEnabled`, `unitAuraIntensity`, `weaponVfxScale`, `coreAstrolabeSpeed`, `groundScorchIntensity`, `portraitOriginTintStrength`, `portraitBackdropVignette`, `manaBarGlow`, `sidePillarDetail`, `cardFlipSpeed`, `cardFlipPerspective`, `cardFlipFoilIntensity`, `deckGridColumns`, `mobileTouchScale`, `draftTableGlow`, `draftTableSpeed`, `resultPodiumGlow`, `cardFlipEdgeThickness`, `cardFlipLiftPx`, `cardTiltStrength`, `mergeAscensionIntensity`, `overtimeEdgeIntensity`, `riverGlow`, `portalVortexSpeed`, `cancelZoneEnabled`, `longPressPreviewSec`, `ultCutinCooldownSec`), Âm thanh (`audio`), `communication`/`items`, và Meta (`content.meta` `schemaVersion: 5`, gồm `arenaDecks`, `traits` 5 Tộc/5 Hệ, `campaign.chapterTitles`, `copy`, `tierRewards` 3 bậc rương, `dailyDeals[i].copies`, `aiOpponentName`, `leaderboardBots`, `tutorial`) đều chỉnh được trực tiếp tại `/admin` và nạp nóng 100% qua `GameData.content_reloaded` (deep-merge an toàn từng phân mục `presentation`). Client Godot biên dịch đủ **25 shader** (bao gồm `card_flip.gdshader` + `CardFlipAnimator` và bàn chiến thuật cổ ngữ `arcane_war_table.gdshader`) qua `compile_shaders.gd`, giữ ngân sách đèn động chiến trường **`OmniLight3D <= 7`** mọi thời điểm cho Forward Mobile, kiểm thử runtime & đa tỷ lệ khung hình Mobile UI QC (`1280×720`, `1560×720`, `1152×720`, chuẩn chạm `>= 44px` trên toàn bộ 8 màn hình & 9 hộp thoại) qua `test_ui_custom_qc.gd` (`1917+` test xanh), thoát cảnh `0` leak qua `AudioBus.shutdown_audio()`, giữ bản đồ chiến dịch cố định **10 ải** và tuyệt đối không đụng tới `godot/scripts/core/` hay fixture PARITY.
+- **Quy chuẩn Giao diện `UI-baseline` & VFX 3D:** Mọi màn hình, thẻ bài, nút bấm bát giác vát cạnh (`CcBevelButton`), tinh thể mana 6 cạnh (`CcManaCrystal`), cột đá + cờ hiệu hai bên (`CcSidePillars`), thanh đầu trang đồng-vàng (`CcHeaderBar`), khiên huy hiệu chiến thắng (`CcHeraldicShield`) và 5 shader kỹ năng 3D (`godot/assets/shaders/vfx/*.gdshader`) phải tuân thủ 100% quy ước tại [UI-BASELINE-RULE.md](docs/godot/UI-BASELINE-RULE.md) và `.agents/rules/ui-baseline-style.md`. Chạy `godot --headless --path godot --script res://tests/compile_shaders.gd` mỗi khi sửa `.gdshader`.
 
-### Phân công trước ngày 15/10 (lịch sử)
+## Codex lead và Gemini design
 
 - Codex quản lý backend/gameplay/kiến trúc/tích hợp/QA; Gemini nhận task hình ảnh có phạm vi riêng. Cùng tài khoản `huyplay`, phân biệt bằng issue label, nhánh và PR body.
 - Mỗi task có GitHub issue và worktree riêng: `codex/<issue>-<task>` hoặc `gemini/<issue>-<task>`. Không cùng sửa một working tree/file; xem `docs/TEAM-WORKFLOW.md` và scope issue.
 - Gemini không sửa core/data/server/app/workflow hoặc World.ts trong task art. Bàn giao manifest/provenance/budget/preview; Codex tích hợp qua PR sau QA local.
 - Quyết định mới nhất ngày 14/10/2026: người dùng không cần CI/CD; Codex tự QA và merge main. Workflow GitHub Actions đã tắt, không có required status checks. Quyết định này thay thế yêu cầu CI/CD/checks trước đó.
 - Giữ PR, lịch sử tuyến tính, giải quyết hội thoại và cấm force push/xóa main. Chỉ Codex thực hiện tích hợp sau các kiểm tra phù hợp, ghi bằng chứng vào PR/issue.
-
-## Đấu trường — quyết định 15/10/2026
-
-- Người dùng chọn Elo: điểm tăng/giảm theo đối thủ, bậc hạng do admin cấu hình. Đấu thường không đổi điểm, cả hai dùng map chuẩn và chỉ số chuẩn hóa.
-- Thêm Thử thách riêng với hồi mana nhanh và quá tải sớm, thông số do admin cấu hình. Không đưa cơ chế đặc biệt này vào đấu hạng/thường.
-- Module database `competition` quản lý chế độ, Elo, bậc hạng, ghép trận và Thử thách. Kết quả và điểm do server xác nhận, lưu SQLite; snapshot luật theo trận.
-- Người dùng yêu cầu hàng chờ đấu hạng/thường sau 60 giây chưa có đối thủ phù hợp tự ghép máy; giao diện người chơi dùng luồng online thông thường, không thông báo/nhãn riêng cho máy. Ưu tiên ghép người thật trước khi xét máy ở cùng nhịp. Không áp dụng phòng bạn bè/Thử thách.
-- `competition` schema 2 lưu `queue.fallback` (bật/tắt, thời gian chờ, độ khó); deck/chính sách AI dùng module đã khóa. Giữ luật Elo hiện tại cho người chơi; máy dùng Elo đối chiếu bằng Elo người chơi lúc ghép, không có tài khoản hoặc bảng hạng riêng. Admin xem metadata máy và xử lý/hoàn tác như trận thường. Snapshot cũ thiếu policy giữ hàng chờ người thật; migration chỉ nâng content hiện hành và giữ hạn chờ ngắn do admin cấu hình.
-
-## Kiểm duyệt trận — quyết định 15/10/2026
-
-- Người dùng chọn admin xử lý thủ công: hủy kết quả và hoàn tác phần Elo của trận, khóa PvP có thời hạn; bắt buộc lý do, không tự động phạt theo cảnh báo.
-- Kết quả gốc/bản sao luật giữ nguyên. Điều chỉnh Elo và khóa lưu riêng trong SQLite cùng audit; không tính lại các trận xảy ra sau đó.
-
-## Công thành và thao tác mobile — quyết định 15/10/2026
-
-- Mỗi lane giới hạn thả tướng theo quân địch gần căn cứ mình nhất; khi bị ép hết chỗ thì mở dải phòng thủ cuối lane. Chỉ phép được miễn giới hạn hiện tại; các tướng đặc biệt sẽ được quyết định sau. Luật nằm trong module database `board.deployment`, snapshot cũ không có policy giữ luật cũ.
-- Người dùng xác nhận đánh cổng/tường cuối cả ba lane trừ HP lõi chung hiện tại. Không thêm HP tường hoặc vật cản mới; mặt cổng hiển thị phải khớp tọa độ mục tiêu lõi.
-- Triệu hồi phòng thủ giữ nguyên vị trí địch, chỉ tìm chỗ hiển thị cho quân mới. Không thêm lực đẩy hoặc va chạm vào combat.
-- Các màn game dùng khung cố định, chạm/kéo thả và vuốt chuyển trang; không dùng cuộn trang để truy cập thẻ hoặc nút. Admin CMS vẫn là công cụ quản trị riêng.
-
-## HUD và phản hồi thẻ mobile — quyết định 15/10/2026
-
-- Người dùng yêu cầu hạn chế chữ không cần thiết, tính kỹ không gian/vị trí cho vuốt chạm; ưu tiên hình thẻ, số tài nguyên, biểu tượng và vùng chạm tối thiểu 44px. Giữ mô tả đầy đủ trong aria-label/màn chi tiết; không dùng tooltip hover trong thao tác touch.
-- Bổ sung hoạt ảnh/âm thanh rút thẻ và chờ thẻ sẵn sàng. Phản hồi chờ đọc mana/cooldown hiện có, không thêm thời gian rút bài hay đổi luật. Chỉ thẻ thay thế bay từ chồng rút vào ô vừa dùng; thẻ còn lại giữ DOM/focus. Âm chờ phát khi chạm, âm sẵn sàng phát một lần; không lặp âm liên tục.
-- Cue âm thanh thẻ là binding tùy chọn trong module audio database; nội dung cũ vẫn hợp lệ. Hỗ trợ tắt âm, pause và reduced motion.
-
-## Cảnh báo công trình — quyết định 15/10/2026
-
-- Người dùng yêu cầu tiếng/thông báo khi trụ hoặc thành bị sát thương, kèm hai mép màn hình đỏ nhấp nháy khi thành mất HP. Chỉ cảnh báo công trình phe mình theo HP snapshot; không thêm HP tường hoặc sửa combat. Lõi được ưu tiên khi cả trụ và thành cùng bị đánh.
-- `tower-warning` và `core-warning` là cue tùy chọn của module audio database; admin chỉnh file, âm lượng, tốc độ và nhịp lặp qua `cooldownMs`. Chỉ installer thêm binding cho content mới sau backup; không sửa revision/replay cũ hoặc ghi đè lựa chọn admin.
-- Cảnh báo có giới hạn nhịp, không phát từ snapshot đầu/reconnect; dọn khi đổi trận, kết thúc hoặc chuyển tab. Overlay không bắt chạm. Reduced motion giữ mép đỏ tĩnh thay nhấp nháy; mute/master/UI gain vẫn được tôn trọng.

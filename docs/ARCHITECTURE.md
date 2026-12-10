@@ -110,21 +110,3 @@ Các geometry/material dùng chung thuộc World, không bị hủy khi một un
 `core/cycle-battle.ts` tạo luật hiện hành từ content database, mặc định 4 mana, deck 14/tay 6 và chỉ số chuẩn hóa. `core/tactical.ts` giữ bản 4 tướng + 2 phép để replay cũ tiếp tục hoạt động. `core/systems/spells.ts` validate/cast/update vùng phép, `spell-effect.ts` diễn giải chuỗi hiệu ứng; `data/gameplay.ts` định nghĩa schema/validation/preset tương thích. `Battle()` mặc định giữ compatibility với fixture/replay legacy. Core không đọc database trực tiếp; app/server cấp content snapshot. Xem [cấu hình gameplay](GAMEPLAY-CONFIG.md).
 
 `server/pvp.ts` sở hữu Battle và đồng hồ server, nhận command có ID, khóa loadout và xác thực thành viên theo cookie gateway. `core/online-state.ts` trả bản sao state theo góc nhìn phe; `services/pvp-session.ts` poll khoảng 10 Hz, loại packet cũ theo version, giữ mã phòng cho reconnect. App online không gọi `step()`. Renderer đọc spell zones để vẽ cảnh báo. Room không persist; SignalR/PostgreSQL match persistence vẫn là bước sau.
-
-## Đấu trường và kết quả bền vững (15/10/2026)
-
-`data/competition.ts` định nghĩa schema/preset, tính Elo và áp dụng biến thể Thử thách trên bản sao content. Module `competition` là module rule thứ 18. `server/competition-store.ts` lưu trận, thành viên, kết quả và rating bằng transaction; `server/pvp.ts` ghép hàng chờ theo mode/revision, tiến mô phỏng bằng heartbeat và gọi settlement idempotent. `ui/screens/pvp.ts` hiển thị chế độ, bảng hạng và lịch sử; admin có `competition-editor.ts`. Xem [quy tắc và QA](COMPETITION.md).
-
-Kết quả PvP nay persist; state mô phỏng/phòng vẫn trong bộ nhớ một tiến trình. Restart ghi hủy trận còn active, không đổi Elo; chưa khôi phục trận đang chơi từ database. Các mô tả “chưa persistent ranked/rewards” ở tài liệu lịch sử không áp dụng cho Elo mới; chưa thêm thưởng tiền/vật phẩm PvP.
-
-## Admin match review
-
-`server/fair-play-store.ts` quản lý dữ liệu vận hành kiểm duyệt (policy versioned riêng, command evidence, moderation actions, bans và Elo corrections). `PvpRooms` ghi bằng chứng tại command boundary, tự giữ bài và kết thúc trận; không gửi seed/log đối thủ qua snapshot người chơi. Admin API có cùng session/origin protection với Content Studio. Xem [FAIR-PLAY.md](FAIR-PLAY.md) về giới hạn bằng chứng và tác động xử lý.
-
-`rendering/unit-overlays.ts` gom thanh máu/khiên và biểu tượng trạng thái vào một pool instanced 100 quân, giữ kích thước theo CSS pixel qua lane/zoom. Vòng ngắm trụ dùng pool riêng 32 slot; các cue chỉ đọc snapshot và tọa độ đội hình hiển thị. Xem [QA độ rõ giao tranh](COMBAT-READABILITY-QA.md).
-
-Event kỹ năng cycle bổ sung `sourceId`/`skillTargets` sau khi core đã áp từng hiệu ứng. `online-state` đảo tọa độ và phe lồng nhau; `combat-anchors` tra ID, giữ fallback cho event lịch sử. `vfx/skill-targets.ts` vẽ dấu nhận hiệu ứng bằng pool 32 cue/160 instance trong một draw, dùng cấu hình readability của snapshot. Không suy ra thêm damage từ hình ảnh. Xem [QA mục tiêu kỹ năng](SKILL-TARGETS-QA.md).
-
-## Ánh sáng và công trình (15/10/2026)
-
-`data/arena-presentation.ts` định nghĩa phần `presentation.arena`, module presentation schema 2; migration thêm cấu hình mặc định và giữ nguyên formation/lịch sử. `rendering/arena-lighting.ts` dựng mặt trời/trăng, hemisphere và bốn đuốc không tạo shadow map. Chế độ khóa theo content snapshot, không đọc giờ hệ thống. Thành gộp theo material riêng mỗi bên để đổi tỷ lệ quanh điểm neo ngoài vùng triển khai; trụ tách bệ đá và thân model. `vfx/tower-effects.ts` đọc sự kiện trụ, dùng pool 32 phát với bốn InstancedMesh; cảnh báo phạm vi lấy `towerRange` và bề rộng lane từ luật trận. Không thay đổi sát thương, chọn mục tiêu hoặc thứ tự tick. Xem [QA và giới hạn](ARENA-LIGHTING-QA.md).

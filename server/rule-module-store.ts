@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { validateContent, type ContentConfig } from '../src/data/content';
+import { upgradeContent, validateContent, type ContentConfig } from '../src/data/content';
 import {
   composeRuleModules,
   extractRuleModules,
@@ -51,17 +51,29 @@ export class RuleModuleStore {
           this.write(scope, config[scope]);
           migrated = true;
         } else {
-          const upgraded = this.historicalModules(config[scope], old);
-          if (upgraded.length !== old.length) {
+          // Explicit upgrade from complete 15-, 17-, or 18-module releases. Partial stores still fail.
+          const additions = ['communication', 'presentation', 'arena', 'meta'].filter(
+            (id) => !old.some((m) => m.id === id),
+          );
+          const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
+          if (
+            additions.length &&
+            old.length === previous.length &&
+            previous.every((d) => old.some((m) => m.id === d.id))
+          ) {
             old.push(
-              ...upgraded
-                .filter((m) => !old.some((o) => o.id === m.id))
+              ...extractRuleModules(config[scope])
+                .filter((m) => additions.includes(m.id))
                 .map((m) => ({ ...m, dataVersion: 1 })),
             );
             schemaChanged = true;
           }
           // Apply only explicit schema migrations; validate cross-module dependencies afterwards.
-          const content = composeRuleModules(config[scope], old);
+          let content = composeRuleModules(config[scope], old);
+          if (content.heroes.length === 10 && content.heroes.every((h) => config[scope].heroes.some((x) => x.id === h.id))) {
+            content = upgradeContent(content);
+            schemaChanged = true;
+          }
           validateContent(content);
           normalized[scope] = content;
           schemaChanged ||= old.some(
@@ -155,12 +167,12 @@ export class RuleModuleStore {
       }));
   }
   historicalModules(content: ContentConfig, modules: RuleModuleRecord[]) {
-    // Only complete known releases (15 or 17 modules) may acquire new modules.
-    for (const additions of [['communication', 'presentation', 'competition'], ['competition']]) {
-      const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
-      if (modules.length === previous.length && previous.every((d) => modules.some((m) => m.id === d.id)))
-        return [...modules, ...extractRuleModules(content).filter((m) => additions.includes(m.id))];
-    }
+    const additions = ['communication', 'presentation', 'arena', 'meta'].filter(
+      (id) => !modules.some((m) => m.id === id),
+    );
+    const previous = RULE_MODULES.filter((m) => !additions.includes(m.id));
+    if (modules.length === previous.length && previous.every((d) => modules.some((m) => m.id === d.id)))
+      return [...modules, ...extractRuleModules(content).filter((m) => additions.includes(m.id))];
     return modules;
   }
   status(): RuleModuleStatus[] {

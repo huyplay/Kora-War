@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   defaultContent,
@@ -10,13 +10,12 @@ import {
   type ContentConfig,
 } from '../src/data/content';
 import { gameplayOf } from '../src/data/gameplay';
+import { RANKED_SEASON, calculateElo, rankTier } from '../src/data/ranked';
 import type { RuleModuleRecord } from '../src/data/rule-modules';
 import { composeRuleModules } from '../src/data/rule-modules';
 import { RuleModuleStore } from './rule-module-store';
-import { inspectModelMaterials } from './model-materials';
 
 export class GameDatabase {
-  private transactionDepth = 0;
   readonly db: DatabaseSync;
   readonly ruleModules: RuleModuleStore;
   constructor(
@@ -35,6 +34,9 @@ export class GameDatabase {
           CREATE TABLE IF NOT EXISTS cards(player TEXT NOT NULL REFERENCES players(id), hero TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1, copies INTEGER NOT NULL DEFAULT 0 CHECK(copies>=0), PRIMARY KEY(player,hero));
           CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT NOT NULL REFERENCES players(id), request TEXT NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(player,request));
           CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, player TEXT NOT NULL REFERENCES players(id), seed INTEGER NOT NULL, deck TEXT NOT NULL, difficulty TEXT NOT NULL, content TEXT NOT NULL, levels TEXT NOT NULL, revision INTEGER NOT NULL, created INTEGER NOT NULL, result TEXT);
+          CREATE TABLE IF NOT EXISTS accounts(username TEXT PRIMARY KEY COLLATE NOCASE, player TEXT NOT NULL UNIQUE REFERENCES players(id), salt TEXT NOT NULL, hash TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+          CREATE TABLE IF NOT EXISTS ratings(player TEXT PRIMARY KEY REFERENCES players(id), season INTEGER NOT NULL, mmr INTEGER NOT NULL DEFAULT 1000, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+          CREATE TABLE IF NOT EXISTS ranked_results(room TEXT PRIMARY KEY, season INTEGER NOT NULL, p0 TEXT NOT NULL, p1 TEXT NOT NULL, winner INTEGER, delta0 INTEGER NOT NULL, delta1 INTEGER NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
           CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, detail TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS asset_sync_pending(asset TEXT PRIMARY KEY REFERENCES assets(id), attempts INTEGER NOT NULL DEFAULT 1)',
@@ -50,12 +52,81 @@ export class GameDatabase {
     this.db.prepare('INSERT OR IGNORE INTO config VALUES(1,1,?,?,1)').run(initial, initial);
     this.db.prepare('INSERT OR IGNORE INTO revisions(id,content) VALUES(1,?)').run(initial);
     const existing = this.config();
-    if (
+    const presentationNeedsUpgrade = (p: ContentConfig['presentation']) =>
+      Boolean(
+        p &&
+        (!p.environment ||
+          !p.camera ||
+          !p.juice ||
+          !p.campaign ||
+          !p.spellVfx ||
+          !p.combatUi ||
+          p.environment.cliffBasaltColor === undefined ||
+          p.environment.sanctumGodRayIntensity === undefined ||
+          p.environment.bastionPortalGlow === undefined ||
+          p.environment.draftTableGlow === undefined ||
+          p.environment.draftTableSpeed === undefined ||
+          p.environment.resultPodiumGlow === undefined ||
+          p.juice.towerHaloSpeed === undefined ||
+          p.juice.unitAuraIntensity === undefined ||
+          p.juice.coreAstrolabeSpeed === undefined ||
+          p.juice.cardFlipSpeed === undefined ||
+          p.juice.cardFlipPerspective === undefined ||
+          p.juice.cardFlipFoilIntensity === undefined ||
+          p.juice.cardFlipEdgeThickness === undefined ||
+          p.juice.cardFlipLiftPx === undefined ||
+          p.juice.cardTiltStrength === undefined ||
+          p.juice.mergeAscensionIntensity === undefined ||
+          p.juice.overtimeEdgeIntensity === undefined ||
+          p.campaign.riverGlow === undefined ||
+          p.campaign.portalVortexSpeed === undefined ||
+          p.combatUi.manaBarGlow === undefined ||
+          p.combatUi.deckGridColumns === undefined ||
+          p.combatUi.mobileTouchScale === undefined ||
+          p.combatUi.cancelZoneEnabled === undefined ||
+          p.combatUi.longPressPreviewSec === undefined ||
+          p.combatUi.ultCutinCooldownSec === undefined),
+      );
+    const needsUpgrade =
       !existing.draft.gameplay ||
       !existing.published.gameplay ||
       existing.draft.gameplay.board.quickSpawnX === undefined ||
-      existing.published.gameplay.board.quickSpawnX === undefined
-    ) {
+      existing.published.gameplay.board.quickSpawnX === undefined ||
+      !existing.draft.meta ||
+      !existing.published.meta ||
+      existing.draft.meta.starterProfile === undefined ||
+      existing.published.meta.starterProfile === undefined ||
+      existing.draft.meta.chests?.victoryCrowns === undefined ||
+      existing.published.meta.chests?.victoryCrowns === undefined ||
+      existing.draft.meta.vault === undefined ||
+      existing.published.meta.vault === undefined ||
+      existing.draft.meta.clan === undefined ||
+      existing.published.meta.clan === undefined ||
+      existing.draft.meta.news === undefined ||
+      existing.published.meta.news === undefined ||
+      existing.draft.meta.events?.seasonId === undefined ||
+      existing.published.meta.events?.seasonId === undefined ||
+      existing.draft.meta.chests?.tierRewards === undefined ||
+      existing.published.meta.chests?.tierRewards === undefined ||
+      existing.draft.meta.aiOpponentName === undefined ||
+      existing.published.meta.aiOpponentName === undefined ||
+      existing.draft.meta.leaderboardBots === undefined ||
+      existing.published.meta.leaderboardBots === undefined ||
+      existing.draft.meta.tutorial === undefined ||
+      existing.published.meta.tutorial === undefined ||
+      existing.draft.meta.arenaDecks === undefined ||
+      existing.published.meta.arenaDecks === undefined ||
+      existing.draft.meta.traits === undefined ||
+      existing.published.meta.traits === undefined ||
+      existing.draft.meta.copy === undefined ||
+      existing.published.meta.copy === undefined ||
+      existing.draft.meta.campaign?.chapterTitles === undefined ||
+      existing.published.meta.campaign?.chapterTitles === undefined ||
+      presentationNeedsUpgrade(existing.draft.presentation) ||
+      presentationNeedsUpgrade(existing.published.presentation) ||
+      (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
+      (existing.published.audio && existing.published.audio.bgmVolume === undefined);
+    if (needsUpgrade) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),
           published = upgradeContent(existing.published);
@@ -92,22 +163,18 @@ export class GameDatabase {
       this.db.close();
       throw e;
     }
+    for (const h of defaultContent().heroes)
+      this.db.prepare('INSERT OR IGNORE INTO cards(player,hero) SELECT id, ? FROM players').run(h.id);
   }
   transaction<T>(fn: () => T): T {
-    const depth = this.transactionDepth,
-      savepoint = `kora_nested_${depth}`;
-    this.db.exec(depth ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE');
-    this.transactionDepth = depth + 1;
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       const value = fn();
-      this.db.exec(depth ? `RELEASE ${savepoint}` : 'COMMIT');
+      this.db.exec('COMMIT');
       return value;
     } catch (e) {
-      if (depth) this.db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
-      else this.db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK');
       throw e;
-    } finally {
-      this.transactionDepth = depth;
     }
   }
   audit(action: string, detail: unknown) {
@@ -198,13 +265,6 @@ export class GameDatabase {
       for (const binding of Object.values(current.draft.models)) {
         const model = this.asset(binding.assetId)!;
         if (model.kind !== 'model') throw new Error('Nhân vật phải gán GLB.');
-        if (binding.hiddenMaterials?.length) {
-          const parts = inspectModelMaterials(readFileSync(join(this.directory, model.path as string)));
-          if (binding.hiddenMaterials.some((name) => !parts.includes(name)))
-            throw new Error('Phần model cần ẩn không tồn tại trong GLB.');
-          if (parts.every((name) => binding.hiddenMaterials!.includes(name)))
-            throw new Error('Model cần giữ ít nhất một phần hiển thị.');
-        }
         const clips = new Set(
           JSON.parse(this.asset(binding.animationAssetId || binding.assetId)!.metadata as string).clips || [],
         );
@@ -235,11 +295,6 @@ export class GameDatabase {
         )
           throw new Error('Sprite sheet không chia hết cho số cột/hàng.');
       }
-      if (
-        current.draft.map.backdropAssetId &&
-        this.asset(current.draft.map.backdropAssetId)?.kind !== 'image'
-      )
-        throw new Error('Hậu cảnh map phải là ảnh.');
       for (const binding of Object.values(current.draft.map.textures || {}))
         for (const id of [binding.assetId, binding.normalAssetId, binding.roughnessAssetId].filter(
           (id): id is string => !!id,
@@ -260,9 +315,6 @@ export class GameDatabase {
         .run(json, revision);
       const modules = this.ruleModules.write('published', current.draft);
       this.ruleModules.snapshot(revision);
-      // New published heroes start at level 1 / zero shards; never reset existing progression.
-      const addCard = this.db.prepare('INSERT OR IGNORE INTO cards(player,hero) SELECT id,? FROM players');
-      for (const hero of current.draft.heroes) addCard.run(hero.id);
       this.audit('config.publish', { revision, modules });
       return this.config();
     });
@@ -301,20 +353,16 @@ export class GameDatabase {
       this.db
         .prepare('INSERT INTO players(id,gold) VALUES(?,?)')
         .run(id, gameplayOf(this.config().published).collection.initialGold);
-      for (const h of this.config().published.heroes)
+      for (const h of defaultContent().heroes)
         this.db.prepare('INSERT INTO cards(player,hero) VALUES(?,?)').run(id, h.id);
       return id;
     });
   }
   wallet(player: string) {
-    const heroes = new Set(this.config().published.heroes.map((hero) => hero.id));
     return {
       player,
       gold: (this.db.prepare('SELECT gold FROM players WHERE id=?').get(player) as { gold: number }).gold,
-      cards: this.db
-        .prepare('SELECT hero,level,copies FROM cards WHERE player=? ORDER BY hero')
-        .all(player)
-        .filter((card) => heroes.has(String(card.hero))),
+      cards: this.db.prepare('SELECT hero,level,copies FROM cards WHERE player=? ORDER BY hero').all(player),
       ledger: this.db
         .prepare('SELECT delta,reason,created FROM ledger WHERE player=? ORDER BY id DESC LIMIT 30')
         .all(player),
@@ -340,6 +388,149 @@ export class GameDatabase {
         .run(player, request, result.delta, result.reason, JSON.stringify(result));
       return result;
     });
+  }
+  registerAccount(username: string, password: string, existingPlayer?: string) {
+    if (typeof username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(username))
+      throw new Error('Tên tài khoản cần 3–20 ký tự chữ, số hoặc _.');
+    if (typeof password !== 'string' || password.length < 8 || password.length > 200)
+      throw new Error('Mật khẩu cần tối thiểu 8 ký tự.');
+    const created = this.transaction(() => {
+      if (this.db.prepare('SELECT username FROM accounts WHERE username=?').get(username))
+        throw new Error('Tên tài khoản đã tồn tại.');
+      let playerId = existingPlayer;
+      const validExisting =
+        !!playerId &&
+        !!this.db.prepare('SELECT id FROM players WHERE id=?').get(playerId) &&
+        !this.db.prepare('SELECT username FROM accounts WHERE player=?').get(playerId);
+      if (!validExisting) {
+        playerId = randomUUID();
+        this.db
+          .prepare('INSERT INTO players(id,gold) VALUES(?,?)')
+          .run(playerId, gameplayOf(this.config().published).collection.initialGold);
+        for (const h of defaultContent().heroes)
+          this.db.prepare('INSERT INTO cards(player,hero) VALUES(?,?)').run(playerId, h.id);
+      }
+      const salt = randomBytes(16).toString('hex');
+      const hash = scryptSync(password, salt, 64).toString('hex');
+      this.db
+        .prepare('INSERT INTO accounts(username,player,salt,hash) VALUES(?,?,?,?)')
+        .run(username, playerId!, salt, hash);
+      this.db
+        .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+        .run(playerId!, RANKED_SEASON);
+      return { username, player: playerId! };
+    });
+    return { ...created, token: this.session('player', created.player) };
+  }
+  loginAccount(username: string, password: string) {
+    if (typeof username !== 'string' || typeof password !== 'string' || password.length > 200)
+      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
+    const row = this.db
+      .prepare('SELECT username,player,salt,hash FROM accounts WHERE username=?')
+      .get(username) as { username: string; player: string; salt: string; hash: string } | undefined;
+    if (!row || !timingSafeEqual(scryptSync(password, row.salt, 64), Buffer.from(row.hash, 'hex')))
+      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
+    this.db
+      .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+      .run(row.player, RANKED_SEASON);
+    return { username: row.username, player: row.player, token: this.session('player', row.player) };
+  }
+  accountOf(player: string) {
+    return (
+      (this.db.prepare('SELECT username FROM accounts WHERE player=?').get(player) as
+        { username: string } | undefined) ?? null
+    );
+  }
+  ratingOf(player: string) {
+    const row = this.db
+      .prepare(
+        'SELECT r.player, a.username, r.season, r.mmr, r.wins, r.losses FROM ratings r LEFT JOIN accounts a ON a.player=r.player WHERE r.player=?',
+      )
+      .get(player) as
+      | { player: string; username: string | null; season: number; mmr: number; wins: number; losses: number }
+      | undefined;
+    if (row) return { ...row, tier: rankTier(row.mmr) };
+    const acc = this.accountOf(player);
+    return {
+      player,
+      username: acc?.username ?? null,
+      season: RANKED_SEASON,
+      mmr: 1000,
+      wins: 0,
+      losses: 0,
+      tier: rankTier(1000),
+    };
+  }
+  recordRanked(room: string, p0: string, p1: string, winner: 0 | 1 | null) {
+    return this.transaction(() => {
+      const existing = this.db
+        .prepare('SELECT room,season,p0,p1,winner,delta0,delta1 FROM ranked_results WHERE room=?')
+        .get(room) as
+        | {
+            room: string;
+            season: number;
+            p0: string;
+            p1: string;
+            winner: number | null;
+            delta0: number;
+            delta1: number;
+          }
+        | undefined;
+      if (existing) return existing;
+      for (const p of [p0, p1])
+        this.db
+          .prepare('INSERT OR IGNORE INTO ratings(player,season,mmr) VALUES(?,?,1000)')
+          .run(p, RANKED_SEASON);
+      const r0 = this.db.prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?').get(p0) as {
+        mmr: number;
+        wins: number;
+        losses: number;
+      };
+      const r1 = this.db.prepare('SELECT mmr,wins,losses FROM ratings WHERE player=?').get(p1) as {
+        mmr: number;
+        wins: number;
+        losses: number;
+      };
+      const elo = calculateElo(r0.mmr, r1.mmr, r0.wins + r0.losses, r1.wins + r1.losses, winner);
+      this.db
+        .prepare(
+          'UPDATE ratings SET mmr=?,wins=wins+?,losses=losses+?,updated=CURRENT_TIMESTAMP WHERE player=?',
+        )
+        .run(elo.next0, winner === 0 ? 1 : 0, winner === 1 ? 1 : 0, p0);
+      this.db
+        .prepare(
+          'UPDATE ratings SET mmr=?,wins=wins+?,losses=losses+?,updated=CURRENT_TIMESTAMP WHERE player=?',
+        )
+        .run(elo.next1, winner === 1 ? 1 : 0, winner === 0 ? 1 : 0, p1);
+      this.db
+        .prepare('INSERT INTO ranked_results(room,season,p0,p1,winner,delta0,delta1) VALUES(?,?,?,?,?,?,?)')
+        .run(room, RANKED_SEASON, p0, p1, winner, elo.delta0, elo.delta1);
+      return {
+        room,
+        season: RANKED_SEASON,
+        p0,
+        p1,
+        winner,
+        delta0: elo.delta0,
+        delta1: elo.delta1,
+        next0: elo.next0,
+        next1: elo.next1,
+      };
+    });
+  }
+  leaderboard(limit = 50) {
+    const rows = this.db
+      .prepare(
+        'SELECT a.username, r.mmr, r.wins, r.losses, r.season FROM ratings r JOIN accounts a ON a.player=r.player WHERE r.season=? ORDER BY r.mmr DESC, r.wins DESC, a.username ASC LIMIT ?',
+      )
+      .all(RANKED_SEASON, limit) as {
+      username: string;
+      mmr: number;
+      wins: number;
+      losses: number;
+      season: number;
+    }[];
+    return rows.map((row, index) => ({ rank: index + 1, ...row, tier: rankTier(row.mmr) }));
   }
   close() {
     this.db.close();

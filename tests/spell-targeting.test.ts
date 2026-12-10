@@ -16,7 +16,7 @@ function scene() {
   const enemy = b.units[0];
   enemy.x = 6;
   const world = Object.create(World.prototype) as World;
-  world.camera = new THREE.PerspectiveCamera(40, 2, 0.1, 150);
+  world.camera = new THREE.OrthographicCamera(-18, 18, 9, -9, 0.1, 150);
   world.camera.position.set(0, 28, 25);
   world.camera.lookAt(0, 0, 0);
   world.camera.updateMatrixWorld(true);
@@ -57,22 +57,6 @@ test('touching a tall enemy model targets its actual lane instead of the ground 
   assert.equal(point.spellValid, true);
   assert.equal(point.lane, enemy.lane);
   assert.equal(point.x, enemy.x);
-});
-
-test('small packed units do not capture a spell intended for their visual neighbour', () => {
-  const { enemy, world, group, screen } = scene();
-  group.scale.setScalar(0.25);
-  const neighbour = { ...enemy, id: enemy.id + 1, x: 2 };
-  const otherGroup = new THREE.Group();
-  otherGroup.position.copy(group.position).add(new THREE.Vector3(0.5, 0, 0));
-  otherGroup.scale.setScalar(0.25);
-  world.units.set(neighbour.id, { ...world.units.get(enemy.id)!, group: otherGroup, unit: neighbour });
-  const before = structuredClone([enemy, neighbour]);
-  const [x, y] = screen(otherGroup.position.x, 0.5, otherGroup.position.z);
-  const pick = world.pick(x, y, true)!;
-  assert.equal(pick.spellValid, true);
-  assert.equal(pick.x, neighbour.x, 'cast still uses logical combat coordinates');
-  assert.deepEqual([enemy, neighbour], before);
 });
 
 test('spell touches on every lane work with mirrored PvP units and interpolated visuals', () => {

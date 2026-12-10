@@ -7,9 +7,10 @@ const directory = resolve(process.env.KORA_DATA_DIR || '.data');
 const store = new GameDatabase(directory, process.env.KORA_ADMIN_PASSWORD);
 const server = createGameServer(store);
 const port = Number(process.env.PORT || 8787);
-server.listen(port, '127.0.0.1', () =>
+const host = process.env.KORA_HOST || '127.0.0.1';
+server.listen(port, host, () =>
   console.log(
-    `Kora War: http://127.0.0.1:${port}\nDashboard: http://127.0.0.1:${port}/admin\nLocal admin credentials: ${directory}/admin-setup.txt`,
+    `Kora War: http://${host}:${port}\nDashboard: http://${host}:${port}/admin\nLocal admin credentials: ${directory}/admin-setup.txt`,
   ),
 );
 const stop = () =>

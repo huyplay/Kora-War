@@ -1,4 +1,3 @@
-import type { MatchOutcome } from '../data/competition';
 import type { Battle, Difficulty } from '../core/index';
 import type { Hero } from '../data/index';
 import type { World } from '../rendering/World';
@@ -12,9 +11,9 @@ export interface ScreenContext {
   readonly heroMap: Record<string, Hero>;
   deck: string[];
   cards: string[];
+  arenaCards: string[];
   spells: SpellId[];
   readonly online: boolean;
-  readonly matchOutcome?: MatchOutcome;
   difficulty: Difficulty;
   wins: number;
   mode: 'lobby' | 'battle';

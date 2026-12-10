@@ -1,0 +1,402 @@
+/* Arena v2: Deck tabs, Ban/Pick Draft, TFT 2/4/6 Synergy Tracker, Account & Ranked UI */
+
+.account-pill {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #7fb7be66;
+  background: #102431cc;
+  color: #e4f5f7;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.account-pill:hover {
+  border-color: #9ff6df;
+}
+.home-sub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  justify-content: center;
+}
+.home-sub-actions button {
+  flex: 1 1 130px;
+  min-height: 44px;
+}
+.home-ranked {
+  background: linear-gradient(145deg, #9f6d24, #4c3111);
+  border: 1px solid #f2cb79;
+  color: #fff3d2;
+  border-radius: 12px;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.home-ranked:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Roster Arena tabs & copy counts */
+.roster-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.roster-tab {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #486b73;
+  background: #10232e;
+  color: #b7d2d9;
+  font-size: 12px;
+  cursor: pointer;
+}
+.roster-tab.active {
+  border-color: #9bf2c8;
+  background: #1d4349;
+  color: #f3fcf8;
+  font-weight: 700;
+}
+.detail-actions {
+  display: flex;
+  gap: 8px;
+}
+.detail-actions button {
+  min-height: 40px;
+}
+
+/* TFT 2/4/6 Synergy Tracker in battle HUD */
+.trait-pill.arena-tier {
+  border-color: #466674;
+  background: #0d1f2bdd;
+}
+.trait-pill.arena-tier.tier-1 {
+  border-color: #cd8e52;
+  box-shadow: inset 0 0 0 1px #cd8e5266;
+}
+.trait-pill.arena-tier.tier-2 {
+  border-color: #c5d9ec;
+  box-shadow: inset 0 0 0 1px #c5d9ec88;
+}
+.trait-pill.arena-tier.tier-3 {
+  border-color: #ffd84d;
+  box-shadow: 0 0 10px #ffd84d44, inset 0 0 0 1px #ffd84daa;
+}
+.tier-pips {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  font-size: 10px;
+}
+.tier-pips i {
+  font-style: normal;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #1b2f3d;
+  color: #7d9aa6;
+}
+.tier-pips i.lit {
+  background: #365c4a;
+  color: #e9fff1;
+  font-weight: 700;
+}
+
+/* Ban/Pick Draft Screen */
+.draft-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  max-height: 92vh;
+  color: #e8f3f4;
+}
+.draft-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.draft-header h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+}
+.draft-status-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #132836;
+  border: 1px solid #5c8a92;
+}
+.draft-status-pill span {
+  font-weight: 800;
+  color: #ffdd87;
+}
+.draft-body {
+  display: grid;
+  grid-template-columns: 165px 1fr 165px;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+.draft-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #0d1d29;
+  border: 1px solid #2b4757;
+  overflow-y: auto;
+}
+.draft-side h3 {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #8ccae2;
+}
+.draft-side.enemy h3 {
+  color: #f39a8b;
+}
+.draft-bans-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft-bans-row small {
+  font-size: 10px;
+  color: #9ab3bd;
+  margin-right: 2px;
+}
+.draft-picks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.draft-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #142a39;
+  border: 1px solid #294557;
+  font-size: 11px;
+}
+.draft-slot.empty {
+  justify-content: center;
+  color: #5c7887;
+  border-style: dashed;
+}
+.draft-slot img {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.draft-bans-row .draft-slot {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+  justify-content: center;
+}
+.draft-bans-row .draft-slot span {
+  display: none;
+}
+.draft-synergy-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.draft-trait-chip {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #173344;
+  color: #bfe7f5;
+}
+.draft-pool {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+  padding: 4px;
+  max-height: 54vh;
+}
+.draft-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 76px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 2px solid var(--hero-color, #4c7282);
+  background: #112533;
+  color: #eff7f9;
+  cursor: pointer;
+  overflow: hidden;
+}
+.draft-hero img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+}
+.draft-hero .dh-cost {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #133954e6;
+  font-size: 11px;
+  font-weight: 800;
+}
+.draft-hero .dh-traits {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+}
+.draft-hero .dh-name {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: linear-gradient(transparent, #09131ce6 45%);
+  padding-top: 8px;
+}
+.draft-hero.inspected {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 12px #7ce9ff88;
+}
+.draft-hero.ban-mark {
+  border-color: #ff6e6e;
+}
+.draft-hero.banned,
+.draft-hero.picked {
+  opacity: 0.42;
+  filter: grayscale(0.7);
+}
+.dh-tag {
+  position: absolute;
+  inset: auto 4px 22px;
+  z-index: 2;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #8f1d2ce6;
+  color: #fff;
+}
+.dh-tag.pick {
+  background: #1f5c4ce6;
+}
+.draft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid #2b4757;
+}
+#draft-inspect strong,
+#draft-inspect span {
+  display: block;
+}
+#draft-inspect span {
+  font-size: 11px;
+  color: #a9c7d1;
+}
+.draft-actions button {
+  min-height: 44px;
+  min-width: 150px;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .draft-screen {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .draft-body {
+    grid-template-columns: 135px 1fr 135px;
+    gap: 6px;
+  }
+  .draft-pool {
+    max-height: 48vh;
+    gap: 4px;
+  }
+  .draft-hero {
+    min-height: 58px;
+  }
+  .draft-actions button {
+    min-height: 40px;
+  }
+}
+
+/* Account & Leaderboard modals */
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #b7d3dc;
+}
+.auth-form input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #4d7b89;
+  background: #0d202b;
+  color: #f0f7fa;
+}
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #2b2113;
+  border: 1px solid #d9a753;
+  color: #ffe3a3;
+  font-size: 12px;
+  font-weight: 700;
+}
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #243f4f;
+  text-align: left;
+}
+

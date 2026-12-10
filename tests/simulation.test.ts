@@ -6,8 +6,8 @@ import { HEROES, HERO_MAP, DEFAULT_DECK } from '../src/data.ts';
 const advance=(b:Battle,seconds:number)=>{for(let i=0;i<Math.round(seconds/STEP);i++)b.step();};
 const empty=()=>{const b=new Battle();b.start();b.aiEnabled=false;return b;};
 
-test('catalog contains ten original heroes with all five origins and roles',()=>{
-  assert.equal(HEROES.length,10);assert.equal(new Set(HEROES.map(h=>h.id)).size,10);
+test('catalog contains twenty heroes balanced across all five origins and roles',()=>{
+  assert.equal(HEROES.length,20);assert.equal(new Set(HEROES.map(h=>h.id)).size,20);
   assert.equal(new Set(HEROES.map(h=>h.origin)).size,5);assert.equal(new Set(HEROES.map(h=>h.role)).size,5);
 });
 test('deck requires four unique, known heroes',()=>{
@@ -41,7 +41,7 @@ test('enemy units engage and deal damage',()=>{
 test('dead units cannot be healed or attack again',()=>{
   const b=empty();b.play(0,'solan',1);const u=b.units[0];b.damage(u,10000,1);b.heal(u,100);assert.equal(u.hp,0);b.step();assert.equal(b.units.length,0);assert.equal(b.stats[1].kills,1);
 });
-test('each of ten skills has a concrete combat effect',()=>{
+test('each of twenty skills has a concrete combat effect',()=>{
   for(const h of HEROES){
     const deck=[h.id,...HEROES.map(h=>h.id).filter(id=>id!==h.id).slice(0,3)];const b=new Battle(deck);b.start();b.aiEnabled=false;b.mana=[10,10];b.play(0,h.id,1);b.play(1,'kael',1);b.play(1,'nyx',1);
     const u=b.units[0];u.x=0;u.hp-=110;b.units[1].x=1;b.units[2].x=1.6;

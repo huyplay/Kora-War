@@ -7,6 +7,7 @@ import { defaultContent } from '../src/data/content';
 import { DEFAULT_CARD_DECK } from '../src/data/card-decks';
 import { HERO_MAP } from '../src/data/heroes';
 import { cycleBattle } from '../src/core/cycle-battle';
+import { arenaBattle } from '../src/core/arena-battle';
 import { isSpell } from '../src/data/spells';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -128,4 +129,57 @@ test('training replay includes opening swaps and physical card IDs, verifies the
   assert.equal(result.winner, b.winner);
   assert.equal(result.time, b.time);
   assert.deepEqual(finishMatch(db, player, match.id, log, false), result);
+});
+test('arena-v2 matches replay deterministically with custom enemy draft deck and reward once', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kora-arena-replay-'));
+  const db = new GameDatabase(dir, 'test-password');
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const player = db.player();
+  const arenaCards = [
+    'solan',
+    'solan',
+    'solan',
+    'seren',
+    'seren',
+    'lyra',
+    'lyra',
+    'ezran',
+    'ezran',
+    'aurelia',
+    'wind',
+    'fire',
+    'heal',
+    'shield',
+  ];
+  const enemyCards = [
+    'nyx',
+    'nyx',
+    'nyx',
+    'vael',
+    'vael',
+    'zhar',
+    'zhar',
+    'kael',
+    'kael',
+    'bjorn',
+    'wind',
+    'fire',
+    'ice',
+    'weaken',
+  ];
+  const match = startMatch(db, player, [], 'story', [], arenaCards, 'arena-v2', enemyCards);
+  const b = arenaBattle(arenaCards, match.content, match.seed, enemyCards, 'story');
+  b.mulligan(1, []);
+  b.mulligan(0, []);
+  b.start();
+  const log: Command[] = [{ tick: 0, type: 'mulligan', lane: 0, cards: [] }];
+  while (b.phase === 'playing' && b.tick < 18000) b.step();
+  assert.equal(b.phase, 'ended');
+  db.db.prepare('UPDATE matches SET created=? WHERE id=?').run(Date.now() - b.time * 1000 - 1000, match.id);
+  const result = finishMatch(db, player, match.id, log, false);
+  assert.equal(result.winner, b.winner);
+  assert.equal(result.time, b.time);
 });

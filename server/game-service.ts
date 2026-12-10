@@ -7,6 +7,8 @@ import type { GameDatabase } from './database';
 import { tacticalBattle } from '../src/core/tactical';
 import { validateSpellDeck, type SpellId } from '../src/data/spells';
 import { cycleBattle } from '../src/core/cycle-battle';
+import { arenaBattle } from '../src/core/arena-battle';
+import { ENEMY_ARENA_DECK } from '../src/data/card-decks';
 import { gameplayOf } from '../src/data/gameplay';
 export interface Command {
   tick: number;
@@ -24,6 +26,8 @@ export function startMatch(
   difficulty: Difficulty,
   spells?: SpellId[],
   cards?: string[],
+  ruleset?: 'cycle-v1' | 'arena-v2',
+  enemyCards?: string[],
 ) {
   if (!['story', 'normal', 'hard'].includes(difficulty)) throw new Error('Độ khó không hợp lệ.');
   const { published: content, revision } = store.config(),
@@ -31,7 +35,11 @@ export function startMatch(
     id = randomUUID();
   const levels =
     spells || cards ? {} : Object.fromEntries(store.wallet(player).cards.map((c) => [c.hero, c.level]));
-  if (cards !== undefined) cycleBattle(cards, content, seed);
+  const arenaEnemy = enemyCards ?? ENEMY_ARENA_DECK;
+  if (ruleset === 'arena-v2') {
+    if (cards === undefined) throw new Error('Thiếu bộ bài Arena v2.');
+    arenaBattle(cards, content, seed, arenaEnemy, difficulty);
+  } else if (cards !== undefined) cycleBattle(cards, content, seed);
   else if (spells) {
     validateSpellDeck(spells);
     tacticalBattle(deck, spells, content, seed);
@@ -42,7 +50,15 @@ export function startMatch(
       id,
       player,
       seed,
-      JSON.stringify(cards ? { ruleset: 'cycle-v1', cards } : spells ? { heroes: deck, spells } : deck),
+      JSON.stringify(
+        ruleset === 'arena-v2'
+          ? { ruleset: 'arena-v2', cards, enemyCards: arenaEnemy }
+          : cards
+            ? { ruleset: 'cycle-v1', cards }
+            : spells
+              ? { heroes: deck, spells }
+              : deck,
+      ),
       difficulty,
       JSON.stringify(content),
       JSON.stringify(levels),
@@ -92,19 +108,28 @@ export function finishMatch(
   }
   const savedDeck = JSON.parse(match.deck);
   const battle =
-    savedDeck.ruleset === 'cycle-v1'
-      ? cycleBattle(savedDeck.cards, content, match.seed, undefined, match.difficulty)
-      : !Array.isArray(savedDeck)
-        ? tacticalBattle(
-            savedDeck.heroes,
-            savedDeck.spells,
-            content,
-            match.seed,
-            ENEMY_DECK,
-            undefined,
-            match.difficulty,
-          )
-        : new Battle(savedDeck, match.difficulty, match.seed, ENEMY_DECK, content, JSON.parse(match.levels));
+    savedDeck.ruleset === 'arena-v2'
+      ? arenaBattle(savedDeck.cards, content, match.seed, savedDeck.enemyCards, match.difficulty)
+      : savedDeck.ruleset === 'cycle-v1'
+        ? cycleBattle(savedDeck.cards, content, match.seed, undefined, match.difficulty)
+        : !Array.isArray(savedDeck)
+          ? tacticalBattle(
+              savedDeck.heroes,
+              savedDeck.spells,
+              content,
+              match.seed,
+              ENEMY_DECK,
+              undefined,
+              match.difficulty,
+            )
+          : new Battle(
+              savedDeck,
+              match.difficulty,
+              match.seed,
+              ENEMY_DECK,
+              content,
+              JSON.parse(match.levels),
+            );
   let cursor = 0;
   if (battle.cycling) {
     battle.mulligan(1, []);

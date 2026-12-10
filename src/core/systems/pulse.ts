@@ -1,7 +1,6 @@
 import { LANES } from '../../data/index';
 import type { Battle } from '../Battle';
 import type { Side } from '../types';
-import { pulseAffectsUnit } from '../physics/pulse-area';
 export function castPulse(battle: Battle, side: Side, lane: number): string | null {
   if (side !== 0 && side !== 1) return 'Phe không hợp lệ.';
   if (battle.phase !== 'playing') return 'Trận đấu chưa sẵn sàng.';
@@ -11,7 +10,7 @@ export function castPulse(battle: Battle, side: Side, lane: number): string | nu
   if (battle.resonance[side] < r.cap) return 'Cộng hưởng chưa đầy. Gây sát thương để tích năng lượng.';
   battle.resonance[side] = 0;
   battle.stats[side].skills++;
-  for (const u of battle.units.filter((u) => pulseAffectsUnit(u, lane))) {
+  for (const u of battle.units.filter((u) => u.lane === lane && u.hp > 0)) {
     if (u.side !== side) {
       battle.damage(u, r.damage, side);
       u.stunUntil = battle.time + r.stun;

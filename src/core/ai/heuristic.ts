@@ -78,18 +78,29 @@ export function runAI(battle: Battle, side: Side = 1) {
   );
   const affordable = battle.decks[side]
     .filter((id) => !battle.canPlay(side, id, lane))
-    .map((id) => ({
-      id,
-      score:
-        battle.random() * ai.cardRandom +
-        (front
-          ? battle.heroes[id].range > ai.meleeRange
-            ? ai.formationBonus
-            : 0
-          : battle.heroes[id].hp > ai.formationHp
-            ? ai.formationBonus
-            : 0),
-    }))
+    .map((id) => {
+      const mergeBonus =
+        battle.arena?.stars.enabled &&
+        battle.units.filter(
+          (u) => u.hp > 0 && u.side === side && u.heroId === id && (u.star ?? 1) === 1,
+        ).length >=
+          battle.arena.stars.mergeCount - 1
+          ? battle.arena.ai.mergeBonus
+          : 0;
+      return {
+        id,
+        score:
+          battle.random() * ai.cardRandom +
+          mergeBonus +
+          (front
+            ? battle.heroes[id].range > ai.meleeRange
+              ? ai.formationBonus
+              : 0
+            : battle.heroes[id].hp > ai.formationHp
+              ? ai.formationBonus
+              : 0),
+      };
+    })
     .sort((a, b) => b.score - a.score);
   if (affordable.length) battle.play(side, affordable[0].id, lane);
 }

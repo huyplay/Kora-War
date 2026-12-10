@@ -144,66 +144,6 @@ test('display rows survive spawns/deaths and reflected views have mirrored posit
   const later = layout.update(input.slice(1), f, board, 1 / 60);
   for (const u of input.slice(1)) assert.equal(initial.get(u.id)!.z, later.get(u.id)!.z);
 });
-test('mixed model footprints reserve actual body widths while keeping simulation coordinates unchanged', () => {
-  for (const count of [18, 100]) {
-    const input = units(count),
-      before = structuredClone(input),
-      f = content.presentation!.formation;
-    const radius = (u: Unit) => (u.id % 3 === 0 ? 1.8 : 0.7);
-    const points = new FormationLayout().update(input, f, content.gameplay!.board, 1 / 60, radius);
-    for (const u of input) {
-      const p = points.get(u.id)!,
-        r = (radius(u) * p.scale) / f.modelScale;
-      assert.ok(p.x - r >= content.gameplay!.board.minX && p.x + r <= content.gameplay!.board.maxX);
-    }
-    for (const u of input)
-      for (const v of input) {
-        if (u.id >= v.id) continue;
-        const a = points.get(u.id)!,
-          b = points.get(v.id)!;
-        const gap = ((radius(u) + radius(v) + f.spacing) * Math.min(a.scale, b.scale)) / f.modelScale;
-        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= gap - 1e-6);
-      }
-    assert.deepEqual(input, before);
-  }
-});
-
-test('rear-defense summons reserve a visual slot without moving existing invaders or combat positions', () => {
-  for (const home of [0, 1] as const) {
-    const sign = home === 0 ? -1 : 1;
-    const input = units(6).map((u, i) => ({ ...u, side: (1 - home) as 0 | 1, x: sign * (12.7 + i * 0.1) }));
-    const f = content.presentation!.formation,
-      board = content.gameplay!.board;
-    const layout = new FormationLayout();
-    const before = layout.update(input, f, board, 1 / 60);
-    const guards = units(6).map((u, i) => ({
-      ...u,
-      id: 20 + i,
-      side: home,
-      x: sign * (board.spawnMax - 0.1),
-    }));
-    const combined = [...input, ...guards],
-      combat = structuredClone(combined);
-    const after = layout.update(combined, f, board, 1 / 60);
-    for (const u of input) assert.deepEqual(after.get(u.id), before.get(u.id));
-    assert.equal(after.size, combined.length);
-    for (const u of guards) {
-      const a = after.get(u.id)!;
-      assert.ok(a.x >= board.minX && a.x <= board.maxX);
-      for (const v of combined.filter((v) => v.id !== u.id)) {
-        const b = after.get(v.id)!;
-        const gap =
-          (f.radius * (a.scale + b.scale)) / f.modelScale +
-          (f.spacing * Math.min(a.scale, b.scale)) / f.modelScale;
-        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= gap - 1e-6);
-      }
-    }
-    assert.deepEqual(combined, combat);
-    const later = layout.update(combined, f, board, 1 / 60);
-    for (const u of input) assert.deepEqual(later.get(u.id), before.get(u.id));
-  }
-});
-
 test('the complete previous module release upgrades communication/presentation once and preserves history', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'kora-social-migration-'));
   let db = new GameDatabase(dir, 'test-password');
@@ -214,12 +154,11 @@ test('the complete previous module release upgrades communication/presentation o
   const raw = db.config().published;
   delete raw.communication;
   delete raw.presentation;
-  delete raw.competition;
   const oldJson = JSON.stringify(raw);
   db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(oldJson, oldJson);
   db.db.prepare('UPDATE revisions SET content=? WHERE id=1').run(oldJson);
   db.db.exec(
-    "DELETE FROM rule_modules WHERE module_id IN ('communication','presentation','competition'); DELETE FROM rule_module_revisions WHERE module_id IN ('communication','presentation','competition');",
+    "DELETE FROM rule_modules WHERE module_id IN ('communication','presentation'); DELETE FROM rule_module_revisions WHERE module_id IN ('communication','presentation');",
   );
   db.close();
   db = new GameDatabase(dir, 'test-password');

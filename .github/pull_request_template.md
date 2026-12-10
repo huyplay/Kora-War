@@ -1,6 +1,6 @@
 Closes #
 
-Owner: Codex (design, implementation, QA and integration)
+Agent: Codex / Gemini
 
 Describe the concrete result and why it is needed.
 

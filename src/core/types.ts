@@ -1,4 +1,3 @@
-import type { AbilityEffect } from '../data/abilities';
 export type Side = 0 | 1;
 export type Phase = 'ready' | 'playing' | 'paused' | 'ended';
 export type Difficulty = 'story' | 'normal' | 'hard';
@@ -35,6 +34,10 @@ export interface Unit {
   attackAt: number;
   skillAt: number;
   state: 'move' | 'attack' | 'stunned';
+  /** Arena v2 only: star tier and unbuffed star-scaled base stats. */
+  star?: number;
+  baseMaxHp?: number;
+  baseAttack?: number;
 }
 export interface Tower {
   id: string;
@@ -45,24 +48,26 @@ export interface Tower {
   maxHp: number;
   cooldown: number;
 }
-/** Presentation trace of effects already resolved by combat, never client command input. */
-export interface SkillTarget {
-  unitId: number;
-  x: number;
-  side: Side;
-  effects: AbilityEffect['kind'][];
-}
 export interface GameEvent {
   id: number;
   time: number;
-  type: 'spawn' | 'hit' | 'projectile' | 'skill' | 'heal' | 'death' | 'tower' | 'core' | 'pulse' | 'finish';
+  type:
+    | 'spawn'
+    | 'hit'
+    | 'projectile'
+    | 'skill'
+    | 'heal'
+    | 'death'
+    | 'tower'
+    | 'core'
+    | 'pulse'
+    | 'finish'
+    | 'merge';
   side: Side;
   lane: number;
   x: number;
   toX?: number;
   targetId?: number;
-  sourceId?: number;
-  skillTargets?: SkillTarget[];
   value?: number;
   heroId?: string;
   label?: string;

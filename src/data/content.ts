@@ -1,20 +1,16 @@
-import { defaultArenaPresentation } from './arena-presentation';
-import { validateModelAnimation, type ModelAnimationTiming } from './model-animation';
-import { defaultCompetition, validateCompetition, type CompetitionConfig } from './competition';
 import { ABILITIES, DEFAULT_ENGAGE, type AbilityDefinition } from './abilities';
 import { HEROES } from './heroes';
-import { validateCombatPresentation, type CombatPresentation } from './combat-presentation';
-import { validateUnitFeedback, type UnitFeedbackProfile } from './unit-feedback';
-import { validateVfxReadability, type VfxReadability } from './vfx-readability';
-import { ORIGINS, ROLES } from './traits';
 import { RULES } from './rules';
 import { isSpell, type SpellId } from './spells';
+import { ORIGINS, ROLES } from './traits';
 import type { Hero } from './types';
-import { defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
+import { defaultArena, defaultGameplay, validateGameplay, type GameplayConfig } from './gameplay';
 import { defaultCommunication, validateCommunication, type CommunicationConfig } from './communication';
-import { defaultPresentation, validatePresentation, type PresentationConfig } from './presentation';
+import { defaultPresentation, upgradePresentation, validatePresentation, type PresentationConfig } from './presentation';
+import { defaultMeta, upgradeMeta, validateMeta, type MetaConfig } from './meta';
 import {
   defaultAudio,
+  upgradeAudio,
   SOUND_CUES,
   VFX_EVENTS,
   type AudioProfile,
@@ -29,31 +25,25 @@ export interface ModelBinding {
   assetId: string;
   height: number;
   yaw: number;
-  portraitYaw?: number;
-  showcaseYaw?: number;
-  hiddenMaterials?: string[];
   clips: Partial<Record<'idle' | 'walk' | 'attack' | 'cast' | 'stunned' | 'spawn' | 'death', string>>;
   animationAssetId?: string;
-  animation?: Partial<ModelAnimationTiming>;
 }
 export interface MapProp {
   assetId: string;
   x: number;
   z: number;
-  y?: number;
-  tint?: string;
   scale: number;
   yaw: number;
 }
 export interface ContentConfig {
   schema: 1;
-  competition?: CompetitionConfig;
   heroes: Hero[];
   abilities: Record<string, AbilityDefinition>;
   rules: BattleRules;
   gameplay?: GameplayConfig;
   communication?: CommunicationConfig;
   presentation?: PresentationConfig;
+  meta?: MetaConfig;
   models: Record<string, ModelBinding>;
   audio?: AudioProfile;
   map: {
@@ -64,14 +54,9 @@ export interface ContentConfig {
     props: MapProp[];
     towerAssetId?: string;
     coreAssetId?: string;
-    backdropAssetId?: string;
-    backdropCrop?: number;
     textures?: Partial<Record<'stone' | 'grass' | 'wall', TextureBinding>>;
   };
   vfx: {
-    combat?: CombatPresentation;
-    feedback?: UnitFeedbackProfile;
-    readability?: VfxReadability;
     ally: string;
     enemy: string;
     heal: string;
@@ -109,9 +94,9 @@ export function defaultContent(): ContentConfig {
     abilities: { ...ABILITIES, nyx: { ...ABILITIES.nyx, engage: DEFAULT_ENGAGE } },
     rules: RULES,
     gameplay: defaultGameplay(),
-    competition: defaultCompetition(),
     communication: defaultCommunication(),
     presentation: defaultPresentation(),
+    meta: defaultMeta(),
     models: {},
     audio: defaultAudio(),
     map: { id: 'genesis', name: 'Thung lũng Khởi Nguyên', background: '#142c31', exposure: 1.25, props: [] },
@@ -137,11 +122,25 @@ export function upgradeContent(input: ContentConfig): ContentConfig {
       nyx.description = 'Ám Kích ưu tiên hậu tuyến theo cấu hình áp sát của kỹ năng.';
   }
   c.gameplay.board.quickSpawnX ??= defaultGameplay().board.quickSpawnX;
-  c.gameplay.board.deployment ??= defaultGameplay().board.deployment;
+  if (c.gameplay.arena) {
+    const defArena = defaultArena();
+    c.gameplay.arena.pacing ??= structuredClone(defArena.pacing);
+    c.gameplay.arena.spellStructureMultiplier ??= defArena.spellStructureMultiplier;
+    c.gameplay.arena.spells ??= structuredClone(defArena.spells);
+    if (c.gameplay.arena.draft && c.gameplay.arena.draft.aiThinkSeconds === undefined) {
+      c.gameplay.arena.draft.aiThinkSeconds = defArena.draft.aiThinkSeconds;
+    }
+  }
   c.communication ??= defaultCommunication();
-  c.presentation ??= defaultPresentation();
-  c.presentation.arena ??= defaultArenaPresentation();
-  c.competition ??= defaultCompetition();
+  c.presentation = upgradePresentation(c.presentation);
+  c.meta = upgradeMeta(c.meta);
+  if (c.audio) c.audio = upgradeAudio(c.audio);
+  if (c.heroes.length < HEROES.length && c.heroes.every((h) => HEROES.some((o) => o.id === h.id))) {
+    const def = defaultContent();
+    for (const hero of def.heroes) if (!c.heroes.some((h) => h.id === hero.id)) c.heroes.push(hero);
+    for (const [id, ab] of Object.entries(def.abilities)) c.abilities[id] ??= ab;
+    for (const item of def.items) if (!c.items.some((i) => i.id === item.id)) c.items.push(item);
+  }
   return c;
 }
 export function validateContent(input: unknown): asserts input is ContentConfig {
@@ -153,43 +152,30 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
   const text = (s: unknown, max = 200) => typeof s === 'string' && s.length > 0 && s.length <= max;
   const asset = (s: unknown) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(s);
   const color = (s: unknown) => typeof s === 'string' && /^#[a-fA-F0-9]{6}$/.test(s);
-  if (
-    !c ||
-    c.schema !== 1 ||
-    !Array.isArray(c.heroes) ||
-    c.heroes.length < HEROES.length ||
-    c.heroes.length > 100
-  )
-    fail('Catalog cần giữ tướng Aetherfall gốc và tối đa 100 tướng.');
-  if (
-    c.heroes.some((h) => !h || typeof h !== 'object') ||
-    new Set(c.heroes.map((h) => h.id)).size !== c.heroes.length
-  )
-    fail('ID tướng bị trùng hoặc không hợp lệ.');
-  if (HEROES.some((original) => !c.heroes.some((h) => h.id === original.id)))
-    fail('Thiếu tướng Aetherfall gốc.');
+  if (!c || c.schema !== 1 || !Array.isArray(c.heroes))
+    fail(`Catalog phải có ${HEROES.length} tướng (hoặc 10 tướng gốc của bản cũ).`);
+  const ids = c.heroes.map((h) => h.id);
+  const uniqueIds = new Set(ids);
+  if (uniqueIds.size !== c.heroes.length) fail('ID tướng bị trùng.');
+  const legacyTen = HEROES.slice(0, 10).map((h) => h.id);
+  const validCount =
+    c.heroes.length === HEROES.length ||
+    (c.heroes.length === 10 && legacyTen.every((id) => uniqueIds.has(id)));
+  if (!validCount) fail(`Catalog phải có ${HEROES.length} tướng (hoặc 10 tướng gốc của bản cũ).`);
   for (const h of c.heroes) {
     const original = HEROES.find((o) => o.id === h.id);
+    if (!original) fail('Giữ ID tướng Aetherfall đã chốt.');
     if (
-      original &&
-      (h.name !== original.name ||
-        h.origin !== original.origin ||
-        h.role !== original.role ||
-        h.weapon !== original.weapon)
-    )
-      fail('Giữ ID, tên, hệ/tộc và vũ khí Aetherfall đã chốt.');
-    if (
-      typeof h.id !== 'string' ||
-      !/^[a-z][a-z0-9-]{1,39}$/.test(h.id) ||
-      ['constructor', 'prototype'].includes(h.id) ||
-      isSpell(h.id) ||
-      !text(h.name, 60) ||
-      !/^[\p{L}\p{N}][\p{L}\p{N} '’.-]*$/u.test(h.name) ||
+      typeof h.name !== 'string' ||
+      h.name.trim().length < 1 ||
+      h.name.length > 60 ||
+      typeof h.origin !== 'string' ||
       !Object.hasOwn(ORIGINS, h.origin) ||
+      typeof h.role !== 'string' ||
       !Object.hasOwn(ROLES, h.role) ||
-      !['sword', 'bow', 'staff', 'hammer', 'daggers'].includes(h.weapon)
+      !['sword', 'staff', 'bow', 'hammer', 'daggers'].includes(h.weapon)
     )
-      fail('Danh tính tướng không hợp lệ.');
+      fail(`Danh tính tướng ${h.id} không hợp lệ.`);
     for (const key of ['title', 'ability', 'description'] as const)
       if (!text(h[key], 1000)) fail(`Nội dung ${h.id}.${key} không hợp lệ.`);
     for (const key of ['hp', 'attack', 'range', 'speed', 'interval', 'skillCooldown'] as const)
@@ -269,26 +255,17 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
     !Number.isInteger(c.rules.eventLimit)
   )
     fail('Giữ tick 20 Hz, mana tối đa 30, tối đa 100 quân.');
-  if (c.gameplay !== undefined) validateGameplay(c.gameplay, c.rules.maxMana, c.heroes);
+  if (c.gameplay !== undefined) validateGameplay(c.gameplay, c.rules.maxMana);
   if (c.communication !== undefined) validateCommunication(c.communication);
   if (c.presentation !== undefined) validatePresentation(c.presentation);
-  if (!c.models || Object.keys(c.models).some((id) => !c.heroes.some((h) => h.id === id)))
+  if (c.meta !== undefined) validateMeta(c.meta, c.gameplay ?? defaultGameplay());
+  if (!c.models || Object.keys(c.models).some((id) => !HEROES.some((h) => h.id === id)))
     fail('Model gán vào tướng không tồn tại.');
   for (const m of Object.values(c.models)) {
-    if (m.animation !== undefined) validateModelAnimation(m.animation);
     if (
       !asset(m.assetId) ||
       !num(m.height, 0.2, 5) ||
       !num(m.yaw, -360, 360) ||
-      (m.portraitYaw !== undefined && !num(m.portraitYaw, -360, 360)) ||
-      (m.showcaseYaw !== undefined && !num(m.showcaseYaw, -360, 360)) ||
-      (m.hiddenMaterials !== undefined &&
-        (!Array.isArray(m.hiddenMaterials) ||
-          m.hiddenMaterials.length > 64 ||
-          new Set(m.hiddenMaterials).size !== m.hiddenMaterials.length ||
-          m.hiddenMaterials.some(
-            (name) => !text(name, 200) || !name.trim() || /[\u0000-\u001f\u007f]/.test(name),
-          ))) ||
       !m.clips ||
       (m.animationAssetId && !asset(m.animationAssetId))
     )
@@ -306,7 +283,6 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
     !text(c.map.name) ||
     !color(c.map.background) ||
     !num(c.map.exposure, 0.2, 3) ||
-    (c.map.backdropCrop !== undefined && !num(c.map.backdropCrop, 0.35, 1)) ||
     !Array.isArray(c.map.props) ||
     c.map.props.length > 100
   )
@@ -316,13 +292,11 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
       !asset(p.assetId) ||
       !num(p.x, -22, 22) ||
       !num(p.z, -13, 13) ||
-      (p.y !== undefined && !num(p.y, -20, 10)) ||
-      (p.tint !== undefined && !color(p.tint)) ||
       !num(p.scale, 0.01, 20) ||
       !num(p.yaw, -360, 360)
     )
       fail('Prop map không hợp lệ.');
-  for (const id of [c.map.towerAssetId, c.map.coreAssetId, c.map.backdropAssetId])
+  for (const id of [c.map.towerAssetId, c.map.coreAssetId])
     if (id && !asset(id)) fail('Asset cấu trúc map không hợp lệ.');
   for (const [kind, binding] of Object.entries(c.map.textures || {}))
     if (
@@ -340,6 +314,15 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
       ![a.master, a.effects, a.ui].every((v) => num(v, 0, 1)) ||
       !Number.isInteger(a.maxVoices) ||
       !num(a.maxVoices, 1, 24) ||
+      (a.bgmVolume !== undefined && !num(a.bgmVolume, 0, 1)) ||
+      (a.voiceVolume !== undefined && !num(a.voiceVolume, 0, 1)) ||
+      (a.duckDipDb !== undefined && !num(a.duckDipDb, -24, 0)) ||
+      (a.duckHoldSec !== undefined && !num(a.duckHoldSec, 0.05, 2)) ||
+      (a.x2TempoMult !== undefined && !num(a.x2TempoMult, 1.0, 1.75)) ||
+      (a.announcerCooldownMs !== undefined &&
+        (!Number.isInteger(a.announcerCooldownMs) || !num(a.announcerCooldownMs, 100, 5000))) ||
+      (a.ttsPitch !== undefined && !num(a.ttsPitch, 0.5, 2.0)) ||
+      (a.ttsRate !== undefined && !num(a.ttsRate, 0.5, 2.0)) ||
       !a.cues ||
       !a.heroes
     )
@@ -359,7 +342,7 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
       checkBinding(binding);
     }
     for (const [hero, bindings] of Object.entries(a.heroes)) {
-      if (!c.heroes.some((h) => h.id === hero) || !bindings) fail('Audio tướng không hợp lệ.');
+      if (!HEROES.some((h) => h.id === hero) || !bindings) fail('Audio tướng không hợp lệ.');
       for (const [cue, binding] of Object.entries(bindings)) {
         if (!['attack', 'cast', 'death', 'footstep'].includes(cue)) fail('Sound tướng không hợp lệ.');
         checkBinding(binding);
@@ -375,9 +358,6 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
     (c.vfx.spriteAssetId && !asset(c.vfx.spriteAssetId))
   )
     fail('VFX không hợp lệ.');
-  if (c.vfx.combat !== undefined) validateCombatPresentation(c.vfx.combat, c.heroes);
-  if (c.vfx.feedback !== undefined) validateUnitFeedback(c.vfx.feedback);
-  if (c.vfx.readability !== undefined) validateVfxReadability(c.vfx.readability);
   for (const size of [c.vfx.spriteColumns, c.vfx.spriteRows])
     if (size !== undefined && (!Number.isInteger(size) || !num(size, 1, 8)))
       fail('Sprite atlas có 1–8 cột/hàng.');
@@ -397,7 +377,6 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
     )
       fail('VFX event atlas không hợp lệ.');
   }
-  if (c.competition) validateCompetition(c.competition, c);
   if (!c.economy) fail('Thiếu economy.');
   for (const k of ['winGold', 'lossGold', 'chestCost', 'chestGold', 'upgradeBase'] as const)
     if (!Number.isInteger(c.economy[k]) || !num(c.economy[k], 1, 100000))
@@ -435,7 +414,7 @@ export function assetReferences(c: ContentConfig): string[] {
       ...(c.vfx.spriteAssetId ? [c.vfx.spriteAssetId] : []),
       ...Object.values(c.vfx.eventSprites || {}).map((binding) => binding.assetId),
       ...Object.values(c.vfx.spellSprites || {}).map((binding) => binding.assetId),
-      ...[c.map.towerAssetId, c.map.coreAssetId, c.map.backdropAssetId].filter((id): id is string => !!id),
+      ...[c.map.towerAssetId, c.map.coreAssetId].filter((id): id is string => !!id),
       ...Object.values(c.map.textures || {}).flatMap((b) => [
         b.assetId,
         ...[b.normalAssetId, b.roughnessAssetId].filter((id): id is string => !!id),

@@ -12,11 +12,17 @@ export function applySpellEffect(b: Battle, u: Unit, e: SpellEffect, side: Side,
       b.damage(u, e.amount * scale, side);
       break;
     case 'heal':
-      b.heal(u, e.amount * scale);
+      b.heal(u, (e.amount + (e.percentMaxHp ?? 0) * u.maxHp) * scale);
       break;
-    case 'shield':
-      u.shield = Math.min(e.cap ?? Infinity, u.shield + e.amount * scale);
+    case 'shield': {
+      const shieldAdd = (e.amount + (e.percentMaxHp ?? 0) * u.maxHp) * scale;
+      const cap = Math.min(
+        e.cap ?? Infinity,
+        e.capPercentMaxHp !== undefined ? e.capPercentMaxHp * u.maxHp : Infinity,
+      );
+      u.shield = Math.min(cap, u.shield + shieldAdd);
       break;
+    }
     case 'push':
       u.x = Math.max(
         b.gameplay.board.minX,

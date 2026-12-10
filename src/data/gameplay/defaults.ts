@@ -1,7 +1,6 @@
 import { HEROES } from '../heroes';
-import { defaultDeploymentRule } from '../deployment';
 import { SPELLS, type SpellId } from '../spells';
-import type { GameplayConfig, SpellConfig, SpellEffect } from './types';
+import type { ArenaConfig, GameplayConfig, SpellConfig, SpellEffect } from './types';
 
 const effects: Record<SpellId, SpellEffect[]> = {
   wind: [
@@ -36,7 +35,7 @@ export function defaultGameplay(): GameplayConfig {
       mulligan: 2,
       shuffle: true,
       recycle: true,
-      defaultCards: [...HEROES.map((h) => h.id), 'wind', 'fire', 'lightning', 'ice'],
+      defaultCards: [...HEROES.slice(0, 10).map((h) => h.id), 'wind', 'fire', 'lightning', 'ice'],
       aiCards: [
         'kael',
         'nyx',
@@ -55,7 +54,6 @@ export function defaultGameplay(): GameplayConfig {
       ],
     },
     board: {
-      deployment: defaultDeploymentRule(),
       minX: -14,
       maxX: 14,
       spawnMin: 5.8,
@@ -134,12 +132,140 @@ export function defaultGameplay(): GameplayConfig {
     },
     match: { openingSeconds: 15, reconnectSeconds: 30, maximumSeconds: 900, tieBreak: 'damage-seeded' },
     collection: { initialGold: 300, maxLevel: 10, copiesPerLevel: 2, chestDraws: 3 },
+    arena: defaultArena(),
+  };
+}
+export function defaultArena(): ArenaConfig {
+  return {
+    heroCopies: 3,
+    spellCopies: 1,
+    stars: {
+      enabled: true,
+      mergeCount: 3,
+      maxStar: 3,
+      health: [1, 1.8, 3.24],
+      attack: [1, 1.8, 3.24],
+      ability: [1, 1.5, 2.25],
+    },
+    synergyMode: 'field',
+    tiers: {
+      dawn: [
+        { required: 2, effects: [{ kind: 'shield', amount: 40 }] },
+        { required: 4, effects: [{ kind: 'shield', amount: 90 }] },
+        { required: 6, effects: [{ kind: 'shield', amount: 160 }] },
+      ],
+      grove: [
+        { required: 2, effects: [{ kind: 'regeneration', amount: 3 }] },
+        { required: 4, effects: [{ kind: 'regeneration', amount: 7 }] },
+        { required: 6, effects: [{ kind: 'regeneration', amount: 12 }] },
+      ],
+      void: [
+        { required: 2, effects: [{ kind: 'attack', amount: 1.1 }] },
+        { required: 4, effects: [{ kind: 'attack', amount: 1.22 }] },
+        { required: 6, effects: [{ kind: 'attack', amount: 1.4 }] },
+      ],
+      frost: [
+        { required: 2, effects: [{ kind: 'slowOnHit', amount: 0.85, duration: 1.5 }] },
+        { required: 4, effects: [{ kind: 'slowOnHit', amount: 0.75, duration: 1.5 }] },
+        { required: 6, effects: [{ kind: 'slowOnHit', amount: 0.6, duration: 2 }] },
+      ],
+      storm: [
+        { required: 2, effects: [{ kind: 'mana', amount: 1.12 }] },
+        { required: 4, effects: [{ kind: 'mana', amount: 1.25 }] },
+        { required: 6, effects: [{ kind: 'mana', amount: 1.4 }] },
+      ],
+      vanguard: [
+        { required: 2, effects: [{ kind: 'attackSpeed', amount: 1.15 }] },
+        { required: 4, effects: [{ kind: 'attackSpeed', amount: 1.3 }] },
+        { required: 6, effects: [{ kind: 'attackSpeed', amount: 1.5 }] },
+      ],
+      ranger: [
+        { required: 2, effects: [{ kind: 'attack', amount: 1.15 }] },
+        { required: 4, effects: [{ kind: 'attack', amount: 1.3 }] },
+        { required: 6, effects: [{ kind: 'attack', amount: 1.5 }] },
+      ],
+      mage: [
+        { required: 2, effects: [{ kind: 'skillCooldown', amount: 0.85 }] },
+        { required: 4, effects: [{ kind: 'skillCooldown', amount: 0.72 }] },
+        { required: 6, effects: [{ kind: 'skillCooldown', amount: 0.6 }] },
+      ],
+      guardian: [
+        { required: 2, effects: [{ kind: 'health', amount: 1.2 }] },
+        { required: 4, effects: [{ kind: 'health', amount: 1.4 }] },
+        { required: 6, effects: [{ kind: 'health', amount: 1.7 }] },
+      ],
+      support: [
+        { required: 2, effects: [{ kind: 'skillCooldown', amount: 0.85 }] },
+        { required: 4, effects: [{ kind: 'skillCooldown', amount: 0.72 }] },
+        { required: 6, effects: [{ kind: 'skillCooldown', amount: 0.6 }] },
+      ],
+    },
+    draft: {
+      bans: 2,
+      picks: 5,
+      copiesPerPick: 2,
+      banSeconds: 20,
+      pickSeconds: 20,
+      aiThinkSeconds: 0.6,
+      order: [0, 1, 1, 0, 0, 1, 1, 0, 0, 1],
+    },
+    ai: { mergeBonus: 2.5 },
+    pacing: {
+      phases: [
+        { fromSec: 0, manaPerSecond: 0.7, cardCooldown: 2.6, id: 'opening', label: 'KHAI CUỘC' },
+        { fromSec: 60, manaPerSecond: 1.05, cardCooldown: 2.0, id: 'clash', label: 'GIAO TRANH' },
+        { fromSec: 120, manaPerSecond: 2.1, cardCooldown: 1.4, id: 'double', label: 'MANA X2' },
+      ],
+    },
+    spellStructureMultiplier: 0.35,
+    spells: {
+      wind: {
+        effects: [
+          { kind: 'damage', amount: 60 },
+          { kind: 'push', amount: 3 },
+        ],
+        description: 'Đẩy lùi địch 3m, gây 60 sát thương.',
+      },
+      fire: {
+        effects: [{ kind: 'damage', amount: 70 }],
+        description: 'Thiên thạch lửa: vùng cháy 70 sát thương/giây trong 3 giây (trụ/lõi nhận 35%).',
+      },
+      lightning: {
+        effects: [
+          { kind: 'damage', amount: 330 },
+          { kind: 'stun', amount: 0, duration: 0.8, stacking: 'ignore-active' },
+        ],
+        description: 'Sét giáng 330 sát thương, choáng 0,8 giây (trụ/lõi nhận 35%).',
+      },
+      ice: {
+        effects: [
+          { kind: 'damage', amount: 90 },
+          { kind: 'freeze', amount: 0, duration: 2.5 },
+        ],
+        description: '90 sát thương, đóng băng 2,5 giây.',
+      },
+      heal: {
+        effects: [{ kind: 'heal', amount: 60, percentMaxHp: 0.3 }],
+        description: 'Hồi 60 + 30% máu tối đa cho đồng minh trong vùng.',
+      },
+      shield: {
+        effects: [{ kind: 'shield', amount: 60, percentMaxHp: 0.25, capPercentMaxHp: 0.5 }],
+        description: 'Lá chắn 60 + 25% máu tối đa (tối đa 50%).',
+      },
+      weaken: {
+        effects: [{ kind: 'weaken', amount: 0.65, duration: 4.5 }],
+        description: 'Giảm 35% sát thương địch trong 4,5 giây.',
+      },
+      haste: {
+        effects: [{ kind: 'haste', amount: 1.4, duration: 4 }],
+        description: 'Tăng 40% tốc độ đi và đánh trong 4 giây.',
+      },
+    },
   };
 }
 export const COMPAT_GAMEPLAY = defaultGameplay();
 export const LEGACY_GAMEPLAY = defaultGameplay();
-delete COMPAT_GAMEPLAY.board.deployment;
-delete LEGACY_GAMEPLAY.board.deployment;
+delete LEGACY_GAMEPLAY.arena;
 LEGACY_GAMEPLAY.spells.ice.effects = [
   { kind: 'damage', amount: 35 },
   { kind: 'slow', amount: 0.6, duration: 2 },

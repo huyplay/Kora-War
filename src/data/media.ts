@@ -1,23 +1,16 @@
 export const SOUND_CUES = [
   'click',
-  'card-draw',
-  'card-wait',
-  'card-ready',
   'play',
   'hit',
   'skill',
   'tower',
   'core',
-  'tower-warning',
-  'core-warning',
   'death',
   'footstep',
   'win',
   'lose',
 ] as const;
 export type SoundCue = (typeof SOUND_CUES)[number];
-/** Compatibility fallback; new live bindings are seeded in the database Audio module. */
-export const DEFENSE_CUE_COOLDOWN = { 'tower-warning': 4000, 'core-warning': 2800 } as const;
 export interface SoundBinding {
   assetId: string;
   volume: number;
@@ -29,6 +22,14 @@ export interface AudioProfile {
   effects: number;
   ui: number;
   maxVoices: number;
+  bgmVolume?: number;
+  voiceVolume?: number;
+  duckDipDb?: number;
+  duckHoldSec?: number;
+  x2TempoMult?: number;
+  announcerCooldownMs?: number;
+  ttsPitch?: number;
+  ttsRate?: number;
   cues: Partial<Record<SoundCue, SoundBinding>>;
   heroes: Record<string, Partial<Record<'attack' | 'cast' | 'death' | 'footstep', SoundBinding>>>;
 }
@@ -49,5 +50,26 @@ export interface SpriteBinding {
   fps: number;
 }
 export function defaultAudio(): AudioProfile {
-  return { master: 0.7, effects: 0.8, ui: 0.6, maxVoices: 12, cues: {}, heroes: {} };
+  return {
+    master: 0.7,
+    effects: 0.8,
+    ui: 0.6,
+    maxVoices: 12,
+    bgmVolume: 0.7,
+    voiceVolume: 0.85,
+    duckDipDb: -6.5,
+    duckHoldSec: 0.32,
+    x2TempoMult: 1.25,
+    announcerCooldownMs: 800,
+    ttsPitch: 1.0,
+    ttsRate: 1.05,
+    cues: {},
+    heroes: {},
+  };
+}
+export function upgradeAudio(raw: unknown): AudioProfile {
+  const def = defaultAudio();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = structuredClone(raw) as Partial<AudioProfile>;
+  return { ...def, ...r, cues: r.cues ?? {}, heroes: r.heroes ?? {} };
 }

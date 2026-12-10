@@ -1,0 +1,345 @@
+{
+  "generatedAt": "2026-12-04T04:56:51.501Z",
+  "heroes": {
+    "solan": {
+      "path": "res://assets/riot/heroes/solan.glb",
+      "height": 2.25,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Run_Base",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1_Base",
+        "spawn": "Respawn_Base",
+        "death": "Death"
+      },
+      "source": "Khada · garen · mobile",
+      "triangles": 6336
+    },
+    "aurelia": {
+      "path": "res://assets/riot/heroes/aurelia.glb",
+      "height": 2.15,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · lux · mobile",
+      "triangles": 4926
+    },
+    "lyra": {
+      "path": "res://assets/riot/heroes/lyra.glb",
+      "height": 2.15,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · ashe · mobile",
+      "triangles": 7406
+    },
+    "brann": {
+      "path": "res://assets/riot/heroes/brann.glb",
+      "height": 2.7,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1_Base",
+        "spawn": "Idle1_Base",
+        "death": "Death"
+      },
+      "source": "Khada · maokai · mobile",
+      "triangles": 6944
+    },
+    "nyx": {
+      "path": "res://assets/riot/heroes/nyx.glb",
+      "height": 2.1,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run1",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · katarina · mobile",
+      "triangles": 15106
+    },
+    "vesper": {
+      "path": "res://assets/riot/heroes/vesper.glb",
+      "height": 2.5,
+      "yaw": 0,
+      "clips": {
+        "idle": "Spell4_Idle1",
+        "walk": "Spell4_Run",
+        "attack": "Attack1",
+        "cast": "Spell1_0",
+        "stunned": "Spell4_Idle1",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · morgana · mobile",
+      "triangles": 12580
+    },
+    "kael": {
+      "path": "res://assets/riot/heroes/kael.glb",
+      "height": 2.5,
+      "yaw": 0,
+      "clips": {
+        "idle": "Braum_Idle_in.anm",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Braum_Idle_in.anm",
+        "spawn": "Braum_Idle_in.anm",
+        "death": "Death"
+      },
+      "source": "Khada · braum · mobile",
+      "triangles": 13392
+    },
+    "mira": {
+      "path": "res://assets/riot/heroes/mira.glb",
+      "height": 2.4,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Nami_run.anm",
+        "attack": "Nami_attack1.anm",
+        "cast": "Nami_spell1.anm",
+        "stunned": "Idle1_Base",
+        "spawn": "Idle1_Base",
+        "death": "Death"
+      },
+      "source": "Khada · nami · mobile",
+      "triangles": 8846
+    },
+    "raiko": {
+      "path": "res://assets/riot/heroes/raiko.glb",
+      "height": 1.7,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · kennen · mobile",
+      "triangles": 2604
+    },
+    "orin": {
+      "path": "res://assets/riot/heroes/orin.glb",
+      "height": 2.6,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Run_Base",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1_Base",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · ornn · mobile",
+      "triangles": 13050
+    },
+    "seren": {
+      "path": "res://assets/riot/heroes/seren.glb",
+      "height": 2.25,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · leona · mobile",
+      "triangles": 8634
+    },
+    "ezran": {
+      "path": "res://assets/riot/heroes/ezran.glb",
+      "height": 2.15,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle_Base",
+        "walk": "Spell2_To_Run",
+        "attack": "Attack1a",
+        "cast": "Spell1",
+        "stunned": "Idle_Base",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · ezreal · mobile",
+      "triangles": 8055
+    },
+    "faelynn": {
+      "path": "res://assets/riot/heroes/faelynn.glb",
+      "height": 2.35,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Lillia_Attack1_Run.anm",
+        "attack": "Attack1_Idle",
+        "cast": "Spell1",
+        "stunned": "Idle1_Base",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · lillia · mobile",
+      "triangles": 15142
+    },
+    "kira": {
+      "path": "res://assets/riot/heroes/kira.glb",
+      "height": 2.15,
+      "yaw": 0,
+      "clips": {
+        "idle": "nidalee_2012_idle1.anm",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "nidalee_2012_idle1.anm",
+        "spawn": "nidalee_2012_idle1.anm",
+        "death": "Death"
+      },
+      "source": "Khada · nidalee · mobile",
+      "triangles": 12360
+    },
+    "zhar": {
+      "path": "res://assets/riot/heroes/zhar.glb",
+      "height": 2.8,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · chogath · mobile",
+      "triangles": 3746
+    },
+    "vael": {
+      "path": "res://assets/riot/heroes/vael.glb",
+      "height": 2.15,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Run_Base",
+        "attack": "Attack1_-180",
+        "cast": "Kaisa_Spell1.anm",
+        "stunned": "Idle1_Base",
+        "spawn": "Respawn",
+        "death": "Death"
+      },
+      "source": "Khada · kaisa · mobile",
+      "triangles": 12136
+    },
+    "isolde": {
+      "path": "res://assets/riot/heroes/isolde.glb",
+      "height": 2.45,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1_Base",
+        "walk": "Run_Base",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1_Base",
+        "spawn": "Idle1_Base",
+        "death": "Death_Base"
+      },
+      "source": "Khada · lissandra · mobile",
+      "triangles": 8093
+    },
+    "bjorn": {
+      "path": "res://assets/riot/heroes/bjorn.glb",
+      "height": 2.55,
+      "yaw": 0,
+      "clips": {
+        "idle": "Sejuani_2013_idle1.anm",
+        "walk": "Run_Base",
+        "attack": "Attack1",
+        "cast": "Sejuani_2013_spell1.anm",
+        "stunned": "Sejuani_2013_idle1.anm",
+        "spawn": "Sejuani_2013_idle1.anm",
+        "death": "Death"
+      },
+      "source": "Khada · sejuani · mobile",
+      "triangles": 13595
+    },
+    "zephyr": {
+      "path": "res://assets/riot/heroes/zephyr.glb",
+      "height": 2.25,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · janna · mobile",
+      "triangles": 4556
+    },
+    "lumi": {
+      "path": "res://assets/riot/heroes/lumi.glb",
+      "height": 2.25,
+      "yaw": 0,
+      "clips": {
+        "idle": "Idle1",
+        "walk": "Run",
+        "attack": "Attack1",
+        "cast": "Spell1",
+        "stunned": "Idle1",
+        "spawn": "Idle1",
+        "death": "Death"
+      },
+      "source": "Khada · sona · mobile",
+      "triangles": 7385
+    }
+  },
+  "structures": {
+    "tower": {
+      "path": "res://assets/riot/structures/tower.glb",
+      "height": 4.2,
+      "source": "Khada · turret · mobile",
+      "triangles": 16499
+    },
+    "core": {
+      "path": "res://assets/riot/structures/core.glb",
+      "height": 5,
+      "source": "Khada · nexus · mobile",
+      "triangles": 11136
+    },
+    "inhibitor": {
+      "path": "res://assets/riot/structures/inhibitor.glb",
+      "height": 3.4,
+      "source": "Khada · inhibitor · mobile",
+      "triangles": 5406
+    }
+  }
+}

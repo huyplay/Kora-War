@@ -93,11 +93,11 @@ MVP có Gió/Lửa/Sét/Băng và bốn phép hỗ trợ: Hồi Sinh Lực, Khi�
 
 ## 6. Hướng phát triển
 
-**MVP hiện hành:** 3 lane, PvP 1v1 và luyện tập AI, 10 tướng Aetherfall, 8 phép, deck 14 thẻ duy nhất/tay 6 thẻ/đổi tối đa 2 thẻ đầu trận, mana, cooldown, trụ và phá lõi. Giữ năm hệ/năm tộc của catalog gốc.
+**MVP cũ (cycle-v1):** 3 lane, PvP 1v1 và luyện tập AI, 10 tướng Aetherfall, 8 phép, deck 14 thẻ duy nhất/tay 6 thẻ/đổi tối đa 2 thẻ đầu trận, mana, cooldown, trụ và phá lõi.
 
-**Phase 2:** Hệ tộc, combo nguyên tố, thêm tướng, phép thuật và hệ thống chọn thẻ theo rank.
-
-**Phase 3:** Ranked, Ban/Pick nâng cao, matchmaking, replay, bảng xếp hạng, skin và season pass.
+**Đã hoàn thành (Arena v2 — 04/12/2026):**
+- **Phase 2 (một phần):** Mở rộng lên 20 tướng (4/tộc, 4/hệ), nâng sao 1★→2★→3★ khi gộp 3 bản trên sân, liên kết tộc/hệ 2/4/6 tính động theo đơn vị sống trên sân. *(Combo nguyên tố và thêm phép Nước/Động đất vẫn là định hướng tương lai.)*
+- **Phase 3 (phần lớn):** Ban/Pick Competitive Draft trước trận (luyện tập AI, PvP phòng riêng và Xếp hạng), hệ thống tài khoản, matchmaking mở rộng cửa sổ MMR, Elo (Đồng → Cao Thủ), bảng xếp hạng Top 50 và đóng gói Docker/Caddy HTTPS. *(Skin và season pass vẫn là định hướng tương lai.)*
 
 ## 7. Triết lý thiết kế
 

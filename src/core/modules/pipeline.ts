@@ -1,5 +1,6 @@
 import type { Battle } from '../Battle';
 import { updateMana } from '../systems/mana';
+import { updateFieldSynergies } from '../systems/synergies';
 import { updateUnits } from '../systems/units';
 import { updateSpells } from '../systems/spells';
 import { updateTowers } from '../systems/towers';
@@ -24,6 +25,10 @@ export const SIMULATION_MODULES: readonly SimulationModule[] = Object.freeze(
             battle.random() * battle.gameplay.ai.jitter;
         }
       },
+    },
+    {
+      id: 'synergy',
+      update: updateFieldSynergies,
     },
     { id: 'units', update: updateUnits },
     {

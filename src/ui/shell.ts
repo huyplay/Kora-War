@@ -1,11 +1,11 @@
 import { icon } from './icons';
 import { renderHome } from './home';
-export function renderShell(heroCount = 10) {
+export function renderShell() {
   return `
  <header class="topbar">
   <a class="brand" href="#" aria-label="Kora War — về sảnh"><span class="brand-gem">◈</span><span>KORA WAR<small>ELYNDRA</small></span></a>
-  <nav aria-label="Điều hướng"><button class="nav-item active" id="nav-battle" aria-label="Chiến trường">${icon('sword')}<span>Chiến trường</span></button><button class="nav-item" id="nav-heroes" aria-label="Tướng và đội hình">${icon('shield')}<span>Tướng & đội hình</span><em>${heroCount}</em></button><button class="nav-item" id="nav-story" aria-label="Biên niên sử">${icon('book')}<span>Biên niên sử</span></button></nav>
-  <div class="header-right"><span class="solo-badge"><i></i> CHƠI ĐƠN · AI</span><button class="icon-button" id="fullscreen" aria-label="Toàn màn hình">⛶</button><button class="icon-button" id="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
+  <nav aria-label="Điều hướng"><button class="nav-item active" id="nav-battle" aria-label="Chiến trường">${icon('sword')}<span>Chiến trường</span></button><button class="nav-item" id="nav-heroes" aria-label="Tướng và đội hình">${icon('shield')}<span>Tướng & đội hình</span><em>20</em></button><button class="nav-item" id="nav-story" aria-label="Biên niên sử">${icon('book')}<span>Biên niên sử</span></button></nav>
+  <div class="header-right"><button class="account-pill" id="account-btn" aria-label="Tài khoản và xếp hạng">Đăng nhập</button><span class="solo-badge"><i></i> ARENA v2</span><button class="icon-button" id="fullscreen" aria-label="Toàn màn hình">⛶</button><button class="icon-button" id="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
  </header>
  <main>
   <div id="stage"><div class="vignette"></div></div>
@@ -27,7 +27,7 @@ export function renderShell(heroCount = 10) {
   <section class="command-deck">
    <div class="synergy-panel"><div class="section-kicker"><span>LIÊN KẾT ĐỘI HÌNH</span><button id="edit-deck" aria-label="Sửa đội hình">Chỉnh sửa ${icon('chevron')}</button></div><div id="synergies"></div><div class="team-note">14 thẻ. Ba chiến tuyến.<br><em>Một quyết định thay đổi trận chiến.</em></div></div>
    <div class="cards-area"><div class="hand-caption"><span id="hand-caption">BỘ BÀI XUẤT TRẬN</span><span id="hand-tip">14 thẻ · mỗi thẻ 1 bản</span></div><div class="hand-and-draw"><div id="hand" class="hand"></div><div class="draw-pile" aria-label="Chồng rút"><span class="draw-back">◈</span><strong id="draw-count">8</strong><small id="draw-detail">Vòng 1</small></div></div><div class="mana-panel" hidden><span class="mana-crystal">◆</span><strong id="mana">4</strong><div class="mana-track" id="mana-track"></div><span class="mana-regen" id="mana-regen">+1,05 / giây</span></div></div>
-   <div class="action-panel battle-actions" hidden><button aria-label="Cộng hưởng lõi" id="pulse" class="pulse-button"><span class="pulse-symbol">✧</span><span>CỘNG HƯỞNG LÕI<small id="pulse-value">Đang tích năng lượng · 0%</small></span><kbd>Q</kbd><i id="pulse-fill"></i></button><p id="selection-hint">Chọn thẻ <kbd>1</kbd>–<kbd>6</kbd>, rồi thả vào vùng bên trái.</p><button class="text-button" id="cancel-select" aria-label="Hủy chọn" hidden>×</button></div>
+   <div class="action-panel battle-actions" hidden><button aria-label="Cộng hưởng lõi" id="pulse" class="pulse-button"><span class="pulse-symbol">✧</span><span>CỘNG HƯỞNG LÕI<small id="pulse-value">Đang tích năng lượng · 0%</small></span><kbd>Q</kbd><i id="pulse-fill"></i></button><p id="selection-hint">Chọn thẻ <kbd>1</kbd>–<kbd>6</kbd>, rồi thả vào vùng bên trái.</p><button class="text-button" id="cancel-select">Hủy chọn <kbd>Esc</kbd></button></div>
   </section>
   <footer class="statusbar"><span><i class="status-dot"></i> KORA WAR · BẢN CHƠI THỬ 0.1</span><span id="best-record"></span><button id="debug-toggle" aria-label="Hiệu năng và debug">${icon('chart')} <span id="fps-mini">60 FPS</span><span class="debug-label">Hiệu năng / F3</span></button></footer>
   <div id="hero-tooltip" hidden></div><div id="drag-ghost" hidden></div>

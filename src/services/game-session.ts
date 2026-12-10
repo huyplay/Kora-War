@@ -34,7 +34,6 @@ interface RemoteMatch {
 }
 export class GameSession {
   content = defaultContent();
-  resumeContent?: ContentConfig;
   assets: ManagedAsset[] = [];
   revision = 0;
   wallet?: Wallet;
@@ -52,38 +51,29 @@ export class GameSession {
       this.revision = result.revision;
       this.assets = result.assets;
       this.wallet = await api<Wallet>('/api/player', 'POST', {});
-      // Load the locked arena before constructing World when restoring an older live revision.
-      try {
-        let code: string | null = null;
-        try {
-          code = sessionStorage.getItem('kora-pvp-room');
-        } catch {
-          /* optional storage */
-        }
-        let room: { content?: ContentConfig } | null;
-        try {
-          room = await api(
-            code ? `/api/pvp/state?metadata=1&code=${encodeURIComponent(code)}` : '/api/pvp/current',
-          );
-        } catch {
-          room = await api('/api/pvp/current');
-        }
-        if (room?.content) {
-          validateContent(room.content);
-          this.resumeContent = room.content;
-        }
-      } catch {
-        /* PvP restoration may retry after a transient connection failure. */
-      }
     } catch {
       /* Static/offline demo stays playable without economy. */
     }
   }
-  async start(deck: string[], difficulty: Difficulty, spells: SpellId[], cards?: string[]) {
+  async start(
+    deck: string[],
+    difficulty: Difficulty,
+    spells: SpellId[],
+    cards?: string[],
+    ruleset?: 'cycle-v1' | 'arena-v2',
+    enemyCards?: string[],
+  ) {
     this.commands = [];
     this.match = undefined;
     if (!this.wallet) return undefined;
-    const match = await api<RemoteMatch>('/api/game/start', 'POST', { deck, difficulty, spells, cards });
+    const match = await api<RemoteMatch>('/api/game/start', 'POST', {
+      deck,
+      difficulty,
+      spells,
+      cards,
+      ruleset,
+      enemyCards,
+    });
     if (match.revision !== this.revision) throw new Error('Nội dung game đã cập nhật. Hãy tải lại trang.');
     this.match = match;
     return match;

@@ -1,0 +1,12 @@
+# Godot 4 cache & local exports
+.godot/
+*.import
+export/
+build/
+
+# Licensed Riot / Khada GLB binaries (local via tools/export-godot-assets.ts)
+assets/riot/
+*.glb
+*.gltf
+*.bin
+

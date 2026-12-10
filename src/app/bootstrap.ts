@@ -1,15 +1,17 @@
-import { modeContent, competitionOf } from '../data/competition';
 import { type Difficulty } from '../core/index';
 import { tacticalBattle } from '../core/tactical';
 import { cycleBattle } from '../core/cycle-battle';
-import { quickDeploymentX } from '../core/physics/deployment-range';
-import { ManaDisplay } from '../ui/mana-display';
-import { HandFeedback } from '../ui/hand-feedback';
-import { DragPreview } from '../ui/drag-preview';
-import { DefenseFeedback } from '../ui/defense-feedback';
-import { gameplayOf, fitDeck, synergyDescription, type TraitId } from '../data/gameplay';
+import { arenaBattle } from '../core/arena-battle';
+import { Draft, aiDraftBans, aiDraftChoice } from '../core/draft';
+import { DEFAULT_ARENA_DECK } from '../data/card-decks';
+import { gameplayOf, fitDeck, defaultArena, synergyDescription, type TraitId } from '../data/gameplay';
 import { spellCard } from '../ui/spell-card';
 import { openingHand } from '../ui/screens/opening-hand';
+import { openDraftScreen, type DraftUiController } from '../ui/screens/draft';
+import { openAccountModal, type AccountInfo } from '../ui/screens/account';
+import { openRankedModal } from '../ui/screens/ranked';
+import { rankBadge } from '../data/ranked';
+import { api } from '../services/api';
 import { SPELLS, isSpell } from '../data/spells';
 import { PvpSession, type PvpPacket } from '../services/pvp-session';
 import { pvpScreen } from '../ui/screens/pvp';
@@ -39,28 +41,24 @@ import '../ui/styles/landscape.css';
 import '../ui/styles/tactical.css';
 import '../ui/styles/home.css';
 import '../ui/styles/cycle.css';
+import '../ui/styles/gemini-hud.css';
+import '../ui/styles/arena.css';
 import { FixedStepRunner } from './fixed-step-runner';
 import { ArenaGestures } from './arena-gestures';
 import { QuickChat } from '../ui/quick-chat';
-import '../ui/styles/battle-hud.css';
-import '../ui/styles/energy-cards.css';
-import '../ui/styles/touch-screens.css';
-import '../ui/styles/mobile-hand.css';
-import '../ui/styles/roster.css';
-import '../ui/styles/drag-preview.css';
 const lifetime = new Lifetime();
 const inputLifetime = new AbortController();
 lifetime.defer(() => inputLifetime.abort());
 validateGameData();
 const HEROES = gameSession.content.heroes;
 const HERO_MAP = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+const RULES = gameSession.content.rules;
 const GAMEPLAY = gameplayOf(gameSession.content);
 const pvp = lifetime.own(new PvpSession());
 let onlineStarted = false;
-let quietHandPacket = false;
-let saved = parseSave(null, GAMEPLAY, HEROES);
+let saved = parseSave(null, GAMEPLAY);
 try {
-  saved = loadSave(localStorage, GAMEPLAY, HEROES);
+  saved = loadSave(localStorage, GAMEPLAY);
 } catch {
   /* Storage may be disabled. */
 }
@@ -70,18 +68,17 @@ let cardDeck = fitDeck(
   saved.cards ??
     [...new Set([...deck, ...spells, ...GAMEPLAY.deck.defaultCards])].slice(0, GAMEPLAY.deck.size),
   GAMEPLAY,
-  HEROES,
 );
+let arenaCards = fitDeck(saved.arenaCards ?? DEFAULT_ARENA_DECK, GAMEPLAY, true);
 deck = [...new Set(cardDeck.filter((id) => !isSpell(id)))];
 spells = cardDeck.filter(isSpell);
 let selectedUid: number | undefined;
 let gestureUid: number | undefined;
-let dragPoint: { id: string; x: number; y: number } | undefined;
 let handSignature = '',
+  synergySignature = '',
   openingKey = '';
 const activeGameplay = () => (mode === 'battle' ? battle.gameplay : GAMEPLAY);
-const cardInfo = (id: string) =>
-  isSpell(id) ? activeGameplay().spells[id] : (mode === 'battle' ? battle.heroes : HERO_MAP)[id];
+const cardInfo = (id: string) => (isSpell(id) ? activeGameplay().spells[id] : HERO_MAP[id]);
 const renderSpell = (id: keyof typeof SPELLS, index: number, roster = false) =>
   spellCard(id, index, roster, activeGameplay().spells);
 const spellTarget = (id: string): boolean | 'all' =>
@@ -94,7 +91,6 @@ let wins = saved.wins,
   selected: string | null = null,
   skillSelected = false;
 let selectionRevision = 0;
-let arenaGestures: ArenaGestures | undefined;
 let tutorial = 0,
   debug = false,
   autoPlayer = false,
@@ -118,6 +114,7 @@ function persist() {
       deck,
       spells,
       cards: cardDeck,
+      arenaCards,
       difficulty,
       wins,
       sound: sound.enabled,
@@ -127,19 +124,58 @@ function persist() {
     /* No persistence required to play. */
   }
 }
-$('#app').innerHTML = renderShell(HEROES.length);
-const dragPreview = new DragPreview($('#drag-ghost'));
-lifetime.defer(() => dragPreview.hide());
-const manaDisplay = lifetime.own(new ManaDisplay($('.mana-panel'), $('#mana-track'), $('#mana')));
-const handFeedback = lifetime.own(new HandFeedback($('#hand'), $('.draw-back'), (cue) => sound.tone(cue)));
-const defenseFeedback = lifetime.own(new DefenseFeedback((cue) => sound.tone(cue)));
+$('#app').innerHTML = renderShell();
 $('#home-roster .tile-note').textContent = `${GAMEPLAY.deck.size} thẻ · tay ${GAMEPLAY.deck.handSize} thẻ`;
 if (!gameSession.wallet) {
   const pvpButton = $<HTMLButtonElement>('#pvp-open');
   pvpButton.disabled = true;
   pvpButton.title = 'Bản demo hỗ trợ luyện tập AI';
+  const rankedButton = $<HTMLButtonElement>('#ranked-open');
+  rankedButton.disabled = true;
+  rankedButton.title = 'Bản demo hỗ trợ luyện tập AI';
+  $<HTMLButtonElement>('#account-btn').hidden = true;
   $('.home-screen').insertAdjacentHTML('beforeend', '<span class="demo-note">BẢN DEMO · LUYỆN TẬP AI</span>');
 }
+let accountInfo: AccountInfo = { loggedIn: false, player: null, rating: null };
+async function refreshAccount() {
+  if (!gameSession.wallet) return;
+  try {
+    accountInfo = await api<AccountInfo>('/api/account/me');
+    const btn = $<HTMLButtonElement>('#account-btn');
+    if (accountInfo.loggedIn && accountInfo.username && accountInfo.rating) {
+      const badge = rankBadge(accountInfo.rating.mmr);
+      btn.textContent = `${badge.icon} ${accountInfo.username} · ${accountInfo.rating.tier} (${accountInfo.rating.mmr})`;
+    } else {
+      btn.textContent = 'Đăng nhập';
+    }
+  } catch {
+    /* Optional offline fallback */
+  }
+}
+void refreshAccount();
+$('#account-btn').onclick = () =>
+  openAccountModal(accountInfo, (next) => {
+    accountInfo = next;
+    void refreshAccount();
+  });
+$('#ranked-open').onclick = () => {
+  if (pvp.restoring) {
+    toast('Đang kiểm tra phòng đang chơi…');
+    return;
+  }
+  sound.unlock();
+  openRankedModal(
+    accountInfo,
+    pvp,
+    arenaCards.filter(isSpell) as typeof spells,
+    () =>
+      openAccountModal(accountInfo, (next) => {
+        accountInfo = next;
+        void refreshAccount();
+      }),
+    toast,
+  );
+};
 const quickChat = lifetime.own(
   new QuickChat({
     send: (id) => pvp.reaction(id),
@@ -168,34 +204,46 @@ $('#app').insertAdjacentHTML(
   'beforeend',
   '<div id="asset-loading" role="status">◈ Đang kết nối lõi Aether…</div>',
 );
-const renderContent = gameSession.resumeContent ?? gameSession.content;
-await world.prepareContent(renderContent);
+await world.prepareContent(gameSession.content);
 $('.arena-heading h1').textContent = gameSession.content.map.name;
 const portraits = Object.fromEntries(HEROES.map((h) => [h.id, world.portrait(h)]));
 function card(h: Hero, index: number, roster = false) {
   return `<button class="hero-card ${roster ? 'roster-card' : ''}" data-hero="${h.id}" style="--hero-color:${ORIGINS[h.origin].color}" aria-label="${h.name}, ${h.cost} mana, ${escapeHTML(h.ability)}"><span class="card-cost">${h.cost}</span>${!roster ? `<kbd>${index + 1}</kbd>` : ''}<img src="${portraits[h.id]}" alt="Mô hình 3D ${h.name}" draggable="false"/><span class="card-shade"></span><span class="card-origin">${ORIGINS[h.origin].icon} ${ORIGINS[h.origin].name}</span><span class="card-name">${h.name}</span><span class="card-role">${ROLES[h.role].name}</span><span class="card-cooldown"></span>${roster ? '<span class="checkmark">✓</span>' : ''}</button>`;
 }
-function handFeedbackPlaying() {
-  return (
-    mode === 'battle' &&
-    battle.phase === 'playing' &&
-    !landscape.blocked &&
-    !document.hidden &&
-    (!pvp.active || (pvp.connected && !quietHandPacket))
-  );
-}
-function renderDeck(animate = true) {
-  const cards =
-    mode === 'battle' && battle.cycling
-      ? battle.hands[0]
-      : (mode === 'battle' ? [...deck, ...spells] : cardDeck.slice(0, GAMEPLAY.deck.handSize)).map(
-          (id, i) => ({ id, uid: -i }),
-        );
-  handSignature = cards.map((card) => `${card.uid}:${card.id}`).join('|');
-  $('#hand').classList.toggle('large-hand', cards.length > 6);
-  $('#hand').style.setProperty('--hand-columns', String(Math.ceil(cards.length / 2)));
-  $('#hand').style.setProperty('--hand-size', String(cards.length));
-  const counts = traits([...new Set(deck)], mode === 'battle' ? battle.heroes : HERO_MAP);
+function renderSynergies() {
+  if (mode === 'battle' && battle.arena) {
+    const counts = battle.synergies[0] || {};
+    const sig = Object.entries(counts)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v}`)
+      .join(',');
+    if (sig === synergySignature) return;
+    synergySignature = sig;
+    const items = Object.entries(counts)
+      .filter(([, n]) => n > 0)
+      .map(([id, n]) => {
+        const tiers = battle.arena!.tiers[id as TraitId] || [];
+        let tier = 0;
+        for (let i = 0; i < tiers.length; i++) if (n >= tiers[i].required) tier = i + 1;
+        return { id: id as TraitId, n, tier, tiers };
+      })
+      .sort((a, b) => b.tier - a.tier || b.n - a.n);
+    $('#synergies').innerHTML =
+      items
+        .map(({ id, n, tier, tiers }) => {
+          const t = ({ ...ORIGINS, ...ROLES } as Record<string, { name: string; icon: string }>)[id];
+          const pips = tiers
+            .map((tr) => `<i class="${n >= tr.required ? 'lit' : ''}">${tr.required}</i>`)
+            .join('');
+          return `<div class="trait-pill arena-tier tier-${tier}" title="${escapeHTML(t.name)} (${n})"><span>${t.icon}</span><div><b>${t.name} (${n})</b><span class="tier-pips">${pips}</span></div></div>`;
+        })
+        .join('') || '<p class="no-traits">Thả tướng lên sân để kích hoạt tộc/hệ (2/4/6).</p>';
+    return;
+  }
+  const counts = traits([...new Set(deck)]);
+  const sig = 'deck:' + Object.entries(counts).map(([k, v]) => `${k}:${v}`).join(',');
+  if (sig === synergySignature) return;
+  synergySignature = sig;
   $('#synergies').innerHTML =
     Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
@@ -205,35 +253,52 @@ function renderDeck(animate = true) {
         return `<div class="trait-pill" title="${escapeHTML(synergyDescription(activeGameplay(), id as TraitId))}"><span>${t.icon}</span><div><b>${t.name}</b><small>${n}/${activeGameplay().synergies[id as TraitId].required} · Kích hoạt</small></div><em>✦</em></div>`;
       })
       .join('') || '<p class="no-traits">Ghép tướng cùng hệ hoặc tộc để đạt ngưỡng cộng hưởng.</p>';
-  handFeedback.reconcile(
-    cards,
-    (id, i) =>
-      isSpell(id) ? renderSpell(id, i) : card((mode === 'battle' ? battle.heroes : HERO_MAP)[id], i),
-    (button) => {
-      button.addEventListener('click', () => {
-        if (gestures.suppressClick) return;
-        selectCard(button.dataset.hero!, Number(button.dataset.cardUid));
-      });
-      button.addEventListener('pointerdown', (e) => {
-        if (gestures.begin(e, button.dataset.hero!)) gestureUid = Number(button.dataset.cardUid);
-      });
-      button.addEventListener('mouseenter', () => {
-        if (!gestures.active) showTooltip(button.dataset.hero!, button);
-      });
-      button.addEventListener('mouseleave', () => {
-        $('#hero-tooltip').hidden = true;
-      });
-      button.addEventListener('focus', () => showTooltip(button.dataset.hero!, button));
-      button.addEventListener('blur', () => ($('#hero-tooltip').hidden = true));
-    },
-    animate && handFeedbackPlaying(),
+}
+function renderDeck() {
+  const previousUids = new Set(
+    Array.from(document.querySelectorAll<HTMLElement>('#hand [data-card-uid]')).map(
+      (element) => element.dataset.cardUid,
+    ),
   );
+  const cards =
+    mode === 'battle' && battle.cycling
+      ? battle.hands[0]
+      : (mode === 'battle' ? [...deck, ...spells] : cardDeck.slice(0, GAMEPLAY.deck.handSize)).map(
+          (id, i) => ({ id, uid: -i }),
+        );
+  handSignature = cards.map((card) => `${card.uid}:${card.id}`).join('|');
+  $('#hand').classList.toggle('large-hand', cards.length > 6);
+  $('#hand').innerHTML = cards
+    .map(({ id }, i) => (isSpell(id) ? renderSpell(id, i) : card(HERO_MAP[id], i)))
+    .join('');
+  synergySignature = '';
+  renderSynergies();
+  document.querySelectorAll<HTMLButtonElement>('#hand .hero-card').forEach((button, index) => {
+    const uid = String(cards[index].uid);
+    button.dataset.cardUid = uid;
+    button.classList.toggle('drawn-card', !previousUids.has(uid));
+    button.addEventListener('click', () => {
+      if (gestures.suppressClick) return;
+      selectCard(button.dataset.hero!, Number(button.dataset.cardUid));
+    });
+    button.addEventListener('pointerdown', (e) => {
+      gestureUid = Number(button.dataset.cardUid);
+      gestures.begin(e, button.dataset.hero!);
+    });
+    button.addEventListener('mouseenter', () => {
+      if (!gestures.active) showTooltip(button.dataset.hero!, button);
+    });
+    button.addEventListener('mouseleave', () => {
+      $('#hero-tooltip').hidden = true;
+    });
+    button.addEventListener('focus', () => showTooltip(button.dataset.hero!, button));
+    button.addEventListener('blur', () => ($('#hero-tooltip').hidden = true));
+  });
 }
 function showTooltip(id: string, el: HTMLElement) {
-  if (matchMedia('(hover: none), (pointer: coarse)').matches) return;
   if ($('#modal-root').children.length) return;
   if (isSpell(id)) return;
-  const h = (mode === 'battle' ? battle.heroes : HERO_MAP)[id],
+  const h = HERO_MAP[id],
     r = el.getBoundingClientRect();
   $('#hero-tooltip').innerHTML =
     `<span class="tooltip-origin">${ORIGINS[h.origin].name} · ${ROLES[h.role].name}</span><h3>${h.name} <small>${escapeHTML(h.title)}</small></h3><div class="stat-row"><span>♥ ${h.hp}</span><span>⚔ ${h.attack}</span><span>◎ ${h.range}m</span></div><b>✦ ${escapeHTML(h.ability)}</b><p>${escapeHTML(h.description)}</p><small>Tự kích hoạt · Hồi ${h.skillCooldown} giây</small>`;
@@ -250,7 +315,7 @@ function clearSelection() {
   selected = null;
   selectedUid = undefined;
   skillSelected = false;
-  world.clearHover();
+  world.hoverRing.visible = false;
   updateSelection();
 }
 function updateSelection() {
@@ -263,11 +328,10 @@ function updateSelection() {
       ),
     );
   $('#pulse').classList.toggle('selected', skillSelected);
-  $('#cancel-select').hidden = !selected && !skillSelected;
   $('#selection-hint').innerHTML = skillSelected
     ? 'Chọn chiến tuyến để gây sát thương và hồi máu đồng minh.'
     : selected
-      ? `<b>${escapeHTML(cardInfo(selected).name)}</b> · ${isSpell(selected) ? 'Chạm vị trí bất kỳ trên lane để dùng phép.' : 'Vùng xanh: trước địch · Vùng vàng: thủ cuối lane.'}`
+      ? `<b>${escapeHTML(cardInfo(selected).name)}</b> · ${isSpell(selected) ? 'Chạm vị trí bất kỳ trên lane để dùng phép.' : 'Chạm vùng sáng hoặc chọn đường để thả quân.'}`
       : `Chọn thẻ 1–${activeGameplay().deck.handSize} · tướng bên trái, phép trên chiến trường.`;
   $('.lane-shortcuts').hidden = mode !== 'battle' || (!selected && !skillSelected);
 }
@@ -281,22 +345,13 @@ function selectCard(id: string, uid?: number) {
   if (battle.cycling && !battle.hands[0].some((card) => card.id === id)) return;
   sound.unlock();
   if (battle.mana[0] < cardInfo(id).cost) {
-    updateHud();
-    const waitingUid = uid ?? battle.hands[0].find((card) => card.id === id)?.uid;
-    if (waitingUid !== undefined) handFeedback.wait(waitingUid);
-    return;
-  }
-  if ((battle.cooldowns[0][id] ?? 0) > battle.time) {
-    updateHud();
-    const waitingUid = uid ?? battle.hands[0].find((card) => card.id === id)?.uid;
-    if (waitingUid !== undefined) handFeedback.wait(waitingUid);
+    toast(`Chưa đủ mana · ${cardInfo(id).name} cần ${cardInfo(id).cost}`);
     return;
   }
   const heldUid = uid ?? battle.hands[0].find((card) => card.id === id)?.uid;
   selected = selected === id && selectedUid === heldUid ? null : id;
   selectedUid = selected ? heldUid : undefined;
   skillSelected = false;
-  world.clearHover();
   selectionRevision++;
   updateSelection();
   if (tutorial === 1 && selected) {
@@ -307,7 +362,7 @@ function selectCard(id: string, uid?: number) {
 }
 async function deploy(
   lane: number,
-  x = selected && isSpell(selected) ? 0 : quickDeploymentX(battle, 0, lane),
+  x = selected && isSpell(selected) ? 0 : -battle.gameplay.board.quickSpawnX,
 ) {
   if (mode !== 'battle' || landscape.blocked) return;
   sound.unlock();
@@ -387,7 +442,10 @@ function renderTutorial() {
   });
 }
 let starting = false;
-async function startBattle(withTutorial = false) {
+async function startBattle(
+  withTutorial = false,
+  arenaSetup?: { playerDeck: string[]; enemyDeck: string[] },
+) {
   if (pvp.active) return;
   if (pvp.restoring) {
     toast('Đang kiểm tra phòng đang chơi…');
@@ -395,12 +453,20 @@ async function startBattle(withTutorial = false) {
   }
   if (starting) return;
   if (landscape.blocked) return;
-  arenaGestures?.cancel();
   sound.unlock();
   starting = true;
   let remote;
   try {
-    remote = await gameSession.start(deck, difficulty, spells, cardDeck);
+    remote = arenaSetup
+      ? await gameSession.start(
+          deck,
+          difficulty,
+          spells,
+          arenaSetup.playerDeck,
+          'arena-v2',
+          arenaSetup.enemyDeck,
+        )
+      : await gameSession.start(deck, difficulty, spells, cardDeck);
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e));
     starting = false;
@@ -409,29 +475,32 @@ async function startBattle(withTutorial = false) {
   starting = false;
   if (landscape.blocked) return;
   gestures.cancel();
-  arenaGestures?.cancel();
   closeModal();
   clearTimeout(toastTimer);
   $('#combat-message').classList.remove('show');
   $('#combat-message').textContent = '';
   mode = 'battle';
-  handFeedback.reset();
-  manaDisplay.reset();
-  defenseFeedback.reset();
   world.reset();
-  battle = cycleBattle(
-    cardDeck,
-    remote?.content || gameSession.content,
-    remote?.seed || ++seed,
-    undefined,
-    difficulty,
-  );
+  battle = arenaSetup
+    ? arenaBattle(
+        arenaSetup.playerDeck,
+        remote?.content || gameSession.content,
+        remote?.seed || ++seed,
+        arenaSetup.enemyDeck,
+        difficulty,
+      )
+    : cycleBattle(
+        cardDeck,
+        remote?.content || gameSession.content,
+        remote?.seed || ++seed,
+        undefined,
+        difficulty,
+      );
   battle.mulligan(1, []);
   openingKey = '';
   endedShown = false;
   lastAudioEvent = 0;
   sound.reset();
-  sound.configure(battle.content.audio);
   runner.reset();
   autoPlayer = false;
   speed = 1;
@@ -480,8 +549,7 @@ function showOpening() {
   }
   openingHand(
     battle.hands[0],
-    (id, i) =>
-      isSpell(id) ? renderSpell(id, i) : card((mode === 'battle' ? battle.heroes : HERO_MAP)[id], i),
+    (id, i) => (isSpell(id) ? renderSpell(id, i) : card(HERO_MAP[id], i)),
     async (uids) => {
       if (pvp.active) return pvp.command('mulligan', undefined, 0, 0, undefined, uids);
       const error = battle.mulligan(0, uids);
@@ -491,8 +559,7 @@ function showOpening() {
         openingKey = '';
         closeModal();
         runner.reset();
-        handFeedback.resync();
-        renderDeck(false);
+        renderDeck();
         updateHud();
       }
       return error;
@@ -503,8 +570,6 @@ function showOpening() {
   );
 }
 function lobby() {
-  arenaGestures?.cancel();
-  defenseFeedback.reset();
   quickChat.reset();
   quickChat.configure(gameSession.content);
   if (pvp.active) {
@@ -513,10 +578,6 @@ function lobby() {
       .then(() => {
         onlineStarted = false;
         document.body.classList.remove('online-battle');
-        if (JSON.stringify(renderContent) !== JSON.stringify(gameSession.content)) {
-          location.reload();
-          return;
-        }
         lobby();
       })
       .catch((e) => toast(String(e)));
@@ -527,7 +588,6 @@ function lobby() {
   $('#combat-message').classList.remove('show');
   $('#combat-message').textContent = '';
   mode = 'lobby';
-  handFeedback.reset();
   openingKey = '';
   tutorial = 0;
   autoPlayer = false;
@@ -570,8 +630,6 @@ function updateHud() {
       gestures.cancel();
       renderDeck();
     }
-    if (gestures.active && battle.phase !== 'playing') gestures.cancel();
-    if (gestures.active && dragPoint) updateDragPreview(dragPoint.id, dragPoint.x, dragPoint.y);
     if (battle.cycling && battle.cardDrawInfo[0]) {
       const info = battle.cardDrawInfo[0];
       $('#draw-count').textContent = String(info.remaining);
@@ -580,43 +638,37 @@ function updateHud() {
         battle.hands[1].length || (pvp.packet?.state?.opponentHandCount ?? battle.gameplay.deck.handSize),
       );
     }
+    if (battle.arena) renderSynergies();
     $('#timer').textContent = formatTime(battle.time);
     $('#phase-label').textContent =
       battle.time >= battle.content.rules.overtimeAt
         ? 'LÕI ĐANG QUÁ TẢI'
         : battle.phase === 'paused'
           ? 'TẠM DỪNG'
-          : pvp.packet?.mode === 'challenge'
-            ? battle.content.map.name.toUpperCase()
-            : 'TRANH ĐOẠT LÕI';
+          : 'TRANH ĐOẠT LÕI';
     for (const [side, label] of [
       [0, 'ally'],
       [1, 'enemy'],
     ] as const) {
-      $(`#${label}-hp`).textContent = String(Math.ceil(battle.cores[side]));
-      $(`#${label}-hp`).setAttribute('aria-label', `${Math.ceil(battle.cores[side])} / ${battle.maxCore}`);
+      $(`#${label}-hp`).textContent = `${Math.ceil(battle.cores[side])} / ${battle.maxCore}`;
       $(`#${label}-health`).style.width = `${(battle.cores[side] / battle.maxCore) * 100}%`;
       $(`#${label}-towers`).textContent =
         `${battle.towers.filter((t) => t.side === side && t.hp > 0).length} trụ`;
     }
-    manaDisplay.update(battle.mana[0], battle.content.rules.maxMana, handFeedbackPlaying());
+    $('#mana').textContent = Math.floor(battle.mana[0]).toString();
+    $('#mana-track').innerHTML = Array.from(
+      { length: battle.content.rules.maxMana },
+      (_, i) => `<span><i style="width:${Math.max(0, Math.min(1, battle.mana[0] - i)) * 100}%"></i></span>`,
+    ).join('');
     $('#mana-regen').textContent =
       `+${(battle.content.rules.manaPerSecond * battle.buff(0, undefined, 'mana', 1)).toLocaleString('vi', { maximumFractionDigits: 2 })} / giây`;
-    const heldCards = battle.cycling
-      ? battle.hands[0]
-      : [...deck, ...spells].map((id, uid) => ({ id, uid: -uid }));
-    handFeedback.update(
-      heldCards.map((card) => ({
-        ...card,
-        cost: cardInfo(card.id).cost,
-        remaining: Math.max(0, (battle.cooldowns[0][card.id] ?? 0) - battle.time),
-        cooldown: isSpell(card.id)
-          ? activeGameplay().spells[card.id].cooldown
-          : battle.content.rules.cardCooldown,
-      })),
-      battle.mana[0],
-      handFeedbackPlaying(),
-    );
+    document.querySelectorAll<HTMLElement>('#hand .hero-card').forEach((el) => {
+      const id = el.dataset.hero!,
+        remaining = Math.max(0, (battle.cooldowns[0][id] || 0) - battle.time);
+      const cooldown = isSpell(id) ? activeGameplay().spells[id].cooldown : RULES.cardCooldown;
+      el.classList.toggle('unaffordable', battle.mana[0] < cardInfo(id).cost);
+      el.style.setProperty('--cooldown', `${(cooldown > 0 ? remaining / cooldown : 0) * 100}%`);
+    });
     const energy = battle.resonance[0];
     $('#pulse').hidden = !battle.gameplay.resonance.enabled;
     $('#pulse-value').textContent =
@@ -649,14 +701,17 @@ const screenContext: ScreenContext = {
   set cards(value) {
     cardDeck = value;
   },
+  get arenaCards() {
+    return arenaCards;
+  },
+  set arenaCards(value) {
+    arenaCards = value;
+  },
   get spells() {
     return spells;
   },
   set spells(value) {
     spells = value;
-  },
-  get matchOutcome() {
-    return pvp.packet?.outcome;
   },
   get online() {
     return pvp.active;
@@ -729,58 +784,28 @@ const screenContext: ScreenContext = {
 const openStory = (tutorialStart = false) => storyScreen(screenContext, tutorialStart);
 const openRoster = (focusId = deck[0]) => rosterScreen(screenContext, focusId);
 const settings = () => settingsScreen(screenContext);
-const pause = () => {
-  arenaGestures?.cancel();
-  pauseScreen(screenContext);
-};
-const result = () => {
-  arenaGestures?.cancel();
-  resultScreen(screenContext);
-};
-function updateDragPreview(id: string, x: number, y: number) {
-  const onBoard = document.elementFromPoint(x, y) === world.canvas;
-  const p = onBoard ? world.setHover(x, y, isSpell(id), isSpell(id) ? id : undefined) : null;
-  if (!onBoard) world.clearHover();
-  const valid =
-    !!p &&
-    (isSpell(id) ? p.spellValid : p.valid) &&
-    !(isSpell(id)
-      ? battle.canCast(0, id, p.lane, p.x, gestureUid)
-      : battle.canPlay(0, id, p.lane, p.x, gestureUid));
-  dragPreview.show(
-    {
-      id,
-      cost: cardInfo(id).cost,
-      valid,
-      art: isSpell(id)
-        ? `<span class="spell-symbol">${escapeHTML(activeGameplay().spells[id].icon)}</span>`
-        : `<img src="${escapeHTML(portraits[id])}" alt=""/>`,
-    },
-    x,
-    y,
-    innerWidth,
-    innerHeight,
-  );
-}
+const pause = () => pauseScreen(screenContext);
+const result = () => resultScreen(screenContext);
 const gestures = lifetime.own(
   new CardGesture({
     canStart: (id) =>
       mode === 'battle' &&
       battle.phase === 'playing' &&
       !landscape.blocked &&
-      (!battle.cycling ||
-        battle.hands[0].some(
-          (card) => card.id === id && (gestureUid === undefined || card.uid === gestureUid),
-        )) &&
-      !(isSpell(id) ? battle.canCast(0, id, 1, 0) : [0, 1, 2].every((lane) => !!battle.canPlay(0, id, lane))),
+      !(isSpell(id) ? battle.canCast(0, id, 1, 0) : battle.canPlay(0, id, 1)),
     move: (id, x, y) => {
       if (selected !== id || skillSelected) selectionRevision++;
       selected = id;
       selectedUid = gestureUid ?? battle.hands[0].find((card) => card.id === id)?.uid;
       skillSelected = false;
       updateSelection();
-      dragPoint = { id, x, y };
-      updateDragPreview(id, x, y);
+      const ghost = $('#drag-ghost');
+      ghost.hidden = false;
+      ghost.innerHTML = isSpell(id)
+        ? `<span class="spell-symbol">${escapeHTML(activeGameplay().spells[id].icon)}</span>`
+        : `<img src="${portraits[id]}" alt=""/>`;
+      ghost.style.transform = `translate(${x - 35}px,${y - 90}px)`;
+      world.setHover(x, y, isSpell(id), isSpell(id) ? id : undefined);
     },
     drop: (id, x, y) => {
       const top = document.elementFromPoint(x, y);
@@ -796,15 +821,14 @@ const gestures = lifetime.own(
         selectionRevision++;
         deploy(point.lane, point.x);
       } else {
-        toast('Ngoài vùng thả');
+        toast('Thả quân vào vùng sáng');
         feedback(document.querySelector(`[data-hero="${id}"]`), 'invalid');
         clearSelection();
       }
     },
     cancel: () => clearSelection(),
     end: () => {
-      dragPoint = undefined;
-      dragPreview.hide();
+      $('#drag-ghost').hidden = true;
       gestureUid = undefined;
     },
   }),
@@ -812,23 +836,16 @@ const gestures = lifetime.own(
 const landscape = lifetime.own(
   new LandscapeController(() => {
     gestures.cancel();
-    arenaGestures?.cancel();
     if (!pvp.active) pause();
     runner.reset();
   }),
 );
 $('#fullscreen').onclick = () => void landscape.fullscreen();
-arenaGestures = lifetime.own(
+const arenaGestures = lifetime.own(
   new ArenaGestures(
     world.canvas,
     world,
-    () =>
-      mode === 'battle' &&
-      battle.phase === 'playing' &&
-      !landscape.blocked &&
-      !document.hidden &&
-      !$('#modal-root').children.length &&
-      (!pvp.active || pvp.connected),
+    () => mode === 'battle' && !landscape.blocked,
     () => {
       gestures.cancel();
       clearSelection();
@@ -847,18 +864,13 @@ $('#wallet-gold').textContent = gameSession.wallet ? String(gameSession.wallet.g
 document.addEventListener(
   'pointermove',
   (event) => {
-    if (!gestures.active && (selected || skillSelected)) {
-      if (document.elementFromPoint(event.clientX, event.clientY) !== world.canvas) {
-        world.clearHover();
-        return;
-      }
+    if (!gestures.active && (selected || skillSelected))
       world.setHover(
         event.clientX,
         event.clientY,
         skillSelected || (!!selected && isSpell(selected)),
         selected && isSpell(selected) ? selected : undefined,
       );
-    }
   },
   { signal: inputLifetime.signal },
 );
@@ -867,7 +879,7 @@ world.canvas.addEventListener(
   (e) => {
     if (
       gestures.suppressClick ||
-      arenaGestures?.suppressClick ||
+      arenaGestures.suppressClick ||
       mode !== 'battle' ||
       battle.phase !== 'playing'
     )
@@ -882,7 +894,7 @@ world.canvas.addEventListener(
     if (skillSelected) deploy(p.lane);
     else if (selected) {
       if (isSpell(selected) ? p.spellValid : p.valid) deploy(p.lane, p.x);
-      else toast('Chọn vùng xanh trước quân địch hoặc vùng thủ cuối lane.');
+      else toast('Triển khai quân ở vùng sáng bên trái.');
     }
   },
   { signal: inputLifetime.signal },
@@ -898,12 +910,77 @@ $('#pulse').onclick = () => {
   }
   skillSelected = !skillSelected;
   selected = null;
-  selectedUid = undefined;
-  world.clearHover();
   selectionRevision++;
   updateSelection();
 };
 $('#cancel-select').onclick = clearSelection;
+function startArenaDraft() {
+  if (pvp.active || pvp.restoring || landscape.blocked) return;
+  sound.unlock();
+  let draftRngState = (++seed >>> 0) || 1;
+  const rng = () => {
+    draftRngState ^= draftRngState << 13;
+    draftRngState ^= draftRngState >>> 17;
+    draftRngState ^= draftRngState << 5;
+    return (draftRngState >>> 0) / 4294967296;
+  };
+  const draft = new Draft(gameSession.content, rng);
+  const arenaCfg = gameplayOf(gameSession.content).arena ?? defaultArena();
+  let aiTimer: number | undefined;
+  let cancelled = false;
+  const cleanup = () => {
+    cancelled = true;
+    if (aiTimer !== undefined) clearTimeout(aiTimer);
+  };
+  const advanceAi = (ui: ReturnType<typeof openDraftScreen>) => {
+    if (cancelled) return;
+    if (draft.phase === 'done') {
+      const preferredSpells = arenaCards.filter(isSpell);
+      void startBattle(false, {
+        playerDeck: draft.deck(0, preferredSpells),
+        enemyDeck: draft.deck(1),
+      });
+      return;
+    }
+    if (draft.phase === 'pick' && draft.currentSide() === 1) {
+      aiTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        const pick = aiDraftChoice(draft, 1, gameSession.content, rng);
+        draft.pick(1, pick);
+        ui.update(draft.view(0));
+        advanceAi(ui);
+      }, 320);
+    }
+  };
+  const ui = openDraftScreen({
+    heroes: HEROES,
+    portraits,
+    arena: arenaCfg,
+    title: 'Arena v2 · Ban/Pick vs AI',
+    onBan: (heroIds) => {
+      const err = draft.submitBans(0, heroIds);
+      if (err) {
+        toast(err);
+        return;
+      }
+      draft.submitBans(1, aiDraftBans(gameSession.content, arenaCfg.draft.bans, rng));
+      ui.update(draft.view(0));
+      advanceAi(ui);
+    },
+    onPick: (heroId) => {
+      const err = draft.pick(0, heroId);
+      if (err) {
+        toast(err);
+        return;
+      }
+      ui.update(draft.view(0));
+      advanceAi(ui);
+    },
+    onCancel: cleanup,
+  });
+  ui.update(draft.view(0));
+}
+$('#start-arena').onclick = startArenaDraft;
 $('#start').onclick = () => openStory();
 $('#tutorial-open').onclick = () => openStory(true);
 $('#nav-story').onclick = () => openStory();
@@ -1038,21 +1115,9 @@ document.addEventListener(
 document.addEventListener(
   'visibilitychange',
   () => {
-    defenseFeedback.reset();
-    handFeedback.suspend();
-    manaDisplay.suspend();
-    if (pvp.active) quietHandPacket = true;
     if (document.hidden && !pvp.active && mode === 'battle' && battle.phase === 'playing') pause();
     lastFrame = performance.now();
     runner.reset();
-  },
-  { signal: inputLifetime.signal },
-);
-matchMedia('(prefers-reduced-motion: reduce)').addEventListener(
-  'change',
-  () => {
-    handFeedback.refreshMotion();
-    manaDisplay.suspend();
   },
   { signal: inputLifetime.signal },
 );
@@ -1060,7 +1125,6 @@ world.canvas.addEventListener(
   'webglcontextlost',
   (e) => {
     e.preventDefault();
-    arenaGestures?.cancel();
     if (mode === 'battle') pause();
     toast('Mất ngữ cảnh đồ họa. Hãy tải lại trang nếu hình ảnh không trở lại.');
   },
@@ -1071,72 +1135,86 @@ preview();
 updateHud();
 pvp.onError = toast;
 pvp.onConnectionChange = (connected) => {
-  if (!connected) {
-    arenaGestures?.cancel();
-    quietHandPacket = true;
-    handFeedback.suspend();
-    manaDisplay.suspend();
-  }
-  const status = $('#connection-status');
-  status.hidden = connected || (mode !== 'battle' && !pvp.restoring);
-  status.textContent = pvp.restoring ? 'Đang nối lại phiên đấu…' : 'Đang nối lại… Trận đấu vẫn tiếp tục.';
-  const waitingStatus = document.querySelector('#pvp-status');
-  if (pvp.packet?.waiting && waitingStatus) waitingStatus.textContent = connected ? '' : 'Đang nối lại…';
+  $('#connection-status').hidden = connected || mode !== 'battle';
   if (!connected && mode === 'battle') $('#combat-message').classList.remove('show');
 };
+let onlineDraftUi: DraftUiController | null = null;
 pvp.onClosed = () => {
   onlineStarted = false;
+  onlineDraftUi = null;
   document.body.classList.remove('online-battle');
   lobby();
 };
 pvp.onState = (packet: PvpPacket) => {
   if (packet.waiting) {
     if (!document.querySelector('#pvp-leave')) pvpScreen(pvp, deck, spells, lobby, cardDeck);
-    const clock = document.querySelector('#pvp-queue-time');
-    const elapsed = `${packet.queueSeconds ?? 0}s`;
-    if (clock && clock.textContent !== elapsed) clock.textContent = elapsed;
+    return;
+  }
+  if (packet.draft && !packet.state) {
+    const content = packet.content ?? gameSession.content;
+    const arenaCfg = gameplayOf(content).arena ?? defaultArena();
+    if (!onlineDraftUi || !document.querySelector('#draft-pool')) {
+      onlineDraftUi = openDraftScreen({
+        heroes: HEROES,
+        portraits,
+        arena: arenaCfg,
+        title: packet.mode === 'ranked' ? 'Đấu Xếp Hạng · Ban/Pick' : 'PvP · Ban/Pick',
+        onBan: async (heroIds) => {
+          const err = await pvp.draftAction('ban', heroIds);
+          if (err) toast(err);
+        },
+        onPick: async (heroId) => {
+          const err = await pvp.draftAction('pick', undefined, heroId);
+          if (err) toast(err);
+        },
+        onCancel: () => {
+          onlineDraftUi = null;
+          lobby();
+        },
+      });
+    }
+    onlineDraftUi.update(packet.draft, packet.draftSeconds);
     return;
   }
   if (!packet.state || !packet.content || !packet.opponent) return;
-  const joining = !onlineStarted;
-  if (joining) {
-    if (
-      JSON.stringify(packet.content) !== JSON.stringify(renderContent) &&
-      JSON.stringify(packet.content) !== JSON.stringify(modeContent(renderContent, packet.mode ?? 'friendly'))
-    ) {
-      // The stored room token survives reload; never surrender solely because content was published.
-      location.reload();
+  if (onlineDraftUi) {
+    onlineDraftUi = null;
+    closeModal();
+  }
+  if (!onlineStarted) {
+    if (JSON.stringify(packet.content) !== JSON.stringify(gameSession.content)) {
+      toast('Nội dung phòng khác phiên bản. Tải lại trang để đồng bộ.');
+      void pvp.leave().catch((e) => toast(String(e)));
       return;
     }
     onlineStarted = true;
     quickChat.reset();
     quickChat.configure(packet.content);
+    const isArena = !!(packet.state as { arena?: boolean }).arena;
     deck = packet.loadout.deck.slice();
     spells = packet.loadout.spells.slice();
-    if (packet.loadout.cards) cardDeck = packet.loadout.cards.slice();
+    if (!isArena && packet.loadout.cards) cardDeck = packet.loadout.cards.slice();
+    const battleCards = packet.loadout.cards?.slice() ?? (isArena ? arenaCards : cardDeck);
     mode = 'battle';
-    handFeedback.reset();
-    manaDisplay.reset();
-    defenseFeedback.reset();
     gestures.cancel();
-    arenaGestures?.cancel();
     closeModal();
     world.reset();
-    battle = packet.loadout.cards
-      ? cycleBattle(cardDeck, packet.content, 1, cardDeck)
-      : tacticalBattle(
-          deck,
-          spells,
-          packet.content,
-          packet.seed,
-          packet.opponent.deck,
-          packet.opponent.spells,
-        );
+    battle = isArena
+      ? arenaBattle(battleCards, packet.content, 1, battleCards)
+      : packet.loadout.cards
+        ? cycleBattle(battleCards, packet.content, 1, battleCards)
+        : tacticalBattle(
+            deck,
+            spells,
+            packet.content,
+            packet.seed,
+            packet.opponent.deck,
+            packet.opponent.spells,
+          );
     battle.aiEnabled = false;
     endedShown = false;
     lastAudioEvent = 0;
     sound.reset();
-    sound.configure(packet.content.audio);
     runner.reset();
     tutorial = 0;
     document.body.classList.add('in-battle', 'online-battle');
@@ -1148,19 +1226,11 @@ pvp.onState = (packet: PvpPacket) => {
     $('#edit-deck').hidden = true;
     $('.team-note').hidden = true;
     $('.map-note').hidden = true;
+    renderDeck();
     clearSelection();
-    toast(
-      `${competitionOf(packet.content).modes[packet.mode ?? 'friendly'].name} · ${packet.content.map.name}`,
-    );
-  }
-  const quietHand = joining || quietHandPacket || battle.phase === 'ready';
-  if (quietHand) {
-    handFeedback.resync();
-    manaDisplay.suspend();
+    toast('PvP bắt đầu · đội bạn luôn ở bên trái');
   }
   Object.assign(battle, packet.state);
-  quietHandPacket = document.hidden;
-  if (joining) renderDeck(false);
   quickChat.receive(packet.code, packet.reactions ?? []);
   showOpening();
   const countdown = document.querySelector<HTMLElement>('#opening-countdown');
@@ -1169,7 +1239,10 @@ pvp.onState = (packet: PvpPacket) => {
     countdown.textContent = `Tự giữ bài sau ${packet.openingSeconds ?? 0} giây`;
   }
   updateHud();
-  if (battle.phase === 'ended') result();
+  if (battle.phase === 'ended') {
+    void refreshAccount();
+    result();
+  }
 };
 void pvp.restore();
 let lowFrames = 0;
@@ -1201,7 +1274,10 @@ function loop(now: number) {
       if (e.id > lastAudioEvent) {
         lastAudioEvent = e.id;
         sound.event(e);
-        if (e.type === 'tower' && e.side === 1) toast('Đã phá trụ địch! Tiến vào lõi năng lượng.');
+        if (e.type === 'tower')
+          toast(
+            e.side === 1 ? 'Đã phá trụ địch! Tiến vào lõi năng lượng.' : 'Một trụ đồng minh đã thất thủ!',
+          );
       }
     sound.movement(battle.units);
     if ((battle.phase as string) === 'ended') result();
@@ -1213,13 +1289,7 @@ function loop(now: number) {
       !!selected || skillSelected,
       !!selected && isSpell(selected),
       pvp.active ? 1 : speed,
-      skillSelected,
     );
-  defenseFeedback.update(
-    battle,
-    dt,
-    mode === 'battle' && !landscape.blocked && !document.hidden && pvp.connected,
-  );
   if (now - lastUi > 160) {
     updateHud();
     lastUi = now;

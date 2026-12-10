@@ -1,22 +1,21 @@
-import type { MatchMode, QueueMode, MatchOutcome } from '../data/competition';
 import { api, ApiError } from './api';
 import type { ContentConfig } from '../data/content';
 import type { SpellId } from '../data/spells';
 import type { OnlineState } from '../core/online-state';
+import type { DraftView } from '../core/draft';
 import type { ReactionPacket } from '../data/communication';
 export interface PvpPacket {
   code: string;
-  mode?: MatchMode;
-  revision?: number;
-  queueSeconds?: number;
-  outcome?: MatchOutcome;
+  mode?: 'custom' | 'draft' | 'ranked';
   version: number;
   waiting: boolean;
   seed: number;
   content?: ContentConfig;
-  loadout: { deck: string[]; spells: SpellId[]; cards?: string[] };
+  loadout: { deck: string[]; spells: SpellId[]; cards?: string[]; mode?: string; ruleset?: string };
   opponent?: { deck: string[]; spells: SpellId[]; cards?: string[] };
   openingSeconds?: number;
+  draft?: DraftView;
+  draftSeconds?: number;
   state?: OnlineState;
   error?: string | null;
   reactions?: ReactionPacket[];
@@ -29,8 +28,6 @@ export class PvpSession {
   private sending = false;
   private leaving?: Promise<void>;
   private requests = new AbortController();
-  private opening = false;
-  private restoreRequest?: Promise<void>;
   restoring = false;
   onState: (packet: PvpPacket) => void = () => {};
   onError: (message: string) => void = () => {};
@@ -55,61 +52,77 @@ export class PvpSession {
     }
     this.onState(this.packet);
   }
-  private async enter(path: string, data: unknown) {
+  async open(
+    deck: string[],
+    spells: SpellId[],
+    code?: string,
+    cards?: string[],
+    mode: 'custom' | 'draft' = 'custom',
+    ruleset?: 'cycle-v1' | 'arena-v2',
+  ) {
     if (this.leaving) throw new Error('Đang rời phòng.');
-    if (this.restoring) throw new Error('Đang khôi phục phiên đấu.');
-    if (this.opening) throw new Error('Yêu cầu phòng đang xử lý.');
-    this.opening = true;
     const generation = this.generation;
-    const signal = this.requests.signal;
+    const packet = await api<PvpPacket>(
+      `/api/pvp/${code ? 'join' : 'create'}`,
+      'POST',
+      {
+        deck,
+        spells,
+        code,
+        cards,
+        mode,
+        ruleset,
+      },
+      this.requests.signal,
+    );
+    if (generation !== this.generation) return;
+    this.accept(packet);
+    this.poll();
+  }
+  async attach(code: string) {
+    if (this.leaving) throw new Error('Đang rời phòng.');
+    const generation = this.generation;
+    const packet = await api<PvpPacket>(
+      `/api/pvp/state?metadata=1&code=${encodeURIComponent(code)}`,
+      'GET',
+      undefined,
+      this.requests.signal,
+    );
+    if (generation !== this.generation) return;
+    this.accept(packet);
+    this.poll();
+  }
+  async draftAction(action: 'ban' | 'pick', heroes?: string[], hero?: string) {
+    if (this.leaving) return 'Đang rời phòng.';
+    if (!this.packet || this.sending || !this.connected) return 'Đang chờ kết nối máy chủ.';
+    this.sending = true;
+    const generation = this.generation;
     try {
-      let packet: PvpPacket;
-      try {
-        packet = await api<PvpPacket>(path, 'POST', data, signal);
-      } catch (error) {
-        if (signal.aborted || generation !== this.generation || !this.transient(error)) throw error;
-        // A mutation can succeed even when its response is lost. Discover membership,
-        // rather than creating/joining another room or inventing a client result.
-        const current = await api<PvpPacket | null>('/api/pvp/current', 'GET', undefined, signal);
-        if (!current) throw error;
-        packet = current;
-      }
-      if (generation !== this.generation) return;
-      this.accept(packet);
-      this.poll();
+      const packet = await api<PvpPacket>(
+        '/api/pvp/draft',
+        'POST',
+        { code: this.packet.code, action, heroes, hero },
+        this.requests.signal,
+      );
+      if (generation === this.generation) this.accept(packet);
+      return packet.error || null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
     } finally {
-      if (generation === this.generation) this.opening = false;
+      if (generation === this.generation) this.sending = false;
     }
   }
-  open(deck: string[], spells: SpellId[], code?: string, cards?: string[]) {
-    return this.enter(`/api/pvp/${code ? 'join' : 'create'}`, { deck, spells, code, cards });
-  }
-  queue(mode: QueueMode, cards: string[], revision: number) {
-    return this.enter('/api/pvp/queue', { mode, cards, revision, deck: [], spells: [] });
-  }
-  private transient(error: unknown) {
-    return !(error instanceof ApiError) || error.status >= 500;
-  }
-  restore(): Promise<void> {
-    if (this.leaving || this.opening || this.packet) return Promise.resolve();
-    if (this.restoreRequest) return this.restoreRequest;
-    clearTimeout(this.timer);
+  async restore() {
+    if (this.leaving) return;
     const generation = this.generation;
-    this.restoring = true;
-    this.restoreRequest = this.restoreOnce(generation).finally(() => {
-      if (generation === this.generation) this.restoreRequest = undefined;
-    });
-    return this.restoreRequest;
-  }
-  private async restoreOnce(generation: number) {
     let code: string | null = null;
     try {
       code = sessionStorage.getItem('kora-pvp-room');
     } catch {
       /* optional */
     }
+    this.restoring = true;
     const signal = this.requests.signal;
-    let retrying = false;
     try {
       let packet: PvpPacket | null;
       try {
@@ -127,27 +140,19 @@ export class PvpSession {
         packet = await api<PvpPacket | null>('/api/pvp/current', 'GET', undefined, signal);
       }
       if (generation !== this.generation) return;
-      this.restoring = false;
-      if (!packet) {
-        this.clearStoredRoom();
-        this.setConnected(true);
-        return;
-      }
+      if (!packet) return;
       this.accept(packet);
       this.poll();
     } catch (error) {
-      if (generation !== this.generation || signal.aborted) return;
-      if (error instanceof ApiError && [400, 401, 404].includes(error.status)) this.clearStoredRoom();
-      if (this.transient(error)) {
-        retrying = true;
-        if (this.connected) this.onError('Đang nối lại phiên đấu…');
-        this.setConnected(false);
-        // Preserve the token and keep local play/new queues blocked until membership
-        // is known. Disposal/leave owns the same timer and cancels this retry.
-        this.timer = setTimeout(() => void this.restore(), 1500);
-      } else this.setConnected(true);
+      if (
+        generation === this.generation &&
+        error instanceof ApiError &&
+        [400, 401, 404].includes(error.status)
+      )
+        this.clearStoredRoom();
+      // Network/server failures do not invalidate membership or the saved code.
     } finally {
-      if (generation === this.generation && !retrying) this.restoring = false;
+      if (generation === this.generation) this.restoring = false;
     }
   }
   private poll() {
@@ -225,42 +230,15 @@ export class PvpSession {
     // In-flight polls/commands must not replace the menu or start a result while leaving.
     this.dispose();
     const generation = this.generation;
-    const signal = this.requests.signal;
     // Store the pending operation before it can finish, including an empty local session.
     this.leaving = Promise.resolve().then(async () => {
-      let confirmed = !code,
-        retried = false;
+      // Local navigation must still work if the room/server has disappeared.
       try {
-        if (code) {
-          try {
-            await api('/api/pvp/leave', 'POST', { code }, signal);
-          } catch (error) {
-            if (signal.aborted || generation !== this.generation || !this.transient(error)) throw error;
-            // The first request may have canceled the room already. Repeating the same
-            // token can only leave that room; it must never cancel a newer membership.
-            retried = true;
-            await api('/api/pvp/leave', 'POST', { code }, signal);
-          }
-          confirmed = true;
-        }
-      } catch (error) {
-        if (generation !== this.generation || signal.aborted) return;
-        if (error instanceof ApiError && [400, 401, 404].includes(error.status)) {
-          // Expired/deleted rooms and expired authentication cannot retain membership.
-          confirmed = true;
-          if (!retried || error.status === 401) this.onError(error.message);
-        } else {
-          this.setConnected(false);
-          throw new Error('Chưa rời được phòng. Thử lại.');
-        }
+        if (code) await api('/api/pvp/leave', 'POST', { code });
+      } catch (e) {
+        if (generation === this.generation) this.onError(e instanceof Error ? e.message : String(e));
       } finally {
-        if (generation === this.generation) {
-          this.leaving = undefined;
-          if (confirmed) this.forget();
-          // Keep the packet/token until cancellation is known. The waiting screen
-          // stays open, its retry button unlocks, and authoritative polling resumes.
-          else if (!signal.aborted && this.packet) this.poll();
-        }
+        if (generation === this.generation) this.forget();
       }
     });
     return this.leaving;
@@ -305,8 +283,6 @@ export class PvpSession {
     this.requests = new AbortController();
     this.sending = false;
     this.restoring = false;
-    this.restoreRequest = undefined;
-    this.opening = false;
     this.leaving = undefined;
   }
 }

@@ -1,46 +1,32 @@
 # Các quyết định đang áp dụng
 
-## 17/10/2026 — Căn khung hoạt ảnh bộ sưu tập
+## 04/12/2026 — Kora War v14: Nhịp độ Castle Crush & cân bằng phép `arena-v2`
 
-Preview đo vùng chuyển động theo từng clip trên skeleton riêng, giữ camera ổn định trong động tác và tính cả chiều sâu/sway. Cache và công việc chuẩn bị có giới hạn/hủy; giữ shared resources và quy ước reduced motion. Clip có extent bất thường bị từ chối trong preview, theo dõi sửa asset ở #96; không đổi combat hoặc publish content. Xem [QA căn khung](SHOWCASE-FRAMING-QA.md).
+Quyết định bổ sung cho ruleset `arena-v2` (giữ nguyên hoàn toàn `cycle-v1` / `tactical-v1` / `legacy` và không thay đổi hash `three-baseline.json` hay fixture `cycle-v1` trong `golden.json`):
 
-## 17/10/2026 — Xuất hiện và tan biến của tướng
+- **Nhịp độ 3 pha (`gameplay.arena.pacing`):** Thay thế hồi mana cố định `1,05/giây` và cooldown thẻ tướng `1,8 giây` **chỉ cho `arena-v2`** bằng `PacingSystem.current_phase` / `currentPhase(gameplay, time)` thuần tất định:
+  - `opening` (`0s+`, KHAI CUỘC): `0.7 mana/giây`, `cardCooldown = 2.6s`.
+  - `clash` (`60s+`, GIAO TRANH): `1.05 mana/giây`, `cardCooldown = 2.0s`.
+  - `double` (`120s+`, MANA X2): `2.1 mana/giây`, `cardCooldown = 1.4s`.
+- **Ghi đè phép `arena-v2` (`gameplay.arena.spells`) & % máu tối đa:**
+  - Gió `60` sát thương + đẩy `3m`; Lửa `70/s × 3s`; Sét `330` sát thương + choáng `0,8s`; Băng `90` sát thương + đóng băng `2,5s`; Hồi Sinh Lực `60 + 30% maxHp`; Khiên Aether `60 + 25% maxHp` với trần `min(cap, 50% maxHp)`; Suy Yếu giảm `35%` trong `4,5s`; Gia Tốc tăng `40%` trong `4s`.
+  - Hỗ trợ `percentMaxHp` (`heal`/`shield`) và `capPercentMaxHp` (`shield`) trong bộ thông dịch hiệu ứng phép.
+- **Sát thương công trình từ phép (`arena.spellStructureMultiplier = 0.35`):** Chỉ các hiệu ứng `"damage"` trong vùng phép đang hoạt động mới gây `35%` sát thương lên trụ đối phương cùng lane và lõi đối phương qua cùng đường gây sát thương công trình của quân (`applyTowerDamage` / `applyCoreDamage`). Thứ tự duyệt tất định: quân trước -> trụ theo thứ tự mảng -> lõi.
+- **Tương thích ngược & Migration:** Khi vắng mặt các khóa mới trong `gameplay.arena`, hành vi giữ nguyên 100% như trước. Module `arena` nâng lên `schemaVersion: 2` để migrate các revision database cũ.
 
-Tiếp tục đồ họa: content hiện hành dùng scale nhẹ và phủ dần lúc xuất hiện, model tử trận bỏ vòng phe rồi mờ trong cửa sổ giữ model có sẵn. Giữ clip/asset database, material riêng, giới hạn 12 model, pause/reduced motion và cleanup; content lịch sử giữ đường cũ. Không đổi luật hoặc phát hành content. Xem [QA vòng đời tướng](HERO-TRANSITIONS-QA.md).
+## 04/12/2026 — Arena v2 (TFT + Liên Quân trên nền Castle Crush)
 
-## 16/10/2026 — Dấu hỗ trợ dưới chân tướng
+Người dùng chốt nâng cấp dự án lên bản `arena-v2` (giữ nguyên toàn bộ ruleset `cycle-v1` / `tactical-v1` / `legacy` cho tương thích và fixture cũ):
 
-Tiếp tục đồ họa: tăng tốc dùng chevron theo hướng phe, suy yếu dùng ấn đứt đoạn, gom một lượt vẽ và bám bán kính/origin hiển thị. Màu và style từ snapshot database; legacy giữ vòng cũ. Không đổi luật, thời hạn hoặc phát hành content; hỗ trợ pause/reduced motion/reset/disposal. Xem [QA dấu hỗ trợ](SUPPORT-AURAS-QA.md).
-
-## 16/10/2026 — Phân biệt lớp băng và khiên
-
-Tiếp tục đồ họa trạng thái: khiên có lưới năng lượng và viền, băng có vân tinh thể/phủ sương, giữ màu/opacity/padding từ snapshot database. Họa tiết ổn định theo ID, một lượt vẽ giới hạn 200 lớp; pause/reduced motion, dữ liệu lỗi và disposal được kiểm tra. Không sửa luật hoặc phát hành content. Xem [QA lớp trạng thái](STATUS-BODIES-QA.md).
-
-## 16/10/2026 — Vệt chém cận chiến theo thân tướng
-
-Tiếp tục yêu cầu đồ họa: crescent thuôn/mềm, bám người ra đòn theo origin và kích thước hiển thị, giữ hướng hai phe và cấu hình melee từ database. Dọn khi freeze/stun/death, giữ pause và không phát lại cue sau reduced motion/reset. Không đổi combat, attack clip hoặc content đã phát hành; lịch sử thiếu profile giữ hình cung cũ. Xem [QA cận chiến](MELEE-SLASHES-QA.md).
-
-## 16/10/2026 — Vệt đạn và dấu va chạm của tướng
-
-Tiếp tục yêu cầu hoàn thiện đồ họa: vệt đạn thuôn/mờ dần, dấu trúng đòn mềm và rõ trên thân tướng. Giữ profile combat từ database đã khóa, pool giới hạn và luật sát thương hiện hành. Đạn bám torso hiển thị, xử lý pause/tọa độ lỗi/giảm chuyển động và disposal an toàn. Không thêm schema hoặc phát hành content. Xem [QA đường đạn tướng](HERO-PROJECTILES-QA.md).
-
-## 16/10/2026 — Model và khung bộ sưu tập
-
-Tiếp tục hoàn thiện đồ họa: admin bật/tắt phần model bằng material trong database và chỉnh góc bộ sưu tập độc lập chân dung. Renderer chỉ tính khung theo phần được vẽ, bỏ ảnh hưởng của đạo cụ ẩn/dữ liệu đỉnh dùng chung; giữ nguyên gameplay. Gói chỉnh Kael/Vesper/Orin/Torvyn và hướng mô hình Aurelia có backup, bảo vệ tùy chỉnh admin và snapshot lịch sử. Xem [QA và cài đặt](MODEL-PRESENTATION-QA.md).
-
-## 16/10/2026 — Bốn tướng mới từ catalog database
-
-Người dùng đổi phạm vi từ ngoại hình sang **thêm tướng mới**, sau đó chọn 4 model Leona (đỡ đòn), Ahri (pháp sư), Zed (sát thủ), Volibear (đấu sĩ). Tên/lore Elyndra: Elara, Seryn, Kharos, Torvyn. Kỹ năng ghép từ damage/heal/shield/stun/engage đã có; admin chỉnh chỉ số, nội dung, hệ/tộc, model và chuỗi hiệu ứng qua bản nháp/phát hành database.
-
-Catalog live tăng từ 10 lên 14 tướng, cùng 8 phép. Không tự đổi deck mặc định/AI/người chơi hoặc luật trận. Core, save, synergy, PvP và renderer nhận catalog của content khóa theo trận; preset gốc vẫn có 10 tướng để giữ fixture/replay. Installer cộng thêm tướng/mảnh cho ví cũ và mới, không reset tiến độ, không sửa snapshot lịch sử. Xem [cài đặt và QA](NEW-HEROES.md).
-
-## 15/10/2026 — Tiền tuyến và phòng thủ cuối lane
-
-Người dùng xác nhận tướng chỉ triển khai trước quân địch gần căn cứ mình nhất trong cùng lane; chỉ phép miễn giới hạn, tướng đặc biệt sẽ xét ở đợt sau. Nếu địch ép hết vùng triển khai để đánh lõi, mở vùng thủ cuối lane để gọi quân phòng thủ. Module `board` schema 2 lưu policy, khóa theo trận; thiếu policy trong snapshot lịch sử vẫn dùng luật cũ. Bổ sung vùng báo xanh/đỏ/vàng, mũi tên triển khai, chân dung cận cảnh và mana tinh thể. Xem [triển khai và QA](FRONTLINE-CARDS-QA.md).
-
-## 15/10/2026 — Ánh sáng, thành và hiệu ứng trụ
-
-Người dùng yêu cầu tăng độ sáng, mặt trời ban ngày/đuốc ban đêm, thành hai đầu lớn và cao hơn, trụ cao hơn tướng, công trình gắn với nền và trụ bắn rõ phạm vi/hiệu ứng. Triển khai ở presentation: mặc định ban ngày, admin chọn ngày/đêm cố định theo snapshot trận và chỉnh quy mô/ánh sáng/VFX trong database. Phạm vi trụ phản ánh tầm đánh cùng lane đã có; không thêm đánh xuyên lane hay thời gian đạn gây sát thương mới. Module presentation nâng schema 1 lên 2, giữ replay/revision cũ. Xem [nghiệm thu](ARENA-LIGHTING-QA.md).
+- **Bản quyền & Asset 3D:** Chủ sở hữu dự án xác nhận ngày 04/12/2026 nắm giữ giấy phép thương mại từ Riot Games cho các model TFT/LoL dùng trong Kora War (thông tin do chủ dự án khai báo, chưa xác minh độc lập; ghi trong `assets/riot/manifest.json`). Không sử dụng asset của Liên Quân hoặc Castle Crush.
+- **Đội hình 20 tướng:** Bổ sung 10 tướng gốc Elyndra (`seren`, `ezran`, `faelynn`, `kira`, `zhar`, `vael`, `isolde`, `bjorn`, `zephyr`, `lumi`), đạt 4 tướng/tộc và 4 tướng/hệ trên tổng 20 tướng, kèm 20 model rigged từ Khada CDN. Content 10 tướng lịch sử vẫn hợp lệ cho replay cũ.
+- **Cơ chế TFT (`arena-v2`):**
+  - Deck 14 thẻ cho phép tối đa `heroCopies: 3` bản/tướng và `spellCopies: 1` bản/phép.
+  - **Nâng sao:** Thả tướng khi có ít nhất 2 đơn vị sống cùng `heroId` và cùng cấp sao tự động gộp 2 đơn vị cũ nhất thành đơn vị cấp sao tiếp theo (tối đa 3★), phát event `merge`. Hệ số sao: HP/ATK `[1, 1.8, 3.24]`, kỹ năng `[1, 1.5, 2.25]`.
+  - **Liên kết trên sân (`synergyMode: 'field'`):** Module pipeline `synergy` đếm đơn vị đang sống mỗi tick và áp dụng mốc cao nhất đạt được (`2 / 4 / 6`, không cộng dồn mốc thấp). Tái tỉ lệ `maxHp`/`attack` an toàn (không làm unit chết).
+- **Cơ chế Liên Quân:** **Ban/Pick Competitive Draft** (`src/core/draft.ts`) — mỗi bên cấm tối đa 2 tướng (ẩn khi chưa khóa đủ hai bên), chọn luân phiên 5 tướng theo thứ tự `[0,1,1,0,0,1,1,0,0,1]`, mỗi tướng sinh `copiesPerPick: 2` bản vào deck 14 thẻ cùng 4 phép.
+- **Tài khoản, Matchmaking & Ranked:** Đăng ký/đăng nhập `accounts` (scrypt + rate limit 5 lần/phút/IP), ghép cặp mở rộng cửa sổ `100 + 50 × floor(giây chờ / 10)` tối đa 500 MMR, Elo `K=40` (10 trận đầu) / `K=32`, 7 bậc rank Đồng → Cao Thủ, bảng xếp hạng Top 50.
+- **Triển khai Production & Art:** Hợp nhất Gemini Arena PBR textures (`gemini/4-arena-art`) và mobile HUD (`gemini/5-hud-polish`); bổ sung `KORA_HOST`, `KORA_PUBLIC_ORIGIN`, `Dockerfile`, `deploy/docker-compose.yml` + Caddy HTTPS.
 
 ## 14/10/2026 — Đội hình hiển thị, chat nhanh và hai agent
 
@@ -161,84 +147,17 @@ Số nổi lấy chênh lệch HP giữa các snapshot, không lấy giá trị 
 
 Người dùng yêu cầu không cần CI/CD, giao Codex tự QA và merge main; Gemini đang chạy song song phần design. Tắt GitHub workflow CI và gỡ required status checks, giữ PR/bảo vệ main. Codex review đúng HEAD sau các kiểm tra local phù hợp rồi squash/rebase merge; không chờ Billing hoặc tự bật lại CI/CD. Task/nhánh/worktree/scope riêng theo GitHub issues để hai agent không cùng sửa file. Xem [quy trình nhóm](TEAM-WORKFLOW.md).
 
-## 15/10/2026 — Đấu thường, Elo và Thử thách
+## Quyết định tái thiết kế Mobile 3D gốc trên Godot 4.7.2 (nhánh `godot-remake`)
 
-Người dùng chốt Elo và admin cấu hình bậc hạng; đấu thường/hạng dùng map chuẩn, chỉ số chuẩn hóa. Chế độ Thử thách riêng dùng hồi mana nhanh và quá tải sớm. Module `competition` và kết quả trận lưu SQLite, khóa cấu hình khi ghép trận; không reset mùa hoặc thưởng rank trong đợt này. Chi tiết: [Đấu trường](COMPETITION.md).
+- **Chuyển trọng tâm sang Godot Engine 4.7.2 (`mobile` renderer):** Triển khai bản game mobile 3D thực thụ tại `godot/` (hướng ngang `1280×720` giãn `canvas_items` + `expand`, tiếng Việt dùng phông `Be Vietnam Pro`, mục tiêu xuất bản macOS `.app` và iOS `Xcode 27.2`), đồng thời giữ nguyên bản Web/Node TypeScript (`npm run check` 184/184 test xanh) làm bản đối chiếu chuẩn.
+- **Lõi mô phỏng tất định 20 Hz độc lập Node (`godot/scripts/core/`):** Chuyển đổi 1:1 toàn bộ hệ thống `Prng` (xorshift32), `StableSort`, `DrawDeck`, `DraftState`, `BattleSim`, `AiHeuristic`, nâng sao `1★→2★→3★` và cộng hưởng Tộc/Hệ `2/4/6` sang lớp `RefCounted` thuần tuý để vừa bảo toàn khớp tuyệt đối (parity) với TypeScript vừa sẵn sàng tái sử dụng trực tiếp cho máy chủ Godot Headless PvP trong giai đoạn tiếp theo.
+- **Quản lý tài nguyên nhị phân & giấy phép:** Các tệp `.glb` tướng/trụ từ `.data/uploads/` được xuất tự động qua `tools/export-godot-assets.ts` sang `godot/assets/riot/` nhưng bị loại trừ khỏi Git qua `godot/.gitignore` (cùng `.godot/`, `*.import`, `build/`). Toàn bộ phông chữ, HDRI, SFX, vật liệu PBR và biểu tượng SVG cam kết vào kho đều ghi rõ giấy phép và mã băm SHA-256 tại `godot/assets/ATTRIBUTION.md`.
+- **Đại tu Đồ hoạ 3D Mobile, Lật Thẻ 3D, UX Vuốt Chạm Toàn Game & Tuỳ chỉnh Trực quan 100% trên Web Admin (`v19`–`v25` — 08/12/2026):**
+  - `v19`: Triển khai 3 shader môi trường thủ tục nhẹ cho Forward Mobile (`abyss_lava.gdshader`, `lane_conduit.gdshader`, `torch_flame.gdshader`), đại tu cầu đá PBR, đĩa bóng Contact Shadow, đèn Rim/Fill 2 hướng + sương mù chiều sâu và Thánh điện 3D Gothic ở Sảnh/Kết quả (`presentation` `schemaVersion = 2` & `audio`).
+  - `v20`: Nâng số shader lên **13** (`basalt_cliff.gdshader`, `crystal_shard.gdshader`, `crystal_core.gdshader`, `shine_sweep.gdshader`), đài Khiên Heater + Song Kiếm ở Sảnh, bệ cổ ngữ + hạt sáng chiến thắng ở màn Kết quả, bản đồ Chiến dịch 2 chương sống động, mở khoá danh tính & vũ khí 20 tướng trên `/admin`, nâng `presentation` lên `v3` & `meta` lên `v4`, và dọn sạch 100% rò rỉ `AudioBus.shutdown_audio()`.
+  - `v21`: Nâng tổng số shader lên **17** (`wind_tornado.gdshader`, `molten_crater.gdshader`, `unit_status_overlay.gdshader`, `tactical_reticle.gdshader`, chuyển `energy_dome.gdshader` & `elemental_pillar.gdshader` sang `blend_mix` lưới lục giác/tương phản màu thực để xoá sạch hiện tượng cầu trắng loá AGX), thiết kế kịch bản 3D *Castle Crush* riêng biệt cho cả 8 thẻ phép, bổ sung con dấu Aether giữa cầu, thanh máu/khiên nối tiếp + hàng huy hiệu trạng thái 3D (`HpBar3D`), hoàn thiện chân dung 3D `Kael`/`Orin`, nghi thức Mở Rương trên nền Thánh điện 3D, Bộ bài 6 cột + biểu đồ Mana 42px, Cấm Chọn 20 tướng không cắt dòng và bóng Đại Thụ/Pháo Đài Hư Không trên bản đồ Chiến dịch (`presentation` `v4`, `meta` `v5`).
+  - `v22`: Nâng tổng số shader lên **20** (`stained_glass.gdshader`, `god_ray.gdshader`, `unit_aura_ring.gdshader`; nâng cấp `basalt_cliff.gdshader` vi diện `dFdx`/`dFdy` + phản xạ gầm cầu; chuyển `sword_slash.gdshader`, `shockwave_rune.gdshader`, `energy_beam.gdshader` sang `blend_mix`), dựng Thánh điện Kính Màu Gothic & God-Ray 3D + Thảm Nhung Hoàng Gia & La Bàn Tinh Tú, mở rộng chiến trường với 6 dầm ngang, vòm Viaduct, Tàn tích xa mờ, Cổng Triệu Hồi Cổ Ngữ 3D, rãnh cổ ngữ & cờ Trụ, 5 loại đòn đánh/đạn 3D Bezier đồng bộ `/admin`, hoa văn kim hoàn `CardView`, `VS Intro` và Sông Aether + Cầu Cổ Ngữ trên Bản đồ Chiến dịch (`presentation` `v5`).
+  - `v23`: Nâng tổng số shader lên **23** (thêm `arcane_portal.gdshader`, `ground_scorch.gdshader` 5 chế độ vệt cháy dư chấn hồ 18 đối tượng không cấp phát động, và `mana_bar_fill.gdshader` thanh Mana dòng chảy Aether + quá tải `MANA X2`, đồng thời giữ tổng số `OmniLight3D` trên sân đúng **7** đèn dưới ngưỡng 8 đèn của Forward Mobile). Kiến tạo **Cổng Thành Bastion lưới sắt Portcullis + Cổng Xoáy Không Gian + 4 Tháp Canh Góc Bát Giác** và **Lõi Tinh Tú 2 Vòng Gimbal Astrolabe + 3 Vệ Tinh Pha Lê Xoay**; nâng cấp Thánh điện Sảnh/Mở Rương/Kết Quả với **Rương Báu Hoàng Gia 3D mở nắp bản lề chứa 5 thỏi vàng vát cạnh & 4 viên đá quý 8 mặt trên bệ đá-vàng**, **Khiên Nổi Hoàng Gia 3 tầng đá đen-vàng-lam ngọc**, **Cột đá khía & Vòm cuốn Gothic liên tục hiển thị trực tiếp trên màn hình** cùng phép chiếu tia phối cảnh đảm bảo **`0%` khuất cho toàn bộ 5/4 cửa kính màu**; đại tu **Studio Chân dung 3D 20 Tướng theo 5 Nguyên tố** (`portrait_cache.gd` ánh sáng 3 điểm + `card_portrait.gdshader` đệm tối sau đầu và hào quang vòng sao nguyên tố xoá sạch hiện tượng nhạt nền sau tóc sáng); vẽ mới **Minh hoạ Vector 5 lớp 3 mức LOD cho cả 8 Thẻ Phép** (`cc_spell_art.gd`), **Cột đá thành trì vát cạnh 3D & cờ lụa thêu gia huy** (`cc_side_pillars.gd`), ngọc Mana tích luỹ từng phần & khuy đồng thanh máu Lõi (`battle_hud.gd`), đồng thời nâng `presentation` lên `schemaVersion = 6` (+10 khoá mới trên `/admin` và deep-merge an toàn trong `GameData.merge_remote_content`; `1465/1465` test Godot, `207/207` test TypeScript, `12/12` ảnh Metal GPU Visual QA PASS).
+  - `v24`: Nâng tổng số shader lên **24** với shader lật khối 3D phối cảnh tia-hộp **`card_flip.gdshader`** (`1.30×` overscan chống cắt mép phối cảnh, quỹ đạo nhấc thẻ lơ lửng, lưng thẻ Khiên Hoàng Gia, gờ cạnh kim loại 3 dải vàng rèn + lõi phẩm chất ở góc `90°`, quét kim tuyến holographic lăng kính chéo, loé sáng đỉnh lật và trả về trạng thái 2D nghỉ sắc nét `0.00px` lệch tỉ lệ) đi kèm **`CardFlipAnimator`** (`SubViewport` `1.35×` chỉ bật trong thời gian lật, tắt `UPDATE_DISABLED` `0` chi phí lúc nghỉ) và phân tách cử chỉ cuộn/chạm/vuốt theo toạ độ toàn cục trên `CardView`. Tích hợp hiệu ứng lật khối 3D & thao tác vuốt chạm trên cả **4 điểm chạm thẻ**: **Mở Rương** (kéo ngón tay ngang lật trực tiếp `0.0 → 1.0`, nổ tia phẩm chất ở `90°` & xoè 3 thẻ tổng kết), **Mulligan** (chia bài lật 3D & vuốt dọc lật nhào trục X đánh dấu `↻ ĐỔI BÀI`), **Chi Tiết Thẻ & Lò Rèn** (chạm/vuốt dọc lật 3D sang **Mặt Sau Cốt Truyện & Bảng Chỉ Số `1★–2★–3★`**, vuốt ngang hoặc bấm `‹ / ›` `46×46px` chuyển thẻ trước/sau), và **Rút/Kéo Thẻ Trong Trận** (lật 3D trên đường bay Bezier từ chồng rút + nghiêng 3D theo vận tốc kéo). Thiết kế lại hoàn toàn màn hình **`DeckBuilder`** theo triết lý **Mobile-First hiện đại, tối giản, không rối mắt**: tiêu đề tĩnh `"BỘ BÀI & LÒ RÈN"` + kẹp safe-area tai thỏ; cột trái gồm **8 chip lọc gộp `>= 44px`** (`TẤT CẢ`, 5 Hệ, `Phép` + chip chu kỳ `⚡ Mọi Mana`) và lưới cuộn động `4/5/6` cột tự thích ứng (`✓ ×N` + chấm bản sao cho thẻ đang mang, xoá bỏ hoàn toàn thanh `0/3` và mũi tên xanh gây hiểu nhầm trên thẻ chưa dùng); khay phải **0 thanh cuộn** gồm bộ chuyển `BỘ 1/2/3` (hỗ trợ vuốt ngang đổi bộ) + nút mở **Ngăn Kéo Chiến Thuật & Đường Cong Mana / Mẫu Meta**, **Lưới Thẻ Đang Mang trực quan 5 cột** (`×N` hoặc ô nét đứt `+ Thiếu N`), **Thanh Cộng Hưởng Chỉ Hiện Tộc/Hệ Đã Kích Hoạt**, **Menu Thao Tác Nhanh Nổi** (`+ THÊM`, **`⇄ THAY` 1 chạm** xoá bỏ điểm nghẽn lỗi `14/14`, `− BỚT`, `⚒ CHI TIẾT`), kéo-thả trang bị/thay thế và vuốt xuống gỡ thẻ. Xây dựng bộ kiểm thử giao diện đa tỷ lệ **`test_ui_custom_qc.gd`** (`1280×720` 16:9, `1560×720` 19.5:9 điện thoại dài, `1152×720` 16:10 máy tính bảng) và nâng `presentation` lên **`schemaVersion = 7`** (+5 khoá `/admin`: `cardFlipSpeed`, `cardFlipPerspective`, `cardFlipFoilIntensity`, `deckGridColumns`, `mobileTouchScale`; `1641/1641` test Godot, `207/207` test TypeScript, `11/11` ảnh Metal GPU Visual QA PASS).
+  - `v25`: Hoàn thiện đồng bộ 100% trải nghiệm Mobile-First, đồ hoạ 3D và Web Admin trên toàn bộ các màn hình còn lại: bổ sung shader thứ **25** **`arcane_war_table.gdshader`** (bàn đá huyền thạch chạm vòng tinh tú đồng xoay ngược chiều & thuỷ triều năng lượng lam/đỏ theo lượt Cấm/Chọn ở `Draft`); loại bỏ `OmniLight3D` động tạm thời trong phép Sét (`VfxPool._spawn_lightning_strike` chuyển sang đĩa hào quang cộng tính không đèn) giữ ngân sách đèn động chiến trường **cố định `<= 7`** mọi thời điểm trên Forward Mobile; nâng cấp **Thánh Hoá `2★/3★` theo màu 5 Nguyên tố của tướng** (`mergeAscensionIntensity`), phản hồi đường ray cầu đá & cổng triệu hồi khi vào **`MANA X2` (`120s+`) / Quá Tải (`180s+`, `overtimeEdgeIntensity`)** và vòng cổ ngữ cảnh báo Lõi nguy kịch (`StructureView`); bổ sung **Băng Rôn Bát Giác Hủy Kéo Thẻ Về Khay Tay (`cancelZoneEnabled`)** và **Giữ Lì Xem Chi Tiết Thẻ Chỉ Đọc Trong Trận (`longPressPreviewSec`, `CardTooltip.allow_forge = false`)**; đại tu **`Draft`** (lật thẻ 3D khi khoá Cấm/Chọn, chạm thẻ đã cấm/chọn hoặc ô đội hình để xem Kỹ năng & lật Cốt truyện, thanh đáy ghim cố định không giật khung, lưới `5/6/7` cột tự thích ứng), **`Chiến dịch`** (phân trang & **vuốt ngang chuyển `Chương 1 ↔ Chương 2`**, ghim tab Độ khó `>= 44px` & nút `"XUẤT TRẬN"` `>= 52px` ngoài vùng cuộn, 9 thẻ mini đội hình địch `54×70` tương tác lật 3D & chạm xem chi tiết), **`Kết quả`** (**Bục Vinh Danh Bát Giác 3 Tầng + Vương Miện 3D** khi thắng / ánh trăng lam-thép trang nghiêm khi thua, thẻ MVP 3D góc trái dưới không che tướng, 3 thanh đối chiếu chỉ số song phương gọn sắc), **`Cài đặt 2 cột`** (`880×504` dư `> 180px` khoảng thở dọc ở `720p`) và **toàn bộ 7 hộp thoại + 2 ngăn kéo bên ở `Sảnh`** (thẻ gói vật phẩm ngang `196×114` kèm lật 3D thẻ ưu đãi trong Cửa hàng, vuốt ngang đổi tab Nhiệm vụ, vuốt ngang đóng ngăn kéo Bang hội/Sự kiện). Chuẩn hoá nghiêm ngặt **100% nút tương tác `>= 44px`** (`ThemeFactory.make_close_button`, `CcHeaderBar`, `BattleHud`, `Lobby`, `Draft`, `Campaign`, `Result`, `SettingsPopup`), mở rộng `test_ui_custom_qc.gd` quét tự động cả **8 màn hình & 9 hộp thoại ở 3 tỷ lệ khung hình**, và nâng `presentation` lên **`schemaVersion = 8`** (+13 khoá mới trên `/admin`; `1917/1917` test Godot, `207/207` test TypeScript, `12/12` ảnh Metal GPU Visual QA PASS).
 
-## 15/10/2026 — Admin kiểm duyệt thủ công
-
-Người dùng chọn admin hủy kết quả, hoàn tác phần Elo của trận và khóa PvP có thời hạn, bắt buộc lý do; cảnh báo không tự động phạt. Kết quả gốc giữ nguyên, correction/action/audit lưu riêng. Xem [kiểm duyệt](FAIR-PLAY.md).
-
-## 15/10/2026 — Công thành, phòng thủ cuối lane và màn hình chạm
-
-Người dùng xác nhận cả ba cổng là phần hiển thị của lõi chung: đánh cổng trừ HP lõi, không tạo HP tường hoặc vật cản. Cổng được căn theo `board.coreX`, giữ khoảng đánh hiện tại của từng tướng. Triệu hồi cuối lane không di chuyển quân địch; renderer dành chỗ cho quân mới sau khi bố trí quân đang có. Các màn game chuyển sang trang cố định và vuốt ngang thay vì cuộn tài liệu. Xem [triển khai và QA](SIEGE-MOBILE.md).
-
-## 16/10/2026 — Bộ sưu tập tướng trên mobile
-
-Theo ảnh tham chiếu mới, đội hình 14 thẻ hiển thị đồng thời thành hai hàng model có animation trên bệ; bộ sưu tập ở dải thẻ vuốt ngang bên dưới. Chạm mở chi tiết, bỏ/thêm hoặc chọn ô để thay thẻ; bản nháp giữ nguyên khi xem và nâng cấp. Đây là cuộn ngang nội bộ có giới hạn, không cuộn trang game.
-
-Nâng cấp dùng ví server, `collection.copiesPerLevel`, `collection.maxLevel` và `economy.upgradeBase` từ content database. Cấp vẫn là cấp sưu tập, chỉ số combat chuẩn hóa; không thêm tiền tệ, deck preset hoặc powerup từ ảnh. Một renderer WebGL được dùng chung với chiến trường; close trả canvas/trạng thái về World, giảm chuyển động và tab ẩn dừng animation. Xem [QA bộ sưu tập](ROSTER-QA.md).
-
-## 16/10/2026 — Đạn tướng có cấu hình và đúng điểm chạm
-
-Tiếp tục hoàn thiện đồ họa theo yêu cầu người dùng: profile VFX tùy chọn trong database điều khiển kiểu/màu đạn, quỹ đạo và điểm chạm. Renderer nối đạn với hit của cùng đòn và giữ tọa độ quân vừa chết trong frame, thay cách chọn quân gần nhất. Pool giới hạn, pause và reduced motion được hỗ trợ. Không thay luật, nhịp đánh hoặc thời điểm sát thương; snapshot cũ giữ hiệu ứng cũ. Xem [QA đạn chiến đấu](COMBAT-VFX-QA.md).
-
-## 16/10/2026 — Số chiến đấu, băng và lá chắn
-
-Tiếp tục hoàn thiện phản hồi giao chiến trên mobile: số có kích thước theo pixel, lớp băng/khiên theo model và trạng thái snapshot. Profile hiển thị tùy chọn lưu trong database, admin phát hành cho trận mới; không tạo timer hoặc tác động combat mới. Bỏ lớp rune băng trùng khi dùng profile mới, giữ biểu tượng thanh máu. Đóng băng giữ pose của cả model nhập và model dự phòng. Xem [QA phản hồi tướng](UNIT-FEEDBACK-QA.md).
-
-## 16/10/2026 — Giảm lớp sáng che tướng
-
-Tiếp tục hoàn thiện đồ họa theo yêu cầu người dùng: profile database tùy chọn điều khiển độ rõ/kích thước/trộn màu/nhịp và ngân sách atlas sự kiện theo vùng. Khi profile có mặt, sprite không bị vẽ trùng thêm vòng generic. Vệt chém căn theo model/đội hình và hỗ trợ giảm chuyển động. Không đổi combat, asset hay cấu hình lịch sử. Xem [QA độ rõ giao chiến](DENSE-COMBAT-QA.md).
-
-## 16/10/2026 — Kéo thả mobile an toàn
-
-Tiếp tục tối ưu thao tác theo yêu cầu mobile: ảnh thẻ có dấu vùng thả hợp lệ, nằm trên ngón và không vượt màn hình. Chạm thêm ngón, mất capture, đổi tay bài hoặc mất readiness hủy thao tác; chỉ giữ UID của pointer được nhận. Preview đứng yên theo tiền tuyến hiện hành; đổi thẻ xóa mục tiêu cũ. Không đổi luật, tọa độ thả, balance hoặc database. Xem [QA kéo thả](MOBILE-DRAG-QA.md).
-
-## 16/10/2026 — Vòng đời phản hồi thẻ
-
-Tiếp tục hoàn thiện phản hồi mobile: mulligan và snapshot nối lại giữ im lặng; ẩn tab/mất mạng dọn phản hồi cũ, pause thường giữ animation thẻ. Reduced motion dừng hoạt ảnh đang chạy; mana trận mới không tạo pulse tiêu giả. Giới hạn một animation mỗi phần tử và dọn theo vòng đời màn hình. Không đổi gameplay, audio asset hay content database. Xem [QA phản hồi thẻ](CARD-FEEDBACK-LIFECYCLE-QA.md).
-
-## 16/10/2026 — Vùng ngắm phép theo lane
-
-Tiếp tục làm rõ chiến đấu mobile: vùng ngắm phép lấy bán kính/bề rộng lane từ snapshot và đánh dấu các quân hợp lệ hiện tại. Core và renderer dùng chung predicate cũ; dấu chân theo vị trí hình ảnh, lệnh giữ tọa độ logic. Không đổi phép, timing, balance hoặc database. Xem [QA vùng ngắm phép](SPELL-AIM-QA.md).
-
-## 16/10/2026 — Ngắm Cộng Hưởng toàn lane
-
-Tiếp tục làm rõ thao tác mobile: chọn Cộng Hưởng hiện ba guide, nhấn mạnh lane ngắm và đánh dấu đồng minh/địch bằng màu content đã khóa. Ẩn vòng con trỏ nhỏ và vùng thả tướng gây nhầm phạm vi. Core/renderer dùng chung điều kiện còn sống/cùng lane cũ, giữ cách chọn lane gần nhất kể cả ngoài phần nền lane. Không đổi gameplay, năng lượng hoặc database. Xem [QA Cộng Hưởng](PULSE-AIM-QA.md).
-
-## 16/10/2026 — Vùng phép và độ rõ Lửa sau khi dùng
-
-Vùng báo trước/đang tác động dùng cùng footprint chữ nhật với ngắm phép theo radius/bề rộng lane từ snapshot. Cone/atlas Lửa co theo vùng; atlas phép dùng opacity/blend của profile readability đã phát hành để giảm chói. Giữ target, damage, warning/duration, mana, deck và revision database; không thêm luật hoặc asset. Xem [QA vùng phép](SPELL-ZONE-QA.md).
-
-## 16/10/2026 — Đạn trụ theo thân tướng và tầm bắn mobile
-
-Đạn trụ căn điểm chạm theo model/scale đội hình và đúng hit target; cập nhật tới arrival rồi giữ impact, không track khi pause. Reduced motion dùng dấu tĩnh, không tiếp tục đường đạn cũ khi tắt. Viền tầm bắn dùng plane rõ hơn và màu/opacity từ content đã khóa. Không đổi core, timing sát thương, balance hoặc database. Xem [QA đạn trụ](TOWER-VFX-QA.md).
-
-## 16/10/2026 — Hủy pinch bị ngắt trên mobile
-
-Pinch mất capture/thêm ngón hoặc bị ngắt bởi vòng đời màn hình sẽ hủy và chặn click tới khi các ngón đã kết thúc. Dọn trạng thái khi pause, đổi trận, xoay dọc và mất kết nối; nhận release ngoài canvas để không kẹt input. Giữ tap dùng thẻ, giới hạn zoom và toàn bộ luật/config hiện hành. Xem [QA cử chỉ sân](ARENA-GESTURES-QA.md).
-
-## 16/10/2026 — Chậu đuốc và ánh lửa ngày/đêm
-
-Nâng cấp bệ/chậu đuốc và lửa nhiều lớp; geometry, sprite và nguồn sáng dùng chung mốc. Cường độ/mode từ presentation snapshot điều khiển cả lửa và ánh sáng, bao gồm tắt hoàn toàn. Đồng bộ dao động với render clock, pause và reduced motion; không đổi gameplay hay database. Xem [QA ánh lửa](ARENA-TORCHES-QA.md).
-
-## 16/10/2026 — Sắc độ đá và vòng đời vật liệu
-
-Kiến trúc đá có sắc độ vertex tĩnh theo mặt/khe/khối, giữ geometry, UV và tint texture của database. Vật liệu có/không có màu đỉnh dùng biến thể phù hợp; nạp PBR theo generation, thay/clear đủ các kênh và dọn texture bị thay thế hoặc tới muộn. Không đổi gameplay, asset hay config phát hành. Xem [QA vật liệu sân](ARENA-SURFACES-QA.md).
-
-## 16/10/2026 — Cổng gia cố Elyndra
-
-Cổng thành có mũ đá, ngưỡng nền, đai/đinh tán và huy hiệu Aether hai phe; trụ cổng có lớp đá rõ hơn. Chi tiết tĩnh bake cùng batch, giữ mặt đánh theo coreX và scale cấu hình; không thêm vật cản, HP hay đổi combat/database. Xem [QA cổng thành](FORTRESS-DETAILS-QA.md).
-
-## 16/10/2026 — Phản hồi sát thương trụ
-
-Dấu nứt quanh chân trụ đọc HP và dấu trúng đòn đọc delta thực, dùng palette/readability đã khóa. Giới hạn sáu slot, giữ im lặng snapshot đầu; pause/reset/dispose theo vòng đời. Reduced motion giữ dấu tĩnh và chuyển collapse/rubble thành tàn tích đứng yên, không đổi combat hoặc database. Xem [QA sát thương trụ](STRUCTURE-DAMAGE-QA.md).
-
-## 16/10/2026 — Giãn số giao tranh trên mobile
-
-Số sát thương/hồi máu mới tìm vị trí gần điểm trúng đòn bằng chín ứng viên có giới hạn; số đang hiện giữ offset tới lúc hết hạn. Giữ cỡ pixel/màu/lifetime từ snapshot presentation, giới hạn atlas/pool cũ và delta HP thực. Reduced motion giữ vị trí/scale đang có; không thay gameplay hay database. Xem [QA số giao tranh](COMBAT-NUMBERS-QA.md).
-
-## 16/10/2026 — Cue hồi máu theo người nhận
-
-Content có feedback/readability dùng cùng delta HP đã gom của số hồi máu để phát cue theo đúng ID và vị trí model, không phát trùng từ event thiếu ID. Atlas admin giữ ưu tiên; thiếu atlas dùng dấu cộng dự phòng có viền, màu/style/budget từ VFX snapshot. Hiệu ứng theo origin và dừng chuyển động tại chỗ khi bật reduced motion. Giữ core, replay, gameplay và database. Xem [QA hồi máu](RECOVERY-FEEDBACK-QA.md).

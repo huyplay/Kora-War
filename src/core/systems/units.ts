@@ -2,6 +2,7 @@ import { STEP } from '../../data/index';
 import type { Battle } from '../Battle';
 import { advanceAlongLane } from '../physics/lane-space';
 import type { Side } from '../types';
+import { applyCoreDamage, applyTowerDamage } from './damage';
 import { refreshSlowEffects } from './slow-effects';
 export function updateUnits(battle: Battle) {
   const ordered = battle.tick % 2 ? battle.units.slice() : battle.units.slice().reverse();
@@ -42,36 +43,10 @@ export function updateUnits(battle: Battle) {
         if (u.range > 2)
           battle.emit({ type: 'projectile', side: u.side, lane: u.lane, x: u.x, toX: x, heroId: h.id });
         if (target) battle.damage(target, u.attack, u.side, u);
-        else if (tower) {
-          const value = Math.min(
-            tower.hp,
-            u.attack * ((u.weakenUntil ?? 0) > battle.time ? (u.weakenFactor ?? 1) : 1),
-          );
-          tower.hp -= value;
-          battle.stats[u.side].damage += value;
-          battle.resonance[u.side] = Math.min(
-            battle.gameplay.resonance.cap,
-            battle.resonance[u.side] + battle.gameplay.resonance.structureGain,
-          );
-          if (tower.hp <= 0) {
-            battle.stats[u.side].towers++;
-            battle.emit({
-              type: 'tower',
-              side: tower.side,
-              lane: tower.lane,
-              x: tower.x,
-              label: 'TRỤ ĐÃ SỤP ĐỔ',
-            });
-          }
-        } else {
-          const victim = (1 - u.side) as Side;
-          const value = Math.min(
-            battle.cores[victim],
-            u.attack * ((u.weakenUntil ?? 0) > battle.time ? (u.weakenFactor ?? 1) : 1),
-          );
-          battle.cores[victim] -= value;
-          battle.stats[u.side].damage += value;
-          battle.emit({ type: 'core', side: victim, lane: u.lane, x: structureX, value: Math.round(value) });
+        else {
+          const weaken = (u.weakenUntil ?? 0) > battle.time ? (u.weakenFactor ?? 1) : 1;
+          if (tower) applyTowerDamage(battle, tower, u.attack * weaken, u.side);
+          else applyCoreDamage(battle, (1 - u.side) as Side, u.lane, structureX, u.attack * weaken, u.side);
         }
       }
     } else {

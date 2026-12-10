@@ -1,0 +1,35 @@
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    environment:
+      - PORT=8787
+      - KORA_HOST=0.0.0.0
+      - KORA_DATA_DIR=/data
+      - KORA_SECURE_COOKIE=1
+      - KORA_ADMIN_PASSWORD=${KORA_ADMIN_PASSWORD:?Set KORA_ADMIN_PASSWORD}
+      - KORA_PUBLIC_ORIGIN=https://${DOMAIN}
+    volumes:
+      - kora_data:/data
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:?Set DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  kora_data:
+  caddy_data:
+  caddy_config:

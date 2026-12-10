@@ -1,5 +1,5 @@
 import type { Battle } from '../Battle';
-import type { Side, Unit } from '../types';
+import type { Side, Tower, Unit } from '../types';
 import { applySlowEffect } from './slow-effects';
 export function applyDamage(battle: Battle, target: Unit, amount: number, side: Side, source?: Unit) {
   if (target.hp <= 0) return;
@@ -39,4 +39,40 @@ export function applyHealing(battle: Battle, u: Unit, amount: number) {
   u.hp += value;
   battle.stats[u.side].healed += value;
   if (value > 1) battle.emit({ type: 'heal', side: u.side, lane: u.lane, x: u.x, value: Math.round(value) });
+}
+/** Shared tower damage path for units and arena spells. */
+export function applyTowerDamage(battle: Battle, tower: Tower, amount: number, side: Side) {
+  if (tower.hp <= 0 || amount <= 0) return;
+  const value = Math.min(tower.hp, amount);
+  tower.hp -= value;
+  battle.stats[side].damage += value;
+  battle.resonance[side] = Math.min(
+    battle.gameplay.resonance.cap,
+    battle.resonance[side] + battle.gameplay.resonance.structureGain,
+  );
+  if (tower.hp <= 0) {
+    battle.stats[side].towers++;
+    battle.emit({
+      type: 'tower',
+      side: tower.side,
+      lane: tower.lane,
+      x: tower.x,
+      label: 'TRỤ ĐÃ SỤP ĐỔ',
+    });
+  }
+}
+/** Shared core damage path for units and arena spells. */
+export function applyCoreDamage(
+  battle: Battle,
+  victim: Side,
+  lane: number,
+  x: number,
+  amount: number,
+  side: Side,
+) {
+  if (amount <= 0) return;
+  const value = Math.min(battle.cores[victim], amount);
+  battle.cores[victim] -= value;
+  battle.stats[side].damage += value;
+  battle.emit({ type: 'core', side: victim, lane, x, value: Math.round(value) });
 }

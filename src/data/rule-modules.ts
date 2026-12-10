@@ -1,10 +1,8 @@
-import { defaultArenaPresentation } from './arena-presentation';
-import { defaultDeploymentRule } from './deployment';
-import { competitionOf, defaultQueueFallback, type CompetitionConfig } from './competition';
 import type { ContentConfig } from './content';
-import { gameplayOf } from './gameplay/defaults';
+import { defaultArena, gameplayOf } from './gameplay/defaults';
 import { communicationOf } from './communication';
-import { presentationOf } from './presentation';
+import { PRESENTATION_SCHEMA_VERSION, presentationOf, upgradePresentation } from './presentation';
+import { metaOf, upgradeMeta } from './meta';
 
 /** Schema upgrades are pure data transforms; module code never comes from the database. */
 export interface RuleModuleDefinition {
@@ -19,14 +17,7 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   define('rules', 'Luật nền: mana, trụ, lõi, quá tải'),
   define('mana', 'Mana đầu trận'),
   define('deck', 'Deck, tay bài và đổi bài'),
-  Object.freeze({
-    id: 'board',
-    name: 'Vùng triển khai & tiền tuyến',
-    schemaVersion: 2,
-    migrations: Object.freeze({
-      1: (data: unknown) => ({ ...(data as object), deployment: defaultDeploymentRule() }),
-    }),
-  }),
+  define('board', 'Vùng triển khai'),
   define('combat', 'Combat và tìm mục tiêu'),
   define('resonance', 'Cộng hưởng lõi'),
   define('spells', 'Phép và chuỗi hiệu ứng'),
@@ -41,23 +32,44 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
   define('communication', 'Emoji và chat nhanh'),
   Object.freeze({
     id: 'presentation',
-    name: 'Đội hình, ánh sáng & công trình',
-    schemaVersion: 2,
+    name: 'Đội hình hiển thị, ánh sáng 3D, camera & hiệu ứng',
+    schemaVersion: PRESENTATION_SCHEMA_VERSION,
     migrations: Object.freeze({
-      1: (data: unknown) => ({ ...(data as object), arena: defaultArenaPresentation() }),
+      1: (data: unknown) => upgradePresentation(data),
+      2: (data: unknown) => upgradePresentation(data),
+      3: (data: unknown) => upgradePresentation(data),
+      4: (data: unknown) => upgradePresentation(data),
+      5: (data: unknown) => upgradePresentation(data),
+      6: (data: unknown) => upgradePresentation(data),
+      7: (data: unknown) => upgradePresentation(data),
     }),
   }),
   Object.freeze({
-    id: 'competition',
-    name: 'Đấu hạng, ghép trận & thử thách',
+    id: 'meta',
+    name: 'Phần thưởng, rương, kho, bang, sự kiện, rèn thẻ, nhiệm vụ, hạng & chiến dịch',
+    schemaVersion: 5,
+    migrations: Object.freeze({
+      1: (data: unknown) => upgradeMeta(data),
+      2: (data: unknown) => upgradeMeta(data),
+      3: (data: unknown) => upgradeMeta(data),
+      4: (data: unknown) => upgradeMeta(data),
+    }),
+  }),
+  Object.freeze({
+    id: 'arena',
+    name: 'Arena v2: sao, liên kết trên sân, draft, nhịp độ & phép',
     schemaVersion: 2,
     migrations: Object.freeze({
       1: (data: unknown) => {
-        const c = data as CompetitionConfig;
-        const fallback = defaultQueueFallback();
-        // Preserve an admin's short queue expiry; never silently extend it.
-        if (c.queue.timeoutSeconds <= fallback.afterSeconds) fallback.enabled = false;
-        return { ...c, queue: { ...c.queue, fallback: c.queue.fallback ?? fallback } };
+        if (data === null || data === undefined) return data;
+        const d = data as Record<string, unknown>;
+        const def = defaultArena();
+        return {
+          ...d,
+          pacing: d.pacing ?? structuredClone(def.pacing),
+          spellStructureMultiplier: d.spellStructureMultiplier ?? def.spellStructureMultiplier,
+          spells: d.spells ?? structuredClone(def.spells),
+        };
       },
     }),
   }),
@@ -80,7 +92,11 @@ export type RuleModuleId =
   | 'items'
   | 'communication'
   | 'presentation'
-  | 'competition';
+  | 'meta'
+  | 'arena';
+export const RULE_MODULE_VERSIONS: Readonly<Record<RuleModuleId, number>> = Object.freeze(
+  Object.fromEntries(RULE_MODULES.map((m) => [m.id, m.schemaVersion])) as Record<RuleModuleId, number>,
+);
 const CONTENT_MODULES = [
   'rules',
   'heroes',
@@ -89,7 +105,7 @@ const CONTENT_MODULES = [
   'items',
   'communication',
   'presentation',
-  'competition',
+  'meta',
 ] as const;
 type ContentModuleId = (typeof CONTENT_MODULES)[number];
 export interface RuleModuleRecord {
@@ -127,16 +143,18 @@ export function extractRuleModules(content: ContentConfig): RuleModuleRecord[] {
     schemaVersion: d.schemaVersion,
     data: structuredClone(
       CONTENT_MODULES.includes(d.id as ContentModuleId)
-        ? d.id === 'competition'
-          ? competitionOf(content)
-          : d.id === 'communication'
-            ? communicationOf(content)
-            : d.id === 'presentation'
-              ? presentationOf(content)
+        ? d.id === 'communication'
+          ? communicationOf(content)
+          : d.id === 'presentation'
+            ? presentationOf(content)
+            : d.id === 'meta'
+              ? metaOf(content)
               : content[d.id as ContentModuleId]
         : d.id === 'mana'
           ? { startingMana: g.startingMana }
-          : g[d.id as Exclude<RuleModuleId, ContentModuleId | 'mana'>],
+          : d.id === 'arena'
+            ? (g.arena ?? null)
+            : g[d.id as Exclude<RuleModuleId, ContentModuleId | 'mana' | 'arena'>],
     ),
   }));
 }
@@ -160,6 +178,9 @@ export function composeRuleModules(base: ContentConfig, records: RuleModuleRecor
       )
         throw new Error('Rule module mana không hợp lệ.');
       content.gameplay.startingMana = data.startingMana;
+    } else if (record.id === 'arena') {
+      if (record.data === null) delete content.gameplay.arena;
+      else Object.assign(content.gameplay, { arena: record.data });
     } else Object.assign(content.gameplay, { [record.id]: record.data });
   }
   return content;

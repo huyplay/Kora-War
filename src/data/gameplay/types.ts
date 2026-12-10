@@ -1,6 +1,5 @@
 import type { SpellId } from '../spells';
 import type { Origin, Role } from '../types';
-import type { DeploymentRule } from '../deployment';
 
 export type EffectKind =
   'damage' | 'heal' | 'shield' | 'slow' | 'stun' | 'freeze' | 'push' | 'weaken' | 'haste';
@@ -9,6 +8,8 @@ export interface SpellEffect {
   amount: number;
   duration?: number;
   cap?: number;
+  percentMaxHp?: number;
+  capPercentMaxHp?: number;
   stacking?: 'refresh' | 'ignore-active';
 }
 export interface SpellConfig {
@@ -34,6 +35,48 @@ export interface SynergyConfig {
   scope: 'team' | 'members';
   effects: { kind: BuffKind; amount: number; duration?: number }[];
 }
+export interface ArenaTier {
+  required: number;
+  effects: { kind: BuffKind; amount: number; duration?: number }[];
+}
+export interface ArenaPacingPhase {
+  fromSec: number;
+  manaPerSecond: number;
+  cardCooldown: number;
+  id: string;
+  label: string;
+}
+export interface ArenaConfig {
+  heroCopies: number;
+  spellCopies: number;
+  stars: {
+    enabled: boolean;
+    mergeCount: number;
+    maxStar: number;
+    health: [number, number, number];
+    attack: [number, number, number];
+    ability: [number, number, number];
+  };
+  synergyMode: 'field';
+  tiers: Record<TraitId, ArenaTier[]>;
+  draft: {
+    bans: number;
+    picks: number;
+    copiesPerPick: number;
+    banSeconds: number;
+    pickSeconds: number;
+    aiThinkSeconds?: number;
+    order: number[];
+  };
+  ai: {
+    mergeBonus: number;
+  };
+  pacing?: {
+    phases: ArenaPacingPhase[];
+  };
+  spellStructureMultiplier?: number;
+  spells?: Partial<Record<SpellId, Partial<SpellConfig>>>;
+}
 export interface GameplayConfig {
   version: 1;
   startingMana: number;
@@ -50,8 +93,6 @@ export interface GameplayConfig {
     aiCards: string[];
   };
   board: {
-    /** Absent in immutable historical snapshots: original deployment rules. */
-    deployment?: DeploymentRule;
     minX: number;
     maxX: number;
     spawnMin: number;
@@ -111,4 +152,5 @@ export interface GameplayConfig {
     tieBreak: 'damage-seeded' | 'damage-player0';
   };
   collection: { initialGold: number; maxLevel: number; copiesPerLevel: number; chestDraws: number };
+  arena?: ArenaConfig;
 }

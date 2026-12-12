@@ -7,6 +7,7 @@ extends Node3D
 
 const SH_CRYSTAL_CORE := "res://assets/shaders/vfx/crystal_core.gdshader"
 const SH_TACTICAL_RETICLE := "res://assets/shaders/vfx/tactical_reticle.gdshader"
+const SH_MOLTEN_CRATER := "res://assets/shaders/vfx/molten_crater.gdshader"
 const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
 const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 
@@ -56,6 +57,53 @@ var _crater_node: Node3D = null
 var _crack_node: Node3D = null
 var _recoil_tw: Tween = null
 var _rune_pulse_tw: Tween = null
+var _collapse_tw: Tween = null
+
+var _juice_cfg: Dictionary = {}
+var _halo_speed: float = 1.4
+var _astro_speed: float = 1.25
+var _core_glow: float = 2.2
+var _tower_rune_glow: float = 1.75
+var _smoke_ratio: float = 0.68
+var _crack_ratio: float = 0.50
+var _core_danger_hp_ratio: float = 0.35
+var _collapse_vfx_scale: float = 1.0
+var _banners_enabled: bool = true
+
+
+func _ready() -> void:
+	_refresh_cached_config()
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _exit_tree() -> void:
+	if _recoil_tw != null and _recoil_tw.is_valid():
+		_recoil_tw.kill()
+	if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
+		_rune_pulse_tw.kill()
+	if _collapse_tw != null and _collapse_tw.is_valid():
+		_collapse_tw.kill()
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	_refresh_cached_config()
+	apply_config()
+
+
+func _refresh_cached_config() -> void:
+	_juice_cfg = _read_juice_cfg()
+	_halo_speed = float(_juice_cfg.get("towerHaloSpeed", 1.4))
+	_astro_speed = float(_juice_cfg.get("coreAstrolabeSpeed", 1.25))
+	_core_glow = float(_juice_cfg.get("coreGlowEnergy", 2.2))
+	_tower_rune_glow = float(_juice_cfg.get("towerRuneGlow", 1.75))
+	_smoke_ratio = float(_juice_cfg.get("towerSmokeHpRatio", 0.68))
+	_crack_ratio = float(_juice_cfg.get("towerCrackHpRatio", 0.50))
+	_collapse_vfx_scale = clampf(float(_juice_cfg.get("collapseVfxScale", 1.0)), 0.4, 2.5)
+	_banners_enabled = bool(_juice_cfg.get("towerBannersEnabled", true))
+	_core_danger_hp_ratio = _resolve_core_danger_ratio(_juice_cfg)
 
 
 func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool) -> void:
@@ -131,12 +179,12 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 		add_child(_emergency_ward_ring)
 
 	# Floating Rotating Faceted Bipyramid Crystal + 2 Tilted Counter-Rotating Arcane Halos
-	var juice_cfg: Dictionary = _juice_cfg()
-	var fresnel_p: float = float(juice_cfg.get("crystalFresnelPower", 2.4))
-	var pulse_spd: float = float(juice_cfg.get("crystalPulseSpeed", 2.6))
-	var core_glow: float = float(juice_cfg.get("coreGlowEnergy", 2.2))
-	var tower_rune_glow: float = float(juice_cfg.get("towerRuneGlow", 1.75))
-	var banners_enabled: bool = bool(juice_cfg.get("towerBannersEnabled", true))
+	_refresh_cached_config()
+	var fresnel_p: float = float(_juice_cfg.get("crystalFresnelPower", 2.4))
+	var pulse_spd: float = float(_juice_cfg.get("crystalPulseSpeed", 2.6))
+	var core_glow: float = _core_glow
+	var tower_rune_glow: float = _tower_rune_glow
+	var banners_enabled: bool = _banners_enabled
 
 	_turret_orb = Node3D.new()
 	_turret_orb.name = "CrystalTurretOrb"
@@ -251,12 +299,12 @@ func setup(struct_key: String, p_side: int, target_height: float, p_vfx: VfxPool
 
 
 func apply_config() -> void:
-	var juice: Dictionary = _juice_cfg()
-	var fresnel_p: float = float(juice.get("crystalFresnelPower", 2.4))
-	var pulse_spd: float = float(juice.get("crystalPulseSpeed", 2.6))
-	var core_glow: float = float(juice.get("coreGlowEnergy", 2.2))
-	var rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
-	var banners_enabled: bool = bool(juice.get("towerBannersEnabled", true))
+	_refresh_cached_config()
+	var fresnel_p: float = float(_juice_cfg.get("crystalFresnelPower", 2.4))
+	var pulse_spd: float = float(_juice_cfg.get("crystalPulseSpeed", 2.6))
+	var core_glow: float = _core_glow
+	var rune_glow: float = _tower_rune_glow
+	var banners_enabled: bool = _banners_enabled
 	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
 
 	if not _collapsed:
@@ -302,8 +350,7 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	if _dot_fct_cd > 0.0:
 		_dot_fct_cd = maxf(0.0, _dot_fct_cd - delta)
-	var juice: Dictionary = _juice_cfg()
-	var halo_spd: float = float(juice.get("towerHaloSpeed", 1.4))
+	var halo_spd: float = _halo_speed
 	if _halo_boost_t > 0.0:
 		_halo_boost_t = maxf(0.0, _halo_boost_t - delta)
 		halo_spd *= 2.8
@@ -330,7 +377,7 @@ func _process(delta: float) -> void:
 			_halo_ring_b.rotation.y = -_halo_angle * 1.25
 
 	if _core_astrolabe != null and _core_astrolabe.visible:
-		var astro_spd: float = float(juice.get("coreAstrolabeSpeed", 1.25))
+		var astro_spd: float = _astro_speed
 		if _core_low_danger:
 			astro_spd *= 2.85
 		if _halo_boost_t > 0.0:
@@ -352,7 +399,7 @@ func _process(delta: float) -> void:
 		if _core_low_danger:
 			var a_pulse: float = 0.5 + 0.5 * sin(_time_acc * 9.0)
 			var a_dcol: Color = Color("#EF4444").lerp(Color("#F97316"), a_pulse)
-			var c_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+			var c_glow: float = _core_glow
 			if _astrolabe_outer_mat != null:
 				_astrolabe_outer_mat.emission = a_dcol
 				_astrolabe_outer_mat.emission_energy_multiplier = (0.72 + 0.58 * a_pulse) * (c_glow / 2.2)
@@ -367,10 +414,9 @@ func _process(delta: float) -> void:
 			var r_pulse: float = 0.5 + 0.5 * sin(_time_acc * 8.5)
 			var team_base: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
 			var danger_col: Color = team_base.lerp(Color("#F97316"), 0.72 + 0.28 * r_pulse)
-			var base_rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
 			_rune_channel_mat.albedo_color = danger_col.lightened(0.22)
 			_rune_channel_mat.emission = danger_col
-			_rune_channel_mat.emission_energy_multiplier = base_rune_glow * (1.12 + 0.36 * r_pulse)
+			_rune_channel_mat.emission_energy_multiplier = _tower_rune_glow * (1.12 + 0.36 * r_pulse)
 
 	for pi_idx: int in range(_banner_pennants.size()):
 		var pen: MeshInstance3D = _banner_pennants[pi_idx]
@@ -398,9 +444,8 @@ func turret_muzzle_world_pos() -> Vector3:
 func play_fire_pulse() -> void:
 	if _collapsed or _turret_orb == null:
 		return
-	var juice: Dictionary = _juice_cfg()
-	var base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
-	var rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
+	var base_glow: float = _core_glow
+	var rune_glow: float = _tower_rune_glow
 	_halo_boost_t = 0.32
 	_turret_orb.scale = Vector3.ONE * 1.48
 	var tw: Tween = create_tween().set_parallel(true)
@@ -427,7 +472,7 @@ func play_fire_pulse() -> void:
 		vfx.spawn_ring(global_position + Vector3(0.0, 0.05, 0.0), team_c, 1.35, 0.28)
 
 
-static func _juice_cfg() -> Dictionary:
+static func _read_juice_cfg() -> Dictionary:
 	if GameData == null:
 		return {}
 	var pres: Dictionary = GameData.presentation()
@@ -445,11 +490,17 @@ static func _combat_ui_cfg() -> Dictionary:
 	return cui as Dictionary if cui is Dictionary else {}
 
 
-static func _core_danger_ratio() -> float:
+static func _resolve_core_danger_ratio(juice_dict: Dictionary) -> float:
+	if juice_dict.has("coreDangerHpRatio"):
+		return clampf(float(juice_dict.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
 	var cui: Dictionary = _combat_ui_cfg()
 	if cui.has("coreDangerHpRatio"):
-		return clampf(float(cui.get("coreDangerHpRatio", 0.30)), 0.05, 0.85)
-	return 0.30
+		return clampf(float(cui.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+	return 0.35
+
+
+static func _core_danger_ratio() -> float:
+	return _resolve_core_danger_ratio(_read_juice_cfg())
 
 
 func update_hp(hp: float, max_hp: float) -> void:
@@ -470,18 +521,20 @@ func update_hp(hp: float, max_hp: float) -> void:
 				_dot_fct_cd = 0.25
 	_last_hp = hp
 
-	var juice: Dictionary = _juice_cfg()
 	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#EF4444")
-	var tower_rune_glow: float = float(juice.get("towerRuneGlow", 1.75))
+	var tower_rune_glow: float = _tower_rune_glow
 
 	if hp >= max_hp * 0.99 and (_half_damaged or _core_low_danger or _low_hp_danger or _collapsed):
+		if _collapse_tw != null and _collapse_tw.is_valid():
+			_collapse_tw.kill()
+		_collapse_tw = null
 		_collapsed = false
 		_half_damaged = false
 		_core_low_danger = false
 		_low_hp_danger = false
 		if model != null:
-			model.position.y = 0.0
-			model.rotation.z = 0.0
+			model.position = Vector3.ZERO
+			model.rotation = Vector3.ZERO
 			model.scale = Vector3.ONE
 		if _crack_node != null and is_instance_valid(_crack_node):
 			_crack_node.visible = false
@@ -489,6 +542,7 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_crater_node.visible = false
 		if _turret_orb != null:
 			_turret_orb.visible = true
+			_turret_orb.scale = Vector3.ONE
 		if _core_astrolabe != null:
 			_core_astrolabe.visible = true
 		if _base_ring != null:
@@ -498,10 +552,11 @@ func update_hp(hp: float, max_hp: float) -> void:
 		if _ring_mat != null:
 			_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
 		if _banner_root != null and is_instance_valid(_banner_root):
-			_banner_root.visible = bool(juice.get("towerBannersEnabled", true))
+			_banner_root.visible = _banners_enabled
 		if hp_bar != null:
 			hp_bar.visible = true
-		var base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+		_restore_siege_particles()
+		var base_glow: float = _core_glow
 		if _orb_shader_mat != null:
 			_orb_shader_mat.set_shader_parameter("core_color", team_col)
 			_orb_shader_mat.set_shader_parameter("glow_energy", base_glow)
@@ -522,21 +577,21 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_rune_channel_mat.emission = team_col
 			_rune_channel_mat.emission_energy_multiplier = tower_rune_glow
 
-	var smoke_ratio: float = float(juice.get("towerSmokeHpRatio", 0.68))
-	var crack_ratio: float = float(juice.get("towerCrackHpRatio", 0.50))
-	var core_danger_ratio: float = _core_danger_ratio()
+	var smoke_ratio: float = _smoke_ratio
+	var crack_ratio: float = _crack_ratio
+	var core_danger_ratio: float = _core_danger_hp_ratio
 
 	var is_core: bool = (_struct_key == "core")
 	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0) if max_hp > 0.0 else 1.0
 	var prev_danger: bool = _low_hp_danger
 	var prev_core_danger: bool = _core_low_danger
 	_low_hp_danger = (not _collapsed and hp > 0.0 and max_hp > 0.0 and ratio <= core_danger_ratio)
-	_core_low_danger = (is_core and max_hp > 0.0 and not _collapsed and hp > 0.0 and float(hp) / float(max_hp) <= core_danger_ratio)
+	_core_low_danger = (is_core and max_hp > 0.0 and not _collapsed and hp > 0.0 and ratio <= core_danger_ratio)
 	if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
 		_emergency_ward_ring.visible = _core_low_danger
 
 	if prev_core_danger and not _core_low_danger and not _collapsed and hp > 0.0:
-		var c_base_glow: float = float(juice.get("coreGlowEnergy", 2.2))
+		var c_base_glow: float = _core_glow
 		if _orb_shader_mat != null:
 			_orb_shader_mat.set_shader_parameter("core_color", team_col)
 			_orb_shader_mat.set_shader_parameter("glow_energy", c_base_glow)
@@ -572,10 +627,11 @@ func update_hp(hp: float, max_hp: float) -> void:
 			vfx.tower_collapse_debris(global_position, 4)
 		_show_half_damage_cracks()
 
-	if _smoke_particles != null and _smoke_particles.is_inside_tree():
-		_smoke_particles.emitting = (not _collapsed and hp > 0.0 and ratio < smoke_ratio)
-	if _fire_particles != null and _fire_particles.is_inside_tree():
-		_fire_particles.emitting = (not _collapsed and hp > 0.0 and ratio < core_danger_ratio)
+	if not _collapsed:
+		if _smoke_particles != null and _smoke_particles.is_inside_tree():
+			_smoke_particles.emitting = (hp > 0.0 and ratio < smoke_ratio)
+		if _fire_particles != null and _fire_particles.is_inside_tree():
+			_fire_particles.emitting = (hp > 0.0 and ratio < core_danger_ratio)
 	if _ring_mat != null and not _collapsed and hp > 0.0:
 		if ratio <= core_danger_ratio:
 			_ring_mat.albedo_color = Color(0.98, 0.35, 0.15, 0.82)
@@ -583,40 +639,150 @@ func update_hp(hp: float, max_hp: float) -> void:
 			_ring_mat.albedo_color = Color(team_col.r, team_col.g, team_col.b, 0.62)
 
 	if hp <= 0.0 and not _collapsed:
-		_collapsed = true
-		_core_low_danger = false
-		_low_hp_danger = false
-		if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
-			_emergency_ward_ring.visible = false
-		if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
-			_rune_pulse_tw.kill()
+		collapse()
+
+
+func collapse() -> void:
+	if _collapsed:
+		return
+	_collapsed = true
+	_core_low_danger = false
+	_low_hp_danger = false
+	if _emergency_ward_ring != null and is_instance_valid(_emergency_ward_ring):
+		_emergency_ward_ring.visible = false
+	if _rune_pulse_tw != null and _rune_pulse_tw.is_valid():
+		_rune_pulse_tw.kill()
+	if _recoil_tw != null and _recoil_tw.is_valid():
+		_recoil_tw.kill()
+	if _collapse_tw != null and _collapse_tw.is_valid():
+		_collapse_tw.kill()
+	if _banner_root != null and is_instance_valid(_banner_root):
+		_banner_root.visible = false
+	if _crack_node != null and is_instance_valid(_crack_node):
+		_crack_node.visible = false
+	if _base_ring != null:
+		_base_ring.visible = false
+	if hp_bar != null:
+		hp_bar.visible = false
+
+	var is_core: bool = (_struct_key == "core")
+	var c_scale: float = _collapse_vfx_scale
+	var team_col: Color = Color("#38BDF8") if _side == 0 else Color("#FB7185")
+	var tilt_end: float = 0.22 if _side == 0 else -0.22
+
+	if not is_inside_tree():
 		if _rune_channel_mat != null:
 			_rune_channel_mat.emission_energy_multiplier = 0.0
-		if _banner_root != null and is_instance_valid(_banner_root):
-			_banner_root.visible = false
-		if _crack_node != null and is_instance_valid(_crack_node):
-			_crack_node.visible = false
-		if _smoke_particles != null:
-			_smoke_particles.emitting = false
-		if _fire_particles != null:
-			_fire_particles.emitting = false
 		if _turret_orb != null:
 			_turret_orb.visible = false
 		if _core_astrolabe != null:
 			_core_astrolabe.visible = false
-		if _base_ring != null:
-			_base_ring.visible = false
-		if hp_bar != null:
-			hp_bar.visible = false
+		if model != null:
+			model.position = Vector3(0.0, -1.05, 0.0)
+			model.rotation.z = tilt_end
+			model.scale = Vector3(1.04, 0.26, 1.04)
+		_show_crater_decal()
+		_activate_ruin_smolder()
+		return
+
+	# Stage 1 (0.00s -> 0.10s): Fracture tremor + orb overload flash
+	if _turret_orb != null:
+		_turret_orb.scale = Vector3.ONE * 1.45
+	if _orb_shader_mat != null:
+		_orb_shader_mat.set_shader_parameter("core_color", Color("#FEF08A"))
+		_orb_shader_mat.set_shader_parameter("glow_energy", 6.5)
+	elif _orb_mat != null:
+		_orb_mat.albedo_color = Color("#FEF9C3")
+		_orb_mat.emission = Color("#FEF08A")
+		_orb_mat.emission_energy_multiplier = 6.5
+	if _rune_channel_mat != null:
+		_rune_channel_mat.albedo_color = Color("#FEF08A")
+		_rune_channel_mat.emission = Color("#F97316")
+		_rune_channel_mat.emission_energy_multiplier = 5.2
+	if model != null:
+		model.flash_rim(Color("#FDE047"), 0.16)
+
+	_collapse_tw = create_tween()
+	if model != null:
+		_collapse_tw.tween_property(model, "position", Vector3(0.14, 0.0, -0.08), 0.033)
+		_collapse_tw.tween_property(model, "position", Vector3(-0.14, 0.0, 0.09), 0.033)
+		_collapse_tw.tween_property(model, "position", Vector3(0.09, 0.0, -0.05), 0.034)
+	else:
+		_collapse_tw.tween_interval(0.10)
+
+	# Stage 2 (0.10s): Crystal / Astrolabe shatter burst + shockwave + SFX
+	_collapse_tw.tween_callback(func() -> void:
+		if _turret_orb != null and is_instance_valid(_turret_orb):
+			_turret_orb.visible = false
+		if _core_astrolabe != null and is_instance_valid(_core_astrolabe):
+			_core_astrolabe.visible = false
+		if _rune_channel_mat != null:
+			_rune_channel_mat.emission_energy_multiplier = 0.0
+		if AudioBus != null:
+			# Core shatter boom + ducking fires immediately from BattleController._check_core_shatter();
+			# Stage 2 layers masonry crumble cleanly without duplicating core_shatter.
+			AudioBus.play_archetype_sfx("stone_crumble", 0.05, -2.0 if is_core else -2.5)
 		if vfx != null:
 			vfx.big_burst(global_position)
-			vfx.tower_collapse_debris(global_position)
-		_show_crater_decal()
-		if model != null:
-			var tw: Tween = create_tween().set_parallel(true)
-			tw.tween_property(model, "position:y", -1.05, 0.62).set_ease(Tween.EASE_IN)
-			tw.tween_property(model, "rotation:z", 0.22 if _side == 0 else -0.22, 0.62)
-			tw.tween_property(model, "scale:y", 0.26, 0.62).set_ease(Tween.EASE_OUT)
+			vfx.spawn_ring(global_position, Color("#FDE047") if is_core else Color("#FB923C"), (3.1 if is_core else 2.2) * c_scale, 0.55)
+			vfx.spawn_dome(global_position + Vector3(0.0, _height * 0.52, 0.0), team_col, (1.85 if is_core else 1.25) * c_scale, 0.38)
+			vfx.hit_spark(global_position + Vector3(0.0, _height - 0.32, 0.0), Color("#FEF08A"))
+			vfx.tower_collapse_debris(global_position, 13 if is_core else 9)
+	)
+
+	# Stage 3 (0.10s -> 0.70s): Staggered masonry collapse + mid-collapse molten crater emergence
+	if model != null:
+		_collapse_tw.tween_property(model, "position", Vector3(0.0, -0.36, 0.0), 0.22).set_ease(Tween.EASE_IN)
+		_collapse_tw.parallel().tween_property(model, "rotation:z", tilt_end * 0.5, 0.22)
+		_collapse_tw.parallel().tween_property(model, "scale", Vector3(1.06, 0.66, 1.06), 0.22)
+		_collapse_tw.tween_callback(func() -> void:
+			_show_crater_decal()
+			if vfx != null:
+				vfx.deploy_dust(global_position, Color("#94A3B8"))
+		)
+		_collapse_tw.tween_property(model, "position:y", -1.05, 0.38).set_ease(Tween.EASE_OUT)
+		_collapse_tw.parallel().tween_property(model, "rotation:z", tilt_end, 0.38)
+		_collapse_tw.parallel().tween_property(model, "scale", Vector3(1.04, 0.26, 1.04), 0.38).set_ease(Tween.EASE_OUT)
+	else:
+		_collapse_tw.tween_callback(_show_crater_decal)
+
+	# Stage 4: Persistent smoldering molten ruin with soft residual ash smoke & embers
+	_collapse_tw.tween_callback(_activate_ruin_smolder)
+
+
+func _activate_ruin_smolder() -> void:
+	var low_q: bool = Session != null and str(Session.get_settings().get("quality", "high")) == "low"
+	if _smoke_particles != null and is_instance_valid(_smoke_particles) and _smoke_particles.is_inside_tree():
+		_smoke_particles.position = Vector3(0.0, 0.32, 0.0)
+		_smoke_particles.amount = 5
+		_smoke_particles.initial_velocity_min = 0.25
+		_smoke_particles.initial_velocity_max = 0.65
+		_smoke_particles.gravity = Vector3(0.0, 0.55, 0.0)
+		_smoke_particles.emitting = not low_q
+	if _fire_particles != null and is_instance_valid(_fire_particles) and _fire_particles.is_inside_tree():
+		_fire_particles.position = Vector3(0.0, 0.20, 0.0)
+		_fire_particles.amount = 6
+		_fire_particles.initial_velocity_min = 0.35
+		_fire_particles.initial_velocity_max = 0.85
+		_fire_particles.gravity = Vector3(0.0, 0.85, 0.0)
+		_fire_particles.emitting = not low_q
+
+
+func _restore_siege_particles() -> void:
+	if _smoke_particles != null and is_instance_valid(_smoke_particles):
+		_smoke_particles.position = Vector3(0.0, _height * 0.58, 0.0)
+		_smoke_particles.amount = 10
+		_smoke_particles.initial_velocity_min = 0.6
+		_smoke_particles.initial_velocity_max = 1.4
+		_smoke_particles.gravity = Vector3(0.0, 1.8, 0.0)
+		_smoke_particles.emitting = false
+	if _fire_particles != null and is_instance_valid(_fire_particles):
+		_fire_particles.position = Vector3(0.0, _height * 0.42, 0.0)
+		_fire_particles.amount = 14
+		_fire_particles.initial_velocity_min = 0.6
+		_fire_particles.initial_velocity_max = 1.4
+		_fire_particles.gravity = Vector3(0.0, 2.4, 0.0)
+		_fire_particles.emitting = false
 
 
 func _show_crater_decal() -> void:
@@ -627,20 +793,39 @@ func _show_crater_decal() -> void:
 	_crater_node.name = "ScorchedCrater"
 	add_child(_crater_node)
 
-	var base_rad: float = 1.65 if _struct_key == "core" else 1.25
-	var scorch: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = base_rad
-	cm.bottom_radius = base_rad * 1.08
-	cm.height = 0.03
-	scorch.mesh = cm
-	scorch.position = Vector3(0.0, 0.025, 0.0)
-	var smat: StandardMaterial3D = StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.albedo_color = Color(0.08, 0.07, 0.07, 0.82)
-	scorch.material_override = smat
-	_crater_node.add_child(scorch)
+	var base_rad: float = 1.85 if _struct_key == "core" else 1.38
+	var molten_disc: MeshInstance3D = MeshInstance3D.new()
+	molten_disc.name = "MoltenRuinCrater"
+	var mpm: PlaneMesh = PlaneMesh.new()
+	mpm.size = Vector2(base_rad * 2.35, base_rad * 2.35)
+	molten_disc.mesh = mpm
+	molten_disc.position = Vector3(0.0, 0.032, 0.0)
+	molten_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var crater_sh: Shader = load(SH_MOLTEN_CRATER) as Shader if ResourceLoader.exists(SH_MOLTEN_CRATER) else null
+	if crater_sh != null:
+		var csm: ShaderMaterial = ShaderMaterial.new()
+		csm.shader = crater_sh
+		csm.set_shader_parameter("crust_color", Color(0.086, 0.039, 0.031, 0.94))
+		csm.set_shader_parameter("lava_color", Color("#EA580C"))
+		csm.set_shader_parameter("core_color", Color("#FDE047"))
+		csm.set_shader_parameter("crack_scale", 5.2)
+		csm.set_shader_parameter("fade", 1.0)
+		csm.set_shader_parameter("intensity", 1.32)
+		molten_disc.material_override = csm
+	else:
+		var fb_mat: StandardMaterial3D = StandardMaterial3D.new()
+		fb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fb_mat.albedo_color = Color(0.10, 0.06, 0.05, 0.86)
+		molten_disc.material_override = fb_mat
+	_crater_node.add_child(molten_disc)
+
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.albedo_color = Color("#2C2630")
+	rmat.emission_enabled = true
+	rmat.emission = Color("#9A3412")
+	rmat.emission_energy_multiplier = 0.35
+	rmat.roughness = 0.90
 
 	var rim: MeshInstance3D = MeshInstance3D.new()
 	var tm: TorusMesh = TorusMesh.new()
@@ -651,27 +836,19 @@ func _show_crater_decal() -> void:
 	rim.mesh = tm
 	rim.scale = Vector3(1.0, 0.22, 1.0)
 	rim.position = Vector3(0.0, 0.045, 0.0)
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.albedo_color = Color("#334155")
-	rmat.roughness = 0.92
 	rim.material_override = rmat
 	_crater_node.add_child(rim)
 
-	var ember: MeshInstance3D = MeshInstance3D.new()
-	var etm: TorusMesh = TorusMesh.new()
-	etm.inner_radius = base_rad * 0.34
-	etm.outer_radius = base_rad * 0.56
-	etm.rings = 16
-	etm.ring_segments = 6
-	ember.mesh = etm
-	ember.scale = Vector3(1.0, 0.14, 1.0)
-	ember.position = Vector3(0.0, 0.048, 0.0)
-	var emat: StandardMaterial3D = StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	emat.albedo_color = Color(0.96, 0.45, 0.09, 0.55)
-	ember.material_override = emat
-	_crater_node.add_child(ember)
+	var rubble_bm: BoxMesh = BoxMesh.new()
+	rubble_bm.size = Vector3(0.46, 0.28, 0.38)
+	for ri: int in range(4):
+		var rang: float = float(ri) * (TAU / 4.0) + 0.42
+		var blk: MeshInstance3D = MeshInstance3D.new()
+		blk.mesh = rubble_bm
+		blk.position = Vector3(cos(rang) * base_rad * 0.82, 0.14, sin(rang) * base_rad * 0.82)
+		blk.rotation_degrees = Vector3(14.0 if ri % 2 == 0 else -16.0, rad_to_deg(-rang), 18.0 if ri < 2 else -22.0)
+		blk.material_override = rmat
+		_crater_node.add_child(blk)
 
 
 func _show_half_damage_cracks() -> void:

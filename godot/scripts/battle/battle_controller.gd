@@ -60,12 +60,43 @@ var _prev_ally_synergy_tiers: Dictionary = {}
 var _synergy_seeded: bool = false
 var _formation_rows: Dictionary = {}
 var _formation_anchors: Dictionary = {}
-var _formation_points: Dictionary = {}
+var _prev_packed_pos: Dictionary = {}
+var _cur_packed_pos: Dictionary = {}
+var _last_formation_tick: int = -1
+var _formation_dirty: bool = true
+var _match_epoch: int = 0
+var _core_shattered: Array[bool] = [false, false]
+var _last_bgm_intensity: int = -1
+var perf_profiling: bool = false
+var last_formation_usec: int = 0
+var last_sync_usec: int = 0
+
+var _scratch_alive: Dictionary = {}
+var _scratch_active_ids: Dictionary = {}
+var _scratch_stale_keys: Array = []
+var _scratch_lane_members: Array[Dictionary] = []
+var _scratch_counts: Array[int] = []
+var _scratch_z_offsets: Array[float] = []
+var _scratch_forward: Array[float] = []
+var _scratch_backward: Array[float] = []
+var _scratch_packed_xs: Array[float] = []
+var _scratch_packed_dict: Dictionary = { "x": 0.0, "z": 0.0, "scale": 1.0 }
+var _empty_packed_dict: Dictionary = {}
+var _scratch_live_zones: Dictionary = {}
+var _scratch_stale_zones: Array = []
+var _sort_by_id_cb: Callable = Callable()
+var _sort_by_anchor_cb: Callable = Callable()
+
 var sandbox_inf_mana: bool = true
 var recorded_commands: Array[Dictionary] = []
 var _replay_commands: Array = []
 var _replay_cmd_idx: int = 0
 var _match_meta: Dictionary = {}
+
+
+func _ready() -> void:
+	_sort_by_id_cb = Callable(self, "_cmp_member_by_id")
+	_sort_by_anchor_cb = Callable(self, "_cmp_member_by_anchor")
 
 
 func bind_scene(p_arena: ArenaBuilder, p_units: Node3D, p_vfx: VfxPool, p_cam: CameraRig) -> void:
@@ -103,13 +134,19 @@ func start_match(
 	hero_damage.clear()
 	hero_skills.clear()
 	_prev_enemy_tower_hp.clear()
-	_seen_merges.clear()
 	_tracked_spell_zones.clear()
 	_prev_ally_synergy_tiers.clear()
 	_synergy_seeded = false
 	_formation_rows.clear()
 	_formation_anchors.clear()
-	_formation_points.clear()
+	_prev_packed_pos.clear()
+	_cur_packed_pos.clear()
+	_last_formation_tick = -1
+	_formation_dirty = true
+	_match_epoch += 1
+	_core_shattered[0] = false
+	_core_shattered[1] = false
+	_last_bgm_intensity = -1
 	recorded_commands.clear()
 	_replay_commands.clear()
 	_replay_cmd_idx = 0
@@ -201,6 +238,8 @@ func start_match(
 		sim.cooldowns[0].clear()
 		sim.resonance[0] = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
 
+	_run_formation_step(sim.step_dt, true)
+	_sync_bgm_intensity()
 	sync_views(1.0)
 	state_changed.emit()
 	hand_changed.emit()
@@ -211,12 +250,15 @@ func advance(delta: float) -> void:
 		return
 	if is_online_pvp:
 		sync_views(1.0)
-		state_changed.emit()
 		if sim.phase == "ended" and not _ended_reported:
 			_finish_match()
+		_check_core_shatter()
 		return
 	if sim.phase != "playing":
 		return
+	if perf_profiling:
+		last_formation_usec = 0
+	var stepped: bool = false
 	acc += delta * speed
 	while acc + 1e-9 >= sim.step_dt and sim.phase == "playing":
 		if is_sandbox and sandbox_inf_mana:
@@ -226,6 +268,7 @@ func advance(delta: float) -> void:
 		if is_replay:
 			_apply_due_replay_commands()
 		sim.step()
+		stepped = true
 		acc = maxf(0.0, acc - sim.step_dt)
 		track_tick_telemetry()
 		_consume_events()
@@ -234,24 +277,37 @@ func advance(delta: float) -> void:
 		if is_campaign:
 			_process_campaign_tick()
 		if is_sandbox and sim.phase == "ended":
+			_check_core_shatter()
 			sandbox_reset_structures(false)
 			toast.emit("🎯 Đã sập Thành mục tiêu! Đã tự hồi đầy Trụ & Thành để tập tiếp.")
+		_run_formation_step(sim.step_dt, false)
 	var alpha: float = clampf(acc / sim.step_dt, 0.0, 1.0)
 	sync_views(alpha)
-	state_changed.emit()
+	if stepped:
+		_sync_bgm_intensity()
+		state_changed.emit()
 	if sim.phase == "ended" and not _ended_reported:
 		_finish_match()
+	_check_core_shatter()
 
 
 func _exit_tree() -> void:
 	_hit_stop_id += 1
+	_match_epoch += 1
 	Engine.time_scale = 1.0
 	unit_views.clear()
 	_tracked_spell_zones.clear()
 	_prev_ally_synergy_tiers.clear()
 	_formation_rows.clear()
 	_formation_anchors.clear()
-	_formation_points.clear()
+	_prev_packed_pos.clear()
+	_cur_packed_pos.clear()
+	_scratch_alive.clear()
+	_scratch_active_ids.clear()
+	_scratch_stale_keys.clear()
+	_scratch_lane_members.clear()
+	_scratch_live_zones.clear()
+	_scratch_stale_zones.clear()
 	if vfx != null and is_instance_valid(vfx):
 		vfx.clear_all_spell_zones()
 	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
@@ -260,35 +316,58 @@ func _exit_tree() -> void:
 		PvpClient.state_received.disconnect(_on_pvp_state_received)
 
 
+func _run_formation_step(dt: float, snap_prev: bool = false) -> void:
+	if perf_profiling:
+		var tf0: int = Time.get_ticks_usec()
+		_update_formation_layout(dt, snap_prev)
+		last_formation_usec += Time.get_ticks_usec() - tf0
+	else:
+		_update_formation_layout(dt, snap_prev)
+
+
 func sync_views(alpha: float) -> void:
 	if sim == null:
 		return
+	var t_sync0: int = Time.get_ticks_usec() if perf_profiling else 0
+	var t_a: float = clampf(alpha, 0.0, 1.0)
 	if units_root != null:
-		_update_formation_layout(sim.step_dt)
+		if _formation_dirty or _last_formation_tick != sim.tick:
+			var should_snap: bool = (t_a >= 0.999) or (_last_formation_tick < 0) or (absi(sim.tick - _last_formation_tick) > 1)
+			_run_formation_step(sim.step_dt, should_snap)
 		var spells_d: Dictionary = sim.gameplay.get("spells", {}) as Dictionary
 		var fire_cfg: Dictionary = spells_d.get("fire", {}) as Dictionary
 		var fire_rad: float = float(fire_cfg.get("radius", 2.8))
-		var active_ids: Dictionary = {}
+		_scratch_active_ids.clear()
 		for u: Dictionary in sim.units:
 			var uid: int = int(u.get("id", 0))
-			active_ids[uid] = true
-			var packed: Dictionary = _formation_points.get(uid, {}) as Dictionary
+			_scratch_active_ids[uid] = true
+			var packed: Dictionary = _empty_packed_dict
+			if _cur_packed_pos.has(uid):
+				var cur_v: Vector3 = _cur_packed_pos[uid] as Vector3
+				var prev_v: Vector3 = _prev_packed_pos.get(uid, cur_v) as Vector3
+				_scratch_packed_dict["x"] = lerpf(prev_v.x, cur_v.x, t_a)
+				_scratch_packed_dict["z"] = lerpf(prev_v.y, cur_v.y, t_a)
+				_scratch_packed_dict["scale"] = lerpf(prev_v.z, cur_v.z, t_a)
+				packed = _scratch_packed_dict
 			if not unit_views.has(uid):
 				var uv: UnitView = UnitView.new()
 				uv.name = "Unit_%d" % uid
 				units_root.add_child(uv)
 				uv.bind(u, vfx)
-				uv.sync(u, alpha, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
+				uv.sync(u, t_a, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
 				unit_views[uid] = uv
 			else:
-				(unit_views[uid] as UnitView).sync(u, alpha, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
+				(unit_views[uid] as UnitView).sync(u, t_a, sim.lanes, sim.time, packed, sim.spell_zones, fire_rad)
 
-		for existing_id: Variant in unit_views.keys():
-			if not active_ids.has(existing_id):
-				var dying_uv: UnitView = unit_views[existing_id] as UnitView
-				unit_views.erase(existing_id)
-				if dying_uv != null and is_instance_valid(dying_uv):
-					dying_uv.die()
+		_scratch_stale_keys.clear()
+		for existing_id: Variant in unit_views:
+			if not _scratch_active_ids.has(existing_id):
+				_scratch_stale_keys.append(existing_id)
+		for stale_id: Variant in _scratch_stale_keys:
+			var dying_uv: UnitView = unit_views[stale_id] as UnitView
+			unit_views.erase(stale_id)
+			if dying_uv != null and is_instance_valid(dying_uv):
+				dying_uv.die()
 
 	if camera_rig != null and not sim.units.is_empty():
 		var sum_x: float = 0.0
@@ -304,27 +383,60 @@ func sync_views(alpha: float) -> void:
 	if arena != null:
 		for t: Dictionary in sim.towers:
 			var tid: String = str(t.get("id", ""))
-			var fallback_key: String = "%d-%d" % [int(t.get("side", 0)), int(t.get("lane", 0))]
-			var use_key: String = tid if arena.tower_views.has(tid) else fallback_key
+			var use_key: String = tid
+			if not arena.tower_views.has(use_key):
+				use_key = "%d-%d" % [int(t.get("side", 0)), int(t.get("lane", 0))]
 			if arena.tower_views.has(use_key):
 				var tv: StructureView = arena.tower_views[use_key] as StructureView
 				tv.update_hp(float(t.get("hp", 0.0)), float(t.get("maxHp", 400.0)))
-		for side: int in [0, 1]:
+		for side: int in range(2):
 			if arena.core_views.has(side):
 				var cv: StructureView = arena.core_views[side] as StructureView
 				cv.update_hp(sim.cores[side], sim.max_core)
 
 	_sync_spell_zones()
+	if perf_profiling:
+		last_sync_usec = Time.get_ticks_usec() - t_sync0
 
 
-func _update_formation_layout(dt: float) -> void:
-	_formation_points.clear()
+func _cmp_member_by_id(a: Dictionary, b: Dictionary) -> bool:
+	return int(a.get("id", 0)) < int(b.get("id", 0))
+
+
+func _cmp_member_by_anchor(a: Dictionary, b: Dictionary) -> bool:
+	var ax: float = float(_formation_anchors.get(int(a.get("id", 0)), 0.0))
+	var bx: float = float(_formation_anchors.get(int(b.get("id", 0)), 0.0))
+	if not is_equal_approx(ax, bx):
+		return ax < bx
+	var aside: int = int(a.get("side", 0))
+	var bside: int = int(b.get("side", 0))
+	if aside != bside:
+		return aside < bside
+	var aid: int = int(a.get("id", 0))
+	var bid: int = int(b.get("id", 0))
+	return (aid > bid) if aside == 0 else (aid < bid)
+
+
+func _update_formation_layout(dt: float, snap_prev: bool = false) -> void:
+	var prev_swap: Dictionary = _prev_packed_pos
+	_prev_packed_pos = _cur_packed_pos
+	_cur_packed_pos = prev_swap
+	_cur_packed_pos.clear()
+	if snap_prev:
+		_prev_packed_pos.clear()
+	_formation_dirty = false
 	if sim == null or GameData == null:
 		return
+	_last_formation_tick = sim.tick
 	var pres: Dictionary = GameData.content.get("presentation", {}) as Dictionary
 	var form: Dictionary = pres.get("formation", {}) as Dictionary
 	if not bool(form.get("enabled", true)):
 		return
+
+	if not _sort_by_id_cb.is_valid():
+		_sort_by_id_cb = Callable(self, "_cmp_member_by_id")
+	if not _sort_by_anchor_cb.is_valid():
+		_sort_by_anchor_cb = Callable(self, "_cmp_member_by_anchor")
 
 	var lane_rows: int = maxi(2, int(form.get("laneRows", 3)))
 	var radius: float = float(form.get("radius", 0.6))
@@ -336,51 +448,58 @@ func _update_formation_layout(dt: float) -> void:
 	var max_x: float = float(board.get("maxX", 14.0)) - 0.25
 	var center_x: float = (min_x + max_x) * 0.5
 	var blend: float = 1.0 - exp(-smoothing * maxf(0.0, dt))
+	var z_span: float = maxf(0.1, half_w - 0.3)
+	var inv_rows: float = 1.0 / float(lane_rows - 1)
+	var base_gap: float = radius * 2.0 + spacing
 
-	var alive: Dictionary = {}
+	_scratch_alive.clear()
 	for u_a: Dictionary in sim.units:
 		if float(u_a.get("hp", 0.0)) > 0.0:
-			alive[int(u_a.get("id", -1))] = true
-	for k: Variant in _formation_rows.keys():
-		if not alive.has(k):
-			_formation_rows.erase(k)
-			_formation_anchors.erase(k)
+			_scratch_alive[int(u_a.get("id", -1))] = true
+	_scratch_stale_keys.clear()
+	for k: Variant in _formation_rows:
+		if not _scratch_alive.has(k):
+			_scratch_stale_keys.append(k)
+	for stale_k: Variant in _scratch_stale_keys:
+		_formation_rows.erase(stale_k)
+		_formation_anchors.erase(stale_k)
+
+	if _scratch_counts.size() != lane_rows:
+		_scratch_counts.resize(lane_rows)
 
 	for lane_idx: int in range(sim.lanes.size()):
 		var lane_z: float = sim.lanes[lane_idx]
-		var members: Array[Dictionary] = []
+		_scratch_lane_members.clear()
 		for u_m: Dictionary in sim.units:
 			if int(u_m.get("lane", -1)) == lane_idx and float(u_m.get("hp", 0.0)) > 0.0:
-				members.append(u_m)
-		if members.is_empty():
+				_scratch_lane_members.append(u_m)
+		var m_cnt: int = _scratch_lane_members.size()
+		if m_cnt == 0:
 			continue
-		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return int(a.get("id", 0)) < int(b.get("id", 0))
-		)
+		if m_cnt > 1:
+			_scratch_lane_members.sort_custom(_sort_by_id_cb)
 
-		var counts: Array[int] = []
-		counts.resize(lane_rows)
-		counts.fill(0)
-		for u_r: Dictionary in members:
+		_scratch_counts.fill(0)
+		for u_r: Dictionary in _scratch_lane_members:
 			var uid: int = int(u_r.get("id", 0))
 			if _formation_rows.has(uid):
 				var r_idx: int = int(_formation_rows[uid])
 				if r_idx >= 0 and r_idx < lane_rows:
-					counts[r_idx] += 1
+					_scratch_counts[r_idx] += 1
 				else:
 					_formation_rows.erase(uid)
 
-		for u_init: Dictionary in members:
+		for u_init: Dictionary in _scratch_lane_members:
 			var uid: int = int(u_init.get("id", 0))
 			if not _formation_rows.has(uid):
-				var least: int = counts[0]
+				var least: int = _scratch_counts[0]
 				var best_r: int = 0
 				for ri: int in range(1, lane_rows):
-					if counts[ri] < least:
-						least = counts[ri]
+					if _scratch_counts[ri] < least:
+						least = _scratch_counts[ri]
 						best_r = ri
 				_formation_rows[uid] = best_r
-				counts[best_r] += 1
+				_scratch_counts[best_r] += 1
 			var ux: float = float(u_init.get("x", 0.0))
 			if _formation_anchors.has(uid):
 				var old_a: float = float(_formation_anchors[uid])
@@ -388,79 +507,73 @@ func _update_formation_layout(dt: float) -> void:
 			else:
 				_formation_anchors[uid] = ux
 
-		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			var ax: float = float(_formation_anchors.get(int(a.get("id", 0)), 0.0))
-			var bx: float = float(_formation_anchors.get(int(b.get("id", 0)), 0.0))
-			if not is_equal_approx(ax, bx):
-				return ax < bx
-			var aside: int = int(a.get("side", 0))
-			var bside: int = int(b.get("side", 0))
-			if aside != bside:
-				return aside < bside
-			var aid: int = int(a.get("id", 0))
-			var bid: int = int(b.get("id", 0))
-			return (aid > bid) if aside == 0 else (aid < bid)
-		)
+		if m_cnt > 1:
+			_scratch_lane_members.sort_custom(_sort_by_anchor_cb)
 
-		var z_span: float = maxf(0.1, half_w - 0.3)
-		var z_offsets: Array[float] = []
-		z_offsets.resize(members.size())
-		for mi: int in range(members.size()):
-			var r_val: int = int(_formation_rows.get(int(members[mi].get("id", 0)), 0))
-			z_offsets[mi] = (float(r_val) / float(lane_rows - 1) - 0.5) * 2.0 * z_span
+		if _scratch_z_offsets.size() != m_cnt:
+			_scratch_z_offsets.resize(m_cnt)
+		if _scratch_forward.size() != m_cnt:
+			_scratch_forward.resize(m_cnt)
+		if _scratch_backward.size() != m_cnt:
+			_scratch_backward.resize(m_cnt)
+		if _scratch_packed_xs.size() != m_cnt:
+			_scratch_packed_xs.resize(m_cnt)
+
+		for mi: int in range(m_cnt):
+			var r_val: int = int(_formation_rows.get(int(_scratch_lane_members[mi].get("id", 0)), 0))
+			_scratch_z_offsets[mi] = (float(r_val) * inv_rows - 0.5) * 2.0 * z_span
 
 		var compression: float = 1.0
-		var packed_xs: Array[float] = []
+		var max_span_x: float = max_x - min_x
 		for _attempt: int in range(24):
-			var gap: float = (radius * 2.0 + spacing) * compression
-			var forward: Array[float] = []
-			var backward: Array[float] = []
-			forward.resize(members.size())
-			backward.resize(members.size())
-			for mi: int in range(members.size()):
-				var anch: float = float(_formation_anchors.get(int(members[mi].get("id", 0)), 0.0))
+			var gap: float = base_gap * compression
+			var gap_sq: float = gap * gap
+			for mi: int in range(m_cnt):
+				var anch: float = float(_formation_anchors.get(int(_scratch_lane_members[mi].get("id", 0)), 0.0))
 				var dx_pos: float = center_x + (anch - center_x) * compression
-				forward[mi] = dx_pos
-				backward[mi] = dx_pos
+				_scratch_forward[mi] = dx_pos
+				_scratch_backward[mi] = dx_pos
 
-			for i: int in range(members.size()):
+			for i: int in range(m_cnt):
+				var zi: float = _scratch_z_offsets[i]
+				var fi: float = _scratch_forward[i]
 				for j: int in range(i):
-					var dz: float = z_offsets[i] - z_offsets[j]
-					var sq: float = gap * gap - dz * dz
+					var dz: float = zi - _scratch_z_offsets[j]
+					var sq: float = gap_sq - dz * dz
 					if sq > 0.0:
-						forward[i] = maxf(forward[i], forward[j] + sqrt(sq))
-			for i: int in range(members.size() - 1, -1, -1):
-				for j: int in range(i + 1, members.size()):
-					var dz: float = z_offsets[i] - z_offsets[j]
-					var sq: float = gap * gap - dz * dz
-					if sq > 0.0:
-						backward[i] = minf(backward[i], backward[j] - sqrt(sq))
+						fi = maxf(fi, _scratch_forward[j] + sqrt(sq))
+				_scratch_forward[i] = fi
+			for i: int in range(m_cnt - 1, -1, -1):
+				var zi_b: float = _scratch_z_offsets[i]
+				var bi: float = _scratch_backward[i]
+				for j: int in range(i + 1, m_cnt):
+					var dz_b: float = zi_b - _scratch_z_offsets[j]
+					var sq_b: float = gap_sq - dz_b * dz_b
+					if sq_b > 0.0:
+						bi = minf(bi, _scratch_backward[j] - sqrt(sq_b))
+				_scratch_backward[i] = bi
 
-			packed_xs.resize(members.size())
 			var p_min: float = INF
 			var p_max: float = -INF
-			for mi: int in range(members.size()):
-				var px: float = (forward[mi] + backward[mi]) * 0.5
-				packed_xs[mi] = px
+			for mi: int in range(m_cnt):
+				var px: float = (_scratch_forward[mi] + _scratch_backward[mi]) * 0.5
+				_scratch_packed_xs[mi] = px
 				p_min = minf(p_min, px)
 				p_max = maxf(p_max, px)
-			if p_max - p_min <= max_x - min_x:
+			if p_max - p_min <= max_span_x:
 				break
 			compression *= 0.9
 
 		var min_px: float = INF
 		var max_px: float = -INF
-		for px: float in packed_xs:
-			min_px = minf(min_px, px)
-			max_px = maxf(max_px, px)
+		for mi: int in range(m_cnt):
+			var px_f: float = _scratch_packed_xs[mi]
+			min_px = minf(min_px, px_f)
+			max_px = maxf(max_px, px_f)
 		var shift: float = maxf(min_x - min_px, minf(max_x - max_px, 0.0))
-		for mi: int in range(members.size()):
-			var uid: int = int(members[mi].get("id", 0))
-			_formation_points[uid] = {
-				"x": packed_xs[mi] + shift,
-				"z": lane_z + z_offsets[mi],
-				"scale": compression,
-			}
+		for mi: int in range(m_cnt):
+			var uid: int = int(_scratch_lane_members[mi].get("id", 0))
+			_cur_packed_pos[uid] = Vector3(_scratch_packed_xs[mi] + shift, lane_z + _scratch_z_offsets[mi], compression)
 
 
 static func _spell_vfx_cfg(spell_id: String) -> Dictionary:
@@ -478,10 +591,12 @@ static func _spell_vfx_cfg(spell_id: String) -> Dictionary:
 func _sync_spell_zones() -> void:
 	if sim == null or vfx == null:
 		return
-	var live_zones: Dictionary = {}
+	if sim.spell_zones.is_empty() and _tracked_spell_zones.is_empty():
+		return
+	_scratch_live_zones.clear()
 	for z: Dictionary in sim.spell_zones:
 		var zid: int = int(z.get("id", 0))
-		live_zones[zid] = z
+		_scratch_live_zones[zid] = z
 		var sp_id: String = str(z.get("spellId", "wind"))
 		var z_side: int = int(z.get("side", 0))
 		var sp_cfg: Dictionary = (sim.gameplay.get("spells", {}) as Dictionary).get(sp_id, {}) as Dictionary
@@ -508,7 +623,8 @@ func _sync_spell_zones() -> void:
 				var castle_pos: Vector3 = Vector3(-13.5 if z_side == 0 else 13.5, 4.4, pos.z)
 				vfx.spell_launch_arc(castle_pos, pos + Vector3(0.0, 0.25, 0.0), sp_id, warn_t, col, arc_apex)
 
-	for zid_var: Variant in _tracked_spell_zones.keys():
+	_scratch_stale_zones.clear()
+	for zid_var: Variant in _tracked_spell_zones:
 		var zid: int = int(zid_var)
 		var rec: Dictionary = _tracked_spell_zones[zid_var] as Dictionary
 		var sp_id: String = str(rec.get("spellId", "wind"))
@@ -536,12 +652,15 @@ func _sync_spell_zones() -> void:
 						camera_rig.punch_in(z_pos, dip_ratio, 0.18)
 				_apply_spell_impact_juice(sp_id)
 				_play_spell_impact_sfx(sp_id)
-		if not live_zones.has(zid) and bool(rec.get("activated", false)):
+		if not _scratch_live_zones.has(zid) and bool(rec.get("activated", false)):
 			vfx.spell_clear(zid)
-			_tracked_spell_zones.erase(zid_var)
+			_scratch_stale_zones.append(zid_var)
+
+	for stale_z: Variant in _scratch_stale_zones:
+		_tracked_spell_zones.erase(stale_z)
 
 	for old_zid: Variant in vfx.active_spell_zone_ids():
-		if not live_zones.has(old_zid) and not _tracked_spell_zones.has(old_zid):
+		if not _scratch_live_zones.has(old_zid) and not _tracked_spell_zones.has(old_zid):
 			vfx.spell_clear(int(old_zid))
 
 
@@ -696,7 +815,9 @@ func command_play_card(uid: int, world: Vector3) -> String:
 	if err == "":
 		track_tick_telemetry()
 		_consume_events()
+		_formation_dirty = true
 		sync_views(clampf(acc / sim.step_dt, 0.0, 1.0))
+		_sync_bgm_intensity()
 		hand_changed.emit()
 		state_changed.emit()
 	return err
@@ -826,11 +947,14 @@ func apply_online_state(st: Dictionary) -> void:
 
 	track_tick_telemetry()
 	_consume_events()
+	_run_formation_step(sim.step_dt, true)
+	_sync_bgm_intensity()
 	sync_views(1.0)
 	hand_changed.emit()
 	state_changed.emit()
 	if sim.phase == "ended" and not _ended_reported:
 		_finish_match()
+	_check_core_shatter()
 
 
 func preview_card(uid: int, world: Vector3) -> Dictionary:
@@ -1066,8 +1190,20 @@ func _dispatch_event(ev: Dictionary) -> void:
 	match kind:
 		"spawn":
 			if vfx != null:
-				vfx.spawn_ring(pos, team_col)
-				vfx.deploy_dust(pos, team_col)
+				if (QA != null and QA.active) or not is_inside_tree():
+					vfx.spawn_ring(pos, team_col)
+					vfx.deploy_dust(pos, team_col)
+				else:
+					var epoch_cap: int = _match_epoch
+					var pos_cap: Vector3 = pos
+					var col_cap: Color = team_col
+					var tw_land: Tween = create_tween()
+					tw_land.tween_interval(0.15)
+					tw_land.tween_callback(func() -> void:
+						if is_inside_tree() and _match_epoch == epoch_cap and vfx != null and is_instance_valid(vfx) and vfx.is_inside_tree():
+							vfx.spawn_ring(pos_cap, col_cap)
+							vfx.deploy_dust(pos_cap, col_cap)
+					)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_DEPLOY)
 				AudioBus.play_archetype_sfx("deploy_drop", 0.06, -5.0)
@@ -1141,6 +1277,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 						AudioBus.play_archetype_sfx("star_up_3", 0.03, -2.5)
 						AudioBus.play_archetype_sfx("banner_horn", 0.02, -3.5)
 						AudioBus.duck_bgm(-6.0, 0.35)
+					elif new_star == 2:
+						AudioBus.play_archetype_sfx("merge_2_chime", 0.04, -3.5)
 				if camera_rig != null:
 					if new_star >= 3:
 						camera_rig.add_trauma(0.35)
@@ -1158,11 +1296,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 			if vfx != null:
 				vfx.death_soul_burst(pos, ev_side, hero_id)
 		"tower":
-			if vfx != null:
-				vfx.big_burst(pos)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_TOWER_BOOM, 0.05, -2.0)
-				AudioBus.play_archetype_sfx("banner_horn", 0.03, -4.5)
 				AudioBus.duck_bgm(-7.0, 0.42)
 			if camera_rig != null:
 				camera_rig.add_trauma(0.8)
@@ -1184,9 +1319,61 @@ func _dispatch_event(ev: Dictionary) -> void:
 				camera_rig.add_trauma(0.4)
 			if AudioBus != null:
 				AudioBus.play_sfx(SFX_SKILL_SPELL, 0.05, -2.0)
+				if vfx == null:
+					AudioBus.play_archetype_sfx("pulse_wave", 0.03, -2.0)
 		"finish":
 			if AudioBus != null and ev_side == 0:
 				AudioBus.play_sfx(SFX_VICTORY, 0.0, -2.0)
+
+
+static func _core_danger_hp_ratio() -> float:
+	if GameData == null:
+		return 0.35
+	var pres: Dictionary = GameData.presentation()
+	var juice: Dictionary = pres.get("juice", {}) as Dictionary
+	if juice.has("coreDangerHpRatio"):
+		return clampf(float(juice.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+	var cui: Dictionary = GameData.combat_ui() if GameData.has_method("combat_ui") else (pres.get("combatUi", {}) as Dictionary)
+	if cui.has("coreDangerHpRatio"):
+		return clampf(float(cui.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+	return 0.35
+
+
+func _sync_bgm_intensity() -> void:
+	if sim == null or AudioBus == null or is_replay:
+		return
+	if (QA != null and QA.active) or OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	var max_c: float = maxf(1.0, sim.max_core)
+	var danger_ratio: float = _core_danger_hp_ratio()
+	var core_in_danger: bool = (
+		(sim.cores[0] / max_c) <= danger_ratio
+		or (sim.cores[1] / max_c) <= danger_ratio
+	)
+	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
+	var is_overtime: bool = sim.time >= overtime_at
+	var phase_id: String = str(PacingSystem.current_phase(sim.gameplay, sim.time).get("id", "clash")) if sim.has_arena else "clash"
+	var bgm_level: int = 3 if core_in_danger else (2 if is_overtime else (1 if phase_id == "double" else 0))
+	if bgm_level != _last_bgm_intensity:
+		_last_bgm_intensity = bgm_level
+		AudioBus.set_bgm_intensity(bgm_level)
+
+
+func _check_core_shatter() -> void:
+	if sim == null:
+		return
+	var shattered_now: bool = false
+	for side_i: int in range(2):
+		if not _core_shattered[side_i] and sim.cores[side_i] <= 0.0:
+			_core_shattered[side_i] = true
+			shattered_now = true
+	if shattered_now:
+		if AudioBus != null:
+			AudioBus.play_archetype_sfx("core_shatter", 0.02, -1.5)
+			AudioBus.duck_bgm(-8.0, 0.50)
+		if camera_rig != null:
+			camera_rig.add_trauma(0.95)
+		_trigger_hit_stop(0.09)
 
 
 func _trigger_hit_stop(dur: float) -> void:
@@ -1444,6 +1631,7 @@ func sandbox_spawn_hero(side: int, hero_id: String, star_lv: int = 1, lane: int 
 			"synthetic": true,
 		})
 	_consume_events()
+	_formation_dirty = true
 	sync_views(1.0)
 	state_changed.emit()
 	return new_id
@@ -1514,6 +1702,8 @@ func sandbox_reset_structures(announce: bool = true) -> void:
 	sim.phase = "playing"
 	sim.winner = null
 	_ended_reported = false
+	_core_shattered[0] = false
+	_core_shattered[1] = false
 	sim.cores[0] = sim.max_core
 	sim.cores[1] = sim.max_core
 	var tower_hp: float = float(sim.rules.get("towerHp", 400.0))
@@ -1521,6 +1711,7 @@ func sandbox_reset_structures(announce: bool = true) -> void:
 		t["hp"] = tower_hp
 		t["maxHp"] = tower_hp
 		t["cooldown"] = 0.0
+	_sync_bgm_intensity()
 	sync_views(1.0)
 	state_changed.emit()
 	if announce:
@@ -1542,7 +1733,11 @@ func sandbox_clear_units() -> void:
 	_synergy_seeded = false
 	_formation_rows.clear()
 	_formation_anchors.clear()
-	_formation_points.clear()
+	_prev_packed_pos.clear()
+	_cur_packed_pos.clear()
+	_last_formation_tick = -1
+	_formation_dirty = true
+	_match_epoch += 1
 	_clear_unit_views()
 	if vfx != null:
 		vfx.clear_all_spell_zones()

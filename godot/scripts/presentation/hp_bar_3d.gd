@@ -41,16 +41,156 @@ var _last_show_status_icons: bool = true
 var _trail_tw: Tween = null
 var _last_hp_ratio: float = 1.0
 var _last_raw_hp: float = -1.0
+var _last_in_hp: float = -1.0
+var _last_in_max_hp: float = -1.0
+var _last_in_shield: float = -1.0
 var _trail_target: float = 1.0
 var _trail_waiting: bool = false
 var _last_max_hp: float = -1.0
 var _last_tick_step: float = -1.0
 var _skill_ratio: float = 0.0
+var _last_skill_ratio_in: float = -1.0
+var _last_show_skill: bool = false
+var _was_skill_pulsing: bool = false
 var _pulse_t: float = 0.0
+
+var _cfg_loaded: bool = false
+var _cfg_ally_col: Color = Color("#2563EB")
+var _cfg_enemy_col: Color = Color("#DC2626")
+var _cfg_shield_col: Color = Color("#F8FAFC")
+var _cfg_hp_tick_step: float = 250.0
+var _cfg_show_skill_bars: bool = true
+var _cfg_show_status_icons: bool = true
+
+const COLOR_SKILL_READY := Color("#FACC15")
+const COLOR_SKILL_CHARGE := Color("#F59E0B")
+const COLOR_SKILL_WHITE := Color("#FFFFFF")
 
 static var _badge_font: Font = null
 static var _has_fire_emoji: bool = false
 static var _font_checked: bool = false
+static var _shared_quad_mesh: QuadMesh = null
+static var _shared_ring_sphere: SphereMesh = null
+static var _shared_disc_sphere: SphereMesh = null
+static var _shared_gold_mat: StandardMaterial3D = null
+static var _shared_bg_mat: StandardMaterial3D = null
+static var _shared_trail_mat: StandardMaterial3D = null
+static var _shared_minor_tick_mat: StandardMaterial3D = null
+static var _shared_major_tick_mat: StandardMaterial3D = null
+static var _shared_status_bg_mat: StandardMaterial3D = null
+
+
+static func _get_shared_quad_mesh() -> QuadMesh:
+	if _shared_quad_mesh == null:
+		_shared_quad_mesh = QuadMesh.new()
+		_shared_quad_mesh.size = Vector2(1.0, 1.0)
+	return _shared_quad_mesh
+
+
+static func _get_shared_ring_sphere() -> SphereMesh:
+	if _shared_ring_sphere == null:
+		_shared_ring_sphere = SphereMesh.new()
+		_shared_ring_sphere.radius = 0.20
+		_shared_ring_sphere.height = 0.40
+	return _shared_ring_sphere
+
+
+static func _get_shared_disc_sphere() -> SphereMesh:
+	if _shared_disc_sphere == null:
+		_shared_disc_sphere = SphereMesh.new()
+		_shared_disc_sphere.radius = 0.15
+		_shared_disc_sphere.height = 0.30
+	return _shared_disc_sphere
+
+
+static func _get_shared_gold_mat() -> StandardMaterial3D:
+	if _shared_gold_mat == null:
+		_shared_gold_mat = _unshaded_mat(Color("#FACC15"), 7)
+	return _shared_gold_mat
+
+
+static func _get_shared_bg_mat() -> StandardMaterial3D:
+	if _shared_bg_mat == null:
+		_shared_bg_mat = _unshaded_mat(Color("#09070F"), 8)
+	return _shared_bg_mat
+
+
+static func _get_shared_trail_mat() -> StandardMaterial3D:
+	if _shared_trail_mat == null:
+		_shared_trail_mat = _unshaded_mat(Color("#FEF9C3"), 9)
+	return _shared_trail_mat
+
+
+static func _get_shared_minor_tick_mat() -> StandardMaterial3D:
+	if _shared_minor_tick_mat == null:
+		_shared_minor_tick_mat = _unshaded_mat(Color(0.02, 0.015, 0.04, 0.86), 12)
+		_shared_minor_tick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _shared_minor_tick_mat
+
+
+static func _get_shared_major_tick_mat() -> StandardMaterial3D:
+	if _shared_major_tick_mat == null:
+		_shared_major_tick_mat = _unshaded_mat(Color(0.01, 0.008, 0.02, 0.98), 12)
+		_shared_major_tick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _shared_major_tick_mat
+
+
+static func _get_shared_status_bg_mat() -> StandardMaterial3D:
+	if _shared_status_bg_mat == null:
+		_shared_status_bg_mat = _unshaded_mat(Color(0.025, 0.018, 0.048, 0.97), 15)
+		_shared_status_bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _shared_status_bg_mat
+
+
+func _ready() -> void:
+	_refresh_theme_cache()
+	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.connect(_on_content_reloaded)
+
+
+func _exit_tree() -> void:
+	if _trail_tw != null and _trail_tw.is_valid():
+		_trail_tw.kill()
+	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
+		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _on_content_reloaded(_revision: int = -1) -> void:
+	_refresh_theme_cache()
+	_apply_cached_theme()
+
+
+func _refresh_theme_cache() -> void:
+	var cui: Dictionary = _combat_ui_cfg()
+	_cfg_ally_col = Color(str(cui.get("allyHpColor", "#2563EB")))
+	_cfg_enemy_col = Color(str(cui.get("enemyHpColor", "#DC2626")))
+	_cfg_shield_col = Color(str(cui.get("shieldBarColor", "#F8FAFC")))
+	_cfg_hp_tick_step = maxf(50.0, float(cui.get("hpTickStep", 250.0)))
+	_cfg_show_skill_bars = bool(cui.get("showSkillBars", true))
+	_cfg_show_status_icons = bool(cui.get("showStatusIcons", true))
+	_cfg_loaded = true
+
+
+func _apply_cached_theme() -> void:
+	var c: Color = _cfg_ally_col if _side == 0 else _cfg_enemy_col
+	if _fill_mat != null:
+		_fill_mat.albedo_color = c
+	if _medallion_mat != null:
+		_medallion_mat.albedo_color = c.darkened(0.18)
+	if _shield_mat != null:
+		_shield_mat.albedo_color = _cfg_shield_col
+	if _last_max_hp > 0.0 and absf(_cfg_hp_tick_step - _last_tick_step) > 0.5:
+		_update_notch_ticks(_last_max_hp, _cfg_hp_tick_step)
+	if _skill_pivot != null:
+		var show_sk: bool = _cfg_show_skill_bars and (_star_count > 0)
+		_skill_pivot.visible = show_sk
+		_last_show_skill = show_sk
+	if _status_row != null and _cfg_show_status_icons != _last_show_status_icons:
+		_last_show_status_icons = _cfg_show_status_icons
+		if not _cfg_show_status_icons:
+			_status_row.visible = false
+		else:
+			_last_status_mask = -1
 
 
 static func _combat_ui_cfg() -> Dictionary:
@@ -96,16 +236,23 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	_last_tick_step = -1.0
 	_last_hp_ratio = 1.0
 	_last_raw_hp = -1.0
+	_last_in_hp = -1.0
+	_last_in_max_hp = -1.0
+	_last_in_shield = -1.0
+	_last_skill_ratio_in = -1.0
+	_last_show_skill = false
+	_was_skill_pulsing = false
 	_trail_target = 1.0
 	_trail_waiting = false
 	for ch: Node in get_children():
 		ch.queue_free()
 
-	var cui: Dictionary = _combat_ui_cfg()
-	var ally_col: Color = Color(str(cui.get("allyHpColor", "#2563EB")))
-	var enemy_col: Color = Color(str(cui.get("enemyHpColor", "#DC2626")))
-	var shield_col: Color = Color(str(cui.get("shieldBarColor", "#F8FAFC")))
-	var show_skill_cfg: bool = bool(cui.get("showSkillBars", true))
+	_refresh_theme_cache()
+	var ally_col: Color = _cfg_ally_col
+	var enemy_col: Color = _cfg_enemy_col
+	var shield_col: Color = _cfg_shield_col
+	var show_skill_cfg: bool = _cfg_show_skill_bars
+	var unit_quad: QuadMesh = _get_shared_quad_mesh()
 
 	var has_medallion: bool = (show_stars > 0)
 	var has_skill_bar: bool = has_medallion and show_skill_cfg
@@ -113,44 +260,40 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	var bg_y: float = -0.022 if has_skill_bar else 0.0
 
 	# Metallic gold outer frame on 3-star sovereign units
-	var q_gold: QuadMesh = QuadMesh.new()
-	q_gold.size = Vector2(bar_width + 0.12, total_bg_h + 0.055)
 	_gold_frame_mesh = MeshInstance3D.new()
 	_gold_frame_mesh.name = "Star3GoldFrame"
-	_gold_frame_mesh.mesh = q_gold
+	_gold_frame_mesh.mesh = unit_quad
+	_gold_frame_mesh.scale = Vector3(bar_width + 0.12, total_bg_h + 0.055, 1.0)
 	_gold_frame_mesh.position = Vector3(0.0, bg_y, -0.001)
 	_gold_frame_mesh.visible = (show_stars >= 3)
-	_gold_frame_mesh.material_override = _unshaded_mat(Color("#FACC15"), 7)
+	_gold_frame_mesh.material_override = _get_shared_gold_mat()
 	add_child(_gold_frame_mesh)
 
-	var q_bg: QuadMesh = QuadMesh.new()
-	q_bg.size = Vector2(bar_width + 0.06, total_bg_h)
 	_bg_mesh = MeshInstance3D.new()
-	_bg_mesh.mesh = q_bg
+	_bg_mesh.mesh = unit_quad
+	_bg_mesh.scale = Vector3(bar_width + 0.06, total_bg_h, 1.0)
 	_bg_mesh.position = Vector3(0.0, bg_y, 0.0)
-	_bg_mesh.material_override = _unshaded_mat(Color("#09070F"), 8)
+	_bg_mesh.material_override = _get_shared_bg_mat()
 	add_child(_bg_mesh)
 
 	_trail_pivot = Node3D.new()
 	_trail_pivot.position = Vector3(-bar_width * 0.5, 0.0, 0.001)
 	add_child(_trail_pivot)
 
-	var q_trail: QuadMesh = QuadMesh.new()
-	q_trail.size = Vector2(bar_width, bar_height)
 	_trail_mesh = MeshInstance3D.new()
-	_trail_mesh.mesh = q_trail
+	_trail_mesh.mesh = unit_quad
+	_trail_mesh.scale = Vector3(bar_width, bar_height, 1.0)
 	_trail_mesh.position = Vector3(bar_width * 0.5, 0.0, 0.0)
-	_trail_mesh.material_override = _unshaded_mat(Color("#FEF9C3"), 9)
+	_trail_mesh.material_override = _get_shared_trail_mat()
 	_trail_pivot.add_child(_trail_mesh)
 
 	_fill_pivot = Node3D.new()
 	_fill_pivot.position = Vector3(-bar_width * 0.5, 0.0, 0.002)
 	add_child(_fill_pivot)
 
-	var q_fill: QuadMesh = QuadMesh.new()
-	q_fill.size = Vector2(bar_width, bar_height)
 	_fill_mesh = MeshInstance3D.new()
-	_fill_mesh.mesh = q_fill
+	_fill_mesh.mesh = unit_quad
+	_fill_mesh.scale = Vector3(bar_width, bar_height, 1.0)
 	_fill_mesh.position = Vector3(bar_width * 0.5, 0.0, 0.0)
 	_fill_mat = _unshaded_mat(ally_col if side == 0 else enemy_col, 10)
 	_fill_mesh.material_override = _fill_mat
@@ -161,25 +304,20 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 	_shield_pivot.visible = false
 	add_child(_shield_pivot)
 
-	var q_sh: QuadMesh = QuadMesh.new()
-	q_sh.size = Vector2(bar_width, bar_height * 0.92)
 	_shield_mesh = MeshInstance3D.new()
-	_shield_mesh.mesh = q_sh
+	_shield_mesh.mesh = unit_quad
+	_shield_mesh.scale = Vector3(bar_width, bar_height * 0.92, 1.0)
 	_shield_mesh.position = Vector3(bar_width * 0.5, 0.0, 0.0)
 	_shield_mat = _unshaded_mat(shield_col, 11)
 	_shield_mesh.material_override = _shield_mat
 	_shield_pivot.add_child(_shield_mesh)
 
 	# High-contrast minor half-ticks (0.62 * bar_height) & major full-height 1000-HP ticks
-	var tick_q: QuadMesh = QuadMesh.new()
-	tick_q.size = Vector2(0.018, bar_height)
-	_minor_tick_mat = _unshaded_mat(Color(0.02, 0.015, 0.04, 0.86), 12)
-	_minor_tick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_major_tick_mat = _unshaded_mat(Color(0.01, 0.008, 0.02, 0.98), 12)
-	_major_tick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_minor_tick_mat = _get_shared_minor_tick_mat()
+	_major_tick_mat = _get_shared_major_tick_mat()
 	for _ti: int in range(20):
 		var tm: MeshInstance3D = MeshInstance3D.new()
-		tm.mesh = tick_q
+		tm.mesh = unit_quad
 		tm.visible = false
 		tm.material_override = _minor_tick_mat
 		add_child(tm)
@@ -191,12 +329,11 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 		_skill_pivot.position = Vector3(-bar_width * 0.5, sk_y, 0.003)
 		add_child(_skill_pivot)
 
-		var q_sk: QuadMesh = QuadMesh.new()
-		q_sk.size = Vector2(bar_width, 0.038)
 		_skill_mesh = MeshInstance3D.new()
-		_skill_mesh.mesh = q_sk
+		_skill_mesh.mesh = unit_quad
+		_skill_mesh.scale = Vector3(bar_width, 0.038, 1.0)
 		_skill_mesh.position = Vector3(bar_width * 0.5, 0.0, 0.0)
-		_skill_mat = _unshaded_mat(Color("#FACC15"), 10)
+		_skill_mat = _unshaded_mat(COLOR_SKILL_CHARGE, 10)
 		_skill_mesh.material_override = _skill_mat
 		_skill_pivot.add_child(_skill_mesh)
 	else:
@@ -206,22 +343,16 @@ func setup(width: float = 1.1, height: float = 0.13, side: int = 0, show_stars: 
 
 	if has_medallion:
 		var m_pos: Vector3 = Vector3(-bar_width * 0.5 - 0.15, 0.0, 0.006)
-		var ring_m: SphereMesh = SphereMesh.new()
-		ring_m.radius = 0.20
-		ring_m.height = 0.40
 		_medallion_ring = MeshInstance3D.new()
-		_medallion_ring.mesh = ring_m
+		_medallion_ring.mesh = _get_shared_ring_sphere()
 		_medallion_ring.scale = Vector3(1.0, 1.0, 0.08)
 		_medallion_ring.position = m_pos
 		var r_col: Color = CcIcons.role_color(role_id) if role_id != "" else Color("#FDE047")
 		_medallion_ring.material_override = _unshaded_mat(Color("#FDE047") if show_stars >= 2 else r_col, 12)
 		add_child(_medallion_ring)
 
-		var disc_m: SphereMesh = SphereMesh.new()
-		disc_m.radius = 0.15
-		disc_m.height = 0.30
 		_medallion_disc = MeshInstance3D.new()
-		_medallion_disc.mesh = disc_m
+		_medallion_disc.mesh = _get_shared_disc_sphere()
 		_medallion_disc.scale = Vector3(1.0, 1.0, 0.09)
 		_medallion_disc.position = m_pos + Vector3(0.0, 0.0, 0.003)
 		_medallion_mat = _unshaded_mat(ally_col.darkened(0.18) if side == 0 else enemy_col.darkened(0.18), 13)
@@ -252,8 +383,8 @@ func _build_status_badge_row() -> void:
 	add_child(_status_row)
 
 	var use_font: Font = _get_badge_font()
-	var dark_bg_mat: StandardMaterial3D = _unshaded_mat(Color(0.025, 0.018, 0.048, 0.97), 15)
-	dark_bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var unit_quad: QuadMesh = _get_shared_quad_mesh()
+	var dark_bg_mat: StandardMaterial3D = _get_shared_status_bg_mat()
 
 	for i: int in range(3):
 		var slot: Node3D = Node3D.new()
@@ -262,9 +393,8 @@ func _build_status_badge_row() -> void:
 		_status_pills.append(slot)
 
 		var border_mi: MeshInstance3D = MeshInstance3D.new()
-		var bqm: QuadMesh = QuadMesh.new()
-		bqm.size = Vector2(0.82, 0.27)
-		border_mi.mesh = bqm
+		border_mi.mesh = unit_quad
+		border_mi.scale = Vector3(0.82, 0.27, 1.0)
 		var bmat: StandardMaterial3D = _unshaded_mat(Color("#38BDF8"), 14)
 		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		border_mi.material_override = bmat
@@ -273,9 +403,8 @@ func _build_status_badge_row() -> void:
 		_status_border_mats.append(bmat)
 
 		var bg_mi: MeshInstance3D = MeshInstance3D.new()
-		var qm: QuadMesh = QuadMesh.new()
-		qm.size = Vector2(0.76, 0.22)
-		bg_mi.mesh = qm
+		bg_mi.mesh = unit_quad
+		bg_mi.scale = Vector3(0.76, 0.22, 1.0)
 		bg_mi.position = Vector3(0.0, 0.0, 0.001)
 		bg_mi.material_override = dark_bg_mat
 		slot.add_child(bg_mi)
@@ -306,8 +435,9 @@ func update_statuses(
 ) -> void:
 	if _status_row == null or _status_pills.is_empty():
 		return
-	var cui: Dictionary = _combat_ui_cfg()
-	var show_icons: bool = bool(cui.get("showStatusIcons", true))
+	if not _cfg_loaded:
+		_refresh_theme_cache()
+	var show_icons: bool = _cfg_show_status_icons
 	var mask: int = (
 		(1 if is_frozen else 0)
 		| (2 if is_stunned else 0)
@@ -362,8 +492,8 @@ func update_statuses(
 			slot.visible = true
 			slot.position.x = cursor_x + pw * 0.5
 			cursor_x += pw + gap
-			(_status_border_meshes[i].mesh as QuadMesh).size = Vector2(pw + 0.06, 0.27)
-			(_status_bg_meshes[i].mesh as QuadMesh).size = Vector2(pw, 0.22)
+			_status_border_meshes[i].scale = Vector3(pw + 0.06, 0.27, 1.0)
+			_status_bg_meshes[i].scale = Vector3(pw, 0.22, 1.0)
 			_status_border_mats[i].albedo_color = Color(col.r, col.g, col.b, 0.96)
 			_status_labels[i].text = txt
 			_status_labels[i].modulate = col.lightened(0.28)
@@ -379,21 +509,22 @@ func _process(delta: float) -> void:
 			global_basis = cam.global_basis
 	if _skill_mesh != null and _skill_mat != null:
 		if _skill_ratio >= 0.95:
+			_was_skill_pulsing = true
 			_pulse_t += delta * 8.5
 			var p: float = 0.5 + 0.5 * sin(_pulse_t)
-			_skill_mat.albedo_color = Color("#FACC15").lerp(Color("#FFFFFF"), p * 0.65)
-			_skill_mesh.scale.y = 1.0 + p * 0.35
-		else:
-			_skill_mat.albedo_color = Color("#F59E0B")
-			_skill_mesh.scale.y = 1.0
+			_skill_mat.albedo_color = COLOR_SKILL_READY.lerp(COLOR_SKILL_WHITE, p * 0.65)
+			_skill_mesh.scale.y = 0.038 * (1.0 + p * 0.35)
+		elif _was_skill_pulsing:
+			_was_skill_pulsing = false
+			_skill_mat.albedo_color = COLOR_SKILL_CHARGE
+			_skill_mesh.scale.y = 0.038
 
 
 func set_team(side: int) -> void:
 	_side = side
-	var cui: Dictionary = _combat_ui_cfg()
-	var ally_col: Color = Color(str(cui.get("allyHpColor", "#2563EB")))
-	var enemy_col: Color = Color(str(cui.get("enemyHpColor", "#DC2626")))
-	var c: Color = ally_col if side == 0 else enemy_col
+	if not _cfg_loaded:
+		_refresh_theme_cache()
+	var c: Color = _cfg_ally_col if side == 0 else _cfg_enemy_col
 	if _fill_mat != null:
 		_fill_mat.albedo_color = c
 	if _medallion_mat != null:
@@ -426,36 +557,45 @@ func set_stars(star_count: int) -> void:
 
 
 func set_skill_ratio(ratio: float) -> void:
-	var cui: Dictionary = _combat_ui_cfg()
-	var show_sk: bool = bool(cui.get("showSkillBars", true)) and (_star_count > 0)
 	if _skill_pivot == null:
 		return
+	if not _cfg_loaded:
+		_refresh_theme_cache()
+	var show_sk: bool = _cfg_show_skill_bars and (_star_count > 0)
+	var clamped_r: float = clampf(ratio, 0.0, 1.0)
+	if show_sk == _last_show_skill and absf(clamped_r - _last_skill_ratio_in) <= 0.002:
+		return
+	_last_show_skill = show_sk
+	_last_skill_ratio_in = clamped_r
 	_skill_pivot.visible = show_sk
 	if not show_sk:
 		return
-	_skill_ratio = clampf(ratio, 0.0, 1.0)
+	_skill_ratio = clamped_r
 	_skill_pivot.scale.x = maxf(0.02, _skill_ratio)
-	if _skill_mat != null and _skill_ratio < 0.95:
-		_skill_mat.albedo_color = Color("#F59E0B")
+	if _skill_mat != null and _skill_ratio < 0.95 and _was_skill_pulsing:
+		_was_skill_pulsing = false
+		_skill_mat.albedo_color = COLOR_SKILL_CHARGE
+		if _skill_mesh != null:
+			_skill_mesh.scale.y = 0.038
 
 
 func set_values(hp: float, max_hp: float, shield: float = 0.0) -> void:
 	if _fill_pivot == null:
 		return
-	var cui: Dictionary = _combat_ui_cfg()
-	var ally_col: Color = Color(str(cui.get("allyHpColor", "#2563EB")))
-	var enemy_col: Color = Color(str(cui.get("enemyHpColor", "#DC2626")))
-	if _fill_mat != null:
-		_fill_mat.albedo_color = ally_col if _side == 0 else enemy_col
-	if _shield_mat != null:
-		_shield_mat.albedo_color = Color(str(cui.get("shieldBarColor", "#F8FAFC")))
+	if absf(hp - _last_in_hp) <= 0.01 and absf(max_hp - _last_in_max_hp) <= 0.01 and absf(shield - _last_in_shield) <= 0.01:
+		return
+	_last_in_hp = hp
+	_last_in_max_hp = max_hp
+	_last_in_shield = shield
+	if not _cfg_loaded:
+		_refresh_theme_cache()
 
 	var denom: float = maxf(1.0, max_hp)
 	var clean_hp: float = maxf(0.0, hp)
 	var clean_sh: float = maxf(0.0, shield)
 	var eff_max: float = maxf(denom, clean_hp + clean_sh)
 
-	var cfg_step: float = maxf(50.0, float(cui.get("hpTickStep", 250.0)))
+	var cfg_step: float = _cfg_hp_tick_step
 	if absf(eff_max - _last_max_hp) > 1.0 or absf(cfg_step - _last_tick_step) > 0.5:
 		_update_notch_ticks(eff_max, cfg_step)
 
@@ -526,12 +666,12 @@ func _update_notch_ticks(eff_max: float, base_step: float) -> void:
 		var is_major: bool = is_zero_approx(fmod(round(mark), round(major_step)))
 		if is_major:
 			tick.position = Vector3(-bar_width * 0.5 + frac * bar_width, 0.0, 0.005)
-			tick.scale = Vector3(1.55, 1.04, 1.0)
+			tick.scale = Vector3(0.018 * 1.55, bar_height * 1.04, 1.0)
 			tick.material_override = _major_tick_mat
 		else:
 			# Minor half-ticks (0.62 * bar_height) aligned from top edge
 			tick.position = Vector3(-bar_width * 0.5 + frac * bar_width, bar_height * 0.19, 0.005)
-			tick.scale = Vector3(0.95, 0.62, 1.0)
+			tick.scale = Vector3(0.018 * 0.95, bar_height * 0.62, 1.0)
 			tick.material_override = _minor_tick_mat
 		idx += 1
 		mark += step_hp

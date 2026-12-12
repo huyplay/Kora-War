@@ -30,14 +30,18 @@ var is_boss: bool = false
 var _stun_spark_cd: float = 0.0
 var _motion_tw: Tween = null
 var _drop_tw: Tween = null
+var _hit_squash_tw: Tween = null
+var _shield_flash_tw: Tween = null
 var _drop_animating: bool = false
 var _last_attack_at: float = -10.0
 var _last_skill_at: float = -10.0
 var _last_hp: float = -1.0
+var _last_shield: float = 0.0
 var _dying: bool = false
 var _anim_clock: float = 0.0
 var _pack_scale: float = 1.0
 static var _last_arch_sfx_ms: int = 0
+static var _last_shield_sfx_ms: int = 0
 
 
 func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
@@ -50,6 +54,7 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	_last_attack_at = float(unit.get("attackAt", -10.0))
 	_last_skill_at = float(unit.get("skillAt", -10.0))
 	_last_hp = float(unit.get("hp", 100.0))
+	_last_shield = float(unit.get("shield", 0.0))
 
 	if GameData != null:
 		var hd: Dictionary = GameData.get_hero(hero_id)
@@ -62,26 +67,90 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	model.setup(hero_id, side, star)
 	model.set_feet_ring_external(true)
 
-	# Translucent Frost/Stun Crystal Cage for Crowd-Controlled state
+	hp_bar = HpBar3D.new()
+	hp_bar.name = "HpBar"
+	hp_bar.position = Vector3(0.0, model.resolved_height + 0.38, 0.0)
+	add_child(hp_bar)
+	var bw: float = 1.22 if role_id == "guardian" else 1.05
+	hp_bar.setup(bw, 0.13, side, star, role_id)
+	hp_bar.set_values(
+		float(unit.get("hp", 100.0)),
+		float(unit.get("maxHp", 100.0)),
+		_last_shield,
+	)
+	var init_sk_cd: float = float(unit.get("skillCd", 0.0))
+	hp_bar.set_skill_ratio(1.0 - clampf(init_sk_cd / max_skill_cd, 0.0, 1.0))
+
+	if _last_shield > 1.0:
+		var init_dome: MeshInstance3D = _ensure_shield_dome()
+		if init_dome != null:
+			init_dome.visible = true
+
+	if bool(unit.get("boss", false)):
+		_apply_boss_visuals()
+
+	var ux: float = float(unit.get("x", 0.0))
+	var ulane: int = clampi(int(unit.get("lane", 1)), 0, LaneSpace.LANES.size() - 1)
+	var base_z: float = LaneSpace.LANES[ulane] + z_jitter(unit_id)
+
+	if QA != null and QA.active:
+		position = Vector3(ux, 0.0, base_z)
+		scale = Vector3.ONE * _pack_scale
+		_drop_animating = false
+	else:
+		position = Vector3(ux, 2.2, base_z)
+		scale = Vector3(0.78, 1.25, 0.78) * _pack_scale
+		_drop_animating = true
+		_drop_tw = create_tween()
+		_drop_tw.tween_property(self, "position:y", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_drop_tw.tween_method(func(s: Vector3) -> void:
+			scale = s * _pack_scale
+		, Vector3(0.78, 1.25, 0.78), Vector3(1.28, 0.72, 1.28), 0.07)
+		_drop_tw.tween_method(func(s: Vector3) -> void:
+			scale = s * _pack_scale
+		, Vector3(1.28, 0.72, 1.28), Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_drop_tw.tween_callback(func() -> void:
+			_drop_animating = false
+			scale = Vector3.ONE * _pack_scale
+		)
+	model.play_state("spawn")
+
+
+func _ensure_cc_prism() -> MeshInstance3D:
+	if _cc_prism != null and is_instance_valid(_cc_prism):
+		return _cc_prism
 	_cc_prism = MeshInstance3D.new()
+	var h: float = model.resolved_height if model != null else 1.65
 	var cpm: PrismMesh = PrismMesh.new()
-	cpm.size = Vector3(0.85, model.resolved_height * 0.95, 0.85)
+	cpm.size = Vector3(0.85, h * 0.95, 0.85)
 	_cc_prism.mesh = cpm
-	_cc_prism.position = Vector3(0.0, model.resolved_height * 0.48, 0.0)
+	_cc_prism.position = Vector3(0.0, h * 0.48, 0.0)
 	_cc_prism.visible = false
 	var cc_mat: StandardMaterial3D = StandardMaterial3D.new()
 	cc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cc_mat.albedo_color = Color(0.49, 0.83, 0.99, 0.52)
 	_cc_prism.material_override = cc_mat
+	if is_boss:
+		_cc_prism.scale = Vector3.ONE * HeroModel.boss_visual_scale()
 	add_child(_cc_prism)
+	return _cc_prism
 
-	# 3 angled faceted glacier shards using crystal_shard.gdshader around frozen unit's waist/base
+
+func _ensure_ice_block() -> Node3D:
+	if _ice_block != null and is_instance_valid(_ice_block):
+		return _ice_block
 	_ice_block = _build_frozen_glacier_shards()
 	_ice_block.visible = false
+	if is_boss:
+		_ice_block.scale = Vector3.ONE * HeroModel.boss_visual_scale()
 	add_child(_ice_block)
+	return _ice_block
 
-	# Golden Haste Wind Ring
+
+func _ensure_haste_ring() -> MeshInstance3D:
+	if _haste_ring != null and is_instance_valid(_haste_ring):
+		return _haste_ring
 	_haste_ring = MeshInstance3D.new()
 	var htm: TorusMesh = TorusMesh.new()
 	htm.inner_radius = 0.58
@@ -96,50 +165,43 @@ func bind(unit: Dictionary, p_vfx: VfxPool = null) -> void:
 	hmat.albedo_color = Color(0.99, 0.88, 0.28, 0.68)
 	_haste_ring.material_override = hmat
 	add_child(_haste_ring)
+	return _haste_ring
 
-	hp_bar = HpBar3D.new()
-	hp_bar.name = "HpBar"
-	hp_bar.position = Vector3(0.0, model.resolved_height + 0.38, 0.0)
-	add_child(hp_bar)
-	var bw: float = 1.22 if role_id == "guardian" else 1.05
-	hp_bar.setup(bw, 0.13, side, star, role_id)
-	hp_bar.set_values(
-		float(unit.get("hp", 100.0)),
-		float(unit.get("maxHp", 100.0)),
-		float(unit.get("shield", 0.0)),
-	)
-	var init_sk_cd: float = float(unit.get("skillCd", 0.0))
-	hp_bar.set_skill_ratio(1.0 - clampf(init_sk_cd / max_skill_cd, 0.0, 1.0))
 
-	if vfx != null:
-		_shield_dome = vfx.make_unit_shield_dome(0.78 if role_id == "guardian" else 0.72, Color("#38BDF8") if side == 0 else Color("#FDE047"))
-		_shield_dome.position = Vector3(0.0, model.resolved_height * 0.5, 0.0)
-		_shield_dome.visible = float(unit.get("shield", 0.0)) > 1.0
-		add_child(_shield_dome)
+func _ensure_shield_dome() -> MeshInstance3D:
+	if _shield_dome != null and is_instance_valid(_shield_dome):
+		return _shield_dome
+	if vfx == null:
+		return null
+	var h: float = model.resolved_height if model != null else 1.65
+	_shield_dome = vfx.make_unit_shield_dome(0.78 if role_id == "guardian" else 0.72, Color("#38BDF8") if side == 0 else Color("#FDE047"))
+	_shield_dome.position = Vector3(0.0, h * 0.5, 0.0)
+	_shield_dome.visible = false
+	if is_boss:
+		_shield_dome.scale = Vector3.ONE * HeroModel.boss_visual_scale()
+	add_child(_shield_dome)
+	return _shield_dome
 
-	if bool(unit.get("boss", false)):
-		_apply_boss_visuals()
 
-	var ux: float = float(unit.get("x", 0.0))
-	var ulane: int = clampi(int(unit.get("lane", 1)), 0, LaneSpace.LANES.size() - 1)
-	var base_z: float = LaneSpace.LANES[ulane] + z_jitter(unit_id)
-
-	if QA != null and QA.active:
-		position = Vector3(ux, 0.0, base_z)
-		scale = Vector3.ONE
-		_drop_animating = false
-	else:
-		position = Vector3(ux, 2.2, base_z)
-		scale = Vector3(0.78, 1.25, 0.78)
-		_drop_animating = true
-		_drop_tw = create_tween()
-		_drop_tw.tween_property(self, "position:y", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_drop_tw.tween_property(self, "scale", Vector3(1.28, 0.72, 1.28), 0.07)
-		_drop_tw.tween_property(self, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_drop_tw.tween_callback(func() -> void:
-			_drop_animating = false
-		)
-	model.play_state("spawn")
+func _flash_shield_dome(is_gain: bool) -> void:
+	var dome: MeshInstance3D = _ensure_shield_dome()
+	if dome == null or not is_inside_tree():
+		return
+	if _shield_flash_tw != null and _shield_flash_tw.is_valid():
+		_shield_flash_tw.kill()
+	var base_s: float = HeroModel.boss_visual_scale() if is_boss else 1.0
+	var peak_s: float = (1.16 if is_gain else 1.12) * base_s
+	dome.scale = Vector3.ONE * peak_s
+	_shield_flash_tw = create_tween().set_parallel(true)
+	_shield_flash_tw.tween_property(dome, "scale", Vector3.ONE * base_s, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var dmat: ShaderMaterial = dome.material_override as ShaderMaterial
+	if dmat != null:
+		var peak_int: float = 2.45 if is_gain else 2.85
+		dmat.set_shader_parameter("intensity", peak_int)
+		_shield_flash_tw.tween_method(func(val: float) -> void:
+			if is_instance_valid(dome) and dome.material_override is ShaderMaterial:
+				(dome.material_override as ShaderMaterial).set_shader_parameter("intensity", val)
+		, peak_int, 1.22, 0.18).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
@@ -272,6 +334,10 @@ func sync(
 			model.set_boss_mode(true)
 		hp_bar.position.y = model.resolved_height + (0.45 if is_boss else 0.38)
 		hp_bar.set_stars(star)
+		if _shield_dome != null and is_instance_valid(_shield_dome):
+			_shield_dome.position.y = model.resolved_height * 0.5
+		if _cc_prism != null and is_instance_valid(_cc_prism):
+			_cc_prism.position.y = model.resolved_height * 0.48
 		play_star_up_bounce(new_star)
 
 	if bool(unit.get("boss", false)) and not is_boss:
@@ -283,8 +349,41 @@ func sync(
 	var cur_sk_cd: float = float(unit.get("skillCd", 0.0))
 	hp_bar.set_skill_ratio(1.0 - clampf(cur_sk_cd / max_skill_cd, 0.0, 1.0))
 
-	if _shield_dome != null:
-		_shield_dome.visible = cur_sh > 1.0
+	if cur_sh > _last_shield + 1.0:
+		var gained_sh: int = maxi(1, int(round(cur_sh - _last_shield)))
+		var dome_g: MeshInstance3D = _ensure_shield_dome()
+		if dome_g != null:
+			dome_g.visible = true
+			_flash_shield_dome(true)
+		var now_sh_ms: int = Time.get_ticks_msec()
+		if AudioBus != null and now_sh_ms - _last_shield_sfx_ms >= 90:
+			_last_shield_sfx_ms = now_sh_ms
+			AudioBus.play_archetype_sfx("shield_gain", 0.06, -7.0)
+		if vfx != null:
+			vfx.damage_number(position, gained_sh, "shield")
+	elif cur_sh < _last_shield - 1.0 and cur_hp >= _last_hp - 0.5:
+		var absorbed_sh: int = maxi(1, int(round(_last_shield - cur_sh)))
+		if cur_sh > 1.0:
+			var dome_b: MeshInstance3D = _ensure_shield_dome()
+			if dome_b != null:
+				dome_b.visible = true
+				_flash_shield_dome(false)
+		elif vfx != null:
+			vfx.spawn_ring(position, Color("#7DD3FC"), 0.95, 0.24)
+		var now_blk_ms: int = Time.get_ticks_msec()
+		if AudioBus != null and now_blk_ms - _last_shield_sfx_ms >= 90:
+			_last_shield_sfx_ms = now_blk_ms
+			AudioBus.play_archetype_sfx("shield_block", 0.07, -7.0)
+		if vfx != null:
+			vfx.damage_number(position, absorbed_sh, "block")
+	_last_shield = cur_sh
+
+	if cur_sh > 1.0:
+		var dome_vis: MeshInstance3D = _ensure_shield_dome()
+		if dome_vis != null:
+			dome_vis.visible = true
+	elif _shield_dome != null and is_instance_valid(_shield_dome):
+		_shield_dome.visible = false
 
 	var st: String = str(unit.get("state", "move"))
 	var is_frozen: bool = (sim_time >= 0.0 and float(unit.get("frozenUntil", 0.0)) > sim_time)
@@ -310,18 +409,26 @@ func sync(
 					is_burning = true
 					break
 
-	if _ice_block != null:
-		_ice_block.visible = is_frozen
-		if is_frozen and not _was_frozen and is_inside_tree():
+	if is_frozen:
+		var ib: Node3D = _ensure_ice_block()
+		ib.visible = true
+		if not _was_frozen and is_inside_tree():
 			var base_s: float = HeroModel.boss_visual_scale() if is_boss else 1.0
-			_ice_block.scale = Vector3(0.4, 0.15, 0.4) * base_s
-			create_tween().tween_property(_ice_block, "scale", Vector3.ONE * base_s, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			ib.scale = Vector3(0.4, 0.15, 0.4) * base_s
+			create_tween().tween_property(ib, "scale", Vector3.ONE * base_s, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif _ice_block != null and is_instance_valid(_ice_block):
+		_ice_block.visible = false
 	_was_frozen = is_frozen
 
-	if _cc_prism != null:
-		_cc_prism.visible = is_stunned
-	if _haste_ring != null:
-		_haste_ring.visible = is_hasted
+	if is_stunned:
+		_ensure_cc_prism().visible = true
+	elif _cc_prism != null and is_instance_valid(_cc_prism):
+		_cc_prism.visible = false
+
+	if is_hasted:
+		_ensure_haste_ring().visible = true
+	elif _haste_ring != null and is_instance_valid(_haste_ring):
+		_haste_ring.visible = false
 
 	if model != null:
 		var st_kind: int = 0
@@ -344,9 +451,17 @@ func sync(
 		if role_id == "guardian" and vfx != null:
 			# Metallic Bastion Block Ring when a Guardian tank absorbs a blow!
 			vfx.spawn_ring(position, Color("#7DD3FC"), 0.95, 0.22)
-		if not _drop_animating:
+		if not _drop_animating and is_inside_tree():
+			if _hit_squash_tw != null and _hit_squash_tw.is_valid():
+				_hit_squash_tw.kill()
 			scale = Vector3(1.09, 0.91, 1.09) * _pack_scale
-			create_tween().tween_property(self, "scale", Vector3.ONE * _pack_scale, 0.11)
+			_hit_squash_tw = create_tween().set_parallel(true)
+			_hit_squash_tw.tween_property(self, "scale", Vector3.ONE * _pack_scale, 0.11).set_ease(Tween.EASE_OUT)
+			if model != null and (_motion_tw == null or not _motion_tw.is_valid() or not _motion_tw.is_running()):
+				var kick_dir: float = -1.0 if side == 0 else 1.0
+				var kick_amt: float = 0.13 if role_id == "guardian" else 0.20
+				model.position.x = kick_dir * kick_amt
+				_hit_squash_tw.tween_property(model, "position:x", 0.0, 0.11).set_ease(Tween.EASE_OUT)
 	_last_hp = cur_hp
 
 	var atk_at: float = float(unit.get("attackAt", -10.0))
@@ -495,6 +610,10 @@ func die() -> void:
 		_drop_tw.kill()
 	if _motion_tw != null and _motion_tw.is_valid():
 		_motion_tw.kill()
+	if _hit_squash_tw != null and _hit_squash_tw.is_valid():
+		_hit_squash_tw.kill()
+	if _shield_flash_tw != null and _shield_flash_tw.is_valid():
+		_shield_flash_tw.kill()
 	if hp_bar != null:
 		hp_bar.visible = false
 	if _shield_dome != null:
@@ -513,13 +632,36 @@ func die() -> void:
 		_boss_marker.visible = false
 	if vfx != null:
 		vfx.spawn_ring(position, Color("#94A3B8"), 1.15, 0.35)
+
+	var dissolve_dur: float = 0.65
+	var dissolve_glow: float = 2.2
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var j_var: Variant = pres.get("juice", {})
+		if j_var is Dictionary:
+			var jd: Dictionary = j_var as Dictionary
+			dissolve_dur = clampf(float(jd.get("unitDissolveDuration", 0.65)), 0.15, 2.0)
+			dissolve_glow = clampf(float(jd.get("unitDissolveEdgeGlow", 2.2)), 0.0, 6.0)
+	var origin_col: Color = VfxPool.origin_color_for_hero(hero_id, Color("#38BDF8") if side == 0 else Color("#FB7185"))
+
+	var hit_beat: float = 0.25
 	if model != null:
 		model.flash_rim(Color("#FFFFFF"), 0.14)
 		model.play_state("death")
+		var anim_len: float = model.get_clip_length("death")
+		if anim_len > 0.05:
+			hit_beat = minf(0.45, anim_len * 0.45)
+
+	if not is_inside_tree():
+		queue_free()
+		return
 	var tw: Tween = create_tween()
-	tw.tween_interval(1.05)
-	tw.tween_property(self, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(self, "scale", Vector3(0.4, 0.4, 0.4), 0.35)
+	tw.tween_interval(hit_beat)
+	tw.tween_callback(func() -> void:
+		if model != null and is_instance_valid(model):
+			model.play_death_dissolve(origin_col, dissolve_dur, dissolve_glow)
+	)
+	tw.tween_interval(dissolve_dur + 0.06)
 	tw.tween_callback(queue_free)
 
 

@@ -5,6 +5,7 @@ extends Node
 signal pulse_requested(world: Vector3)
 
 const MOUSE_FALLBACK_INDEX: int = 99
+const SFX_UI_ERROR := "res://assets/audio/sfx/ui_error.wav"
 
 var controller: BattleController
 var camera_rig: CameraRig
@@ -200,6 +201,8 @@ func _try_begin_drag(index: int, pos: Vector2) -> void:
 			cv.modulate.a = 0.35
 			if camera_rig != null:
 				camera_rig.drag_blocked = true
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("card_pickup", 0.05, -6.0)
 			_spawn_ghost(cv, pos)
 			if _hud != null and is_instance_valid(_hud):
 				_hud.set_drag_cancel_state(true, false, cv.is_spell)
@@ -341,10 +344,16 @@ func _finish_drag(pos: Vector2) -> void:
 		_hide_previews()
 		if world is Vector3:
 			var err: String = controller.command_pulse(world as Vector3)
-			if err != "" and hud_toast.is_valid():
-				hud_toast.call(err)
+			if err != "":
+				if AudioBus != null:
+					AudioBus.play_sfx(SFX_UI_ERROR, 0.03, -4.0)
+				if hud_toast.is_valid():
+					hud_toast.call(err)
 			else:
 				pulse_requested.emit(world as Vector3)
+		elif not over_field:
+			if AudioBus != null:
+				AudioBus.play_archetype_sfx("card_cancel", 0.05, -6.0)
 		return
 
 	var cv: CardView = _dragging_card
@@ -374,6 +383,8 @@ func _finish_drag(pos: Vector2) -> void:
 		if err == "":
 			_animate_valid_drop_ghost(pos, cv, world as Vector3)
 			return
+		if AudioBus != null:
+			AudioBus.play_sfx(SFX_UI_ERROR, 0.03, -4.0)
 		if hud_toast.is_valid():
 			hud_toast.call(err)
 		if _ghost != null:
@@ -384,6 +395,9 @@ func _finish_drag(pos: Vector2) -> void:
 			tw.tween_property(g, "modulate:a", 0.0, 0.18)
 			tw.chain().tween_callback(g.queue_free)
 			return
+	elif not over_field and cv != null:
+		if AudioBus != null:
+			AudioBus.play_archetype_sfx("card_cancel", 0.05, -6.0)
 	_clear_ghost()
 
 

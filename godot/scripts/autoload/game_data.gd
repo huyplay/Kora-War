@@ -378,6 +378,11 @@ static func merge_remote_content(base: Dictionary, remote: Dictionary) -> Dictio
 			var b_pres: Dictionary = b_pres_var as Dictionary if b_pres_var is Dictionary else {}
 			out["presentation"] = _merge_presentation(b_pres, val as Dictionary)
 			continue
+		if key == "audio" and val is Dictionary:
+			var b_audio_var: Variant = out.get("audio", null)
+			var b_audio: Dictionary = b_audio_var as Dictionary if b_audio_var is Dictionary else {}
+			out["audio"] = _merge_flat_dict(b_audio, val as Dictionary)
+			continue
 		if val is Dictionary:
 			out[key] = (val as Dictionary).duplicate(true)
 		elif val is Array:
@@ -479,6 +484,9 @@ static func default_presentation() -> Dictionary:
 			"draftTableGlow": 1.15,
 			"draftTableSpeed": 1.0,
 			"resultPodiumGlow": 1.25,
+			"abyssMistIntensity": 1.0,
+			"abyssEmberCount": 18,
+			"phaseAtmosphereShift": 1.0,
 		},
 		"camera": {
 			"baseDistance": 24.0,
@@ -530,6 +538,10 @@ static func default_presentation() -> Dictionary:
 			"cardTiltStrength": 0.2,
 			"mergeAscensionIntensity": 1.25,
 			"overtimeEdgeIntensity": 1.25,
+			"unitDissolveDuration": 0.65,
+			"unitDissolveEdgeGlow": 2.2,
+			"collapseVfxScale": 1.0,
+			"vsIntroSlamScale": 1.0,
 		},
 		"campaign": {
 			"chapter1Tint": "#133429",
@@ -568,6 +580,7 @@ static func default_presentation() -> Dictionary:
 			"cancelZoneEnabled": true,
 			"longPressPreviewSec": 0.42,
 			"ultCutinCooldownSec": 4.5,
+			"sceneTransitionSec": 0.18,
 		},
 	}
 

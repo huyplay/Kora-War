@@ -36,5 +36,8 @@ func _initialize() -> void:
 			t.failed += 1
 			push_error("Suite %s aborted early!" % async_path)
 
+	var ab: Node = root.get_node_or_null("AudioBus")
+	if ab != null and ab.has_method("shutdown_audio"):
+		ab.call("shutdown_audio")
 	print("Godot Headless Tests: %d passed, %d failed" % [t.passed, t.failed])
 	quit(1 if t.failed > 0 else 0)

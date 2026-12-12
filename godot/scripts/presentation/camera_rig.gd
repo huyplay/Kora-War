@@ -155,6 +155,23 @@ func reset_view() -> void:
 	_cur_pitch_deg = pitch_deg
 
 
+func is_view_modified() -> bool:
+	return absf(_target_zoom - 1.0) > 0.03 or absf(_target_pan_x) > 0.35
+
+
+func step_zoom() -> void:
+	if absf(_target_pan_x) > 0.35:
+		reset_view()
+		return
+	_cine_active = false
+	if absf(_target_zoom - 1.0) <= 0.03:
+		_target_zoom = clampf(0.86, _zoom_min, _zoom_max)
+	elif _target_zoom < 1.0:
+		_target_zoom = clampf(1.14, _zoom_min, _zoom_max)
+	else:
+		_target_zoom = 1.0
+
+
 func set_combat_focus_x(fx: float, active: bool) -> void:
 	if _cine_active or (QA != null and QA.active):
 		_combat_focus_x = 0.0

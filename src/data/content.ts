@@ -323,6 +323,7 @@ export function validateContent(input: unknown): asserts input is ContentConfig 
         (!Number.isInteger(a.announcerCooldownMs) || !num(a.announcerCooldownMs, 100, 5000))) ||
       (a.ttsPitch !== undefined && !num(a.ttsPitch, 0.5, 2.0)) ||
       (a.ttsRate !== undefined && !num(a.ttsRate, 0.5, 2.0)) ||
+      (a.adaptiveBgmIntensity !== undefined && !num(a.adaptiveBgmIntensity, 0, 2.0)) ||
       !a.cues ||
       !a.heroes
     )

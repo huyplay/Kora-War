@@ -20,6 +20,7 @@ var _perf_last_usec: int = 0
 var _perf_reported: bool = false
 var _rim_light: DirectionalLight3D = null
 var _last_scene_intensity_key: String = ""
+var _atmo_tween: Tween = null
 
 
 func _ready() -> void:
@@ -76,11 +77,112 @@ func _sync_arena_match_intensity() -> void:
 	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
 	var is_ot: bool = sim.time >= overtime_at
 	var phase_dict: Dictionary = PacingSystem.current_phase(sim.gameplay, sim.time) if sim.has_arena else {}
-	var phase_id: String = "overtime" if is_ot else str(phase_dict.get("id", "clash"))
+	var phase_id: String = "overtime" if is_ot else str(phase_dict.get("id", "opening"))
 	var key: String = "%s:%d" % [phase_id, 1 if is_ot else 0]
 	if key != _last_scene_intensity_key:
+		var was_empty: bool = (_last_scene_intensity_key == "")
 		_last_scene_intensity_key = key
-		arena.set_match_intensity(phase_id, is_ot)
+		arena.set_match_intensity(phase_id, is_ot, was_empty)
+		_apply_phase_atmosphere(phase_id, is_ot, was_empty)
+
+
+func _apply_phase_atmosphere(phase_id: String, is_ot: bool, instant: bool = false) -> void:
+	var env_cfg: Dictionary = {}
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var ev_var: Variant = pres.get("environment", {})
+		if ev_var is Dictionary:
+			env_cfg = ev_var as Dictionary
+
+	var phase_shift: float = clampf(float(env_cfg.get("phaseAtmosphereShift", 1.0)), 0.0, 2.0)
+	var c_shift: float = clampf(phase_shift, 0.0, 1.0)
+
+	var base_fog_col: Color = Color(str(env_cfg.get("fogColor", "#1A1124")))
+	var base_fog_dens: float = float(env_cfg.get("fogDensity", 0.0075))
+	var base_amb_col: Color = Color(str(env_cfg.get("ambientColor", "#8B7EC8")))
+	var base_glow_int: float = float(env_cfg.get("glowIntensity", 0.48))
+	var base_sky_energy: float = float(env_cfg.get("skyEnergy", 0.95))
+	var base_sun_col: Color = Color(str(env_cfg.get("sunColor", "#FFF2D6")))
+	var base_sun_energy: float = float(env_cfg.get("sunEnergy", 1.38))
+	var base_rim_col: Color = Color(str(env_cfg.get("rimColor", "#7DD3FC")))
+	var base_rim_energy: float = float(env_cfg.get("rimEnergy", 0.48))
+
+	var tgt_fog_col: Color = base_fog_col
+	var tgt_fog_dens: float = base_fog_dens
+	var tgt_amb_col: Color = base_amb_col
+	var tgt_glow_int: float = base_glow_int
+	var tgt_sky_energy: float = base_sky_energy
+	var tgt_sun_col: Color = base_sun_col
+	var tgt_sun_energy: float = base_sun_energy
+	var tgt_rim_col: Color = base_rim_col
+	var tgt_rim_energy: float = base_rim_energy
+
+	var eff_phase: String = "overtime" if (is_ot or phase_id == "overtime") else phase_id
+	if eff_phase == "overtime":
+		tgt_fog_col = base_fog_col.lerp(Color("#3D1014"), 0.80 * c_shift)
+		tgt_fog_dens = base_fog_dens * (1.0 + 0.55 * phase_shift)
+		tgt_amb_col = base_amb_col.lerp(Color("#B45353"), 0.62 * c_shift)
+		tgt_glow_int = base_glow_int * (1.0 + 0.48 * phase_shift)
+		tgt_sky_energy = base_sky_energy * clampf(1.0 - 0.30 * phase_shift, 0.32, 1.5)
+		tgt_sun_col = base_sun_col.lerp(Color("#FCA5A5"), 0.62 * c_shift)
+		tgt_sun_energy = base_sun_energy * clampf(1.0 - 0.12 * phase_shift, 0.55, 2.0)
+		tgt_rim_col = base_rim_col.lerp(Color("#F97316"), 0.72 * c_shift)
+		tgt_rim_energy = base_rim_energy * (1.0 + 0.42 * phase_shift)
+	elif eff_phase == "double":
+		tgt_fog_col = base_fog_col.lerp(Color("#34181E"), 0.58 * c_shift)
+		tgt_fog_dens = base_fog_dens * (1.0 + 0.32 * phase_shift)
+		tgt_amb_col = base_amb_col.lerp(Color("#B88B6A"), 0.42 * c_shift)
+		tgt_glow_int = base_glow_int * (1.0 + 0.28 * phase_shift)
+		tgt_sky_energy = base_sky_energy * clampf(1.0 - 0.14 * phase_shift, 0.40, 1.5)
+		tgt_sun_col = base_sun_col.lerp(Color("#FFD28A"), 0.48 * c_shift)
+		tgt_sun_energy = base_sun_energy * (1.0 + 0.12 * phase_shift)
+		tgt_rim_col = base_rim_col.lerp(Color("#FDE047"), 0.42 * c_shift)
+		tgt_rim_energy = base_rim_energy * (1.0 + 0.20 * phase_shift)
+	elif eff_phase == "clash":
+		tgt_fog_col = base_fog_col.lerp(Color("#26142A"), 0.35 * c_shift)
+		tgt_fog_dens = base_fog_dens * (1.0 + 0.16 * phase_shift)
+		tgt_amb_col = base_amb_col.lerp(Color("#9D82C0"), 0.28 * c_shift)
+		tgt_glow_int = base_glow_int * (1.0 + 0.12 * phase_shift)
+		tgt_sky_energy = base_sky_energy * clampf(1.0 - 0.06 * phase_shift, 0.45, 1.5)
+		tgt_sun_col = base_sun_col.lerp(Color("#FFE4B8"), 0.25 * c_shift)
+		tgt_sun_energy = base_sun_energy * (1.0 + 0.05 * phase_shift)
+		tgt_rim_col = base_rim_col.lerp(Color("#93C5FD"), 0.20 * c_shift)
+		tgt_rim_energy = base_rim_energy * (1.0 + 0.08 * phase_shift)
+
+	if _atmo_tween != null and _atmo_tween.is_valid():
+		_atmo_tween.kill()
+	_atmo_tween = null
+
+	var should_snap: bool = instant or (QA != null and QA.active) or OS.has_feature("headless") or DisplayServer.get_name() == "headless" or not is_inside_tree()
+	var env: Environment = world_env.environment if (world_env != null and world_env.environment != null) else null
+	if should_snap:
+		if env != null:
+			env.fog_light_color = tgt_fog_col
+			env.fog_density = tgt_fog_dens
+			env.ambient_light_color = tgt_amb_col
+			env.glow_intensity = tgt_glow_int
+			env.background_energy_multiplier = tgt_sky_energy
+		if sun != null:
+			sun.light_color = tgt_sun_col
+			sun.light_energy = tgt_sun_energy
+		if _rim_light != null:
+			_rim_light.light_color = tgt_rim_col
+			_rim_light.light_energy = tgt_rim_energy
+		return
+
+	_atmo_tween = create_tween().set_parallel(true)
+	if env != null:
+		_atmo_tween.tween_property(env, "fog_light_color", tgt_fog_col, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(env, "fog_density", tgt_fog_dens, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(env, "ambient_light_color", tgt_amb_col, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(env, "glow_intensity", tgt_glow_int, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(env, "background_energy_multiplier", tgt_sky_energy, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if sun != null:
+		_atmo_tween.tween_property(sun, "light_color", tgt_sun_col, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(sun, "light_energy", tgt_sun_energy, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _rim_light != null:
+		_atmo_tween.tween_property(_rim_light, "light_color", tgt_rim_col, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_atmo_tween.tween_property(_rim_light, "light_energy", tgt_rim_energy, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _top_up_perf_units() -> void:
@@ -109,6 +211,9 @@ func set_battle_paused(paused: bool) -> void:
 
 
 func _exit_tree() -> void:
+	if _atmo_tween != null and _atmo_tween.is_valid():
+		_atmo_tween.kill()
+	_atmo_tween = null
 	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.disconnect(_on_content_reloaded)
 	HeroModel.clear_cached_shaders()

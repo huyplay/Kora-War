@@ -11,6 +11,7 @@ const WALL_DIFF := "res://assets/textures/arena/arena-wall-diffuse.webp"
 const BANNER_BLUE := "res://assets/textures/arena/arena-banner-blue.webp"
 const BANNER_RED := "res://assets/textures/arena/arena-banner-red.webp"
 const SH_ABYSS_LAVA := "res://assets/shaders/env/abyss_lava.gdshader"
+const SH_ABYSS_MIST := "res://assets/shaders/env/abyss_mist.gdshader"
 const SH_BASALT_CLIFF := "res://assets/shaders/env/basalt_cliff.gdshader"
 const SH_CRYSTAL_SHARD := "res://assets/shaders/env/crystal_shard.gdshader"
 const SH_LANE_CONDUIT := "res://assets/shaders/env/lane_conduit.gdshader"
@@ -30,6 +31,16 @@ var _preview_spell_id: String = ""
 var _preview_dir_sign: float = 0.0
 
 var _abyss_mat: Material = null
+var _abyss_mist_mat: Material = null
+var _abyss_mist_planes: Array[MeshInstance3D] = []
+var _abyss_ember_curtains: Array[CPUParticles3D] = []
+var _bastion_pennants: Array[MeshInstance3D] = []
+var _torch_base_energy: float = 2.2
+var _lava_bounce_base_energy: float = 1.89
+var _atmo_phase_t: float = 0.0
+var _phase_speed_mult: float = 1.0
+var _phase_atmo_tw: Tween = null
+var _applied_phase_key: String = ""
 var _basalt_shared_mat: Material = null
 var _bridge_deck_mat: StandardMaterial3D = null
 var _bridge_rib_mat: StandardMaterial3D = null
@@ -79,7 +90,46 @@ var _merge_beam: MeshInstance3D = null
 var _merge_ring: MeshInstance3D = null
 
 
+func _exit_tree() -> void:
+	if _phase_atmo_tw != null and _phase_atmo_tw.is_valid():
+		_phase_atmo_tw.kill()
+	_phase_atmo_tw = null
+
+
+func _process(delta: float) -> void:
+	var is_qa: bool = (QA != null and QA.active)
+	if is_qa:
+		if _abyss_mist_mat is ShaderMaterial and absf(_atmo_phase_t - 1.8) > 0.001:
+			_atmo_phase_t = 1.8
+			(_abyss_mist_mat as ShaderMaterial).set_shader_parameter("phase_sec", _atmo_phase_t)
+		return
+	_atmo_phase_t += delta
+	if _abyss_mist_mat is ShaderMaterial and not _abyss_mist_planes.is_empty():
+		var first_mist: MeshInstance3D = _abyss_mist_planes[0]
+		if first_mist != null and is_instance_valid(first_mist) and first_mist.visible:
+			(_abyss_mist_mat as ShaderMaterial).set_shader_parameter("phase_sec", _atmo_phase_t)
+	var wind_freq: float = 2.4 * _phase_speed_mult
+	var wind_amp: float = 3.2 * minf(1.85, _phase_speed_mult)
+	for pi: int in range(_bastion_pennants.size()):
+		var pen: MeshInstance3D = _bastion_pennants[pi]
+		if pen != null and is_instance_valid(pen):
+			pen.rotation_degrees.x = -2.0 + sin(_atmo_phase_t * wind_freq + float(pi) * 1.57) * wind_amp
+	for ti: int in range(_torch_lights.size()):
+		var tl: OmniLight3D = _torch_lights[ti]
+		if tl != null and is_instance_valid(tl):
+			var tflick: float = 1.0 + 0.052 * sin(_atmo_phase_t * 6.3 + float(ti) * 2.1) + 0.026 * sin(_atmo_phase_t * 13.7 + float(ti) * 4.3)
+			tl.light_energy = _torch_base_energy * tflick
+	for li: int in range(_lava_bounce_lights.size()):
+		var lbl: OmniLight3D = _lava_bounce_lights[li]
+		if lbl != null and is_instance_valid(lbl):
+			var lflick: float = 1.0 + 0.048 * sin(_atmo_phase_t * 3.1 + float(li) * 1.9) + 0.028 * sin(_atmo_phase_t * 7.4 + float(li) * 3.2)
+			lbl.light_energy = _lava_bounce_base_energy * lflick
+
+
 func build(board: Dictionary, vfx: VfxPool) -> void:
+	if _phase_atmo_tw != null and _phase_atmo_tw.is_valid():
+		_phase_atmo_tw.kill()
+	_phase_atmo_tw = null
 	for ch: Node in get_children():
 		ch.queue_free()
 	tower_views.clear()
@@ -90,12 +140,19 @@ func build(board: Dictionary, vfx: VfxPool) -> void:
 	_lane_highlight_mats.clear()
 	_torch_lights.clear()
 	_lava_bounce_lights.clear()
+	_abyss_mist_planes.clear()
+	_abyss_ember_curtains.clear()
+	_bastion_pennants.clear()
 	_ally_portal_mats.clear()
 	_enemy_portal_mats.clear()
 	_spell_target_rings.clear()
 	_spell_target_mats.clear()
 	_spell_preview_labels.clear()
 	_abyss_mat = null
+	_abyss_mist_mat = null
+	_atmo_phase_t = 1.8 if (QA != null and QA.active) else 0.0
+	_phase_speed_mult = 1.0
+	_applied_phase_key = ""
 	_basalt_shared_mat = null
 	_bridge_deck_mat = null
 	_bridge_rib_mat = null
@@ -183,6 +240,8 @@ func apply_config() -> void:
 	var torch_col: Color = Color(str(env.get("torchFlameColor", "#FB923C")))
 	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
 	var lava_bounce: float = float(env.get("lavaBounceEnergy", 1.35))
+	var mist_int: float = clampf(float(env.get("abyssMistIntensity", 1.0)), 0.0, 2.5)
+	var abyss_embers: int = clampi(int(env.get("abyssEmberCount", 18)), 0, 48)
 	var spawn_portal_glow: float = float(env.get("spawnPortalGlow", 1.55))
 	var bastion_portal_glow: float = float(env.get("bastionPortalGlow", 1.45))
 	var batt_enabled: bool = bool(env.get("battlementsEnabled", true))
@@ -225,15 +284,37 @@ func apply_config() -> void:
 	if _enemy_crystal_mat is ShaderMaterial:
 		(_enemy_crystal_mat as ShaderMaterial).set_shader_parameter("crystal_color", crys_enemy)
 
+	_torch_base_energy = torch_energy
 	for tl: OmniLight3D in _torch_lights:
 		if is_instance_valid(tl):
 			tl.light_color = torch_col
 			tl.light_energy = torch_energy
 
+	_lava_bounce_base_energy = 1.40 * lava_bounce
 	for lbl: OmniLight3D in _lava_bounce_lights:
 		if is_instance_valid(lbl):
 			lbl.light_color = abyss_flow
-			lbl.light_energy = 1.40 * lava_bounce
+			lbl.light_energy = _lava_bounce_base_energy
+
+	var mist_base_rgb: Color = abyss_base.lerp(abyss_flow, 0.22)
+	var mist_col_cfg: Color = Color(mist_base_rgb.r, mist_base_rgb.g, mist_base_rgb.b, 0.44)
+	if _abyss_mist_mat is ShaderMaterial:
+		var msm_cfg: ShaderMaterial = _abyss_mist_mat as ShaderMaterial
+		msm_cfg.set_shader_parameter("mist_color", mist_col_cfg)
+		msm_cfg.set_shader_parameter("glow_color", abyss_flow)
+		msm_cfg.set_shader_parameter("mist_intensity", mist_int)
+	elif _abyss_mist_mat is StandardMaterial3D:
+		(_abyss_mist_mat as StandardMaterial3D).albedo_color = Color(mist_col_cfg.r, mist_col_cfg.g, mist_col_cfg.b, clampf(0.28 * mist_int, 0.0, 0.55))
+	for mp: MeshInstance3D in _abyss_mist_planes:
+		if mp != null and is_instance_valid(mp):
+			mp.visible = mist_int > 0.01
+
+	var embers_on: bool = (not low_q) and abyss_embers > 0
+	for ec: CPUParticles3D in _abyss_ember_curtains:
+		if ec != null and is_instance_valid(ec):
+			ec.amount = maxi(1, abyss_embers)
+			ec.visible = embers_on
+			ec.emitting = embers_on
 
 	if _vista_ruins_root != null and is_instance_valid(_vista_ruins_root):
 		_vista_ruins_root.visible = vista_enabled and not low_q
@@ -310,15 +391,25 @@ func apply_config() -> void:
 	for lhm_i: Material in _lane_highlight_mats:
 		_set_reticle_mat_color(lhm_i, lh_col)
 
-	set_match_intensity(_match_phase_id, _match_is_overtime)
+	set_match_intensity(_match_phase_id, _match_is_overtime, true)
 
 
-func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
+func set_match_intensity(phase_id: String, is_overtime: bool, instant: bool = false) -> void:
+	var eff_phase: String = "overtime" if (is_overtime or phase_id == "overtime") else phase_id
+	var phase_key: String = "%s:%d" % [eff_phase, 1 if is_overtime else 0]
+	if not instant and phase_key == _applied_phase_key:
+		return
 	_match_phase_id = phase_id
 	_match_is_overtime = is_overtime
+	_applied_phase_key = phase_key
 
 	var env: Dictionary = _env_cfg()
 	var juice: Dictionary = _juice_cfg()
+	var abyss_flow: Color = Color(str(env.get("abyssFlowColor", "#EA580C")))
+	var base_abyss_emis: float = float(env.get("abyssEmission", 1.25))
+	var base_mist_int: float = clampf(float(env.get("abyssMistIntensity", 1.0)), 0.0, 2.5)
+	var phase_shift: float = clampf(float(env.get("phaseAtmosphereShift", 1.0)), 0.0, 2.0)
+	var c_shift: float = clampf(phase_shift, 0.0, 1.0)
 	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
 	var base_rune_col: Color = Color(str(env.get("railRuneColor", "#38BDF8")))
 	var base_rune_spd: float = float(env.get("railRuneSpeed", 1.2))
@@ -341,7 +432,15 @@ func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
 	var ally_p_tint: Color = crys_ally
 	var enemy_p_tint: Color = crys_enemy
 
-	if is_overtime or phase_id == "overtime":
+	var tgt_abyss_spd: float = 0.18
+	var tgt_abyss_emis: float = base_abyss_emis
+	var tgt_mist_int: float = base_mist_int
+	var tgt_mist_drift: float = 0.50
+	var tgt_mist_glow: Color = abyss_flow
+	var ember_vel_mult: float = 1.0
+	_phase_speed_mult = 1.0
+
+	if is_overtime or eff_phase == "overtime":
 		var eff_ot: float = maxf(0.25, ot_norm)
 		conduit_col = Color("#F97316").lerp(Color("#EF4444"), 0.46)
 		conduit_spd = base_rune_spd * 2.2
@@ -354,7 +453,14 @@ func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
 		portal_mult = 1.40 * eff_ot
 		ally_p_tint = crys_ally.lerp(Color("#F97316"), 0.62)
 		enemy_p_tint = Color("#EF4444")
-	elif phase_id == "double":
+		tgt_abyss_spd = clampf(0.18 + 0.54 * phase_shift, 0.12, 1.85)
+		tgt_abyss_emis = clampf(base_abyss_emis * (1.0 + 0.72 * phase_shift), 0.2, 4.8)
+		tgt_mist_int = clampf(base_mist_int * (1.0 + 0.65 * phase_shift), 0.0, 2.5)
+		tgt_mist_drift = clampf(0.50 + 0.95 * phase_shift, 0.2, 2.8)
+		tgt_mist_glow = abyss_flow.lerp(Color("#EF4444"), 0.58 * c_shift)
+		ember_vel_mult = 1.0 + 1.10 * phase_shift
+		_phase_speed_mult = 2.15
+	elif eff_phase == "double":
 		conduit_col = base_rune_col.lerp(Color("#FACC15"), 0.46)
 		conduit_spd = base_rune_spd * 1.65
 		conduit_int = clampf(base_rune_int * 1.28, 0.25, 5.8)
@@ -366,6 +472,32 @@ func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
 		portal_mult = 1.25
 		ally_p_tint = crys_ally.lerp(Color("#FDE047"), 0.34)
 		enemy_p_tint = crys_enemy.lerp(Color("#FACC15"), 0.28)
+		tgt_abyss_spd = clampf(0.18 + 0.26 * phase_shift, 0.12, 1.65)
+		tgt_abyss_emis = clampf(base_abyss_emis * (1.0 + 0.42 * phase_shift), 0.2, 4.5)
+		tgt_mist_int = clampf(base_mist_int * (1.0 + 0.38 * phase_shift), 0.0, 2.5)
+		tgt_mist_drift = clampf(0.50 + 0.55 * phase_shift, 0.2, 2.5)
+		tgt_mist_glow = abyss_flow.lerp(Color("#FACC15"), 0.35 * c_shift)
+		ember_vel_mult = 1.0 + 0.65 * phase_shift
+		_phase_speed_mult = 1.62
+	elif eff_phase == "clash":
+		conduit_col = base_rune_col.lerp(Color("#F59E0B"), 0.18 * c_shift)
+		conduit_spd = base_rune_spd * (1.0 + 0.22 * c_shift)
+		conduit_int = clampf(base_rune_int * (1.0 + 0.12 * c_shift), 0.25, 5.8)
+		seal_ret_col = Color(0.98, 0.82, 0.24, 0.58)
+		seal_ret_int = 1.48
+		seal_gem_col = base_rune_col.lerp(Color("#F59E0B"), 0.20 * c_shift)
+		seal_gem_int = 2.02
+		cline_col = Color(0.98, 0.78, 0.30, 0.53)
+		portal_mult = 1.0 + 0.10 * c_shift
+		ally_p_tint = crys_ally.lerp(Color("#7DD3FC"), 0.18 * c_shift)
+		enemy_p_tint = crys_enemy.lerp(Color("#F97316"), 0.16 * c_shift)
+		tgt_abyss_spd = clampf(0.18 + 0.10 * phase_shift, 0.12, 1.50)
+		tgt_abyss_emis = clampf(base_abyss_emis * (1.0 + 0.18 * phase_shift), 0.2, 4.2)
+		tgt_mist_int = clampf(base_mist_int * (1.0 + 0.16 * phase_shift), 0.0, 2.5)
+		tgt_mist_drift = clampf(0.50 + 0.22 * phase_shift, 0.2, 2.2)
+		tgt_mist_glow = abyss_flow.lerp(Color("#F97316"), 0.22 * c_shift)
+		ember_vel_mult = 1.0 + 0.28 * phase_shift
+		_phase_speed_mult = 1.22
 
 	if _rail_conduit_mat is ShaderMaterial:
 		var csm: ShaderMaterial = _rail_conduit_mat as ShaderMaterial
@@ -422,6 +554,64 @@ func set_match_intensity(phase_id: String, is_overtime: bool) -> void:
 		_enemy_portal_core_mat.albedo_color = enemy_p_tint.lightened(0.15)
 		_enemy_portal_core_mat.emission = enemy_p_tint
 		_enemy_portal_core_mat.emission_energy_multiplier = 1.45 * spawn_portal_glow * 0.65 * portal_mult
+
+	for ec_p: CPUParticles3D in _abyss_ember_curtains:
+		if ec_p != null and is_instance_valid(ec_p):
+			ec_p.initial_velocity_min = 0.85 * ember_vel_mult
+			ec_p.initial_velocity_max = 1.65 * ember_vel_mult
+			ec_p.gravity = Vector3(0.0, 0.45 * ember_vel_mult, 0.0)
+
+	var should_snap: bool = instant or (QA != null and QA.active) or OS.has_feature("headless") or DisplayServer.get_name() == "headless" or not is_inside_tree()
+	if _phase_atmo_tw != null and _phase_atmo_tw.is_valid():
+		_phase_atmo_tw.kill()
+	_phase_atmo_tw = null
+
+	if should_snap:
+		if _abyss_mat is ShaderMaterial:
+			var asm_s: ShaderMaterial = _abyss_mat as ShaderMaterial
+			asm_s.set_shader_parameter("flow_speed", tgt_abyss_spd)
+			asm_s.set_shader_parameter("emission_strength", tgt_abyss_emis)
+		if _abyss_mist_mat is ShaderMaterial:
+			var msm_s: ShaderMaterial = _abyss_mist_mat as ShaderMaterial
+			msm_s.set_shader_parameter("mist_intensity", tgt_mist_int)
+			msm_s.set_shader_parameter("drift_speed", tgt_mist_drift)
+			msm_s.set_shader_parameter("glow_color", tgt_mist_glow)
+	else:
+		_phase_atmo_tw = create_tween().set_parallel(true)
+		if _abyss_mat is ShaderMaterial:
+			var asm_t: ShaderMaterial = _abyss_mat as ShaderMaterial
+			var cur_aspd_v: Variant = asm_t.get_shader_parameter("flow_speed")
+			var cur_aemis_v: Variant = asm_t.get_shader_parameter("emission_strength")
+			var from_aspd: float = float(cur_aspd_v) if (cur_aspd_v is float or cur_aspd_v is int) else 0.18
+			var from_aemis: float = float(cur_aemis_v) if (cur_aemis_v is float or cur_aemis_v is int) else base_abyss_emis
+			_phase_atmo_tw.tween_method(func(v: float) -> void:
+				if _abyss_mat is ShaderMaterial:
+					(_abyss_mat as ShaderMaterial).set_shader_parameter("flow_speed", v)
+			, from_aspd, tgt_abyss_spd, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_phase_atmo_tw.tween_method(func(v: float) -> void:
+				if _abyss_mat is ShaderMaterial:
+					(_abyss_mat as ShaderMaterial).set_shader_parameter("emission_strength", v)
+			, from_aemis, tgt_abyss_emis, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if _abyss_mist_mat is ShaderMaterial:
+			var msm_t: ShaderMaterial = _abyss_mist_mat as ShaderMaterial
+			var cur_mint_v: Variant = msm_t.get_shader_parameter("mist_intensity")
+			var cur_mdrift_v: Variant = msm_t.get_shader_parameter("drift_speed")
+			var cur_mglow_v: Variant = msm_t.get_shader_parameter("glow_color")
+			var from_mint: float = float(cur_mint_v) if (cur_mint_v is float or cur_mint_v is int) else base_mist_int
+			var from_mdrift: float = float(cur_mdrift_v) if (cur_mdrift_v is float or cur_mdrift_v is int) else 0.50
+			var from_mglow: Color = cur_mglow_v as Color if cur_mglow_v is Color else abyss_flow
+			_phase_atmo_tw.tween_method(func(v: float) -> void:
+				if _abyss_mist_mat is ShaderMaterial:
+					(_abyss_mist_mat as ShaderMaterial).set_shader_parameter("mist_intensity", v)
+			, from_mint, tgt_mist_int, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_phase_atmo_tw.tween_method(func(v: float) -> void:
+				if _abyss_mist_mat is ShaderMaterial:
+					(_abyss_mist_mat as ShaderMaterial).set_shader_parameter("drift_speed", v)
+			, from_mdrift, tgt_mist_drift, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_phase_atmo_tw.tween_method(func(c: Color) -> void:
+				if _abyss_mist_mat is ShaderMaterial:
+					(_abyss_mist_mat as ShaderMaterial).set_shader_parameter("glow_color", c)
+			, from_mglow, tgt_mist_glow, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 static func _set_reticle_mat_color(mat: Material, col: Color) -> void:
@@ -692,6 +882,7 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 			add_child(shard)
 
 	# 3 non-shadow chasm lava-bounce OmniLight3Ds washing viaduct arches, piers & cliff bases
+	_lava_bounce_base_energy = 1.40 * lava_bounce
 	var bounce_specs: Array[Dictionary] = [
 		{ "pos": Vector3(-6.35, -1.15, 7.85), "range": 9.2 },
 		{ "pos": Vector3(6.35, -1.15, 7.85), "range": 9.2 },
@@ -702,11 +893,93 @@ func _build_chasm_and_bridge_deck(_board: Dictionary) -> void:
 		lbl.shadow_enabled = false
 		lbl.position = bspec["pos"] as Vector3
 		lbl.light_color = abyss_flow
-		lbl.light_energy = 1.40 * lava_bounce
+		lbl.light_energy = _lava_bounce_base_energy
 		lbl.omni_range = float(bspec["range"])
 		lbl.omni_attenuation = 1.25
 		add_child(lbl)
 		_lava_bounce_lights.append(lbl)
+
+	# 2 chasm-flank volumetric mist / heat-haze veil planes strictly outside the 3 playable lanes
+	var mist_int: float = clampf(float(env.get("abyssMistIntensity", 1.0)), 0.0, 2.5)
+	var mist_base_rgb: Color = abyss_base.lerp(abyss_flow, 0.22)
+	var mist_col: Color = Color(mist_base_rgb.r, mist_base_rgb.g, mist_base_rgb.b, 0.44)
+	var mist_sh: Shader = load(SH_ABYSS_MIST) as Shader if ResourceLoader.exists(SH_ABYSS_MIST) else null
+	if mist_sh != null:
+		var msm: ShaderMaterial = ShaderMaterial.new()
+		msm.shader = mist_sh
+		msm.set_shader_parameter("mist_color", mist_col)
+		msm.set_shader_parameter("glow_color", abyss_flow)
+		msm.set_shader_parameter("mist_intensity", mist_int)
+		msm.set_shader_parameter("drift_speed", 0.5)
+		msm.set_shader_parameter("phase_sec", _atmo_phase_t)
+		_abyss_mist_mat = msm
+	else:
+		var mfb: StandardMaterial3D = StandardMaterial3D.new()
+		mfb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mfb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mfb.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mfb.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mfb.albedo_color = Color(mist_col.r, mist_col.g, mist_col.b, clampf(0.28 * mist_int, 0.0, 0.55))
+		_abyss_mist_mat = mfb
+
+	var mist_specs: Array[Dictionary] = [
+		{ "name": "AbyssMistNorth", "z": -8.6, "depth": 4.2 },
+		{ "name": "AbyssMistSouth", "z": 8.1, "depth": 3.6 },
+	]
+	for mspec: Dictionary in mist_specs:
+		var mp: MeshInstance3D = MeshInstance3D.new()
+		mp.name = str(mspec["name"])
+		var mpm: PlaneMesh = PlaneMesh.new()
+		mpm.size = Vector2(36.0, float(mspec["depth"]))
+		mp.mesh = mpm
+		mp.position = Vector3(0.0, -0.08, float(mspec["z"]))
+		mp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mp.material_override = _abyss_mist_mat
+		mp.visible = mist_int > 0.01
+		add_child(mp)
+		_abyss_mist_planes.append(mp)
+
+	# 2 rising chasm volcanic ember CPUParticles3D curtains (0 new OmniLight3Ds; disabled on low quality)
+	var abyss_embers: int = clampi(int(env.get("abyssEmberCount", 18)), 0, 48)
+	var ember_sm: SphereMesh = SphereMesh.new()
+	ember_sm.radial_segments = 4
+	ember_sm.rings = 2
+	ember_sm.radius = 0.052
+	ember_sm.height = 0.104
+	var ember_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ember_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ember_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ember_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ember_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	ember_mat.albedo_color = Color("#FEF08A")
+	ember_sm.material = ember_mat
+	var embers_on: bool = (not low_q) and abyss_embers > 0
+	var ember_zs: Array[float] = [-8.6, 8.2]
+	for ei: int in range(ember_zs.size()):
+		var cp_em: CPUParticles3D = CPUParticles3D.new()
+		cp_em.name = "AbyssEmberCurtain_%d" % ei
+		cp_em.position = Vector3(0.0, -0.35, ember_zs[ei])
+		cp_em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cp_em.amount = maxi(1, abyss_embers)
+		cp_em.lifetime = 2.4
+		cp_em.preprocess = 1.2
+		cp_em.one_shot = false
+		cp_em.explosiveness = 0.0
+		cp_em.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		cp_em.emission_box_extents = Vector3(15.5, 0.16, 0.72)
+		cp_em.direction = Vector3(0.15, 1.0, 0.0)
+		cp_em.spread = 22.0
+		cp_em.initial_velocity_min = 0.85
+		cp_em.initial_velocity_max = 1.65
+		cp_em.gravity = Vector3(0.0, 0.45, 0.0)
+		cp_em.scale_amount_min = 0.65
+		cp_em.scale_amount_max = 1.35
+		cp_em.color = Color("#FDBA74")
+		cp_em.mesh = ember_sm
+		cp_em.visible = embers_on
+		cp_em.emitting = embers_on
+		add_child(cp_em)
+		_abyss_ember_curtains.append(cp_em)
 
 	# Distant 3D Citadel Ruined Aqueduct Vista across upper chasm horizon
 	if vista_enabled and not low_q:
@@ -1367,6 +1640,7 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 	var env: Dictionary = _env_cfg()
 	var torch_col: Color = Color(str(env.get("torchFlameColor", "#FB923C")))
 	var torch_energy: float = float(env.get("torchLightEnergy", 2.2))
+	_torch_base_energy = torch_energy
 	var ember_cnt: int = int(env.get("torchEmberCount", 5))
 	var bronze_col: Color = Color(str(env.get("railBronzeColor", "#9A6B3B")))
 	var cliff_tint: Color = Color(str(env.get("cliffTint", "#4A3835")))
@@ -1762,6 +2036,7 @@ func _build_castle_bastions_and_braziers(_board: Dictionary) -> void:
 			pennant.rotation.y = -side_dir * (PI * 0.5)
 			pennant.material_override = pen_mat
 			add_child(pennant)
+			_bastion_pennants.append(pennant)
 
 			var rod: MeshInstance3D = MeshInstance3D.new()
 			rod.mesh = rod_cm

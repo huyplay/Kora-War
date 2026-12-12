@@ -1,9 +1,11 @@
 class_name TestUiCustomQc
 extends RefCounted
-## Custom v25 Full-Game UI QC Suite:
-## 1) 25-shader compile check under res://assets/shaders/ (including card_flip.gdshader & arcane_war_table.gdshader).
+## Custom v26 Full-Game UI QC Suite:
+## 1) 27-shader compile check under res://assets/shaders/ (including abyss_mist.gdshader & unit_dissolve.gdshader).
+## 1b) AudioBus Master Limiter, SFX Compressor, BGM LowPassFilter muffle toggle, & Router door clip_contents checks.
 ## 2) Multi-aspect mobile layout & >=44px touch-target ergonomics sweep across ALL 8 scenes & key overlays
-##    at 1280x720, 1560x720, and 1152x720 (plus Battle OmniLight3D <= 7 budget check).
+##    at 1280x720, 1560x720, and 1152x720 (plus Battle OmniLight3D <= 7 pre/post stress bursts, BattleHud
+##    _phase_track/_cam_btn/_chat_btn/Replay bar, and CameraRig.step_zoom() checks).
 ## 3) Mobile touch, swipe, tooltip & 3D flip gesture simulations across DeckBuilder, Chest, Mulligan,
 ##    BattleHud, Lobby Store/Quests/Drawers, Draft, Campaign, and Result.
 ## 4) Clean teardown verification (0 leaked SubViewports, 0 leaked root nodes, 0 playing audio streams).
@@ -25,11 +27,11 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	router.set("suppress_navigation", true)
 
 	# =========================================================================
-	# 1. 25-Shader Compile Check
+	# 1. 27-Shader Compile Check
 	# =========================================================================
 	var shader_paths: Array[String] = _find_shaders("res://assets/shaders")
 	shader_paths.sort()
-	t.assert_eq(shader_paths.size(), 25, "ui_qc: all 25 .gdshader files found under res://assets/shaders/")
+	t.assert_eq(shader_paths.size(), 27, "ui_qc: all 27 .gdshader files found under res://assets/shaders/")
 	t.assert_true(
 		shader_paths.has("res://assets/shaders/ui/card_flip.gdshader"),
 		"ui_qc: card_flip.gdshader exists under res://assets/shaders/ui/",
@@ -37,6 +39,14 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_true(
 		shader_paths.has("res://assets/shaders/ui/arcane_war_table.gdshader"),
 		"ui_qc: arcane_war_table.gdshader exists under res://assets/shaders/ui/",
+	)
+	t.assert_true(
+		shader_paths.has("res://assets/shaders/env/abyss_mist.gdshader"),
+		"ui_qc: abyss_mist.gdshader exists under res://assets/shaders/env/",
+	)
+	t.assert_true(
+		shader_paths.has("res://assets/shaders/vfx/unit_dissolve.gdshader"),
+		"ui_qc: unit_dissolve.gdshader exists under res://assets/shaders/vfx/",
 	)
 	var compiled_ok: int = 0
 	for sh_path: String in shader_paths:
@@ -51,7 +61,64 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			compiled_ok += 1
 		else:
 			push_error("ui_qc: shader failed to load/compile: %s" % sh_path)
-	t.assert_eq(compiled_ok, 25, "ui_qc: all 25 shaders compile and bind cleanly")
+	t.assert_eq(compiled_ok, 27, "ui_qc: all 27 shaders compile and bind cleanly")
+
+	# =========================================================================
+	# 1b. AudioBus DSP Effects / Muffle Toggle & Router Door Clipping
+	# =========================================================================
+	var master_bus: int = AudioServer.get_bus_index(&"Master")
+	var sfx_bus: int = AudioServer.get_bus_index(&"SFX")
+	var bgm_bus: int = AudioServer.get_bus_index(&"BGM")
+	t.assert_true(
+		master_bus >= 0 and sfx_bus >= 0 and bgm_bus >= 0,
+		"ui_qc: AudioServer Master, SFX, and BGM buses exist",
+	)
+
+	var has_master_limiter: bool = false
+	if master_bus >= 0:
+		for ei_m: int in range(AudioServer.get_bus_effect_count(master_bus)):
+			if AudioServer.get_bus_effect(master_bus, ei_m) is AudioEffectLimiter and AudioServer.is_bus_effect_enabled(master_bus, ei_m):
+				has_master_limiter = true
+				break
+	t.assert_true(has_master_limiter, "ui_qc: AudioBus Master bus has enabled AudioEffectLimiter")
+
+	var has_sfx_compressor: bool = false
+	if sfx_bus >= 0:
+		for ei_s: int in range(AudioServer.get_bus_effect_count(sfx_bus)):
+			if AudioServer.get_bus_effect(sfx_bus, ei_s) is AudioEffectCompressor and AudioServer.is_bus_effect_enabled(sfx_bus, ei_s):
+				has_sfx_compressor = true
+				break
+	t.assert_true(has_sfx_compressor, "ui_qc: AudioBus SFX bus has enabled AudioEffectCompressor")
+
+	var bgm_lpf_idx: int = -1
+	if bgm_bus >= 0:
+		for ei_b: int in range(AudioServer.get_bus_effect_count(bgm_bus)):
+			if AudioServer.get_bus_effect(bgm_bus, ei_b) is AudioEffectLowPassFilter:
+				bgm_lpf_idx = ei_b
+				break
+	t.assert_true(bgm_lpf_idx >= 0, "ui_qc: AudioBus BGM bus has AudioEffectLowPassFilter")
+	t.assert_true(
+		ab != null and ab.has_method("set_bgm_muffled"),
+		"ui_qc: AudioBus exposes set_bgm_muffled()",
+	)
+	if ab != null and ab.has_method("set_bgm_muffled") and bgm_bus >= 0 and bgm_lpf_idx >= 0:
+		ab.call("set_bgm_muffled", true)
+		t.assert_true(
+			AudioServer.is_bus_effect_enabled(bgm_bus, bgm_lpf_idx),
+			"ui_qc: AudioBus.set_bgm_muffled(true) enables BGM LowPassFilter",
+		)
+		ab.call("set_bgm_muffled", false)
+		t.assert_true(
+			not AudioServer.is_bus_effect_enabled(bgm_bus, bgm_lpf_idx),
+			"ui_qc: AudioBus.set_bgm_muffled(false) bypasses BGM LowPassFilter",
+		)
+
+	var r_left_door: Control = router.get("_left_door") as Control
+	var r_right_door: Control = router.get("_right_door") as Control
+	t.assert_true(
+		r_left_door != null and r_left_door.clip_contents and r_right_door != null and r_right_door.clip_contents,
+		"ui_qc: Router sliding doors have clip_contents == true",
+	)
 
 	# =========================================================================
 	# 2. Multi-Aspect Mobile Layout & >=44px Touch-Target Ergonomics Sweep
@@ -127,20 +194,148 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 		await _free_viewport(tree, vp_mul)
 		sess.set("active_battle", null)
 
-		# 2.4 Battle (enforce_min_touch_h = true + OmniLight3D <= 7)
+		# 2.4 Battle (enforce_min_touch_h = true + _phase_track/_cam_btn/_chat_btn + CameraRig.step_zoom + OmniLight3D <= 7 pre/post bursts)
 		sess.set("active_battle", null)
+		sess.set("active_replay", {})
 		var vp_battle: SubViewport = _make_test_viewport(tree, res)
 		var battle_scene: Node3D = (load("res://scenes/battle.tscn") as PackedScene).instantiate() as Node3D
 		vp_battle.add_child(battle_scene)
+		battle_scene.call("set_battle_paused", true)
 		await _settle_frames(tree, 3)
 
 		_assert_scene_buttons_layout(t, battle_scene, vp_bounds, true, min_touch_h, "battle@%s" % res_tag)
+		var bhud_b: Control = battle_scene.get("hud") as Control
+		var brig_b: CameraRig = battle_scene.get("camera_rig") as CameraRig
+		var bctrl_b: BattleController = battle_scene.get("controller") as BattleController
+		t.assert_true(bhud_b != null and brig_b != null and bctrl_b != null, "ui_qc: battle@%s hud, camera_rig, controller present" % res_tag)
+		if bhud_b != null:
+			var p_track: Control = bhud_b.get("_phase_track") as Control
+			var x2_wrap: Control = bhud_b.get("_x2_countdown_wrap") as Control
+			var boss_wrap: Control = bhud_b.get("_boss_bar_wrap") as Control
+			t.assert_true(
+				p_track != null and p_track.visible and vp_bounds.encloses(p_track.get_global_rect()),
+				"ui_qc: battle@%s BattleHud _phase_track present and enclosed" % res_tag,
+			)
+			if p_track != null and x2_wrap != null:
+				t.assert_true(
+					not p_track.get_global_rect().intersects(x2_wrap.get_global_rect()),
+					"ui_qc: battle@%s _phase_track clears _x2_countdown_wrap" % res_tag,
+				)
+			if p_track != null and boss_wrap != null:
+				t.assert_true(
+					not p_track.get_global_rect().intersects(boss_wrap.get_global_rect()),
+					"ui_qc: battle@%s _phase_track clears _boss_bar_wrap" % res_tag,
+				)
+			var cam_btn: Button = bhud_b.get("_cam_btn") as Button
+			var chat_btn: Button = bhud_b.get("_chat_btn") as Button
+			t.assert_true(
+				cam_btn != null and cam_btn.visible and maxf(cam_btn.get_global_rect().size.y, cam_btn.custom_minimum_size.y) >= min_touch_h,
+				"ui_qc: battle@%s BattleHud _cam_btn >= 44px" % res_tag,
+			)
+			t.assert_true(
+				chat_btn != null and chat_btn.visible and maxf(chat_btn.get_global_rect().size.y, chat_btn.custom_minimum_size.y) >= min_touch_h,
+				"ui_qc: battle@%s BattleHud _chat_btn >= 44px" % res_tag,
+			)
+			var hand_cards_b: Array = bhud_b.get("_hand_cards") as Array
+			if cam_btn != null:
+				var cam_r: Rect2 = cam_btn.get_global_rect().grow(-1.0)
+				var cam_overlaps_hand: bool = false
+				for hc_v: Variant in hand_cards_b:
+					var hc: Control = hc_v as Control
+					if hc != null and hc.visible and cam_r.intersects(hc.get_global_rect().grow(-1.0)):
+						cam_overlaps_hand = true
+				t.assert_true(
+					not cam_overlaps_hand,
+					"ui_qc: battle@%s _cam_btn zero overlap with hand cards" % res_tag,
+				)
+
+		if brig_b != null:
+			t.assert_true(not brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig starts unmodified" % res_tag)
+			brig_b.step_zoom()
+			t.assert_true(brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig.step_zoom() #1 (0.86) marks modified" % res_tag)
+			brig_b.step_zoom()
+			t.assert_true(brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig.step_zoom() #2 (1.14) stays modified" % res_tag)
+			brig_b.step_zoom()
+			t.assert_true(not brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig.step_zoom() #3 (1.0) resets unmodified" % res_tag)
+			brig_b.set("_target_pan_x", 1.4)
+			t.assert_true(brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig pan > 0.35 marks modified" % res_tag)
+			brig_b.step_zoom()
+			t.assert_true(not brig_b.is_view_modified(), "ui_qc: battle@%s CameraRig.step_zoom() recenters panned view" % res_tag)
+
 		var omni_cnt: int = _count_visible_omni_lights(battle_scene)
 		t.assert_true(
 			omni_cnt <= 7,
 			"ui_qc: battle@%s active visible OmniLight3D count %d <= 7" % [res_tag, omni_cnt],
 		)
+
+		# Trigger Fire/Ice/Lightning spells, Core Resonance, Tower collapse & unit deaths, then verify OmniLight3D <= 7!
+		if bctrl_b != null and bctrl_b.sim != null:
+			bctrl_b.sim.ai_enabled = false
+			bctrl_b.sandbox_spawn_hero(0, "solan", 2, 0, -2.0)
+			bctrl_b.sandbox_spawn_hero(1, "brann", 2, 0, 2.2)
+			bctrl_b.sandbox_spawn_hero(1, "nyx", 2, 1, 2.5)
+			bctrl_b.sandbox_spawn_hero(1, "vesper", 2, 2, 2.1)
+			bctrl_b.sandbox_cast_spell(0, "fire", 0, 2.0)
+			bctrl_b.sandbox_cast_spell(0, "ice", 1, 2.4)
+			bctrl_b.sandbox_cast_spell(0, "lightning", 2, 2.0)
+			bctrl_b.advance(0.75)
+			bctrl_b.sim.resonance[0] = 100.0
+			bctrl_b.command_pulse(Vector3(0.0, 0.0, LaneSpace.LANES[1]))
+			for tw_qc: Dictionary in bctrl_b.sim.towers:
+				if int(tw_qc.get("side", 0)) == 1 and float(tw_qc.get("hp", 0.0)) > 0.0:
+					DamageSystem.apply_tower_damage(bctrl_b.sim, tw_qc, 99999.0, 0)
+					break
+			var killed_qc: int = 0
+			for u_qc: Dictionary in bctrl_b.sim.units:
+				if float(u_qc.get("hp", 0.0)) > 0.0:
+					DamageSystem.apply_damage(bctrl_b.sim, u_qc, 99999.0, 1 - int(u_qc.get("side", 0)))
+					killed_qc += 1
+					if killed_qc >= 3:
+						break
+			bctrl_b.advance(0.05)
+			await _settle_frames(tree, 2)
+			var omni_burst: int = _count_visible_omni_lights(battle_scene)
+			t.assert_true(
+				omni_burst <= 7,
+				"ui_qc: battle@%s post-burst active OmniLight3D count %d <= 7" % [res_tag, omni_burst],
+			)
 		await _free_viewport(tree, vp_battle)
+		sess.set("active_battle", null)
+
+		# 2.4b Battle Replay Bar layout check (<= 640px width, >= 44px play/pause, speed_btn hidden, 0 overlap)
+		sess.set("active_replay", {
+			"seed": 2026,
+			"playerDeck": (gd.get("default_arena_deck") as Array).duplicate(),
+			"enemyDeck": (gd.get("enemy_arena_deck") as Array).duplicate(),
+			"difficulty": "normal",
+			"mulligan": [],
+			"commands": [],
+		})
+		var vp_rep: SubViewport = _make_test_viewport(tree, res)
+		var rep_scene: Node3D = (load("res://scenes/battle.tscn") as PackedScene).instantiate() as Node3D
+		vp_rep.add_child(rep_scene)
+		rep_scene.call("set_battle_paused", true)
+		await _settle_frames(tree, 3)
+
+		var rep_hud: Control = rep_scene.get("hud") as Control
+		if rep_hud != null:
+			var r_bar: Control = rep_hud.get("_replay_bar") as Control
+			var r_play: Button = rep_hud.get("_replay_play_btn") as Button
+			var r_track: Control = rep_hud.get("_replay_track") as Control
+			var r_spd: Button = rep_hud.get("_speed_btn") as Button
+			t.assert_true(
+				r_bar != null and r_bar.visible and r_bar.get_global_rect().size.x <= 640.5,
+				"ui_qc: battle_replay@%s _replay_bar visible and width <= 640px" % res_tag,
+			)
+			t.assert_true(
+				r_play != null and r_play.visible and maxf(r_play.get_global_rect().size.y, r_play.custom_minimum_size.y) >= min_touch_h,
+				"ui_qc: battle_replay@%s _replay_play_btn >= 44px" % res_tag,
+			)
+			t.assert_true(r_track != null and r_track.visible, "ui_qc: battle_replay@%s _replay_track visible" % res_tag)
+			t.assert_true(r_spd != null and not r_spd.visible, "ui_qc: battle_replay@%s top _speed_btn hidden during replay" % res_tag)
+		_assert_scene_buttons_layout(t, rep_scene, vp_bounds, true, min_touch_h, "battle_replay@%s" % res_tag)
+		await _free_viewport(tree, vp_rep)
+		sess.set("active_replay", {})
 		sess.set("active_battle", null)
 
 		# 2.5 Campaign (Chapter 1 + set_chapter(1, false) + _open_daily_modal())
@@ -769,6 +964,28 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 			bat_tip != null and bat_tip.visible and not bool(bat_tip.get("allow_forge")),
 			"ui_qc: BattleHud show_battle_card_preview opens read-only _card_tooltip (allow_forge == false)",
 		)
+		if bat_tip != null and bat_tip.has_method("hide_tooltip"):
+			bat_tip.call("hide_tooltip")
+
+	# Event-driven 20 Hz state_changed & BattleHud pause BGM muffle + coreDangerHpRatio check
+	var bat_ctrl_i: BattleController = bat_drag_scene.get("controller") as BattleController
+	if bat_ctrl_i != null:
+		bat_drag_scene.call("set_battle_paused", true)
+		bat_ctrl_i.acc = 0.0
+		var sc_hits: Array[int] = [0]
+		var sc_fn: Callable = func() -> void: sc_hits[0] += 1
+		bat_ctrl_i.state_changed.connect(sc_fn)
+		bat_ctrl_i.advance(0.016)
+		t.assert_eq(sc_hits[0], 0, "ui_qc: BattleController does not emit state_changed when no 20Hz sim tick ran")
+		bat_ctrl_i.advance(0.05)
+		t.assert_eq(sc_hits[0], 1, "ui_qc: BattleController emits state_changed once when 20Hz sim tick advances")
+		bat_ctrl_i.state_changed.disconnect(sc_fn)
+	if bhud != null and bgm_bus >= 0 and bgm_lpf_idx >= 0:
+		t.assert_near(float(BattleHud._core_danger_hp_ratio()), 0.35, 0.001, "ui_qc: BattleHud reads juice.coreDangerHpRatio == 0.35")
+		bhud.call("_set_paused", true)
+		t.assert_true(AudioServer.is_bus_effect_enabled(bgm_bus, bgm_lpf_idx), "ui_qc: BattleHud pause muffles BGM LPF")
+		bhud.call("_set_paused", false)
+		t.assert_true(not AudioServer.is_bus_effect_enabled(bgm_bus, bgm_lpf_idx), "ui_qc: BattleHud resume unmuffles BGM LPF")
 	await _free_viewport(tree, vp_bat_drag)
 
 	# =========================================================================

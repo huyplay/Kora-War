@@ -74,16 +74,26 @@ var _e_core_lbl: Label
 var _e_name_lbl: Label = null
 var _p_pips: Array[Panel] = []
 var _e_pips: Array[Panel] = []
+var _pip_sb_ally_alive: StyleBoxFlat = null
+var _pip_sb_enemy_alive: StyleBoxFlat = null
+var _pip_sb_destroyed: StyleBoxFlat = null
+var _last_tower_pip_mask: int = -1
 var _enemy_fan_ctrl: Control
 var _enemy_hand_count: int = 6
 var _timer_lbl: Label
+var _last_timer_text: String = ""
+var _last_timer_ot: bool = false
 var _phase_pill: PanelContainer = null
 var _phase_lbl: Label = null
+var _phase_track: Control = null
+var _last_phase_track_q: int = -1
 var _x2_countdown_wrap: CenterContainer = null
 var _x2_countdown_pill: PanelContainer = null
 var _x2_countdown_lbl: Label = null
 var _speed_btn: Button
 var _pause_btn: Button
+var _cam_btn: Button = null
+var _last_cam_modified: bool = false
 
 var _mana_big_crystal: CcManaCrystal
 var _mana_max_lbl: Label
@@ -95,14 +105,20 @@ var _mana_x2_glow: Control = null
 var _mana_gems: Array[CcManaCrystal] = []
 var _last_pacing_id: String = ""
 var _last_phase_pill_id: String = ""
-var _last_arena_intensity_key: String = ""
 var _is_double_mana_phase: bool = false
-var _last_bgm_intensity: int = -1
+var _last_drawn_mana_q: int = -1
+var _last_drawn_max_mana_q: int = -1
+var _last_drawn_x2: bool = false
 var _qa_spell_chip: PanelContainer = null
 var _qa_spell_chip_lbl: Label = null
 var _hand_cards: Array[CardView] = []
 var _pulse_btn: Button
 var _deck_status_lbl: Label
+var _resonance_ready: bool = false
+var _resonance_seeded: bool = false
+var _res_ready_tw: Tween = null
+var perf_profiling: bool = false
+var last_hud_usec: int = 0
 
 var _chat_btn: Button
 var _emote_drawer: PanelContainer
@@ -210,6 +226,9 @@ var _tut_active: bool = false
 
 var _replay_wrap: CenterContainer = null
 var _replay_bar: PanelContainer = null
+var _replay_play_btn: CcBevelButton = null
+var _replay_track: Control = null
+var _replay_paused: bool = false
 var _replay_info_lbl: Label = null
 var _replay_spd_btns: Array[CcBevelButton] = []
 var _replay_exit_btn: CcBevelButton = null
@@ -259,6 +278,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _res_ready_tw != null and _res_ready_tw.is_valid():
+		_res_ready_tw.kill()
+	_res_ready_tw = null
+	if AudioBus != null and AudioBus.has_method("set_bgm_muffled"):
+		AudioBus.call("set_bgm_muffled", false)
 	var vp: Viewport = get_viewport()
 	if vp != null and vp.size_changed.is_connected(_apply_safe_area):
 		vp.size_changed.disconnect(_apply_safe_area)
@@ -275,7 +299,10 @@ func _on_content_reloaded(_rev: int = -1) -> void:
 
 
 func refresh_from_config() -> void:
-	_last_arena_intensity_key = ""
+	_last_tower_pip_mask = -1
+	_last_drawn_mana_q = -1
+	_last_drawn_max_mana_q = -1
+	_last_phase_track_q = -1
 	_apply_touch_ergonomics()
 	if not bool(_combat_ui_cfg().get("cancelZoneEnabled", true)) and _cancel_zone_banner != null:
 		_cancel_zone_banner.visible = false
@@ -311,6 +338,8 @@ func refresh_from_config() -> void:
 	_update_mana_bar_shader(cur_m_cfg, max_mf)
 	if _mana_gems_wrap != null:
 		_mana_gems_wrap.queue_redraw()
+	if _phase_track != null:
+		_phase_track.queue_redraw()
 	if controller != null and controller.sim != null:
 		_hand_signature = ""
 		_refresh_hand()
@@ -318,15 +347,24 @@ func refresh_from_config() -> void:
 
 
 func _process(delta: float) -> void:
+	var t_hud0: int = Time.get_ticks_usec() if perf_profiling else 0
 	if _tut_active and _tut_hand != null and _tut_hand.visible:
 		_tut_anim_t += delta
 		_tut_hand.queue_redraw()
 	_vignette_t += delta
-	if _is_double_mana_phase:
-		if _mana_gems_wrap != null:
+	var freeze_anim: bool = _is_reduce_flash() or (QA != null and QA.active)
+	if _is_double_mana_phase and not freeze_anim:
+		if _mana_gems_wrap != null and _mana_bar_mat == null:
 			_mana_gems_wrap.queue_redraw()
 		if _mana_x2_glow != null:
 			_mana_x2_glow.queue_redraw()
+	if _resonance_ready and _pulse_btn != null and not freeze_anim:
+		_pulse_btn.queue_redraw()
+	if _cam_btn != null and camera_rig != null and camera_rig.has_method("is_view_modified"):
+		var cam_mod: bool = camera_rig.is_view_modified()
+		if cam_mod != _last_cam_modified:
+			_last_cam_modified = cam_mod
+			_cam_btn.queue_redraw()
 	if _boss_bar_wrap != null and _boss_bar_wrap.visible and _boss_trail_hp > _boss_hp:
 		_boss_trail_hp = move_toward(_boss_trail_hp, _boss_hp, maxf(1.0, _boss_max_hp) * 0.45 * delta)
 		if _boss_bar_ctrl != null:
@@ -335,14 +373,16 @@ func _process(delta: float) -> void:
 		_core_hit_flash = maxf(0.0, _core_hit_flash - delta * 2.8)
 	if _spell_edge_alpha > 0.0:
 		_spell_edge_alpha = move_toward(_spell_edge_alpha, 0.0, delta * 0.62)
+	var is_danger: bool = false
+	var is_overtime: bool = false
+	if controller != null and controller.sim != null:
+		var s: BattleSim = controller.sim
+		is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < _core_danger_hp_ratio()
+		var overtime_at: float = float(s.rules.get("overtimeAt", 180.0))
+		is_overtime = s.time >= overtime_at
+	if is_overtime and _phase_track != null and not freeze_anim:
+		_phase_track.queue_redraw()
 	if _edge_vignette != null:
-		var is_danger: bool = false
-		var is_overtime: bool = false
-		if controller != null and controller.sim != null:
-			var s: BattleSim = controller.sim
-			is_danger = (s.cores[0] / maxf(1.0, s.max_core)) < _core_danger_hp_ratio()
-			var overtime_at: float = float(s.rules.get("overtimeAt", 180.0))
-			is_overtime = s.time >= overtime_at
 		var active_now: bool = is_danger or is_overtime or _core_hit_flash > 0.005 or _spell_edge_alpha > 0.005
 		if active_now:
 			_vignette_was_active = true
@@ -350,6 +390,8 @@ func _process(delta: float) -> void:
 		elif _vignette_was_active:
 			_vignette_was_active = false
 			_edge_vignette.queue_redraw()
+	if perf_profiling:
+		last_hud_usec += Time.get_ticks_usec() - t_hud0
 
 
 func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena: ArenaBuilder) -> void:
@@ -389,9 +431,18 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 	_last_comm_sent_ms = -100000
 	_last_pacing_id = ""
 	_last_phase_pill_id = ""
-	_last_arena_intensity_key = ""
+	_last_tower_pip_mask = -1
+	_last_drawn_mana_q = -1
+	_last_drawn_max_mana_q = -1
+	_last_drawn_x2 = false
+	_last_phase_track_q = -1
+	_last_timer_text = ""
+	_last_timer_ot = false
 	_is_double_mana_phase = false
-	_last_bgm_intensity = -1
+	_resonance_ready = false
+	_resonance_seeded = false
+	_replay_paused = false
+	_last_cam_modified = false
 	_spell_edge_alpha = 0.0
 	_prev_synergy_tiers.clear()
 	_synergy_hud_seeded = false
@@ -411,11 +462,22 @@ func bind(p_ctrl: BattleController, p_drag: CardDrag, p_cam: CameraRig, p_arena:
 		set_drag_cancel_state(true, true, true)
 	else:
 		set_drag_cancel_state(false, false, false)
+	if _speed_btn != null:
+		_speed_btn.visible = not controller.is_replay
+	if _replay_play_btn != null:
+		_replay_play_btn.text = "⏸"
+		_replay_play_btn.configure("blue")
 	if _replay_bar != null:
 		_replay_bar.visible = controller.is_replay
+		if _replay_track != null:
+			_replay_track.queue_redraw()
 		if controller.is_replay and _tut_layer != null:
 			_tut_active = false
 			_tut_layer.visible = false
+	if _cam_btn != null:
+		_cam_btn.queue_redraw()
+	if _phase_track != null:
+		_phase_track.queue_redraw()
 	if _sandbox_toggle_btn != null:
 		_sandbox_toggle_btn.visible = controller.is_sandbox
 	if _sandbox_drawer != null:
@@ -614,13 +676,13 @@ func _build_top_bar(parent: Control) -> void:
 	var clock_vb: VBoxContainer = VBoxContainer.new()
 	clock_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	clock_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clock_vb.add_theme_constant_override("separation", 2)
+	clock_vb.add_theme_constant_override("separation", 1)
 	center_hb.add_child(clock_vb)
 
 	_timer_lbl = Label.new()
 	_timer_lbl.text = "03:00"
 	_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_lbl.add_theme_font_size_override("font_size", 16)
+	_timer_lbl.add_theme_font_size_override("font_size", 15)
 	clock_vb.add_child(_timer_lbl)
 
 	_phase_pill = PanelContainer.new()
@@ -629,7 +691,7 @@ func _build_top_bar(parent: Control) -> void:
 	ph_sb.content_margin_left = 8.0
 	ph_sb.content_margin_right = 8.0
 	ph_sb.content_margin_top = 1.0
-	ph_sb.content_margin_bottom = 2.0
+	ph_sb.content_margin_bottom = 1.0
 	_phase_pill.add_theme_stylebox_override("panel", ph_sb)
 	clock_vb.add_child(_phase_pill)
 
@@ -640,6 +702,14 @@ func _build_top_bar(parent: Control) -> void:
 	_phase_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
 	_phase_pill.add_child(_phase_lbl)
 
+	_phase_track = Control.new()
+	_phase_track.name = "PhaseTrack"
+	_phase_track.custom_minimum_size = Vector2(136.0, 8.0)
+	_phase_track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_phase_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_phase_track.draw.connect(_draw_phase_track)
+	clock_vb.add_child(_phase_track)
+
 	_speed_btn = CcBevelButton.new("1×", "stone", 8.0)
 	_speed_btn.custom_minimum_size = Vector2(maxf(60.0, roundf(60.0 * ts_top)), th_top)
 	_speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -649,8 +719,8 @@ func _build_top_bar(parent: Control) -> void:
 
 	_x2_countdown_wrap = CenterContainer.new()
 	_x2_countdown_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_x2_countdown_wrap.offset_top = maxf(54.0, th_top + 6.0)
-	_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 23.0
+	_x2_countdown_wrap.offset_top = maxf(54.0, th_top + 8.0)
+	_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 22.0
 	_x2_countdown_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_x2_countdown_wrap.visible = false
 	_top_bar.add_child(_x2_countdown_wrap)
@@ -799,11 +869,20 @@ func _build_bottom_bar(parent: Control) -> void:
 	main_hb.add_theme_constant_override("separation", 10)
 	_bottom_bar.add_child(main_hb)
 
-	# BOTTOM-LEFT: White Speech Bubble `...` Button + Stone Pause/Menu Button
+	# BOTTOM-LEFT: Tactical Camera Zoom/Recenter Octagon + Chamfered Dark-Fantasy Chat & Stone Pause Buttons
 	var left_tools_vb: VBoxContainer = VBoxContainer.new()
 	left_tools_vb.alignment = BoxContainer.ALIGNMENT_END
-	left_tools_vb.add_theme_constant_override("separation", 8)
+	left_tools_vb.add_theme_constant_override("separation", 6)
 	main_hb.add_child(left_tools_vb)
+
+	_cam_btn = Button.new()
+	_cam_btn.name = "CamZoomBtn"
+	_cam_btn.flat = true
+	_cam_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_cam_btn.custom_minimum_size = Vector2(maxf(54.0, roundf(54.0 * _touch_scale())), _min_touch_px(44.0))
+	_cam_btn.pressed.connect(_on_cam_zoom_pressed)
+	_cam_btn.draw.connect(_draw_cam_btn)
+	left_tools_vb.add_child(_cam_btn)
 
 	var tools_hb: HBoxContainer = HBoxContainer.new()
 	tools_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -811,25 +890,12 @@ func _build_bottom_bar(parent: Control) -> void:
 	left_tools_vb.add_child(tools_hb)
 
 	_chat_btn = Button.new()
+	_chat_btn.name = "ChatEmoteBtn"
 	_chat_btn.flat = true
-	_chat_btn.custom_minimum_size = Vector2(maxf(58.0, roundf(58.0 * _touch_scale())), _min_touch_px(52.0))
+	_chat_btn.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * _touch_scale())), _min_touch_px(56.0))
 	_chat_btn.visible = bool(_comm_config().get("enabled", true))
 	_chat_btn.pressed.connect(_toggle_emote_drawer)
-	_chat_btn.draw.connect(func() -> void:
-		var cs: Vector2 = _chat_btn.size
-		var r: Rect2 = Rect2(Vector2(4.0, 4.0), Vector2(maxf(24.0, cs.x - 8.0), maxf(20.0, cs.y - 14.0)))
-		_chat_btn.draw_rect(Rect2(r.position + Vector2(0.0, 3.0), r.size), Color(0, 0, 0, 0.5))
-		_chat_btn.draw_rect(r, Color("#F8FAFC"))
-		var ty: float = r.end.y
-		var cx: float = cs.x * 0.5
-		_chat_btn.draw_colored_polygon(PackedVector2Array([
-			Vector2(cx - 7.0, ty), Vector2(cx + 3.0, ty), Vector2(cx - 4.0, ty + 8.0)
-		]), Color("#F8FAFC"))
-		_chat_btn.draw_rect(r, Color("#09070F"), false, 2.5)
-		var cy: float = r.get_center().y
-		for dx_off: float in [-11.0, 0.0, 11.0]:
-			_chat_btn.draw_circle(Vector2(cx + dx_off, cy), 3.6, Color("#09070F"))
-	)
+	_chat_btn.draw.connect(_draw_chat_btn)
 	tools_hb.add_child(_chat_btn)
 
 	_pause_btn = Button.new()
@@ -992,7 +1058,7 @@ func _build_bottom_bar(parent: Control) -> void:
 
 	_pulse_btn = Button.new()
 	_pulse_btn.flat = true
-	_pulse_btn.custom_minimum_size = Vector2(maxf(68.0, roundf(68.0 * _touch_scale())), _min_touch_px(84.0))
+	_pulse_btn.custom_minimum_size = Vector2(maxf(74.0, roundf(74.0 * _touch_scale())), _min_touch_px(84.0))
 	_pulse_btn.pressed.connect(_on_pulse_pressed)
 	_pulse_btn.draw.connect(_draw_blue_deck_stack)
 	deck_col.add_child(_pulse_btn)
@@ -1195,6 +1261,8 @@ func _populate_emote_drawer() -> void:
 		var pid_cap: String = pid
 		pb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
+			if _chat_btn != null:
+				_chat_btn.queue_redraw()
 			if _try_send_comm(pid_cap):
 				_pop_emote_bubble(msg_cap, "")
 		)
@@ -1238,6 +1306,8 @@ func _populate_emote_drawer() -> void:
 		var eid_cap: String = eid
 		eb.pressed.connect(func() -> void:
 			_emote_drawer.visible = false
+			if _chat_btn != null:
+				_chat_btn.queue_redraw()
 			if _try_send_comm(eid_cap):
 				_pop_emote_bubble(l_cap if p_cap == "" else "", p_cap)
 		)
@@ -1343,6 +1413,189 @@ func _pop_emote_bubble(txt: String, icon_path: String) -> void:
 func _toggle_emote_drawer() -> void:
 	if _emote_drawer != null:
 		_emote_drawer.visible = not _emote_drawer.visible
+		if _chat_btn != null:
+			_chat_btn.queue_redraw()
+
+
+func _draw_chat_btn() -> void:
+	if _chat_btn == null:
+		return
+	var is_open: bool = (_emote_drawer != null and _emote_drawer.visible)
+	var pr: Rect2 = Rect2(Vector2(3.0, 4.0), _chat_btn.size - Vector2(6.0, 8.0))
+	if is_open:
+		var glow_pts: PackedVector2Array = CcDraw.chamfer_poly(pr.grow(2.2), 10.2)
+		_chat_btn.draw_colored_polygon(glow_pts, Color(0.22, 0.74, 0.97, 0.28))
+	CcDraw.draw_beveled_octagon(
+		_chat_btn,
+		pr,
+		9.0,
+		Color("#1E3A5F") if is_open else Color("#3B3552"),
+		Color("#7DD3FC") if is_open else Color("#C4B5FD"),
+		Color("#0F172A") if is_open else Color("#1E182F"),
+		Color("#38BDF8") if is_open else Color("#D97706"),
+		2.6,
+		_chat_btn.button_pressed,
+	)
+	var c: Vector2 = pr.get_center() + (Vector2(0.0, 1.5) if _chat_btn.button_pressed else Vector2.ZERO)
+	var bw: float = 24.0
+	var bh: float = 15.5
+	var bx0: float = c.x - bw * 0.5
+	var by0: float = c.y - bh * 0.5 - 2.0
+	var bx1: float = bx0 + bw
+	var by1: float = by0 + bh
+	var bc: float = 3.2
+	var bubble_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(bx0 + bc, by0),
+		Vector2(bx1 - bc, by0),
+		Vector2(bx1, by0 + bc),
+		Vector2(bx1, by1 - bc),
+		Vector2(bx1 - bc, by1),
+		Vector2(c.x - 1.5, by1),
+		Vector2(c.x - 6.8, by1 + 5.2),
+		Vector2(c.x - 5.8, by1),
+		Vector2(bx0 + bc, by1),
+		Vector2(bx0, by1 - bc),
+		Vector2(bx0, by0 + bc),
+	])
+	_chat_btn.draw_colored_polygon(CcDraw.shift_poly(bubble_pts, Vector2(0.0, 1.8)), Color(0.0, 0.0, 0.0, 0.58))
+	_chat_btn.draw_colored_polygon(bubble_pts, Color("#FEF9C3"))
+	_chat_btn.draw_polyline(CcDraw.close_polyline(bubble_pts), Color("#09070F"), 1.8, true)
+	var dot_y: float = by0 + bh * 0.5
+	for dx_off: float in [-5.8, 0.0, 5.8]:
+		_chat_btn.draw_circle(Vector2(c.x + dx_off, dot_y), 1.9, Color("#1E1B4B"))
+
+
+func _on_cam_zoom_pressed() -> void:
+	if camera_rig != null and camera_rig.has_method("step_zoom"):
+		camera_rig.step_zoom()
+	if AudioBus != null:
+		AudioBus.play_sfx(UiFx.SFX_CLICK, 0.05, -6.0)
+	if _cam_btn != null:
+		_cam_btn.queue_redraw()
+
+
+func _draw_cam_btn() -> void:
+	if _cam_btn == null:
+		return
+	var modified: bool = (camera_rig != null and camera_rig.has_method("is_view_modified") and camera_rig.is_view_modified())
+	var pr: Rect2 = Rect2(Vector2(3.0, 3.0), _cam_btn.size - Vector2(6.0, 6.0))
+	if modified:
+		var glow_pts: PackedVector2Array = CcDraw.chamfer_poly(pr.grow(2.2), 9.2)
+		_cam_btn.draw_colored_polygon(glow_pts, Color(0.22, 0.74, 0.97, 0.34))
+	CcDraw.draw_beveled_octagon(
+		_cam_btn,
+		pr,
+		8.0,
+		Color("#1E3A5F") if modified else Color("#575366"),
+		Color("#7DD3FC") if modified else Color("#CBD5E1"),
+		Color("#0F172A") if modified else Color("#272433"),
+		Color("#38BDF8") if modified else Color("#D97706"),
+		2.4,
+		_cam_btn.button_pressed,
+	)
+	var c: Vector2 = pr.get_center() + (Vector2(0.0, 1.5) if _cam_btn.button_pressed else Vector2.ZERO)
+	var lens_c: Vector2 = c + Vector2(-2.2, -1.6)
+	var lens_r: float = 6.8
+	var glyph_col: Color = Color("#E0F2FE") if modified else Color("#FEF9C3")
+	# Magnifier handle + shadow
+	_cam_btn.draw_line(lens_c + Vector2(4.6, 4.6), lens_c + Vector2(10.6, 10.6), Color("#09070F"), 4.6, true)
+	_cam_btn.draw_line(lens_c + Vector2(4.6, 4.6), lens_c + Vector2(10.0, 10.0), glyph_col, 2.6, true)
+	# Lens ring + crisp tactical crosshair
+	_cam_btn.draw_circle(lens_c, lens_r + 1.1, Color("#09070F"))
+	_cam_btn.draw_circle(lens_c, lens_r - 0.6, Color("#0C4A6E") if modified else Color("#1E1B2E"))
+	_cam_btn.draw_arc(lens_c, lens_r, 0.0, TAU, 20, glyph_col, 2.0, true)
+	if modified:
+		_cam_btn.draw_line(lens_c + Vector2(-3.2, 0.0), lens_c + Vector2(3.2, 0.0), Color("#38BDF8"), 1.6, true)
+		_cam_btn.draw_line(lens_c + Vector2(0.0, -3.2), lens_c + Vector2(0.0, 3.2), Color("#38BDF8"), 1.6, true)
+		_cam_btn.draw_circle(lens_c, 1.6, Color("#FEF9C3"))
+	else:
+		_cam_btn.draw_circle(lens_c + Vector2(-1.8, -1.8), 1.6, Color(1.0, 1.0, 1.0, 0.72))
+
+
+func _draw_phase_track() -> void:
+	if _phase_track == null:
+		return
+	var s: Vector2 = _phase_track.size
+	if s.x <= 10.0 or s.y <= 3.0:
+		return
+	var sim: BattleSim = controller.sim if controller != null else null
+	var overtime_at: float = maxf(10.0, float(sim.rules.get("overtimeAt", 180.0)) if sim != null else 180.0)
+	var cur_t: float = sim.time if sim != null else 0.0
+	var is_ot: bool = cur_t >= overtime_at
+	var freeze_anim: bool = _is_reduce_flash() or (QA != null and QA.active)
+
+	var outer_r: Rect2 = Rect2(Vector2.ZERO, s)
+	var outer_poly: PackedVector2Array = CcDraw.chamfer_poly(outer_r, 2.5)
+	_phase_track.draw_colored_polygon(outer_poly, Color("#09070F"))
+
+	var inner_r: Rect2 = Rect2(Vector2(1.5, 1.5), Vector2(maxf(4.0, s.x - 3.0), maxf(2.0, s.y - 3.0)))
+	_phase_track.draw_rect(inner_r, Color("#141022"))
+
+	if is_ot:
+		var ot_p: float = 0.65 if freeze_anim else (0.5 + 0.5 * sin(_vignette_t * 6.0))
+		var c_top: Color = Color("#FACC15").lerp(Color("#F97316"), 0.35 + 0.45 * ot_p)
+		var c_bot: Color = Color("#EF4444").lerp(Color("#B91C1C"), 0.40)
+		CcDraw.draw_grad_poly(_phase_track, CcDraw.chamfer_poly(inner_r, 1.5), c_top, c_bot)
+		_phase_track.draw_rect(Rect2(inner_r.position, Vector2(inner_r.size.x, inner_r.size.y * 0.42)), Color(1.0, 0.98, 0.80, 0.28 + 0.24 * ot_p))
+		_phase_track.draw_polyline(CcDraw.close_polyline(outer_poly), Color("#FACC15"), 1.3, true)
+		return
+
+	var gp: Dictionary = sim.gameplay if (sim != null and not sim.gameplay.is_empty()) else _gameplay_cfg()
+	var arena_cfg: Dictionary = gp.get("arena", {}) as Dictionary
+	var pacing_cfg: Dictionary = arena_cfg.get("pacing", {}) as Dictionary
+	var phases_raw: Variant = pacing_cfg.get("phases", [])
+	var boundaries: Array[float] = [0.0, 60.0, 120.0]
+	if phases_raw is Array and (phases_raw as Array).size() >= 2:
+		boundaries.clear()
+		for pv: Variant in (phases_raw as Array):
+			if pv is Dictionary:
+				boundaries.append(float((pv as Dictionary).get("fromSec", 0.0)))
+		boundaries.sort()
+
+	var prog_ratio: float = clampf(cur_t / overtime_at, 0.0, 1.0)
+	var cur_x: float = inner_r.position.x + inner_r.size.x * prog_ratio
+	var band_cols: Array[Color] = [Color("#38BDF8"), Color("#F59E0B"), Color("#F43F5E")]
+	var band_cnt: int = boundaries.size()
+	for bi: int in range(band_cnt):
+		var start_sec: float = clampf(boundaries[bi], 0.0, overtime_at)
+		var end_sec: float = clampf(boundaries[bi + 1], start_sec, overtime_at) if (bi + 1) < band_cnt else overtime_at
+		if end_sec <= start_sec + 0.01:
+			continue
+		var bx0: float = inner_r.position.x + inner_r.size.x * (start_sec / overtime_at)
+		var bx1: float = inner_r.position.x + inner_r.size.x * (end_sec / overtime_at)
+		var bcol: Color = band_cols[mini(bi, band_cols.size() - 1)]
+		var bcol_hi: Color = Color("#FACC15") if bi >= 2 else bcol.lightened(0.22)
+		# Dimmed track preview band
+		_phase_track.draw_rect(Rect2(Vector2(bx0, inner_r.position.y), Vector2(maxf(1.0, bx1 - bx0), inner_r.size.y)), Color(bcol.r, bcol.g, bcol.b, 0.24))
+		# Active filled progress segment
+		if cur_x > bx0:
+			var fx1: float = minf(cur_x, bx1)
+			var fill_r: Rect2 = Rect2(Vector2(bx0, inner_r.position.y), Vector2(maxf(1.0, fx1 - bx0), inner_r.size.y))
+			if bi >= 2:
+				var fpts: PackedVector2Array = PackedVector2Array([
+					fill_r.position, Vector2(fill_r.end.x, fill_r.position.y),
+					fill_r.end, Vector2(fill_r.position.x, fill_r.end.y),
+				])
+				_phase_track.draw_polygon(fpts, PackedColorArray([bcol, bcol_hi, bcol_hi, bcol]))
+			else:
+				_phase_track.draw_rect(fill_r, bcol)
+			_phase_track.draw_rect(Rect2(fill_r.position, Vector2(fill_r.size.x, fill_r.size.y * 0.38)), Color(1.0, 1.0, 1.0, 0.28))
+
+	# Gold divider ticks at phase boundaries
+	for bi_t: int in range(1, band_cnt):
+		var t_sec: float = clampf(boundaries[bi_t], 0.0, overtime_at)
+		if t_sec <= 0.1 or t_sec >= overtime_at - 0.1:
+			continue
+		var tx: float = inner_r.position.x + inner_r.size.x * (t_sec / overtime_at)
+		_phase_track.draw_line(Vector2(tx, 0.5), Vector2(tx, s.y - 0.5), Color("#09070F"), 3.0)
+		_phase_track.draw_line(Vector2(tx, 1.0), Vector2(tx, s.y - 1.0), Color("#FDE047"), 1.5)
+
+	# Glowing progress cursor
+	var cy: float = s.y * 0.5
+	var cx: float = clampf(cur_x, inner_r.position.x + 1.5, inner_r.end.x - 1.5)
+	_phase_track.draw_circle(Vector2(cx, cy), 4.2, Color(0.99, 0.92, 0.45, 0.42))
+	_phase_track.draw_circle(Vector2(cx, cy), 2.5, Color("#FEF9C3"))
+	_phase_track.draw_polyline(CcDraw.close_polyline(outer_poly), Color("#475569"), 1.1, true)
 
 
 func _draw_enemy_fan() -> void:
@@ -1372,22 +1625,65 @@ func _draw_blue_deck_stack() -> void:
 		r_val = sim.resonance[0]
 	var ratio: float = clampf(r_val / maxf(1.0, r_cap), 0.0, 1.0)
 	var ready: bool = ratio >= 1.0
-	var dc: Vector2 = Vector2(34.0, 42.0)
+	var pct: int = clampi(int(round(ratio * 100.0)), 0, 100)
+	var btn_sz: Vector2 = _pulse_btn.size if _pulse_btn.size.x > 10.0 else _pulse_btn.custom_minimum_size
+	var dc: Vector2 = Vector2(btn_sz.x * 0.5, btn_sz.y * 0.47)
+	var freeze_anim: bool = _is_reduce_flash() or (QA != null and QA.active)
+	var anim_t: float = 0.0 if freeze_anim else _vignette_t
+	var pulse: float = 0.65 if freeze_anim else (0.5 + 0.5 * sin(anim_t * 5.2))
 
 	# Arcane Resonance Charge Halo & Progress Ring behind 3-stacked Sapphire Deck
-	_pulse_btn.draw_circle(dc, 38.0, Color(0.05, 0.08, 0.16, 0.55))
+	_pulse_btn.draw_circle(dc, 36.0, Color(0.05, 0.08, 0.16, 0.55))
 	if ready:
-		_pulse_btn.draw_circle(dc, 43.0, Color(0.99, 0.84, 0.20, 0.34))
-		_pulse_btn.draw_arc(dc, 40.0, 0.0, TAU, 32, Color("#FDE047"), 3.2, true)
+		var halo_c: Color = Color("#FACC15").lerp(Color("#38BDF8"), 0.35 + 0.30 * pulse)
+		_pulse_btn.draw_circle(dc, 41.0 + 2.5 * pulse, Color(0.22, 0.74, 0.97, 0.16 + 0.14 * pulse))
+		_pulse_btn.draw_circle(dc, 37.5, Color(0.99, 0.84, 0.20, 0.22 + 0.16 * pulse))
+		_pulse_btn.draw_arc(dc, 36.5, 0.0, TAU, 32, halo_c, 3.0, true)
+		# Rotating 8-tick arcane compass ring
+		var rot_base: float = anim_t * 1.15
+		for ti: int in range(8):
+			var ang: float = rot_base + float(ti) * (TAU / 8.0)
+			var dir_v: Vector2 = Vector2(cos(ang), sin(ang))
+			var is_cardinal: bool = (ti % 2 == 0)
+			var r0: float = 33.0 if is_cardinal else 34.5
+			var r1: float = 40.5 if is_cardinal else 39.0
+			var tick_c: Color = Color("#FEF08A") if is_cardinal else Color("#38BDF8")
+			_pulse_btn.draw_line(dc + dir_v * r0, dc + dir_v * r1, tick_c, 2.2 if is_cardinal else 1.6, true)
 	elif ratio > 0.02:
-		_pulse_btn.draw_arc(dc, 39.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color("#38BDF8"), 2.8, true)
+		_pulse_btn.draw_arc(dc, 36.5, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color("#38BDF8"), 2.8, true)
 
+	var card_x0: float = (btn_sz.x - 57.0) * 0.5
 	for layer_i: int in [2, 1, 0]:
-		var off: Vector2 = Vector2(float(layer_i) * 3.5, float(layer_i) * 3.0)
-		var cr: Rect2 = Rect2(Vector2(5.0, 5.0) + off, Vector2(50.0, 68.0))
+		var off: Vector2 = Vector2(float(layer_i) * 3.5, float(layer_i) * 2.8)
+		var cr: Rect2 = Rect2(Vector2(card_x0, 3.0) + off, Vector2(50.0, 64.0))
 		CcDraw.draw_card_back(_pulse_btn, cr, false)
 		if ready and layer_i == 0:
-			_pulse_btn.draw_rect(cr.grow(1.5), Color("#FDE047"), false, 2.2)
+			var rim_col: Color = Color("#FDE047").lerp(Color("#7DD3FC"), pulse * 0.45)
+			_pulse_btn.draw_rect(cr.grow(1.5), rim_col, false, 2.4)
+
+	# Base chamfered badge pill: "⚡ XUNG LÕI" when 100% ready, compact "%" always visible (even when "ĐẦY TAY!")
+	var f: Font = ThemeFactory.font_bold()
+	if ready:
+		var pill_r: Rect2 = Rect2(Vector2(1.5, btn_sz.y - 18.0), Vector2(maxf(52.0, btn_sz.x - 3.0), 17.0))
+		var pill_pts: PackedVector2Array = CcDraw.chamfer_poly(pill_r, 4.0)
+		_pulse_btn.draw_colored_polygon(CcDraw.shift_poly(pill_pts, Vector2(0.0, 1.5)), Color(0.0, 0.0, 0.0, 0.65))
+		CcDraw.draw_grad_poly(_pulse_btn, pill_pts, Color("#B45309").lerp(Color("#0369A1"), pulse * 0.35), Color("#451A03"))
+		_pulse_btn.draw_polyline(CcDraw.close_polyline(pill_pts), Color("#FEF08A"), 1.6, true)
+		if f != null:
+			var by: float = pill_r.position.y + 12.2
+			_pulse_btn.draw_string_outline(f, Vector2(pill_r.position.x, by), "⚡ XUNG LÕI", HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 9, 3, Color("#09070F"))
+			_pulse_btn.draw_string(f, Vector2(pill_r.position.x, by), "⚡ XUNG LÕI", HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 9, Color("#FEF9C3"))
+	else:
+		var pw: float = 42.0
+		var pct_r: Rect2 = Rect2(Vector2((btn_sz.x - pw) * 0.5, btn_sz.y - 17.0), Vector2(pw, 16.0))
+		var pct_pts: PackedVector2Array = CcDraw.chamfer_poly(pct_r, 3.5)
+		_pulse_btn.draw_colored_polygon(pct_pts, Color(0.07, 0.10, 0.20, 0.92))
+		_pulse_btn.draw_polyline(CcDraw.close_polyline(pct_pts), Color("#38BDF8"), 1.3, true)
+		if f != null:
+			var pct_s: String = "%d%%" % pct
+			var py: float = pct_r.position.y + 11.8
+			_pulse_btn.draw_string_outline(f, Vector2(pct_r.position.x, py), pct_s, HORIZONTAL_ALIGNMENT_CENTER, pct_r.size.x, 10, 3, Color("#09070F"))
+			_pulse_btn.draw_string(f, Vector2(pct_r.position.x, py), pct_s, HORIZONTAL_ALIGNMENT_CENTER, pct_r.size.x, 10, Color("#BAE6FD"))
 
 
 static func _make_hp_glass_overlay() -> Control:
@@ -1596,9 +1892,10 @@ func _build_end_overlay() -> void:
 func _on_state_changed() -> void:
 	if controller == null or controller.sim == null:
 		return
+	var t_hud0: int = Time.get_ticks_usec() if perf_profiling else 0
 	var sim: BattleSim = controller.sim
 
-	# Core HP & Tower pips
+	# Core HP & Tower pips (cached StyleBoxFlats + 6-bit mask guard)
 	_p_core_bar.max_value = sim.max_core
 	_p_core_bar.value = sim.cores[0]
 	_p_core_lbl.text = str(int(ceil(sim.cores[0])))
@@ -1610,30 +1907,33 @@ func _on_state_changed() -> void:
 		_enemy_hand_count = (sim.hands[1] as Array).size()
 		_enemy_fan_ctrl.queue_redraw()
 
-	var ally_pip_c: Color = _ally_hp_color().lightened(0.18)
-	var enemy_pip_c: Color = _enemy_hp_color().lightened(0.10)
+	if _pip_sb_ally_alive == null or _pip_sb_enemy_alive == null or _pip_sb_destroyed == null:
+		_rebuild_tower_pip_styles()
+	var pip_mask: int = 0
 	for t: Dictionary in sim.towers:
 		var t_side: int = int(t.get("side", 0))
 		var t_lane: int = int(t.get("lane", 0))
-		var alive: bool = float(t.get("hp", 0.0)) > 0.0
-		var pips: Array[Panel] = _p_pips if t_side == 0 else _e_pips
-		if t_lane >= 0 and t_lane < pips.size():
-			var act_col: Color = ally_pip_c if t_side == 0 else enemy_pip_c
-			pips[t_lane].add_theme_stylebox_override(
-				"panel",
-				ThemeFactory.pill(act_col if alive else Color("#334155"), act_col.lightened(0.55) if alive else Color("#475569")),
-			)
+		if t_lane >= 0 and t_lane < 3 and float(t.get("hp", 0.0)) > 0.0:
+			pip_mask |= (1 << (t_side * 3 + t_lane))
+	if pip_mask != _last_tower_pip_mask:
+		_last_tower_pip_mask = pip_mask
+		for side_i: int in range(2):
+			var pips: Array[Panel] = _p_pips if side_i == 0 else _e_pips
+			var alive_sb: StyleBoxFlat = _pip_sb_ally_alive if side_i == 0 else _pip_sb_enemy_alive
+			for lane_i: int in range(mini(3, pips.size())):
+				var is_alive: bool = (pip_mask & (1 << (side_i * 3 + lane_i))) != 0
+				pips[lane_i].add_theme_stylebox_override("panel", alive_sb if is_alive else _pip_sb_destroyed)
 
-	# Timer & Pacing Phase Pill
+	# Timer & Pacing Phase Pill + Phase Progress Track
 	var overtime_at: float = float(sim.rules.get("overtimeAt", 180.0))
-	if sim.time < overtime_at:
+	var is_overtime: bool = sim.time >= overtime_at
+	var next_timer_txt: String = ""
+	if not is_overtime:
 		var rem: int = maxi(0, int(ceil(overtime_at - sim.time)))
-		_timer_lbl.text = "%02d:%02d" % [rem / 60, rem % 60]
-		_timer_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		next_timer_txt = "%02d:%02d" % [rem / 60, rem % 60]
 	else:
 		var ot: int = int(sim.time - overtime_at)
-		_timer_lbl.text = "2× MANA +%ds" % ot
-		_timer_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+		next_timer_txt = "2× MANA +%ds" % ot
 		if not _overtime_announced:
 			_overtime_announced = true
 			var copy_cfg: Dictionary = _copy_cfg()
@@ -1641,6 +1941,16 @@ func _on_state_changed() -> void:
 			show_herald_banner(ot_banner if ot_banner != "" else "🔥 QUÁ TẢI LÕI AETHER!", "gold")
 			if AudioBus != null:
 				AudioBus.play_archetype_sfx("banner_horn", 0.02, -4.0)
+	if next_timer_txt != _last_timer_text or is_overtime != _last_timer_ot:
+		_last_timer_text = next_timer_txt
+		_last_timer_ot = is_overtime
+		_timer_lbl.text = next_timer_txt
+		_timer_lbl.add_theme_color_override("font_color", Color("#FEF08A") if is_overtime else Color("#F8FAFC"))
+
+	var phase_track_q: int = -2 if is_overtime else int(floor(sim.time * 4.0))
+	if _phase_track != null and phase_track_q != _last_phase_track_q:
+		_last_phase_track_q = phase_track_q
+		_phase_track.queue_redraw()
 
 	var phase_dict: Dictionary = PacingSystem.current_phase(sim.gameplay, sim.time) if sim.has_arena else {}
 	var phase_id: String = str(phase_dict.get("id", "clash"))
@@ -1669,7 +1979,7 @@ func _on_state_changed() -> void:
 			ph_sb.content_margin_left = 8.0
 			ph_sb.content_margin_right = 8.0
 			ph_sb.content_margin_top = 1.0
-			ph_sb.content_margin_bottom = 2.0
+			ph_sb.content_margin_bottom = 1.0
 			_phase_pill.add_theme_stylebox_override("panel", ph_sb)
 			_phase_lbl.add_theme_color_override("font_color", p_tx)
 
@@ -1689,19 +1999,6 @@ func _on_state_changed() -> void:
 			AudioBus.announce("mana_double")
 	_last_pacing_id = phase_id
 
-	var is_overtime: bool = sim.time >= overtime_at
-	var eff_arena_phase: String = "overtime" if is_overtime else phase_id
-	var arena_key: String = "%s:%d" % [eff_arena_phase, 1 if is_overtime else 0]
-	if arena != null and is_instance_valid(arena) and arena_key != _last_arena_intensity_key:
-		_last_arena_intensity_key = arena_key
-		arena.set_match_intensity(eff_arena_phase, is_overtime)
-
-	var bgm_level: int = 2 if is_overtime else (1 if phase_id == "double" else 0)
-	if AudioBus != null and (QA == null or not QA.active) and not controller.is_replay and not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
-		if bgm_level != _last_bgm_intensity:
-			_last_bgm_intensity = bgm_level
-			AudioBus.set_bgm_intensity(bgm_level)
-
 	# Mana Hexagon + Dynamic Faceted Crystal Gems
 	var cur_mana: float = sim.mana[0]
 	var whole: int = int(floor(cur_mana))
@@ -1718,17 +2015,26 @@ func _on_state_changed() -> void:
 	elif whole < _last_whole_mana:
 		_last_whole_mana = whole
 	_mana_big_crystal.set_state(whole, whole > 0, false, -1.0, _is_double_mana_phase)
-	if _is_double_mana_phase:
-		_mana_max_lbl.text = "⚡ MANA X2 · TỐI ĐA: %d" % max_m
-		_mana_max_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
-	else:
-		_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
-		_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
-	_update_mana_bar_shader(cur_mana, max_mana_f)
-	if _mana_gems_wrap != null:
-		_mana_gems_wrap.queue_redraw()
-	if _mana_x2_glow != null:
-		_mana_x2_glow.queue_redraw()
+	var mana_q: int = int(round(cur_mana * 20.0))
+	var max_mana_q: int = int(round(max_mana_f * 10.0))
+	var mana_changed: bool = (mana_q != _last_drawn_mana_q or max_mana_q != _last_drawn_max_mana_q or _is_double_mana_phase != _last_drawn_x2)
+	if mana_changed:
+		var x2_or_max_changed: bool = (max_mana_q != _last_drawn_max_mana_q or _is_double_mana_phase != _last_drawn_x2)
+		_last_drawn_mana_q = mana_q
+		_last_drawn_max_mana_q = max_mana_q
+		_last_drawn_x2 = _is_double_mana_phase
+		if x2_or_max_changed:
+			if _is_double_mana_phase:
+				_mana_max_lbl.text = "⚡ MANA X2 · TỐI ĐA: %d" % max_m
+				_mana_max_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+			else:
+				_mana_max_lbl.text = "TỐI ĐA: %d" % max_m
+				_mana_max_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
+		_update_mana_bar_shader(cur_mana, max_mana_f)
+		if _mana_gems_wrap != null and _mana_bar_mat == null:
+			_mana_gems_wrap.queue_redraw()
+		if _mana_x2_glow != null and (x2_or_max_changed or _is_double_mana_phase):
+			_mana_x2_glow.queue_redraw()
 
 	var gem_total: int = maxi(1, _mana_gems.size())
 	if max_mana_f <= 14.0:
@@ -1781,10 +2087,31 @@ func _on_state_changed() -> void:
 			_last_known_kills = sim_kills
 			_kill_timestamps.clear()
 
-	# Deck / Resonance status
-	var r_cap: float = float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0))
+	# Deck / Resonance status + Animated 100% Ready Feedback
+	var r_cap: float = maxf(1.0, float((sim.gameplay.get("resonance", {}) as Dictionary).get("cap", 100.0)))
 	var r_val: float = sim.resonance[0]
-	if r_val >= r_cap:
+	var is_res_ready: bool = r_val >= r_cap
+	if not _resonance_seeded:
+		_resonance_seeded = true
+		_resonance_ready = is_res_ready
+	elif is_res_ready and not _resonance_ready:
+		_resonance_ready = true
+		if QA == null or not QA.active:
+			if _pulse_btn != null:
+				_pulse_btn.pivot_offset = _pulse_btn.size * 0.5
+				if _res_ready_tw != null and _res_ready_tw.is_valid():
+					_res_ready_tw.kill()
+				_res_ready_tw = create_tween()
+				_res_ready_tw.tween_property(_pulse_btn, "scale", Vector2(1.16, 1.16), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_res_ready_tw.tween_property(_pulse_btn, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				if _ghost_layer != null and is_instance_valid(_ghost_layer) and _pulse_btn.size.x > 1.0:
+					UiFx.spawn_shockwave_sparks(_ghost_layer, _pulse_btn.get_global_rect().get_center(), Color("#FACC15"), 18)
+			if AudioBus != null and not controller.is_replay:
+				AudioBus.play_archetype_sfx("card_reveal_rare", 0.03, -4.5)
+	elif not is_res_ready:
+		_resonance_ready = false
+
+	if is_res_ready:
 		_deck_status_lbl.text = "CỘNG HƯỞNG!"
 		_deck_status_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
 	else:
@@ -1798,8 +2125,11 @@ func _on_state_changed() -> void:
 	_pulse_btn.queue_redraw()
 
 	_check_hand_sync()
-	if _replay_bar != null and _replay_bar.visible and _replay_info_lbl != null:
-		_replay_info_lbl.text = "🎬 REPLAY 3D · TICK %d (%ds)" % [sim.tick, int(sim.time)]
+	if _replay_bar != null and _replay_bar.visible:
+		if _replay_info_lbl != null:
+			_replay_info_lbl.text = "🎬 REPLAY · T%d (%ds)" % [sim.tick, int(sim.time)]
+		if _replay_track != null:
+			_replay_track.queue_redraw()
 
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - _last_syn_ms >= 250:
@@ -1807,6 +2137,8 @@ func _on_state_changed() -> void:
 		_refresh_synergies()
 		if _dps_drawer != null and _dps_drawer.visible:
 			_refresh_dps_drawer()
+	if perf_profiling:
+		last_hud_usec += Time.get_ticks_usec() - t_hud0
 
 
 func _check_hand_sync() -> void:
@@ -1831,6 +2163,7 @@ func _refresh_hand() -> void:
 	var card_sz: Vector2 = Vector2(96.0, 122.0) if slot_cnt <= 6 else Vector2(clampf(floor(580.0 / float(slot_cnt)), 66.0, 92.0), 114.0 if slot_cnt <= 8 else 104.0)
 	var sig: String = ""
 	var had_prev_hand: bool = (_hand_signature != "")
+	var played_draw_sfx: bool = false
 	for i: int in range(_hand_cards.size()):
 		if i < hand.size():
 			var c: Dictionary = hand[i] as Dictionary
@@ -1842,6 +2175,9 @@ func _refresh_hand() -> void:
 			_hand_cards[i].set_battle_hand_mode(true)
 			_hand_cards[i].setup(cid, cuid, false, card_sz, true)
 			if had_prev_hand and prev_uid != cuid and (QA == null or not QA.active):
+				if AudioBus != null and not played_draw_sfx:
+					played_draw_sfx = true
+					AudioBus.play_archetype_sfx("card_flip", 0.05, -7.0)
 				# Castle Crush card draw quadratic Bezier arc from bottom-right draw pile into slot!
 				var slot_cv: CardView = _hand_cards[i]
 				if _hand_draw_tweens[i] != null and _hand_draw_tweens[i].is_valid():
@@ -3454,27 +3790,49 @@ func _build_replay_bar(parent: Control) -> void:
 
 	_replay_bar = PanelContainer.new()
 	_replay_bar.visible = false
-	_replay_bar.custom_minimum_size = Vector2(616.0, rb_h)
-	_replay_bar.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1835F2"), Color("#FACC15"), Color("#0E0A1B"), 2, 10, 12, 3))
+	_replay_bar.custom_minimum_size = Vector2(minf(636.0, maxf(540.0, roundf(560.0 * ts_rb))), rb_h)
+	_replay_bar.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#1F1835F2"), Color("#FACC15"), Color("#0E0A1B"), 2, 10, 10, 3))
 	wrap.add_child(_replay_bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 6)
 	_replay_bar.add_child(hb)
 
+	_replay_play_btn = CcBevelButton.new("⏸", "blue", 8.0)
+	_replay_play_btn.custom_minimum_size = Vector2(maxf(46.0, roundf(46.0 * ts_rb)), th_rb)
+	_replay_play_btn.add_theme_font_size_override("font_size", 15)
+	_replay_play_btn.pressed.connect(_on_replay_play_pause_pressed)
+	hb.add_child(_replay_play_btn)
+
+	var info_vb: VBoxContainer = VBoxContainer.new()
+	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_theme_constant_override("separation", 3)
+	hb.add_child(info_vb)
+
 	_replay_info_lbl = Label.new()
-	_replay_info_lbl.text = "🎬 REPLAY 3D · TICK 0"
-	_replay_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_replay_info_lbl.add_theme_font_size_override("font_size", 13)
+	_replay_info_lbl.text = "🎬 REPLAY · T0 (0s)"
+	_replay_info_lbl.clip_text = true
+	_replay_info_lbl.custom_minimum_size = Vector2(126.0, 16.0)
+	_replay_info_lbl.add_theme_font_size_override("font_size", 12)
 	_replay_info_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
-	hb.add_child(_replay_info_lbl)
+	info_vb.add_child(_replay_info_lbl)
+
+	_replay_track = Control.new()
+	_replay_track.name = "ReplayTrack"
+	_replay_track.custom_minimum_size = Vector2(120.0, 8.0)
+	_replay_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_replay_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_replay_track.draw.connect(_draw_replay_track)
+	info_vb.add_child(_replay_track)
 
 	_replay_spd_btns.clear()
 	for sp_pair: Array in [[1.0, "1×"], [2.0, "2×"], [4.0, "4×"]]:
 		var spd_val: float = float(sp_pair[0])
 		var sb: CcBevelButton = CcBevelButton.new(str(sp_pair[1]), "amber" if is_equal_approx(spd_val, 1.0) else "stone", 8.0)
-		sb.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * ts_rb)), th_rb)
+		sb.custom_minimum_size = Vector2(maxf(48.0, roundf(48.0 * ts_rb)), th_rb)
 		sb.add_theme_font_size_override("font_size", 13)
 		_replay_spd_btns.append(sb)
 		sb.pressed.connect(func() -> void:
@@ -3488,9 +3846,15 @@ func _build_replay_bar(parent: Control) -> void:
 
 	var exit_b: CcBevelButton = CcBevelButton.new("⏹ VỀ SẢNH", "crimson", 8.0)
 	_replay_exit_btn = exit_b
-	exit_b.custom_minimum_size = Vector2(maxf(112.0, roundf(112.0 * ts_rb)), th_rb)
+	exit_b.custom_minimum_size = Vector2(maxf(104.0, roundf(104.0 * ts_rb)), th_rb)
 	exit_b.add_theme_font_size_override("font_size", 12)
 	exit_b.pressed.connect(func() -> void:
+		_replay_paused = false
+		var parent_scene: Node = get_parent().get_parent() if get_parent() != null else null
+		if parent_scene != null and parent_scene.has_method("set_battle_paused"):
+			parent_scene.call("set_battle_paused", false)
+		if AudioBus != null and AudioBus.has_method("set_bgm_muffled"):
+			AudioBus.call("set_bgm_muffled", false)
 		if Session != null:
 			Session.active_replay = {}
 			Session.sandbox_mode = false
@@ -3498,6 +3862,45 @@ func _build_replay_bar(parent: Control) -> void:
 		Router.go("lobby")
 	)
 	hb.add_child(exit_b)
+
+
+func _on_replay_play_pause_pressed() -> void:
+	_replay_paused = not _replay_paused
+	var parent_scene: Node = get_parent().get_parent() if get_parent() != null else null
+	if parent_scene != null and parent_scene.has_method("set_battle_paused"):
+		parent_scene.call("set_battle_paused", _replay_paused)
+	if AudioBus != null and AudioBus.has_method("set_bgm_muffled"):
+		AudioBus.call("set_bgm_muffled", _replay_paused)
+	if _replay_play_btn != null:
+		_replay_play_btn.text = "▶" if _replay_paused else "⏸"
+		_replay_play_btn.configure("green" if _replay_paused else "blue")
+
+
+func _draw_replay_track() -> void:
+	if _replay_track == null:
+		return
+	var s: Vector2 = _replay_track.size
+	if s.x <= 8.0 or s.y <= 3.0:
+		return
+	var sim: BattleSim = controller.sim if controller != null else null
+	var overtime_at: float = maxf(10.0, float(sim.rules.get("overtimeAt", 180.0)) if sim != null else 180.0)
+	var ratio: float = clampf((sim.time if sim != null else 0.0) / overtime_at, 0.0, 1.0)
+	var outer_r: Rect2 = Rect2(Vector2.ZERO, s)
+	var outer_poly: PackedVector2Array = CcDraw.chamfer_poly(outer_r, 2.5)
+	_replay_track.draw_colored_polygon(outer_poly, Color("#09070F"))
+	var inner_r: Rect2 = Rect2(Vector2(1.5, 1.5), Vector2(maxf(4.0, s.x - 3.0), maxf(2.0, s.y - 3.0)))
+	_replay_track.draw_rect(inner_r, Color("#1E1B33"))
+	var fill_w: float = inner_r.size.x * ratio
+	if fill_w > 1.0:
+		var fr: Rect2 = Rect2(inner_r.position, Vector2(fill_w, inner_r.size.y))
+		var fpts: PackedVector2Array = PackedVector2Array([
+			fr.position, Vector2(fr.end.x, fr.position.y),
+			fr.end, Vector2(fr.position.x, fr.end.y),
+		])
+		_replay_track.draw_polygon(fpts, PackedColorArray([Color("#38BDF8"), Color("#FACC15"), Color("#FACC15"), Color("#38BDF8")]))
+	var cx: float = clampf(inner_r.position.x + fill_w, inner_r.position.x + 1.5, inner_r.end.x - 1.5)
+	_replay_track.draw_circle(Vector2(cx, s.y * 0.5), 2.8, Color("#FEF9C3"))
+	_replay_track.draw_polyline(CcDraw.close_polyline(outer_poly), Color("#64748B"), 1.0, true)
 
 
 func _open_qa_sandbox() -> void:
@@ -3819,6 +4222,8 @@ func _set_paused(p: bool) -> void:
 		if _card_tooltip != null and _card_tooltip.visible:
 			_card_tooltip.hide_tooltip()
 	_pause_overlay.visible = p
+	if AudioBus != null and AudioBus.has_method("set_bgm_muffled"):
+		AudioBus.call("set_bgm_muffled", p)
 	var parent_scene: Node = get_parent().get_parent() if get_parent() != null else null
 	if parent_scene != null and parent_scene.has_method("set_battle_paused"):
 		parent_scene.call("set_battle_paused", p)
@@ -3849,11 +4254,15 @@ func _on_pulse_pressed() -> void:
 		return
 	var err: String = controller.command_pulse(Vector3(0.0, 0.0, LaneSpace.LANES[1]))
 	if err != "":
+		if AudioBus != null:
+			AudioBus.play_sfx("res://assets/audio/sfx/ui_error.wav", 0.03, -4.0)
 		show_toast(err)
 
 
 func _on_match_ended(win_side: int) -> void:
 	set_drag_cancel_state(false, false, false)
+	if AudioBus != null and AudioBus.has_method("set_bgm_muffled"):
+		AudioBus.call("set_bgm_muffled", false)
 	if card_drag != null and card_drag.has_method("cancel_active_drag"):
 		card_drag.call("cancel_active_drag")
 	if _card_tooltip != null and _card_tooltip.visible:
@@ -4042,6 +4451,15 @@ static func _enemy_hp_color() -> Color:
 	return CcSpellArt.parse_color_value(_combat_ui_cfg().get("enemyHpColor", "#DC2626"), Color("#DC2626"))
 
 
+func _rebuild_tower_pip_styles() -> void:
+	var ally_pip_c: Color = _ally_hp_color().lightened(0.18)
+	var enemy_pip_c: Color = _enemy_hp_color().lightened(0.10)
+	_pip_sb_ally_alive = ThemeFactory.pill(ally_pip_c, ally_pip_c.lightened(0.55))
+	_pip_sb_enemy_alive = ThemeFactory.pill(enemy_pip_c, enemy_pip_c.lightened(0.55))
+	_pip_sb_destroyed = ThemeFactory.pill(Color("#334155"), Color("#475569"))
+	_last_tower_pip_mask = -1
+
+
 func _apply_core_hp_bar_colors() -> void:
 	var ally_c: Color = _ally_hp_color()
 	var enemy_c: Color = _enemy_hp_color()
@@ -4049,13 +4467,12 @@ func _apply_core_hp_bar_colors() -> void:
 		_p_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(ally_c, ally_c.lightened(0.32)))
 	if _e_core_bar != null:
 		_e_core_bar.add_theme_stylebox_override("fill", ThemeFactory.pill(enemy_c, enemy_c.lightened(0.32)))
+	_rebuild_tower_pip_styles()
 	if controller == null or controller.sim == null:
-		var ap: Color = ally_c.lightened(0.18)
-		var ep: Color = enemy_c.lightened(0.10)
 		for pip: Panel in _p_pips:
-			pip.add_theme_stylebox_override("panel", ThemeFactory.pill(ap, ap.lightened(0.55)))
+			pip.add_theme_stylebox_override("panel", _pip_sb_ally_alive)
 		for epip: Panel in _e_pips:
-			epip.add_theme_stylebox_override("panel", ThemeFactory.pill(ep, ep.lightened(0.55)))
+			epip.add_theme_stylebox_override("panel", _pip_sb_enemy_alive)
 
 
 func _update_mana_bar_shader(cur_mana: float, max_mana_f: float) -> void:
@@ -4100,11 +4517,14 @@ static func _resolve_spell_cooldown(sim: BattleSim, spell_id: String, fallback_c
 
 static func _core_danger_hp_ratio() -> float:
 	if GameData == null:
-		return 0.30
+		return 0.35
+	var juice: Dictionary = _juice_cfg()
+	if juice.has("coreDangerHpRatio"):
+		return clampf(float(juice.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
 	var cui: Dictionary = _combat_ui_cfg()
 	if cui.has("coreDangerHpRatio"):
-		return clampf(float(cui.get("coreDangerHpRatio", 0.30)), 0.05, 0.85)
-	return 0.30
+		return clampf(float(cui.get("coreDangerHpRatio", 0.35)), 0.05, 0.85)
+	return 0.35
 
 
 static func _touch_scale() -> float:
@@ -4126,8 +4546,8 @@ func _apply_touch_ergonomics() -> void:
 	if _speed_btn != null:
 		_speed_btn.custom_minimum_size = Vector2(maxf(60.0, roundf(60.0 * ts)), th)
 	if _x2_countdown_wrap != null:
-		_x2_countdown_wrap.offset_top = maxf(54.0, th + 6.0)
-		_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 23.0
+		_x2_countdown_wrap.offset_top = maxf(54.0, th + 8.0)
+		_x2_countdown_wrap.offset_bottom = _x2_countdown_wrap.offset_top + 22.0
 	if _dps_drawer != null:
 		var dps_top: float = maxf(108.0, 64.0 + th)
 		_dps_drawer.offset_left = 4.0
@@ -4142,23 +4562,28 @@ func _apply_touch_ergonomics() -> void:
 		_tut_skip_btn.custom_minimum_size = Vector2(maxf(84.0, roundf(84.0 * ts)), th)
 	if _replay_bar != null:
 		var rb_h: float = maxf(54.0, th + 10.0)
-		_replay_bar.custom_minimum_size = Vector2(616.0, rb_h)
+		_replay_bar.custom_minimum_size = Vector2(minf(636.0, maxf(540.0, roundf(560.0 * ts))), rb_h)
 		if _replay_wrap != null:
 			_replay_wrap.offset_bottom = -180.0
 			_replay_wrap.offset_top = -180.0 - rb_h
+	if _replay_play_btn != null:
+		_replay_play_btn.custom_minimum_size = Vector2(maxf(46.0, roundf(46.0 * ts)), th)
 	for sb: CcBevelButton in _replay_spd_btns:
 		if sb != null:
-			sb.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * ts)), th)
+			sb.custom_minimum_size = Vector2(maxf(48.0, roundf(48.0 * ts)), th)
 	if _replay_exit_btn != null:
-		_replay_exit_btn.custom_minimum_size = Vector2(maxf(112.0, roundf(112.0 * ts)), th)
+		_replay_exit_btn.custom_minimum_size = Vector2(maxf(104.0, roundf(104.0 * ts)), th)
+	if _cam_btn != null:
+		_cam_btn.custom_minimum_size = Vector2(maxf(54.0, roundf(54.0 * ts)), _min_touch_px(44.0))
+		_cam_btn.queue_redraw()
 	if _chat_btn != null:
-		_chat_btn.custom_minimum_size = Vector2(maxf(58.0, roundf(58.0 * ts)), _min_touch_px(52.0))
+		_chat_btn.custom_minimum_size = Vector2(maxf(56.0, roundf(56.0 * ts)), _min_touch_px(56.0))
 		_chat_btn.queue_redraw()
 	if _pause_btn != null:
 		_pause_btn.custom_minimum_size = Vector2(maxf(54.0, roundf(54.0 * ts)), _min_touch_px(56.0))
 		_pause_btn.queue_redraw()
 	if _pulse_btn != null:
-		_pulse_btn.custom_minimum_size = Vector2(maxf(68.0, roundf(68.0 * ts)), _min_touch_px(84.0))
+		_pulse_btn.custom_minimum_size = Vector2(maxf(74.0, roundf(74.0 * ts)), _min_touch_px(84.0))
 		_pulse_btn.queue_redraw()
 	for i: int in range(_pause_btns.size()):
 		var p_btn: CcBevelButton = _pause_btns[i]

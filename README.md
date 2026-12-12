@@ -11,9 +11,9 @@
 <p align="center">
   <strong>Bản quyền © 2026 huyplay</strong> ·
   <strong>Godot 4.7.2 Forward Mobile 3D</strong> ·
-  <strong>25 Procedural Shaders</strong> ·
+  <strong>27 Procedural Shaders</strong> ·
   <strong>20 Hz Bit-Exact Parity</strong> ·
-  <strong>1.945 Godot Tests &amp; 207 TS Tests</strong> ·
+  <strong>2.063 Godot Tests &amp; 207 TS Tests</strong> ·
   <strong>Web Admin Content Studio</strong>
 </p>
 
@@ -22,14 +22,14 @@
   <a href="#-luồng-game-hoàn-chỉnh-end-to-end-game-flow">Luồng Game</a> •
   <a href="#-phân-tích-ưu--nhược-điểm-castle-crush--tft--liên-quân-mobile">Phân tích Thiết kế</a> •
   <a href="#-nguồn-asset-tham-khảo-từ-tft">Nguồn Asset (TFT)</a> •
-  <a href="#-kiến-trúc-đồ-hoạ-25-shader--web-admin-studio">Kiến trúc &amp; Admin</a> •
+  <a href="#-kiến-trúc-đồ-hoạ-27-shader--web-admin-studio">Kiến trúc &amp; Admin</a> •
   <a href="#-cài-đặt--chạy-thử">Cài đặt</a> •
   <a href="#-bản-quyền">Bản quyền</a>
 </p>
 
 > [!IMPORTANT]
 > **Nguồn Asset Tham Khảo (Đấu Trường Chân Lý — TFT / Riot Games):**
-> Ngoại hình và mô hình 3D nhân vật trong **Kora War** được **tham khảo từ hệ sinh thái Đấu Trường Chân Lý (Teamfight Tactics — TFT / Riot Games)** phục vụ mục đích học tập, nghiên cứu kỹ thuật phát triển game 3D di động và trình diễn sản phẩm **phi thương mại**. Kho lưu trữ GitHub **không chứa tệp nhị phân `.glb` độc quyền** (được loại trừ hoàn toàn qua `.gitignore`); toàn bộ mã nguồn, luật chơi `arena-v2`, thế giới **Elyndra / Aetherfall**, **25 shader thủ tục**, âm thanh và tài nguyên cam kết thuộc sở hữu & bản quyền của **`huyplay`** (kê khai nguồn minh bạch tại [`godot/assets/ATTRIBUTION.md`](godot/assets/ATTRIBUTION.md)).
+> Ngoại hình và mô hình 3D nhân vật trong **Kora War** được **tham khảo từ hệ sinh thái Đấu Trường Chân Lý (Teamfight Tactics — TFT / Riot Games)** phục vụ mục đích học tập, nghiên cứu kỹ thuật phát triển game 3D di động và trình diễn sản phẩm **phi thương mại**. Kho lưu trữ GitHub **không chứa tệp nhị phân `.glb` độc quyền** (được loại trừ hoàn toàn qua `.gitignore`); toàn bộ mã nguồn, luật chơi `arena-v2`, thế giới **Elyndra / Aetherfall**, **27 shader thủ tục**, âm thanh và tài nguyên cam kết thuộc sở hữu & bản quyền của **`huyplay`** (kê khai nguồn minh bạch tại [`godot/assets/ATTRIBUTION.md`](godot/assets/ATTRIBUTION.md)).
 
 ---
 
@@ -220,35 +220,36 @@ Thay vì sao chép cơ học một tựa game đơn lẻ, **Kora War** phân tí
 
 - **Mô hình & Ngoại hình 3D Tướng:** Tham khảo trực quan từ hệ sinh thái **Đấu Trường Chân Lý (Teamfight Tactics — TFT / Riot Games)** nhằm nghiên cứu quy trình chuẩn hoá chiều cao, tỉ lệ xương, hoạt ảnh chiến đấu (`idle`, `run`, `attack`, `cast`, `death`) và dựng studio chân dung 3D trên nền tảng **Godot 4.7.2 Forward Mobile**.
 - **Chính sách kho mã nguồn sạch:** Toàn bộ tệp nhị phân `.glb` nằm ngoài Git (chặn bởi `.gitignore` / `godot/.gitignore`), được nạp cục bộ khi phát triển.
-- **Tài nguyên tự xây dựng & nguồn mở:** Toàn bộ **25 shader `.gdshader`**, phông chữ tiếng Việt (`Be Vietnam Pro`), HDRI, hiệu ứng âm thanh, biểu tượng SVG, minh hoạ 5 lớp cho 8 phép và hệ thống UI Dark-Fantasy đều được ghi nhận đầy đủ giấy phép và mã băm kiểm chứng tại [`godot/assets/ATTRIBUTION.md`](godot/assets/ATTRIBUTION.md).
+- **Tài nguyên tự xây dựng & nguồn mở:** Toàn bộ **27 shader `.gdshader`**, phông chữ tiếng Việt (`Be Vietnam Pro`), HDRI, hiệu ứng âm thanh, biểu tượng SVG, minh hoạ 5 lớp cho 8 phép và hệ thống UI Dark-Fantasy đều được ghi nhận đầy đủ giấy phép và mã băm kiểm chứng tại [`godot/assets/ATTRIBUTION.md`](godot/assets/ATTRIBUTION.md).
 
 ---
 
-## 🛠️ Kiến Trúc, Đồ Hoạ 25 Shader & Web Admin Studio
+## 🛠️ Kiến Trúc, Đồ Hoạ 27 Shader & Web Admin Studio
 
 ### 1. Kiến Trúc Song Song & Lõi Tất Định 20 Hz (`Bit-Exact Parity`)
 - **`godot/scripts/core/` (GDScript thuần `RefCounted`)** ↔ **`src/core/` (TypeScript thuần)**: Cả hai lõi mô phỏng chạy bước cố định **20 Hz**, dùng chung thuật toán `Prng` (xorshift32) và `StableSort`, độc lập hoàn toàn với engine đồ hoạ, đồng hồ hệ thống hay RNG toàn cục — khớp chính xác từng tick, máu Lõi và chuỗi sự kiện trên toàn bộ **6 seed kiểm chứng** (`arena-v2` & `cycle-v1`).
-- **Tối ưu GPU Di Động (`Forward Mobile`):**
-  - **25 Shader Thủ Tục** (`godot/assets/shaders/`): dung nham vực sâu, cầu đá PBR, cổng xoáy Bastion, vệt cháy dư chấn `ground_scorch`, 8 phép 3D `blend_mix` chống loá AGX, kính màu & god-ray Thánh điện, studio chân dung 5 Nguyên tố, thanh Mana dòng chảy Aether, **Lật Thẻ Khối 3D tia-hộp (`card_flip.gdshader`)** và **Bàn Cổ Ngữ Draft (`arcane_war_table.gdshader`)**.
-  - **Khoá cứng ngân sách đèn động chiến trường `OmniLight3D <= 7`** (dưới ngưỡng 8 đèn/cluster của Forward Mobile GPU), `0` cấp phát rác trong vòng lặp nóng nhờ Object Pooling (`VfxPool`, `CardFlipAnimator` tắt `UPDATE_DISABLED` khi nghỉ).
+- **Tối ưu GPU & Âm Thanh Di Động (`Forward Mobile` + Studio DSP):**
+  - **27 Shader Thủ Tục** (`godot/assets/shaders/`): dung nham & **sương nhiệt vực sâu (`abyss_mist.gdshader`)**, cầu đá PBR, cổng xoáy Bastion, vệt cháy dư chấn `ground_scorch`, **tan biến tro tàn 3D theo 5 Nguyên tố (`unit_dissolve.gdshader`)**, khí hậu chuyển sắc **4 pha** (`opening → clash → double → overtime`), sụp đổ công trình đa tầng + hố dung nham bốc khói, Xung Cộng Hưởng Lõi 3D xuyên làn, 8 phép 3D `blend_mix` chống loá AGX, kính màu & god-ray Thánh điện, studio chân dung 5 Nguyên tố, thanh Mana dòng chảy Aether, **Lật Thẻ Khối 3D tia-hộp (`card_flip.gdshader`)** và **Bàn Cổ Ngữ Draft (`arcane_war_table.gdshader`)**.
+  - **Khoá cứng ngân sách đèn động chiến trường `OmniLight3D <= 7`** (dưới ngưỡng 8 đèn/cluster của Forward Mobile GPU), tối ưu bố cục đội hình 20 Hz kèm nội suy `alpha`, Object Pooling tách riêng bể hô chiêu (`_callout_pool`) & số sát thương (`_num_pool`), **DSP chống rè/quá tải** (`Master` Limiter `-0.8 dB`, `SFX` Compressor, `BGM` LowPass Muffle khi tạm dừng & nhạc nền thích ứng **4 mức** đến trạng thái `core_danger`), cùng công cụ đo khung hình tải 34 tướng `bench_frame_stats.gd` (`p95 = 9,18 ms`, `orphans = 0`).
 
 ### 2. Web Admin Content Studio (`/admin`) — Tuỳ Chỉnh Nóng 100% Thông Số Game
 - Hệ thống **19 Rule Modules** lưu trên SQLite (`server/`) hỗ trợ **Lưu nháp → So sánh Diff → Phát hành Revision → Khôi phục phiên bản**, đồng bộ nóng thẳng vào client Godot qua tín hiệu `GameData.content_reloaded`:
   - **20 Tướng, Kỹ Năng & `models` 3D**: Chỉ số `1★/2★/3★`, ma trận `5×5` Tộc/Hệ, bảng cân bằng nhanh, chiều cao / góc xoay / clip hoạt ảnh.
   - **Luật `arena-v2`**: Biểu đồ SVG nhịp hồi mana 3 pha + 3 Preset, máy tính sát thương phép lên quân & công trình (`spellStructureMultiplier`), cấu hình Draft.
-  - **Đồ Hoạ 3D, Lật Thẻ 3D & Mobile UX (`presentation` `schemaVersion: 8`)**: 38 thông số trực quan gồm 4 preset bầu không khí, VFX riêng cho từng phép trong 8 phép, tốc độ / phối cảnh / độ dày cạnh / độ nâng / độ nghiêng lật thẻ 3D, cường độ Thánh Hoá `2★/3★`, tỷ lệ nút cảm ứng (`mobileTouchScale`), số cột lưới bộ bài (`deckGridColumns`), vùng hủy kéo và thời gian giữ xem chi tiết thẻ.
-  - **Meta & Chiến Dịch (`meta` `schemaVersion: 5`)**: 10 ải Chiến dịch, thưởng 3 bậc rương, cửa hàng, bộ bài mặc định, tên/màu 5 Tộc & 5 Hệ, văn bản băng rôn và âm thanh.
+  - **Đồ Hoạ 3D, Khí Hậu 4 Pha, Lật Thẻ 3D & Mobile UX (`presentation` `schemaVersion: 9`)**: **46 thông số** đồ hoạ & UX trực quan gồm 4 preset bầu không khí, sương & tàn lửa vực sâu, cường độ chuyển khí hậu 4 pha, thời lượng & viền cháy tan biến 3D, tỷ lệ sụp đổ công trình, va đập VS Intro, tốc độ chuyển cảnh, VFX riêng cho 8 phép, lật thẻ 3D, Thánh Hoá `2★/3★`, `mobileTouchScale`, `deckGridColumns`, vùng hủy kéo & giữ xem chi tiết thẻ.
+  - **Âm Thanh & Meta (`audio` + `meta` `schemaVersion: 5`)**: Cường độ nhạc nền thích ứng 4 tầng (`adaptiveBgmIntensity`), 10 ải Chiến dịch, thưởng 3 bậc rương, cửa hàng, bộ bài mặc định, tên/màu 5 Tộc & 5 Hệ và văn bản băng rôn.
 
 ### 3. Bảng Kết Quả Kiểm Định Chất Lượng (`QC Gates`)
 
 | Hạng mục kiểm định | Kết quả xác thực |
 |---|---|
-| Biên dịch Shader Forward Mobile (`compile_shaders.gd`) | **25 / 25 shader OK** (0 lỗi) |
-| Kiểm tra cấu trúc Scene, UID & Tài nguyên (`check_godot_project.py`) | **303 tệp — 0 lỗi, 0 cảnh báo** |
-| Bộ Kiểm Thử Godot Headless + Custom UI QC + 6-Seed PARITY + Live PvP (`run_all.gd`) | **1.945 / 1.945 PASS** (quét 8 màn hình × 9 hộp thoại × 3 độ phân giải, `>= 44px`, `OmniLight3D <= 7`) |
+| Biên dịch Shader Forward Mobile (`compile_shaders.gd`) | **27 / 27 shader OK** (0 lỗi) |
+| Kiểm tra cấu trúc Scene, UID & Tài nguyên (`check_godot_project.py`) | **307 tệp — 0 lỗi, 0 cảnh báo** |
+| Bộ Kiểm Thử Godot Headless + Custom UI QC + DSP + 6-Seed PARITY + Live PvP (`run_all.gd`) | **2.063 / 2.063 PASS** (quét 8 màn hình × 9 hộp thoại × 3 độ phân giải, `>= 44px`, `OmniLight3D <= 7`) |
+| Benchmark Hiệu Năng CPU 34 Tướng (`bench_frame_stats.gd --frames=240 --units=34`) | **avg `6,84 ms` · p95 `9,18 ms`** (`formation p95 = 0,16 ms`, `hud p95 = 0,37 ms`, `orphans = 0`) |
 | Bộ Kiểm Thử TypeScript, Ranh Giới Kiến Trúc & Build Vite (`npm run check`) | **207 / 207 PASS** |
-| Kiểm Thử HTTP `/admin` Cô Lập (`presentation` v8 & `meta` v5) | **PASS** (chặn HTTP 400 & lưu/phát hành trọn 13 khoá v8) |
-| Visual QA Thực Tế Trên Metal GPU (`1280×720` & `1560×720`) | **12 / 12 PASS** (`0 P0`, `0 P1`) |
+| Kiểm Thử HTTP `/admin` Cô Lập (`presentation` v9 & `audio.adaptiveBgmIntensity`) | **PASS** (chặn HTTP 400 & lưu/phát hành trọn 9 khoá v26) |
+| Visual QA Thực Tế Trên Metal GPU (`1280×720`, `1560×720`, `1152×720`) | **9 / 9 v26 + 12 / 12 v25 PASS** (`0 P0`, `0 P1`) |
 | Xuất Bản Phát Hành `macOS` (`.app`) & `iOS` (`.pck`) + Smoke Test 60 Khung Hình | **PASS** (`SMOKE_EXIT=0`) |
 
 ---
@@ -270,9 +271,10 @@ npx tsx tools/export-godot-assets.ts
 godot --headless --path godot --import
 godot --path godot
 
-# 3. Chạy kiểm thử toàn bộ 25 shader & 1.945 bài test Godot Headless
+# 3. Chạy kiểm thử toàn bộ 27 shader, 2.063 bài test Godot Headless & benchmark 34 tướng
 godot --headless --path godot --script res://tests/compile_shaders.gd
 godot --headless --path godot --script res://tests/run_all.gd
+godot --headless --path godot --script res://tests/bench_frame_stats.gd -- --frames=240 --units=34
 ```
 
 Xem thêm hướng dẫn đóng gói **`macOS` `.app`** và **`iOS` `.pck` / Xcode** tại [`godot/README.md`](godot/README.md).
@@ -319,5 +321,5 @@ npm run start
 
 **Copyright © 2026 [huyplay](https://github.com/huyplay). All rights reserved.**
 
-- Toàn bộ mã nguồn, kiến trúc hệ thống, thiết kế lối chơi `arena-v2`, kịch bản thế giới **Elyndra / Aetherfall**, **25 shader thủ tục**, giao diện người dùng và bộ tài liệu kỹ thuật của **Kora War** thuộc bản quyền của **`huyplay`**.
+- Toàn bộ mã nguồn, kiến trúc hệ thống, thiết kế lối chơi `arena-v2`, kịch bản thế giới **Elyndra / Aetherfall**, **27 shader thủ tục**, giao diện người dùng và bộ tài liệu kỹ thuật của **Kora War** thuộc bản quyền của **`huyplay`**.
 - Dự án có sử dụng **tài liệu & mô hình 3D tham khảo từ Đấu Trường Chân Lý (Teamfight Tactics — TFT / Riot Games)** cho mục đích nghiên cứu kỹ thuật và trình diễn phi thương mại; mọi quyền sở hữu đối với tài sản gốc thuộc về Riot Games. Các tài nguyên nguồn mở đi kèm được ghi rõ giấy phép tại [`godot/assets/ATTRIBUTION.md`](godot/assets/ATTRIBUTION.md).

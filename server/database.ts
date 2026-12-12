@@ -67,6 +67,9 @@ export class GameDatabase {
           p.environment.draftTableGlow === undefined ||
           p.environment.draftTableSpeed === undefined ||
           p.environment.resultPodiumGlow === undefined ||
+          p.environment.abyssMistIntensity === undefined ||
+          p.environment.abyssEmberCount === undefined ||
+          p.environment.phaseAtmosphereShift === undefined ||
           p.juice.towerHaloSpeed === undefined ||
           p.juice.unitAuraIntensity === undefined ||
           p.juice.coreAstrolabeSpeed === undefined ||
@@ -78,6 +81,10 @@ export class GameDatabase {
           p.juice.cardTiltStrength === undefined ||
           p.juice.mergeAscensionIntensity === undefined ||
           p.juice.overtimeEdgeIntensity === undefined ||
+          p.juice.unitDissolveDuration === undefined ||
+          p.juice.unitDissolveEdgeGlow === undefined ||
+          p.juice.collapseVfxScale === undefined ||
+          p.juice.vsIntroSlamScale === undefined ||
           p.campaign.riverGlow === undefined ||
           p.campaign.portalVortexSpeed === undefined ||
           p.combatUi.manaBarGlow === undefined ||
@@ -85,7 +92,8 @@ export class GameDatabase {
           p.combatUi.mobileTouchScale === undefined ||
           p.combatUi.cancelZoneEnabled === undefined ||
           p.combatUi.longPressPreviewSec === undefined ||
-          p.combatUi.ultCutinCooldownSec === undefined),
+          p.combatUi.ultCutinCooldownSec === undefined ||
+          p.combatUi.sceneTransitionSec === undefined),
       );
     const needsUpgrade =
       !existing.draft.gameplay ||
@@ -124,8 +132,12 @@ export class GameDatabase {
       existing.published.meta.campaign?.chapterTitles === undefined ||
       presentationNeedsUpgrade(existing.draft.presentation) ||
       presentationNeedsUpgrade(existing.published.presentation) ||
-      (existing.draft.audio && existing.draft.audio.bgmVolume === undefined) ||
-      (existing.published.audio && existing.published.audio.bgmVolume === undefined);
+      (existing.draft.audio &&
+        (existing.draft.audio.bgmVolume === undefined ||
+          existing.draft.audio.adaptiveBgmIntensity === undefined)) ||
+      (existing.published.audio &&
+        (existing.published.audio.bgmVolume === undefined ||
+          existing.published.audio.adaptiveBgmIntensity === undefined));
     if (needsUpgrade) {
       this.transaction(() => {
         const draft = upgradeContent(existing.draft),

@@ -19,10 +19,10 @@ import {
 } from '../src/data/presentation';
 import { migrateRuleModule, RULE_MODULE_VERSIONS, RULE_MODULES } from '../src/data/rule-modules';
 
-test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/campaign/combatUi fields, spellVfx, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
-  assert.equal(PRESENTATION_SCHEMA_VERSION, 8);
-  assert.equal(RULE_MODULE_VERSIONS.presentation, 8);
-  assert.equal(RULE_MODULES.find((m) => m.id === 'presentation')?.schemaVersion, 8);
+test('presentation v9 validates defaults, v22/v23/v24/v25/v26 environment/juice/campaign/combatUi fields, spellVfx, ENVIRONMENT_PRESETS, JUICE_PRESETS, and rejects invalid fields', () => {
+  assert.equal(PRESENTATION_SCHEMA_VERSION, 9);
+  assert.equal(RULE_MODULE_VERSIONS.presentation, 9);
+  assert.equal(RULE_MODULES.find((m) => m.id === 'presentation')?.schemaVersion, 9);
   const def = defaultPresentation();
   assert.doesNotThrow(() => validatePresentation(def));
   assert.equal(def.environment.lavaBounceEnergy, 1.35);
@@ -38,6 +38,9 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
   assert.equal(def.environment.draftTableGlow, 1.15);
   assert.equal(def.environment.draftTableSpeed, 1.0);
   assert.equal(def.environment.resultPodiumGlow, 1.25);
+  assert.equal(def.environment.abyssMistIntensity, 1.0);
+  assert.equal(def.environment.abyssEmberCount, 18);
+  assert.equal(def.environment.phaseAtmosphereShift, 1.0);
   assert.equal(def.juice.towerRuneGlow, 1.75);
   assert.equal(def.juice.towerBannersEnabled, true);
   assert.equal(def.juice.unitAuraIntensity, 1.28);
@@ -54,6 +57,10 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
   assert.equal(def.juice.cardTiltStrength, 0.2);
   assert.equal(def.juice.mergeAscensionIntensity, 1.25);
   assert.equal(def.juice.overtimeEdgeIntensity, 1.25);
+  assert.equal(def.juice.unitDissolveDuration, 0.65);
+  assert.equal(def.juice.unitDissolveEdgeGlow, 2.2);
+  assert.equal(def.juice.collapseVfxScale, 1.0);
+  assert.equal(def.juice.vsIntroSlamScale, 1.0);
   assert.equal(def.campaign.riverGlow, 1.15);
   assert.equal(def.campaign.portalVortexSpeed, 1.15);
   assert.equal(def.spellVfx.fire.launchArc, false);
@@ -102,6 +109,7 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
     cancelZoneEnabled: true,
     longPressPreviewSec: 0.42,
     ultCutinCooldownSec: 4.5,
+    sceneTransitionSec: 0.18,
   });
 
   for (const [id, preset] of Object.entries(ENVIRONMENT_PRESETS)) {
@@ -120,8 +128,23 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
     assert.equal(typeof preset.draftTableGlow, 'number');
     assert.equal(typeof preset.draftTableSpeed, 'number');
     assert.equal(typeof preset.resultPodiumGlow, 'number');
+    assert.equal(typeof preset.abyssMistIntensity, 'number');
+    assert.equal(typeof preset.abyssEmberCount, 'number');
+    assert.equal(typeof preset.phaseAtmosphereShift, 'number');
     assert.doesNotThrow(() => validatePresentation(p), `ENVIRONMENT_PRESETS.${id} should be valid`);
   }
+  assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.abyssMistIntensity, 1.0);
+  assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.abyssEmberCount, 18);
+  assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.phaseAtmosphereShift, 1.0);
+  assert.equal(ENVIRONMENT_PRESETS.elyndra_sunlit.abyssMistIntensity, 0.65);
+  assert.equal(ENVIRONMENT_PRESETS.elyndra_sunlit.abyssEmberCount, 10);
+  assert.equal(ENVIRONMENT_PRESETS.elyndra_sunlit.phaseAtmosphereShift, 0.85);
+  assert.equal(ENVIRONMENT_PRESETS.void_nebula.abyssMistIntensity, 1.35);
+  assert.equal(ENVIRONMENT_PRESETS.void_nebula.abyssEmberCount, 22);
+  assert.equal(ENVIRONMENT_PRESETS.void_nebula.phaseAtmosphereShift, 1.2);
+  assert.equal(ENVIRONMENT_PRESETS.frost_aurora.abyssMistIntensity, 1.15);
+  assert.equal(ENVIRONMENT_PRESETS.frost_aurora.abyssEmberCount, 14);
+  assert.equal(ENVIRONMENT_PRESETS.frost_aurora.phaseAtmosphereShift, 0.95);
   assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.draftTableGlow, 1.15);
   assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.draftTableSpeed, 1.0);
   assert.equal(ENVIRONMENT_PRESETS.volcanic_citadel.resultPodiumGlow, 1.25);
@@ -156,8 +179,24 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
     assert.equal(typeof preset.juice.cardTiltStrength, 'number');
     assert.equal(typeof preset.juice.mergeAscensionIntensity, 'number');
     assert.equal(typeof preset.juice.overtimeEdgeIntensity, 'number');
+    assert.equal(typeof preset.juice.unitDissolveDuration, 'number');
+    assert.equal(typeof preset.juice.unitDissolveEdgeGlow, 'number');
+    assert.equal(typeof preset.juice.collapseVfxScale, 'number');
+    assert.equal(typeof preset.juice.vsIntroSlamScale, 'number');
     assert.doesNotThrow(() => validatePresentation(p), `JUICE_PRESETS.${id} should be valid`);
   }
+  assert.equal(JUICE_PRESETS.cinematic.juice.unitDissolveDuration, 0.8);
+  assert.equal(JUICE_PRESETS.balanced.juice.unitDissolveDuration, 0.65);
+  assert.equal(JUICE_PRESETS.esports_light.juice.unitDissolveDuration, 0.35);
+  assert.equal(JUICE_PRESETS.cinematic.juice.unitDissolveEdgeGlow, 2.8);
+  assert.equal(JUICE_PRESETS.balanced.juice.unitDissolveEdgeGlow, 2.2);
+  assert.equal(JUICE_PRESETS.esports_light.juice.unitDissolveEdgeGlow, 1.2);
+  assert.equal(JUICE_PRESETS.cinematic.juice.collapseVfxScale, 1.35);
+  assert.equal(JUICE_PRESETS.balanced.juice.collapseVfxScale, 1.0);
+  assert.equal(JUICE_PRESETS.esports_light.juice.collapseVfxScale, 0.7);
+  assert.equal(JUICE_PRESETS.cinematic.juice.vsIntroSlamScale, 1.35);
+  assert.equal(JUICE_PRESETS.balanced.juice.vsIntroSlamScale, 1.0);
+  assert.equal(JUICE_PRESETS.esports_light.juice.vsIntroSlamScale, 0.45);
   assert.equal(JUICE_PRESETS.cinematic.juice.cardFlipEdgeThickness, 0.048);
   assert.equal(JUICE_PRESETS.balanced.juice.cardFlipEdgeThickness, 0.032);
   assert.equal(JUICE_PRESETS.esports_light.juice.cardFlipEdgeThickness, 0.016);
@@ -558,6 +597,72 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
     (p) => {
       delete (p.combatUi as unknown as Record<string, unknown>).longPressPreviewSec;
     },
+    (p) => {
+      p.environment.abyssMistIntensity = 99;
+    },
+    (p) => {
+      p.environment.abyssMistIntensity = -0.05;
+    },
+    (p) => {
+      p.environment.abyssMistIntensity = 2.55;
+    },
+    (p) => {
+      p.environment.abyssEmberCount = -1;
+    },
+    (p) => {
+      p.environment.abyssEmberCount = 49;
+    },
+    (p) => {
+      p.environment.abyssEmberCount = 12.5;
+    },
+    (p) => {
+      p.environment.phaseAtmosphereShift = -0.05;
+    },
+    (p) => {
+      p.environment.phaseAtmosphereShift = 2.05;
+    },
+    (p) => {
+      p.juice.unitDissolveDuration = 0.01;
+    },
+    (p) => {
+      p.juice.unitDissolveDuration = 1.55;
+    },
+    (p) => {
+      p.juice.unitDissolveEdgeGlow = -0.1;
+    },
+    (p) => {
+      p.juice.unitDissolveEdgeGlow = 4.1;
+    },
+    (p) => {
+      p.juice.collapseVfxScale = 0.45;
+    },
+    (p) => {
+      p.juice.collapseVfxScale = 2.05;
+    },
+    (p) => {
+      p.juice.vsIntroSlamScale = -0.05;
+    },
+    (p) => {
+      p.juice.vsIntroSlamScale = 2.05;
+    },
+    (p) => {
+      p.combatUi.sceneTransitionSec = 5;
+    },
+    (p) => {
+      p.combatUi.sceneTransitionSec = -0.01;
+    },
+    (p) => {
+      p.combatUi.sceneTransitionSec = 0.36;
+    },
+    (p) => {
+      delete (p.environment as unknown as Record<string, unknown>).abyssMistIntensity;
+    },
+    (p) => {
+      delete (p.juice as unknown as Record<string, unknown>).unitDissolveDuration;
+    },
+    (p) => {
+      delete (p.combatUi as unknown as Record<string, unknown>).sceneTransitionSec;
+    },
   ];
   for (const mutate of mutations) {
     const p = defaultPresentation();
@@ -566,7 +671,7 @@ test('presentation v8 validates defaults, v22/v23/v24/v25 environment/juice/camp
   }
 });
 
-test('presentation v1..v7 -> v8 migrations preserve custom fields while backfilling v19/v20/v21/v22/v23/v24/v25 keys', (t) => {
+test('presentation v1..v8 -> v9 migrations preserve custom fields while backfilling v19..v26 keys', (t) => {
   const v1 = {
     formation: {
       enabled: false,
@@ -578,7 +683,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
     },
   };
   const migrated = migrateRuleModule({ id: 'presentation', schemaVersion: 1, data: v1 });
-  assert.equal(migrated.schemaVersion, 8);
+  assert.equal(migrated.schemaVersion, 9);
   const p = migrated.data as ReturnType<typeof defaultPresentation>;
   assert.deepEqual(p.formation, v1.formation);
   assert.equal(p.environment.themePreset, 'volcanic_citadel');
@@ -589,6 +694,9 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   assert.equal(p.environment.draftTableGlow, 1.15);
   assert.equal(p.environment.draftTableSpeed, 1.0);
   assert.equal(p.environment.resultPodiumGlow, 1.25);
+  assert.equal(p.environment.abyssMistIntensity, 1.0);
+  assert.equal(p.environment.abyssEmberCount, 18);
+  assert.equal(p.environment.phaseAtmosphereShift, 1.0);
   assert.equal(p.camera.baseDistance, 24.0);
   assert.equal(p.juice.critThreshold, 85);
   assert.equal(p.juice.towerHaloSpeed, 1.4);
@@ -602,6 +710,10 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   assert.equal(p.juice.cardTiltStrength, 0.2);
   assert.equal(p.juice.mergeAscensionIntensity, 1.25);
   assert.equal(p.juice.overtimeEdgeIntensity, 1.25);
+  assert.equal(p.juice.unitDissolveDuration, 0.65);
+  assert.equal(p.juice.unitDissolveEdgeGlow, 2.2);
+  assert.equal(p.juice.collapseVfxScale, 1.0);
+  assert.equal(p.juice.vsIntroSlamScale, 1.0);
   assert.deepEqual(p.campaign, {
     chapter1Tint: '#133429',
     chapter2Tint: '#170B24',
@@ -618,6 +730,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   assert.equal(p.combatUi.cancelZoneEnabled, true);
   assert.equal(p.combatUi.longPressPreviewSec, 0.42);
   assert.equal(p.combatUi.ultCutinCooldownSec, 4.5);
+  assert.equal(p.combatUi.sceneTransitionSec, 0.18);
   assert.doesNotThrow(() => validatePresentation(p));
 
   const v2 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
@@ -657,7 +770,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   delete v2Juice.weaponVfxScale;
 
   const migratedV2 = migrateRuleModule({ id: 'presentation', schemaVersion: 2, data: v2 });
-  assert.equal(migratedV2.schemaVersion, 8);
+  assert.equal(migratedV2.schemaVersion, 9);
   const p2 = migratedV2.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p2.environment.sunEnergy, 1.77);
   assert.equal(p2.environment.cliffEmberGlow, 1.15);
@@ -689,7 +802,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   (v3.campaign as Record<string, unknown>).chapter1Tint = '#224433';
   (v3.camera as Record<string, unknown>).fovDeg = 44.5;
   const migratedV3 = migrateRuleModule({ id: 'presentation', schemaVersion: 3, data: v3 });
-  assert.equal(migratedV3.schemaVersion, 8);
+  assert.equal(migratedV3.schemaVersion, 9);
   const p3 = migratedV3.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p3.campaign.chapter1Tint, '#224433');
   assert.equal(p3.camera.fovDeg, 44.5);
@@ -718,7 +831,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   ((v4.spellVfx as Record<string, unknown>).fire as Record<string, unknown>).scale = 1.4;
   (v4.combatUi as Record<string, unknown>).allyHpColor = '#0284C7';
   const migratedV4 = migrateRuleModule({ id: 'presentation', schemaVersion: 4, data: v4 });
-  assert.equal(migratedV4.schemaVersion, 8);
+  assert.equal(migratedV4.schemaVersion, 9);
   const p4 = migratedV4.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p4.environment.themePreset, 'void_nebula');
   assert.equal(p4.environment.lavaBounceEnergy, 1.55);
@@ -759,7 +872,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   delete v5CombatUi.manaBarGlow;
   delete v5CombatUi.sidePillarDetail;
   const migratedV5 = migrateRuleModule({ id: 'presentation', schemaVersion: 5, data: v5 });
-  assert.equal(migratedV5.schemaVersion, 8);
+  assert.equal(migratedV5.schemaVersion, 9);
   const p5 = migratedV5.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p5.environment.themePreset, 'frost_aurora');
   assert.equal(p5.environment.lavaBounceEnergy, 2.15);
@@ -794,7 +907,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   delete v6CombatUi.deckGridColumns;
   delete v6CombatUi.mobileTouchScale;
   const migratedV6 = migrateRuleModule({ id: 'presentation', schemaVersion: 6, data: v6 });
-  assert.equal(migratedV6.schemaVersion, 8);
+  assert.equal(migratedV6.schemaVersion, 9);
   const p6 = migratedV6.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p6.juice.coreAstrolabeSpeed, 2.1);
   assert.equal(p6.juice.portraitBackdropVignette, 0.62);
@@ -834,7 +947,7 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   delete v7CombatUi.longPressPreviewSec;
   delete v7CombatUi.ultCutinCooldownSec;
   const migratedV7 = migrateRuleModule({ id: 'presentation', schemaVersion: 7, data: v7 });
-  assert.equal(migratedV7.schemaVersion, 8);
+  assert.equal(migratedV7.schemaVersion, 9);
   const p7 = migratedV7.data as ReturnType<typeof defaultPresentation>;
   assert.equal(p7.environment.themePreset, 'void_nebula');
   assert.equal(p7.environment.bastionPortalGlow, 2.05);
@@ -857,6 +970,40 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   assert.equal(p7.combatUi.longPressPreviewSec, 0.42);
   assert.equal(p7.combatUi.ultCutinCooldownSec, 4.5);
   assert.doesNotThrow(() => validatePresentation(p7));
+
+  // v8 -> v9 migration preserves custom v8 fields and backfills all 8 v26 keys (theme-aware)
+  const v8 = structuredClone(defaultPresentation()) as unknown as Record<string, unknown>;
+  const v8Env = v8.environment as Record<string, unknown>;
+  Object.assign(v8Env, structuredClone(ENVIRONMENT_PRESETS.frost_aurora));
+  v8Env.draftTableGlow = 1.95;
+  delete v8Env.abyssMistIntensity;
+  delete v8Env.abyssEmberCount;
+  delete v8Env.phaseAtmosphereShift;
+  const v8Juice = v8.juice as Record<string, unknown>;
+  v8Juice.overtimeEdgeIntensity = 2.15;
+  delete v8Juice.unitDissolveDuration;
+  delete v8Juice.unitDissolveEdgeGlow;
+  delete v8Juice.collapseVfxScale;
+  delete v8Juice.vsIntroSlamScale;
+  const v8CombatUi = v8.combatUi as Record<string, unknown>;
+  v8CombatUi.ultCutinCooldownSec = 6.2;
+  delete v8CombatUi.sceneTransitionSec;
+  const migratedV8 = migrateRuleModule({ id: 'presentation', schemaVersion: 8, data: v8 });
+  assert.equal(migratedV8.schemaVersion, 9);
+  const p8 = migratedV8.data as ReturnType<typeof defaultPresentation>;
+  assert.equal(p8.environment.themePreset, 'frost_aurora');
+  assert.equal(p8.environment.draftTableGlow, 1.95);
+  assert.equal(p8.environment.abyssMistIntensity, 1.15);
+  assert.equal(p8.environment.abyssEmberCount, 14);
+  assert.equal(p8.environment.phaseAtmosphereShift, 0.95);
+  assert.equal(p8.juice.overtimeEdgeIntensity, 2.15);
+  assert.equal(p8.juice.unitDissolveDuration, 0.65);
+  assert.equal(p8.juice.unitDissolveEdgeGlow, 2.2);
+  assert.equal(p8.juice.collapseVfxScale, 1.0);
+  assert.equal(p8.juice.vsIntroSlamScale, 1.0);
+  assert.equal(p8.combatUi.ultCutinCooldownSec, 6.2);
+  assert.equal(p8.combatUi.sceneTransitionSec, 0.18);
+  assert.doesNotThrow(() => validatePresentation(p8));
 
   // Partial spellVfx & combatUi backfill via normalizePresentation
   const partialNorm = normalizePresentation({
@@ -907,13 +1054,15 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
   assert.equal(pub.audio!.master, 0.55);
   assert.equal(pub.audio!.bgmVolume, 0.7);
   assert.equal(pub.audio!.x2TempoMult, 1.25);
+  assert.equal(pub.audio!.adaptiveBgmIntensity, 1.0);
   assert.equal(pub.presentation!.environment.bastionPortalGlow, 1.75);
   assert.equal(pub.presentation!.juice.coreAstrolabeSpeed, 1.25);
   assert.equal(pub.presentation!.juice.cardFlipSpeed, 1.0);
   assert.equal(pub.presentation!.combatUi.manaBarGlow, 1.15);
   assert.equal(pub.presentation!.combatUi.deckGridColumns, 0);
   assert.equal(pub.presentation!.combatUi.mobileTouchScale, 1.0);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 8);
+  assert.equal(pub.presentation!.combatUi.sceneTransitionSec, 0.18);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 9);
 
   // SQLite v5 -> v8 auto-upgrade sentinel check on config draft/published
   const oldV5Content = defaultContent();
@@ -946,10 +1095,10 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
     assert.equal(side.presentation!.combatUi.deckGridColumns, 0);
     assert.equal(side.presentation!.combatUi.mobileTouchScale, 1.0);
   }
-  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 8);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 8);
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 9);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 9);
 
-  // SQLite v6 -> v8 auto-upgrade sentinel check on config draft/published
+  // SQLite v6 -> v9 auto-upgrade sentinel check on config draft/published
   const oldV6Content = defaultContent();
   (oldV6Content as unknown as { presentation: unknown }).presentation = v6;
   const oldV6Json = JSON.stringify(oldV6Content);
@@ -972,10 +1121,10 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
     assert.equal(side.presentation!.combatUi.deckGridColumns, 0);
     assert.equal(side.presentation!.combatUi.mobileTouchScale, 1.0);
   }
-  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 8);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 8);
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 9);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 9);
 
-  // SQLite v7 -> v8 auto-upgrade sentinel check on config draft/published
+  // SQLite v7 -> v9 auto-upgrade sentinel check on config draft/published
   const oldV7Content = defaultContent();
   (oldV7Content as unknown as { presentation: unknown }).presentation = v7;
   const oldV7Json = JSON.stringify(oldV7Content);
@@ -1007,8 +1156,39 @@ test('presentation v1..v7 -> v8 migrations preserve custom fields while backfill
     assert.equal(side.presentation!.combatUi.longPressPreviewSec, 0.42);
     assert.equal(side.presentation!.combatUi.ultCutinCooldownSec, 4.5);
   }
-  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 8);
-  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 8);
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 9);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 9);
+
+  // SQLite v8 -> v9 auto-upgrade sentinel check (presentation v8 + legacy audio without adaptiveBgmIntensity)
+  const oldV8Content = defaultContent();
+  (oldV8Content as unknown as { presentation: unknown }).presentation = v8;
+  delete oldV8Content.audio!.adaptiveBgmIntensity;
+  const oldV8Json = JSON.stringify(oldV8Content);
+  db.db.prepare('UPDATE config SET draft=?,published=? WHERE id=1').run(oldV8Json, oldV8Json);
+  db.db
+    .prepare("UPDATE rule_modules SET schema_version=8, payload=? WHERE module_id='presentation'")
+    .run(JSON.stringify(v8));
+  db.close();
+
+  db = new GameDatabase(dir, 'test-password');
+  const cfgV9 = db.config();
+  for (const side of [cfgV9.draft, cfgV9.published]) {
+    assert.equal(side.presentation!.environment.themePreset, 'frost_aurora');
+    assert.equal(side.presentation!.environment.draftTableGlow, 1.95);
+    assert.equal(side.presentation!.environment.abyssMistIntensity, 1.15);
+    assert.equal(side.presentation!.environment.abyssEmberCount, 14);
+    assert.equal(side.presentation!.environment.phaseAtmosphereShift, 0.95);
+    assert.equal(side.presentation!.juice.overtimeEdgeIntensity, 2.15);
+    assert.equal(side.presentation!.juice.unitDissolveDuration, 0.65);
+    assert.equal(side.presentation!.juice.unitDissolveEdgeGlow, 2.2);
+    assert.equal(side.presentation!.juice.collapseVfxScale, 1.0);
+    assert.equal(side.presentation!.juice.vsIntroSlamScale, 1.0);
+    assert.equal(side.presentation!.combatUi.ultCutinCooldownSec, 6.2);
+    assert.equal(side.presentation!.combatUi.sceneTransitionSec, 0.18);
+    assert.equal(side.audio!.adaptiveBgmIntensity, 1.0);
+  }
+  assert.equal(db.ruleModules.read('draft').find((m) => m.id === 'presentation')!.schemaVersion, 9);
+  assert.equal(db.ruleModules.read('published').find((m) => m.id === 'presentation')!.schemaVersion, 9);
 });
 
 test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/upgradeContent, and export to content.json', () => {
@@ -1021,10 +1201,17 @@ test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/up
   assert.equal(defAudio.announcerCooldownMs, 800);
   assert.equal(defAudio.ttsPitch, 1.0);
   assert.equal(defAudio.ttsRate, 1.05);
+  assert.equal(defAudio.adaptiveBgmIntensity, 1.0);
 
   const upgraded = upgradeAudio({ master: 0.5 });
   assert.equal(upgraded.master, 0.5);
   assert.equal(upgraded.duckDipDb, -6.5);
+  assert.equal(upgraded.adaptiveBgmIntensity, 1.0);
+
+  const legacyAudioCfg = defaultContent();
+  delete legacyAudioCfg.audio!.adaptiveBgmIntensity;
+  assert.doesNotThrow(() => validateContent(legacyAudioCfg));
+  assert.equal(upgradeContent(legacyAudioCfg).audio!.adaptiveBgmIntensity, 1.0);
 
   const c = defaultContent();
   delete (c as unknown as { presentation?: unknown }).presentation;
@@ -1046,6 +1233,12 @@ test('AudioProfile extended fields validate ranges, backfill via upgradeAudio/up
     },
     (cfg: ContentConfig) => {
       cfg.audio!.ttsPitch = 0.2;
+    },
+    (cfg: ContentConfig) => {
+      cfg.audio!.adaptiveBgmIntensity = 9;
+    },
+    (cfg: ContentConfig) => {
+      cfg.audio!.adaptiveBgmIntensity = -0.1;
     },
   ]) {
     const bad = defaultContent();

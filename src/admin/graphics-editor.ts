@@ -31,6 +31,7 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
   const styleVars = [
     `--abyss-base:${esc(e.abyssBaseColor)}`,
     `--abyss-flow:${esc(e.abyssFlowColor)}`,
+    `--abyss-mist:${e.abyssMistIntensity}`,
     `--cliff:${esc(e.cliffTint)}`,
     `--bridge:${esc(e.bridgeStoneTint)}`,
     `--rune:${esc(e.railRuneColor)}`,
@@ -118,6 +119,9 @@ export function mapEnvironmentEditor(c: ContentConfig): string {
       ${rangeInput('presentation.environment.lavaBounceEnergy', 'Ánh hắt dung nham gầm cầu', e.lavaBounceEnergy, 0, 4, 0.05)}
       ${rangeInput('presentation.environment.spawnPortalGlow', 'Độ sáng cổng Rune xuất quân', e.spawnPortalGlow, 0, 4, 0.05)}
       ${rangeInput('presentation.environment.bastionPortalGlow', 'Độ sáng cổng vòm Thành Lũy', e.bastionPortalGlow, 0, 4, 0.05)}
+      ${rangeInput('presentation.environment.abyssMistIntensity', 'Cường độ sương mù đáy vực', e.abyssMistIntensity, 0, 2.5, 0.05)}
+      ${rangeInput('presentation.environment.abyssEmberCount', 'Số tàn lửa bay từ vực', e.abyssEmberCount, 0, 48, 1)}
+      ${rangeInput('presentation.environment.phaseAtmosphereShift', 'Độ chuyển sắc khí quyển theo pha', e.phaseAtmosphereShift, 0, 2.0, 0.05)}
     </div>
     <div class="form-grid">
       ${check('presentation.environment.battlementsEnabled', 'Hiển thị lỗ châu mai / tường thành cầu đá (battlementsEnabled)', e.battlementsEnabled)}
@@ -216,6 +220,10 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.juice.cardTiltStrength', 'Độ nghiêng thẻ 3D theo cảm ứng (Tilt)', j.cardTiltStrength, 0, 0.6, 0.01)}
       ${rangeInput('presentation.juice.mergeAscensionIntensity', 'Cường độ thăng hoa ghép sao (Ascension)', j.mergeAscensionIntensity, 0, 3, 0.05)}
       ${rangeInput('presentation.juice.overtimeEdgeIntensity', 'Cường độ viền rực lửa Hiệp Phụ (Overtime)', j.overtimeEdgeIntensity, 0, 3, 0.05)}
+      ${rangeInput('presentation.juice.unitDissolveDuration', 'Thời lượng tan biến tướng tử trận', j.unitDissolveDuration, 0.15, 1.5, 0.05, 's')}
+      ${rangeInput('presentation.juice.unitDissolveEdgeGlow', 'Độ rực viền tan biến (Dissolve Glow)', j.unitDissolveEdgeGlow, 0, 4.0, 0.05)}
+      ${rangeInput('presentation.juice.collapseVfxScale', 'Tỷ lệ hiệu ứng sụp đổ Trụ & Lõi', j.collapseVfxScale, 0.5, 2.0, 0.05, '×')}
+      ${rangeInput('presentation.juice.vsIntroSlamScale', 'Cường độ va chạm mở màn VS Intro', j.vsIntroSlamScale, 0, 2.0, 0.05, '×')}
     </div>
     <div class="form-grid">
       ${check('presentation.juice.contactShadowEnabled', 'Hiển thị bóng chân tiếp xúc dưới tướng (contactShadowEnabled)', j.contactShadowEnabled)}
@@ -267,6 +275,7 @@ export function cameraAndJuiceEditor(c: ContentConfig): string {
       ${rangeInput('presentation.combatUi.mobileTouchScale', 'Tỷ lệ vùng chạm & nút Mobile', cui.mobileTouchScale, 0.85, 1.35, 0.05, '×')}
       ${rangeInput('presentation.combatUi.longPressPreviewSec', 'Thời gian nhấn giữ xem thông tin thẻ', cui.longPressPreviewSec, 0, 1.5, 0.01, 's')}
       ${rangeInput('presentation.combatUi.ultCutinCooldownSec', 'Hồi chiêu khung cắt cảnh Tuyệt Kỹ (Cut-in)', cui.ultCutinCooldownSec, 0, 15, 0.1, 's')}
+      ${rangeInput('presentation.combatUi.sceneTransitionSec', 'Thời lượng chuyển cảnh mượt', cui.sceneTransitionSec, 0, 0.35, 0.01, 's')}
     </div>
     <div class="form-grid">
       ${check('presentation.combatUi.showSkillBars', 'Hiển thị thanh nạp Kỹ năng dưới thanh máu 3D (showSkillBars)', cui.showSkillBars)}

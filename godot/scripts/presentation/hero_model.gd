@@ -6,6 +6,7 @@ const HERO_SCALE: float = 0.75
 const STAR_SCALES: Array[float] = [1.0, 1.15, 1.32]
 const SH_STATUS_OVERLAY := "res://assets/shaders/vfx/unit_status_overlay.gdshader"
 const SH_AURA_RING := "res://assets/shaders/vfx/unit_aura_ring.gdshader"
+const SH_UNIT_DISSOLVE := "res://assets/shaders/vfx/unit_dissolve.gdshader"
 
 var hero_id: String = ""
 var side: int = 0
@@ -19,6 +20,7 @@ var unresolved_clips: Array[String] = []
 static var _enemy_core_shader: Shader = null
 static var _status_overlay_shader: Shader = null
 static var _aura_ring_shader: Shader = null
+static var _unit_dissolve_shader: Shader = null
 static var _contact_shadow_tex: Texture2D = null
 static var _contact_shadow_mat: StandardMaterial3D = null
 
@@ -27,8 +29,10 @@ var _pivot: Node3D
 var _anim_player: AnimationPlayer
 var _ring_mesh: MeshInstance3D
 var _aura_ring_mat: ShaderMaterial = null
+var _aura_last_phase: float = -1.0
 var _contact_shadow: MeshInstance3D = null
 var _crown_piv: Node3D = null
+var _crown_ring_mi: Node3D = null
 var feet_rune_ring: MeshInstance3D = null
 var _feet_ring_external: bool = false
 var _crown_t: float = 0.0
@@ -37,6 +41,8 @@ var _crown_base_pos: Vector3 = Vector3(0.0, 1.65, 0.0)
 var _head_skel: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _flash_tw: Tween = null
+var _dissolve_tw: Tween = null
+var _dying: bool = false
 var _cached_meshes: Array[MeshInstance3D] = []
 var _status_overlay_mat: ShaderMaterial = null
 var _status_kind: int = 0
@@ -127,10 +133,17 @@ static func _get_aura_ring_shader() -> Shader:
 	return _aura_ring_shader
 
 
+static func _get_unit_dissolve_shader() -> Shader:
+	if _unit_dissolve_shader == null and ResourceLoader.exists(SH_UNIT_DISSOLVE):
+		_unit_dissolve_shader = load(SH_UNIT_DISSOLVE) as Shader
+	return _unit_dissolve_shader
+
+
 static func clear_cached_shaders() -> void:
 	_enemy_core_shader = null
 	_status_overlay_shader = null
 	_aura_ring_shader = null
+	_unit_dissolve_shader = null
 	_contact_shadow_tex = null
 	_contact_shadow_mat = null
 
@@ -148,6 +161,8 @@ static func refresh_shared_materials() -> void:
 		_status_overlay_shader = load(SH_STATUS_OVERLAY) as Shader
 	if _aura_ring_shader == null and ResourceLoader.exists(SH_AURA_RING):
 		_aura_ring_shader = load(SH_AURA_RING) as Shader
+	if _unit_dissolve_shader == null and ResourceLoader.exists(SH_UNIT_DISSOLVE):
+		_unit_dissolve_shader = load(SH_UNIT_DISSOLVE) as Shader
 
 
 static func star_scales_cfg() -> Array[float]:
@@ -227,19 +242,25 @@ func set_feet_ring_external(enabled: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if _dying:
+		return
 	_crown_t += delta
 	if _aura_ring_mat != null and _ring_mesh != null and is_instance_valid(_ring_mesh) and _ring_mesh.visible:
-		_aura_ring_mat.set_shader_parameter("phase_sec", 0.0 if (QA != null and QA.active) else _crown_t)
-	if _crown_piv != null and is_instance_valid(_crown_piv):
+		var is_qa: bool = (QA != null and QA.active)
+		var next_phase: float = 0.0 if is_qa else _crown_t
+		var min_step: float = 0.032 if _current_state == "idle" else 0.0001
+		if _aura_last_phase < 0.0 or (not is_qa and absf(next_phase - _aura_last_phase) >= min_step) or (is_qa and absf(next_phase - _aura_last_phase) > 0.0001):
+			_aura_last_phase = next_phase
+			_aura_ring_mat.set_shader_parameter("phase_sec", next_phase)
+	if _crown_piv != null and is_instance_valid(_crown_piv) and _crown_piv.visible:
 		_update_crown_base_pos()
 		var facing_yaw: float = _facing_pivot.rotation.y if (_facing_pivot != null and is_instance_valid(_facing_pivot)) else 0.0
 		var bob: float = sin(_crown_t * 3.0) * 0.04
 		_crown_piv.rotation.y = facing_yaw + sin(_crown_t * 1.25) * 0.14
 		_crown_piv.position = Vector3(_crown_base_pos.x, _crown_base_pos.y + bob, _crown_base_pos.z)
-		var ring_piv: Node3D = _crown_piv.get_node_or_null("CrownHaloRing") as Node3D
-		if ring_piv != null and is_instance_valid(ring_piv):
-			ring_piv.rotation.y = -_crown_t * 1.35
-	if not _feet_ring_external and feet_rune_ring != null and is_instance_valid(feet_rune_ring):
+		if _crown_ring_mi != null and is_instance_valid(_crown_ring_mi):
+			_crown_ring_mi.rotation.y = -_crown_t * 1.35
+	if not _feet_ring_external and feet_rune_ring != null and is_instance_valid(feet_rune_ring) and feet_rune_ring.visible:
 		feet_rune_ring.rotation.y = -_crown_t * 1.4
 
 
@@ -500,6 +521,7 @@ func _build_star_crown() -> void:
 	var ring_piv: Node3D = Node3D.new()
 	ring_piv.name = "CrownHaloRing"
 	_crown_piv.add_child(ring_piv)
+	_crown_ring_mi = ring_piv
 
 	# Sleek sculpted golden circlet halo
 	var halo: MeshInstance3D = MeshInstance3D.new()
@@ -661,6 +683,100 @@ func flash_rim(col: Color = Color("#FFFFFF"), duration: float = 0.16) -> void:
 			if is_instance_valid(mi) and mi.material_overlay == fmat:
 				mi.material_overlay = null
 	)
+
+
+func play_death_dissolve(edge_col: Color, duration: float = 0.65, edge_glow: float = 2.2) -> void:
+	_dying = true
+	if _flash_tw != null and _flash_tw.is_valid():
+		_flash_tw.kill()
+	_flash_tw = null
+	if _dissolve_tw != null and _dissolve_tw.is_valid():
+		_dissolve_tw.kill()
+	_dissolve_tw = null
+
+	_status_kind = 0
+	_flash_weight = 0.0
+	_sync_overlay_attachment()
+
+	if _ring_mesh != null and is_instance_valid(_ring_mesh):
+		_ring_mesh.visible = false
+	if _contact_shadow != null and is_instance_valid(_contact_shadow):
+		_contact_shadow.visible = false
+	if _crown_piv != null and is_instance_valid(_crown_piv):
+		_crown_piv.visible = false
+	if feet_rune_ring != null and is_instance_valid(feet_rune_ring):
+		feet_rune_ring.visible = false
+
+	if _cached_meshes.is_empty() and _pivot != null and is_instance_valid(_pivot):
+		_collect_meshes(_pivot, _cached_meshes)
+
+	var dur: float = maxf(0.10, duration)
+	var d_sh: Shader = _get_unit_dissolve_shader()
+	if d_sh == null or _cached_meshes.is_empty():
+		if is_inside_tree():
+			_dissolve_tw = create_tween()
+			_dissolve_tw.tween_property(self, "scale", Vector3(0.05, 0.05, 0.05), dur).set_ease(Tween.EASE_IN)
+		return
+
+	var eff_edge_col: Color = Color(edge_col.r, edge_col.g, edge_col.b, 1.0)
+	var eff_glow: float = clampf(edge_glow, 0.0, 6.0)
+	var dissolve_mats: Array[ShaderMaterial] = []
+	for mi: MeshInstance3D in _cached_meshes:
+		if not is_instance_valid(mi) or mi.mesh == null:
+			continue
+		mi.material_overlay = null
+		var surf_cnt: int = mi.mesh.get_surface_count()
+		var per_surf_mats: Array[ShaderMaterial] = []
+		for s_idx: int in range(surf_cnt):
+			var orig: Material = mi.get_active_material(s_idx)
+			var dmat: ShaderMaterial = ShaderMaterial.new()
+			dmat.shader = d_sh
+			var use_albedo_col: Color = Color.WHITE
+			if orig is BaseMaterial3D:
+				var bm: BaseMaterial3D = orig as BaseMaterial3D
+				if bm.albedo_texture != null:
+					dmat.set_shader_parameter("albedo_tex", bm.albedo_texture)
+				use_albedo_col = bm.albedo_color
+			elif orig is ShaderMaterial:
+				var osm: ShaderMaterial = orig as ShaderMaterial
+				var otex: Variant = osm.get_shader_parameter("albedo_tex")
+				if otex is Texture2D:
+					dmat.set_shader_parameter("albedo_tex", otex)
+			dmat.set_shader_parameter("albedo_color", use_albedo_col)
+			dmat.set_shader_parameter("dissolve_amount", 0.0)
+			dmat.set_shader_parameter("edge_color", eff_edge_col)
+			dmat.set_shader_parameter("edge_width", 0.08)
+			dmat.set_shader_parameter("edge_emission", eff_glow)
+			per_surf_mats.append(dmat)
+			dissolve_mats.append(dmat)
+		mi.material_override = null
+		for s_idx2: int in range(per_surf_mats.size()):
+			mi.set_surface_override_material(s_idx2, per_surf_mats[s_idx2])
+
+	if dissolve_mats.is_empty():
+		return
+	if not is_inside_tree():
+		for dm_snap: ShaderMaterial in dissolve_mats:
+			dm_snap.set_shader_parameter("dissolve_amount", 1.0)
+		return
+	_dissolve_tw = create_tween()
+	_dissolve_tw.tween_method(func(v: float) -> void:
+		for dm_i: ShaderMaterial in dissolve_mats:
+			dm_i.set_shader_parameter("dissolve_amount", v)
+	, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func get_clip_length(state: String) -> float:
+	if _anim_player == null:
+		return 0.0
+	var map_key: String = "walk" if state == "move" else state
+	var desired: String = str(_clips_map.get(map_key, state))
+	var clip: String = _resolve_clip(desired, state)
+	if clip != "" and _anim_player.has_animation(clip):
+		var anim: Animation = _anim_player.get_animation(clip)
+		if anim != null:
+			return anim.length
+	return 0.0
 
 
 func play_state(state: String) -> void:
@@ -866,6 +982,11 @@ func _clear_children() -> void:
 	if _flash_tw != null and _flash_tw.is_valid():
 		_flash_tw.kill()
 	_flash_tw = null
+	if _dissolve_tw != null and _dissolve_tw.is_valid():
+		_dissolve_tw.kill()
+	_dissolve_tw = null
+	_dying = false
+	_aura_last_phase = -1.0
 	_cached_meshes.clear()
 	_status_overlay_mat = null
 	_flash_weight = 0.0
@@ -876,6 +997,7 @@ func _clear_children() -> void:
 	_aura_ring_mat = null
 	_contact_shadow = null
 	_crown_piv = null
+	_crown_ring_mi = null
 	feet_rune_ring = null
 	_head_skel = null
 	_head_bone_idx = -1

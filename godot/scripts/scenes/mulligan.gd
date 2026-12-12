@@ -661,8 +661,7 @@ func confirm() -> String:
 	_confirmed = true
 	if AudioBus != null:
 		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
-	var skip_intro: bool = Router.suppress_navigation or (QA != null and QA.active) or DisplayServer.get_name() == "headless"
-	if skip_intro:
+	if not _should_play_vs_intro():
 		Router.go("battle")
 		return ""
 	if _confirm_btn != null:
@@ -672,6 +671,18 @@ func confirm() -> String:
 			Router.go("battle")
 	, false)
 	return ""
+
+
+func _should_play_vs_intro() -> bool:
+	if Router.suppress_navigation or (QA != null and QA.active) or OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return false
+	var slam_scale: float = 1.0
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var j_var: Variant = pres.get("juice", {})
+		if j_var is Dictionary:
+			slam_scale = clampf(float((j_var as Dictionary).get("vsIntroSlamScale", 1.0)), 0.0, 2.0)
+	return slam_scale > 0.01
 
 
 func _show_vs_intro(on_done: Callable, instant_qa: bool) -> void:
@@ -698,12 +709,24 @@ func _submit_pvp_mulligan() -> void:
 		return
 	if err != "":
 		_confirmed = false
-		_confirm_btn.text = str(_copy_cfg().get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
+		if _confirm_btn != null:
+			_confirm_btn.disabled = false
+			_confirm_btn.text = str(_copy_cfg().get("mulliganReadyCta", "XUẤT TRẬN NGAY!"))
 		_show_toast(err)
 		return
+	if PvpClient != null and not PvpClient.latest_state.is_empty():
+		_sync_hand_from_pvp(PvpClient.latest_state)
 	if AudioBus != null:
 		AudioBus.play_sfx("res://assets/audio/sfx/ui_confirm.wav", 0.04, -3.0)
-	Router.go("battle")
+	if not _should_play_vs_intro():
+		Router.go("battle")
+		return
+	if _confirm_btn != null:
+		_confirm_btn.disabled = true
+	_show_vs_intro(func() -> void:
+		if is_inside_tree():
+			Router.go("battle")
+	, false)
 
 
 func _show_toast(msg: String) -> void:

@@ -18,7 +18,7 @@ export interface SpellVfxProfile {
   duckDb: number;
 }
 
-export const PRESENTATION_SCHEMA_VERSION = 8 as const;
+export const PRESENTATION_SCHEMA_VERSION = 9 as const;
 
 export interface CombatUiPresentation {
   allyHpColor: string;
@@ -39,6 +39,7 @@ export interface CombatUiPresentation {
   cancelZoneEnabled: boolean;
   longPressPreviewSec: number;
   ultCutinCooldownSec: number;
+  sceneTransitionSec: number;
 }
 
 export interface EnvironmentPresentation {
@@ -98,6 +99,9 @@ export interface EnvironmentPresentation {
   draftTableGlow: number;
   draftTableSpeed: number;
   resultPodiumGlow: number;
+  abyssMistIntensity: number;
+  abyssEmberCount: number;
+  phaseAtmosphereShift: number;
 }
 
 export interface JuicePresentation {
@@ -137,6 +141,10 @@ export interface JuicePresentation {
   cardTiltStrength: number;
   mergeAscensionIntensity: number;
   overtimeEdgeIntensity: number;
+  unitDissolveDuration: number;
+  unitDissolveEdgeGlow: number;
+  collapseVfxScale: number;
+  vsIntroSlamScale: number;
 }
 
 export interface PresentationConfig {
@@ -236,6 +244,9 @@ export const ENVIRONMENT_PRESETS: Record<
     draftTableGlow: 1.15,
     draftTableSpeed: 1.0,
     resultPodiumGlow: 1.25,
+    abyssMistIntensity: 1.0,
+    abyssEmberCount: 18,
+    phaseAtmosphereShift: 1.0,
   },
   elyndra_sunlit: {
     themePreset: 'elyndra_sunlit',
@@ -294,6 +305,9 @@ export const ENVIRONMENT_PRESETS: Record<
     draftTableGlow: 1.1,
     draftTableSpeed: 0.95,
     resultPodiumGlow: 1.35,
+    abyssMistIntensity: 0.65,
+    abyssEmberCount: 10,
+    phaseAtmosphereShift: 0.85,
   },
   void_nebula: {
     themePreset: 'void_nebula',
@@ -352,6 +366,9 @@ export const ENVIRONMENT_PRESETS: Record<
     draftTableGlow: 1.45,
     draftTableSpeed: 1.25,
     resultPodiumGlow: 1.55,
+    abyssMistIntensity: 1.35,
+    abyssEmberCount: 22,
+    phaseAtmosphereShift: 1.2,
   },
   frost_aurora: {
     themePreset: 'frost_aurora',
@@ -410,6 +427,9 @@ export const ENVIRONMENT_PRESETS: Record<
     draftTableGlow: 1.25,
     draftTableSpeed: 1.05,
     resultPodiumGlow: 1.35,
+    abyssMistIntensity: 1.15,
+    abyssEmberCount: 14,
+    phaseAtmosphereShift: 0.95,
   },
 };
 
@@ -444,6 +464,10 @@ export const JUICE_PRESETS: Record<
       cardTiltStrength: 0.32,
       mergeAscensionIntensity: 1.65,
       overtimeEdgeIntensity: 1.65,
+      unitDissolveDuration: 0.8,
+      unitDissolveEdgeGlow: 2.8,
+      collapseVfxScale: 1.35,
+      vsIntroSlamScale: 1.35,
     },
   },
   balanced: {
@@ -473,6 +497,10 @@ export const JUICE_PRESETS: Record<
       cardTiltStrength: 0.2,
       mergeAscensionIntensity: 1.25,
       overtimeEdgeIntensity: 1.25,
+      unitDissolveDuration: 0.65,
+      unitDissolveEdgeGlow: 2.2,
+      collapseVfxScale: 1.0,
+      vsIntroSlamScale: 1.0,
     },
   },
   esports_light: {
@@ -502,6 +530,10 @@ export const JUICE_PRESETS: Record<
       cardTiltStrength: 0.08,
       mergeAscensionIntensity: 0.75,
       overtimeEdgeIntensity: 0.65,
+      unitDissolveDuration: 0.35,
+      unitDissolveEdgeGlow: 1.2,
+      collapseVfxScale: 0.7,
+      vsIntroSlamScale: 0.45,
     },
   },
 };
@@ -611,6 +643,7 @@ export function defaultCombatUi(): CombatUiPresentation {
     cancelZoneEnabled: true,
     longPressPreviewSec: 0.42,
     ultCutinCooldownSec: 4.5,
+    sceneTransitionSec: 0.18,
   };
 }
 
@@ -670,6 +703,10 @@ export function defaultPresentation(): PresentationConfig {
       cardTiltStrength: 0.2,
       mergeAscensionIntensity: 1.25,
       overtimeEdgeIntensity: 1.25,
+      unitDissolveDuration: 0.65,
+      unitDissolveEdgeGlow: 2.2,
+      collapseVfxScale: 1.0,
+      vsIntroSlamScale: 1.0,
     },
     campaign: {
       chapter1Tint: '#133429',
@@ -684,7 +721,7 @@ export function defaultPresentation(): PresentationConfig {
   };
 }
 
-/** Non-destructively backfill missing v19/v20/v21/v22/v23/v24/v25 keys onto v1..v7 PresentationConfig objects. */
+/** Non-destructively backfill missing v19/v20/v21/v22/v23/v24/v25/v26 keys onto v1..v8 PresentationConfig objects. */
 export function upgradePresentation(raw: unknown): PresentationConfig {
   const def = defaultPresentation();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -836,6 +873,9 @@ export function validatePresentation(p: PresentationConfig) {
       'draftTableGlow',
       'draftTableSpeed',
       'resultPodiumGlow',
+      'abyssMistIntensity',
+      'abyssEmberCount',
+      'phaseAtmosphereShift',
     ]) ||
     !['volcanic_citadel', 'elyndra_sunlit', 'void_nebula', 'frost_aurora', 'custom'].includes(
       e.themePreset,
@@ -894,7 +934,10 @@ export function validatePresentation(p: PresentationConfig) {
     typeof e.chest3dCeremonyEnabled !== 'boolean' ||
     !n(e.draftTableGlow, 0, 3) ||
     !n(e.draftTableSpeed, 0, 3) ||
-    !n(e.resultPodiumGlow, 0, 4)
+    !n(e.resultPodiumGlow, 0, 4) ||
+    !n(e.abyssMistIntensity, 0, 2.5) ||
+    !n(e.abyssEmberCount, 0, 48, true) ||
+    !n(e.phaseAtmosphereShift, 0, 2.0)
   )
     fail();
 
@@ -967,6 +1010,10 @@ export function validatePresentation(p: PresentationConfig) {
       'cardTiltStrength',
       'mergeAscensionIntensity',
       'overtimeEdgeIntensity',
+      'unitDissolveDuration',
+      'unitDissolveEdgeGlow',
+      'collapseVfxScale',
+      'vsIntroSlamScale',
     ]) ||
     !n(j.hitStopScale, 0, 2.5) ||
     !n(j.critThreshold, 10, 1000, true) ||
@@ -1005,7 +1052,11 @@ export function validatePresentation(p: PresentationConfig) {
     !n(j.cardFlipLiftPx, 0, 32) ||
     !n(j.cardTiltStrength, 0, 0.6) ||
     !n(j.mergeAscensionIntensity, 0, 3) ||
-    !n(j.overtimeEdgeIntensity, 0, 3)
+    !n(j.overtimeEdgeIntensity, 0, 3) ||
+    !n(j.unitDissolveDuration, 0.15, 1.5) ||
+    !n(j.unitDissolveEdgeGlow, 0, 4.0) ||
+    !n(j.collapseVfxScale, 0.5, 2.0) ||
+    !n(j.vsIntroSlamScale, 0, 2.0)
   )
     fail();
 
@@ -1076,6 +1127,7 @@ export function validatePresentation(p: PresentationConfig) {
       'cancelZoneEnabled',
       'longPressPreviewSec',
       'ultCutinCooldownSec',
+      'sceneTransitionSec',
     ]) ||
     !hex(cui.allyHpColor) ||
     !hex(cui.enemyHpColor) ||
@@ -1094,7 +1146,8 @@ export function validatePresentation(p: PresentationConfig) {
     !n(cui.mobileTouchScale, 0.85, 1.35) ||
     typeof cui.cancelZoneEnabled !== 'boolean' ||
     !n(cui.longPressPreviewSec, 0, 1.5) ||
-    !n(cui.ultCutinCooldownSec, 0, 15)
+    !n(cui.ultCutinCooldownSec, 0, 15) ||
+    !n(cui.sceneTransitionSec, 0, 0.35)
   )
     fail();
 }

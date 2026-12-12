@@ -3,8 +3,6 @@ extends Control
 ## Intentionally omits class_name so preload() works without --import cache refresh.
 
 const SPARK_COUNT := 16
-const SHADER_PORTRAIT := "res://assets/shaders/ui/card_portrait.gdshader"
-const SHADER_SHINE := "res://assets/shaders/ui/shine_sweep.gdshader"
 
 var _player_name: String = "Chiến Tướng"
 var _player_rank: String = "Cao Thủ I"
@@ -19,22 +17,27 @@ var _left_wing: Control
 var _right_wing: Control
 var _slash_ctrl: Control
 var _vs_emblem: Control
+var _impact_flash: ColorRect
 var _skip_lbl: Label
+var _left_cards: Array[CardView] = []
+var _right_cards: Array[CardView] = []
 
-var _portrait_rects: Dictionary = {}
 var _intro_tw: Tween = null
+var _exit_tw: Tween = null
+var _flash_tw: Tween = null
 var _on_done: Callable = Callable()
 var _finished: bool = false
 var _instant_qa: bool = false
 var _built: bool = false
+var _live_anim: bool = false
+var _slam_landed: bool = false
+var _anim_t: float = 0.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 90
-	if Portraits != null and not Portraits.portrait_ready.is_connected(_on_portrait_ready):
-		Portraits.portrait_ready.connect(_on_portrait_ready)
 	if GameData != null and not GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.connect(_on_content_reloaded)
 	if not _built:
@@ -42,10 +45,43 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if Portraits != null and Portraits.portrait_ready.is_connected(_on_portrait_ready):
-		Portraits.portrait_ready.disconnect(_on_portrait_ready)
+	_live_anim = false
+	if _intro_tw != null and _intro_tw.is_valid():
+		_intro_tw.kill()
+	_intro_tw = null
+	if _exit_tw != null and _exit_tw.is_valid():
+		_exit_tw.kill()
+	_exit_tw = null
+	if _flash_tw != null and _flash_tw.is_valid():
+		_flash_tw.kill()
+	_flash_tw = null
 	if GameData != null and GameData.content_reloaded.is_connected(_on_content_reloaded):
 		GameData.content_reloaded.disconnect(_on_content_reloaded)
+
+
+func _process(delta: float) -> void:
+	if _instant_qa or _finished or not _live_anim:
+		return
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	_anim_t += delta
+	if _slash_ctrl != null and is_instance_valid(_slash_ctrl):
+		_slash_ctrl.queue_redraw()
+
+
+static func _vs_slam_scale() -> float:
+	if GameData != null:
+		var pres: Dictionary = GameData.presentation()
+		var j_var: Variant = pres.get("juice", {})
+		if j_var is Dictionary:
+			return clampf(float((j_var as Dictionary).get("vsIntroSlamScale", 1.0)), 0.0, 2.0)
+	return 1.0
+
+
+static func _is_reduce_flash() -> bool:
+	if Session != null:
+		return bool(Session.get_settings().get("reduceFlash", false))
+	return false
 
 
 func _on_content_reloaded(_revision: int = 0) -> void:
@@ -122,6 +158,9 @@ func play_intro(on_done: Callable, instant_qa: bool = false) -> void:
 	_on_done = on_done
 	_instant_qa = instant_qa
 	_finished = false
+	_slam_landed = false
+	_anim_t = 0.0
+	modulate.a = 1.0
 	if not _built:
 		_build_visuals()
 
@@ -129,38 +168,104 @@ func play_intro(on_done: Callable, instant_qa: bool = false) -> void:
 	var vp_h: float = size.y if size.y > 100.0 else 720.0
 
 	if instant_qa:
+		_live_anim = false
 		_left_wing.position.x = 0.0
 		_right_wing.position.x = 0.0
 		_vs_emblem.scale = Vector2.ONE
 		_vs_emblem.modulate.a = 1.0
 		_slash_ctrl.modulate.a = 1.0
+		if _impact_flash != null:
+			_impact_flash.visible = false
+			_impact_flash.modulate.a = 0.0
+		for cv_l: CardView in _left_cards:
+			if is_instance_valid(cv_l):
+				cv_l.reset_flip_3d()
+		for cv_r: CardView in _right_cards:
+			if is_instance_valid(cv_r):
+				cv_r.reset_flip_3d()
 		if _skip_lbl != null:
 			_skip_lbl.visible = false
 		_slash_ctrl.queue_redraw()
 		_vs_emblem.queue_redraw()
 		return
 
+	_live_anim = true
 	_left_wing.position.x = -vp_w * 0.62
 	_right_wing.position.x = vp_w * 0.62
 	_vs_emblem.scale = Vector2(2.4, 2.4)
 	_vs_emblem.modulate.a = 0.0
 	_slash_ctrl.modulate.a = 0.0
+	if _impact_flash != null:
+		_impact_flash.visible = false
+		_impact_flash.modulate.a = 0.0
+
+	var slam_scale: float = _vs_slam_scale()
+	var reduce_fl: bool = _is_reduce_flash()
+	var flip_fx_layer: Control = null if (reduce_fl or slam_scale <= 0.01) else self
+
+	# Staggered 3D card-flip reveal as the Sapphire & Crimson wings slam in
+	for i: int in range(_left_cards.size()):
+		var cv_l: CardView = _left_cards[i]
+		if is_instance_valid(cv_l):
+			cv_l.set_flip_3d(0.0, 0.0, 0.0, 1.0, 0.0, false)
+			UiFx.play_card_flip_3d(cv_l, {
+				"from": 0.0,
+				"to": 1.0,
+				"duration": 0.30,
+				"delay": 0.14 + float(i) * 0.075,
+				"dir": 1.0,
+				"axis": 0.0,
+				"red_back": false,
+				"fx_layer": flip_fx_layer,
+			})
+	for j: int in range(_right_cards.size()):
+		var cv_r: CardView = _right_cards[j]
+		if is_instance_valid(cv_r):
+			var mirror_idx: int = (_right_cards.size() - 1) - j
+			cv_r.set_flip_3d(0.0, 0.0, 0.0, -1.0, 0.0, true)
+			UiFx.play_card_flip_3d(cv_r, {
+				"from": 0.0,
+				"to": 1.0,
+				"duration": 0.30,
+				"delay": 0.14 + float(mirror_idx) * 0.075,
+				"dir": -1.0,
+				"axis": 0.0,
+				"red_back": true,
+				"fx_layer": flip_fx_layer,
+			})
 
 	if _intro_tw != null and _intro_tw.is_valid():
 		_intro_tw.kill()
 	_intro_tw = create_tween()
-	_intro_tw.tween_property(_left_wing, "position:x", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_intro_tw.parallel().tween_property(_right_wing, "position:x", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_intro_tw.tween_property(_left_wing, "position:x", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_intro_tw.parallel().tween_property(_right_wing, "position:x", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_intro_tw.tween_property(_slash_ctrl, "modulate:a", 1.0, 0.08)
 	_intro_tw.parallel().tween_property(_vs_emblem, "modulate:a", 1.0, 0.06)
 	_intro_tw.parallel().tween_property(_vs_emblem, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_intro_tw.tween_callback(func() -> void:
+		_slam_landed = true
+		_anim_t = 0.0
+		var live_slam: float = _vs_slam_scale()
+		var live_reduce_fl: bool = _is_reduce_flash()
 		if AudioBus != null:
 			AudioBus.play_archetype_sfx("vs_slam", 0.03, -2.5)
-		UiFx.spawn_shockwave_sparks(self, Vector2(vp_w * 0.5, vp_h * 0.5), Color("#FACC15"), 20)
-		UiFx.shake_control(self, 9.0, 0.26)
+		if live_slam > 0.01:
+			var spark_n: int = clampi(int(round(20.0 * live_slam)), 4, 42)
+			UiFx.spawn_shockwave_sparks(self, Vector2(vp_w * 0.5, vp_h * 0.5), Color("#FACC15"), spark_n)
+			UiFx.shake_control(self, 9.0 * live_slam, 0.26)
+			if not live_reduce_fl and _impact_flash != null and is_instance_valid(_impact_flash):
+				if _flash_tw != null and _flash_tw.is_valid():
+					_flash_tw.kill()
+				_impact_flash.visible = true
+				_impact_flash.modulate.a = clampf(0.32 * live_slam, 0.0, 0.55)
+				_flash_tw = create_tween()
+				_flash_tw.tween_property(_impact_flash, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				_flash_tw.tween_callback(func() -> void:
+					if _impact_flash != null and is_instance_valid(_impact_flash):
+						_impact_flash.visible = false
+				)
 	)
-	_intro_tw.tween_interval(0.58)
+	_intro_tw.tween_interval(0.64)
 	_intro_tw.tween_callback(_complete_intro)
 
 
@@ -179,25 +284,66 @@ func _complete_intro() -> void:
 	if _finished or _instant_qa:
 		return
 	_finished = true
+	_live_anim = false
 	if _intro_tw != null and _intro_tw.is_valid():
 		_intro_tw.kill()
-	if _on_done.is_valid():
-		var cb: Callable = _on_done
-		_on_done = Callable()
-		cb.call()
+	_intro_tw = null
+	if _flash_tw != null and _flash_tw.is_valid():
+		_flash_tw.kill()
+	_flash_tw = null
+	if _impact_flash != null and is_instance_valid(_impact_flash):
+		_impact_flash.visible = false
+
+	var cb: Callable = _on_done
+	_on_done = Callable()
+
+	var is_instant: bool = (
+		(QA != null and QA.active)
+		or OS.has_feature("headless")
+		or DisplayServer.get_name() == "headless"
+		or not is_inside_tree()
+	)
+	if is_instant:
+		if cb.is_valid():
+			cb.call()
+		return
+
+	if _skip_lbl != null and is_instance_valid(_skip_lbl):
+		_skip_lbl.visible = false
+	var vp_w: float = size.x if size.x > 100.0 else 1280.0
+	if _exit_tw != null and _exit_tw.is_valid():
+		_exit_tw.kill()
+	_exit_tw = create_tween().set_parallel(true)
+	if _left_wing != null and is_instance_valid(_left_wing):
+		_exit_tw.tween_property(_left_wing, "position:x", -vp_w * 0.58, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if _right_wing != null and is_instance_valid(_right_wing):
+		_exit_tw.tween_property(_right_wing, "position:x", vp_w * 0.58, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if _vs_emblem != null and is_instance_valid(_vs_emblem):
+		_exit_tw.tween_property(_vs_emblem, "scale", Vector2(1.36, 1.36), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_exit_tw.tween_property(_vs_emblem, "modulate:a", 0.0, 0.14)
+	if _slash_ctrl != null and is_instance_valid(_slash_ctrl):
+		_exit_tw.tween_property(_slash_ctrl, "modulate:a", 0.0, 0.12)
+	_exit_tw.tween_property(self, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_exit_tw.chain().tween_callback(func() -> void:
+		if cb.is_valid():
+			cb.call()
+	)
 
 
 func _rebuild_visuals() -> void:
 	for ch: Node in get_children():
 		remove_child(ch)
 		ch.queue_free()
-	_portrait_rects.clear()
+	_left_cards.clear()
+	_right_cards.clear()
 	_built = false
 	_build_visuals()
 
 
 func _build_visuals() -> void:
 	_built = true
+	_left_cards.clear()
+	_right_cards.clear()
 	if _player_heroes.is_empty():
 		_player_heroes = _pick_top_heroes([], GameData.default_arena_deck if GameData != null else [])
 	if _enemy_heroes.is_empty():
@@ -225,7 +371,7 @@ func _build_visuals() -> void:
 	add_child(_right_wing)
 	_populate_wing(_right_wing, false)
 
-	# Center Golden Diagonal Lightning Slash
+	# Center Golden Diagonal Lightning Slash + Pulsing VS Shockwave Rings
 	_slash_ctrl = Control.new()
 	_slash_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_slash_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,6 +391,15 @@ func _build_visuals() -> void:
 	_vs_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vs_emblem.draw.connect(_draw_vs_emblem)
 	add_child(_vs_emblem)
+
+	# Brief golden slam impact flash (respects reduceFlash & vsIntroSlamScale)
+	_impact_flash = ColorRect.new()
+	_impact_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_impact_flash.color = Color("#FEF9C3")
+	_impact_flash.modulate.a = 0.0
+	_impact_flash.visible = false
+	_impact_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_impact_flash)
 
 	_skip_lbl = Label.new()
 	_skip_lbl.text = "Chạm bất kỳ đâu để bỏ qua ▸▸"
@@ -365,90 +520,34 @@ func _populate_wing(wing: Control, is_left: bool) -> void:
 		mode_lbl.add_theme_color_override("font_color", Color("#F5D0FE") if is_nm else Color("#FDE047"))
 		mode_pill.add_child(mode_lbl)
 
-	# Top 3 Hero Portraits Row
+	# Top 3 Featured Hero Cards (CardView with protruding CcManaCrystal, 4-tier rarity corner accents & 3D flip support)
+	var row_pad: MarginContainer = MarginContainer.new()
+	row_pad.add_theme_constant_override("margin_top", 8)
+	row_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(row_pad)
+
 	var hero_row: HBoxContainer = HBoxContainer.new()
 	hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hero_row.add_theme_constant_override("separation", 12)
+	hero_row.add_theme_constant_override("separation", 14)
 	hero_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(hero_row)
-
-	var sh_portrait: Shader = load(SHADER_PORTRAIT) as Shader if ResourceLoader.exists(SHADER_PORTRAIT) else null
-	var sh_shine: Shader = load(SHADER_SHINE) as Shader if ResourceLoader.exists(SHADER_SHINE) else null
+	row_pad.add_child(hero_row)
 
 	var heroes: Array[String] = _player_heroes if is_left else _enemy_heroes
 	for idx: int in range(mini(3, heroes.size())):
 		var hid: String = heroes[idx]
 		var h_cfg: Dictionary = GameData.get_hero(hid) if GameData != null else {}
-		var h_name: String = str(h_cfg.get("name", hid))
-		var h_role: String = str(h_cfg.get("role", "vanguard"))
-		var h_origin: String = str(h_cfg.get("origin", "dawn"))
 		var h_cost: int = int(h_cfg.get("cost", 3))
-		var r_col: Color = CardView.border_for_rarity(CardView.rarity_for_cost(h_cost))
-		var org_dict: Dictionary = (GameData.traits_origins.get(h_origin, {}) as Dictionary) if GameData != null else {}
-		var aura_col: Color = Color(str(org_dict.get("color", "#38BDF8" if is_left else "#EF4444")))
 
-		var frame: PanelContainer = PanelContainer.new()
-		frame.custom_minimum_size = Vector2(128.0, 174.0)
-		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_theme_stylebox_override("panel", ThemeFactory._bevel_box(Color("#141024"), r_col, Color("#07050F"), 3, 10, 6, 6))
-		hero_row.add_child(frame)
-
-		var fvb: VBoxContainer = VBoxContainer.new()
-		fvb.add_theme_constant_override("separation", 4)
-		fvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_child(fvb)
-
-		var tex_rect: TextureRect = TextureRect.new()
-		tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if sh_portrait != null:
-			var p_mat: ShaderMaterial = ShaderMaterial.new()
-			p_mat.shader = sh_portrait
-			p_mat.set_shader_parameter("desaturate", 0.0)
-			p_mat.set_shader_parameter("sheen_strength", 0.24)
-			p_mat.set_shader_parameter("aura_color", aura_col)
-			if Portraits != null and Portraits.has_method("apply_portrait_shader_params"):
-				Portraits.call("apply_portrait_shader_params", p_mat, hid)
-			elif GameData != null:
-				var juice_p: Dictionary = GameData.presentation().get("juice", {}) as Dictionary
-				var origin_tint: float = clampf(float(juice_p.get("portraitOriginTintStrength", 0.72)), 0.0, 2.0)
-				var vig: float = clampf(float(juice_p.get("portraitBackdropVignette", 0.48)), 0.0, 1.0)
-				p_mat.set_shader_parameter("origin_tint_strength", origin_tint)
-				p_mat.set_shader_parameter("backdrop_vignette", vig)
-				p_mat.set_shader_parameter("vignette_strength", vig)
-			tex_rect.material = p_mat
-		if Portraits != null:
-			tex_rect.texture = Portraits.get_portrait(hid)
-		fvb.add_child(tex_rect)
-
-		if h_cost >= 4 and sh_shine != null:
-			var shine_overlay: ColorRect = ColorRect.new()
-			shine_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var s_mat: ShaderMaterial = ShaderMaterial.new()
-			s_mat.shader = sh_shine
-			var s_col: Color = Color(1.0, 0.95, 0.72, 0.44) if h_cost >= 5 else Color(0.94, 0.82, 1.0, 0.36)
-			s_mat.set_shader_parameter("shine_color", s_col)
-			s_mat.set_shader_parameter("holo_strength", 0.42)
-			s_mat.set_shader_parameter("sweep_speed", 0.52)
-			shine_overlay.material = s_mat
-			frame.add_child(shine_overlay)
-
-		var rect_key: String = "%s_%d_%s" % [hid, idx, "L" if is_left else "R"]
-		_portrait_rects[rect_key] = [hid, weakref(tex_rect)]
-
-		var cap_hb: HBoxContainer = HBoxContainer.new()
-		cap_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		cap_hb.add_theme_constant_override("separation", 4)
-		cap_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fvb.add_child(cap_hb)
-		cap_hb.add_child(CcIcons.make_control("role", h_role, Vector2(16.0, 16.0), false))
-		var nl: Label = Label.new()
-		nl.text = h_name
-		nl.add_theme_font_size_override("font_size", 13)
-		nl.add_theme_color_override("font_color", Color("#F8FAFC"))
-		cap_hb.add_child(nl)
+		var cv: CardView = CardView.new()
+		hero_row.add_child(cv)
+		cv.setup(hid, -1, false, Vector2(128.0, 174.0))
+		cv.set_interactive(false)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.set_showcase_foil(h_cost >= 4)
+		if is_left:
+			_left_cards.append(cv)
+		else:
+			_right_cards.append(cv)
 
 
 func _draw_wing_spark(ci: CanvasItem, center: Vector2, rad: float, col: Color) -> void:
@@ -731,11 +830,21 @@ func _draw_lightning_slash() -> void:
 	if s.x <= 1.0:
 		return
 	var c: Vector2 = s * 0.5
+	var live_on: bool = (not _instant_qa) and _live_anim
+	var reduce_fl: bool = _is_reduce_flash()
+	var flick_step: int = int(floor(_anim_t * 24.0)) if live_on else 0
+	var jitter_amp: float = 0.0
+	if live_on:
+		jitter_amp = 2.6 if reduce_fl else 7.2
+	var glow_flick: float = 1.0
+	if live_on and not reduce_fl:
+		glow_flick = 0.84 + 0.24 * (0.5 + 0.5 * sin(_anim_t * 42.0))
 
 	# 12 Radial Clash Wedges + Confrontation Shock-Rings radiating behind the central VS emblem
-	_slash_ctrl.draw_circle(c, 136.0, Color(0.98, 0.78, 0.14, 0.13))
+	var wedge_rot: float = (_anim_t * 0.35) if live_on else 0.0
+	_slash_ctrl.draw_circle(c, 136.0, Color(0.98, 0.78, 0.14, 0.13 * glow_flick))
 	for wi: int in range(12):
-		var wang: float = float(wi) * (TAU / 12.0) + 0.13
+		var wang: float = float(wi) * (TAU / 12.0) + 0.13 + wedge_rot
 		var wlen: float = 218.0 if wi % 2 == 0 else 156.0
 		var half_a: float = 0.068 if wi % 2 == 0 else 0.046
 		var wcol: Color = Color(0.99, 0.88, 0.32, 0.24)
@@ -752,17 +861,26 @@ func _draw_lightning_slash() -> void:
 	_slash_ctrl.draw_arc(c, 118.0, 0.0, TAU, 48, Color(0.98, 0.82, 0.22, 0.52), 2.8, true)
 	_slash_ctrl.draw_arc(c, 156.0, 0.0, TAU, 48, Color(0.98, 0.96, 0.78, 0.28), 1.8, true)
 
+	# Live pulsing VS shockwave rings during hold window after slam
+	if live_on and _slam_landed:
+		for ring_i: int in range(2):
+			var u: float = fposmod(_anim_t * 1.85 + float(ring_i) * 0.5, 1.0)
+			var inv: float = 1.0 - u
+			var rad: float = lerpf(88.0, 228.0, ease(u, 0.45))
+			var ring_a: float = inv * (0.30 if reduce_fl else 0.56)
+			var ring_col: Color = Color(0.99, 0.86, 0.26, ring_a) if ring_i == 0 else Color(0.99, 0.96, 0.78, ring_a * 0.82)
+			_slash_ctrl.draw_arc(c, rad, 0.0, TAU, 48, ring_col, lerpf(4.2, 1.1, u), true)
+
 	var top_p: Vector2 = Vector2(s.x * 0.565, -8.0)
 	var bot_p: Vector2 = Vector2(s.x * 0.435, s.y + 8.0)
-	var bolt: PackedVector2Array = PackedVector2Array([
-		top_p,
-		top_p.lerp(bot_p, 0.18) + Vector2(8.0, 0.0),
-		top_p.lerp(bot_p, 0.34) + Vector2(-9.0, 0.0),
-		top_p.lerp(bot_p, 0.50) + Vector2(5.0, 0.0),
-		top_p.lerp(bot_p, 0.66) + Vector2(-8.0, 0.0),
-		top_p.lerp(bot_p, 0.84) + Vector2(9.0, 0.0),
-		bot_p,
-	])
+	var bolt_base_off: Array[float] = [8.0, -9.0, 5.0, -8.0, 9.0]
+	var bolt_fracs: Array[float] = [0.18, 0.34, 0.50, 0.66, 0.84]
+	var bolt: PackedVector2Array = PackedVector2Array([top_p])
+	for bi: int in range(bolt_fracs.size()):
+		var jx: float = sin(float(flick_step * 17 + bi * 11)) * jitter_amp if live_on else 0.0
+		var jy: float = cos(float(flick_step * 13 + bi * 7)) * (jitter_amp * 0.45) if live_on else 0.0
+		bolt.append(top_p.lerp(bot_p, bolt_fracs[bi]) + Vector2(bolt_base_off[bi] + jx, jy))
+	bolt.append(bot_p)
 
 	# 6 Crackling Forked Sub-Arcs splitting off the main diagonal lightning trunk
 	var sub_arcs: Array[PackedVector2Array] = [
@@ -775,22 +893,32 @@ func _draw_lightning_slash() -> void:
 	]
 	for sa_idx: int in range(sub_arcs.size()):
 		var arc_pts: PackedVector2Array = sub_arcs[sa_idx]
-		var glow_c: Color = Color(0.22, 0.74, 0.97, 0.36) if sa_idx % 2 == 0 else Color(0.96, 0.42, 0.24, 0.36)
-		_slash_ctrl.draw_polyline(arc_pts, Color("#09070F"), 5.2, true)
+		var sa_alpha: float = 1.0
+		if live_on:
+			var jitter_tip: Vector2 = Vector2(
+				sin(float(flick_step * 19 + sa_idx * 9)) * jitter_amp * 0.8,
+				cos(float(flick_step * 23 + sa_idx * 5)) * jitter_amp * 0.65,
+			)
+			arc_pts[2] += jitter_tip * 0.55
+			arc_pts[3] += jitter_tip
+			if not reduce_fl:
+				sa_alpha = 0.64 + 0.36 * (0.5 + 0.5 * sin(float(flick_step * 7 + sa_idx * 13)))
+		var glow_c: Color = Color(0.22, 0.74, 0.97, 0.36 * sa_alpha) if sa_idx % 2 == 0 else Color(0.96, 0.42, 0.24, 0.36 * sa_alpha)
+		_slash_ctrl.draw_polyline(arc_pts, Color(0.035, 0.027, 0.059, sa_alpha), 5.2, true)
 		_slash_ctrl.draw_polyline(arc_pts, glow_c, 9.5, true)
-		_slash_ctrl.draw_polyline(arc_pts, Color("#FACC15"), 2.8, true)
-		_slash_ctrl.draw_polyline(arc_pts, Color("#FEF9C3"), 1.3, true)
+		_slash_ctrl.draw_polyline(arc_pts, Color(0.98, 0.80, 0.082, sa_alpha), 2.8, true)
+		_slash_ctrl.draw_polyline(arc_pts, Color(0.996, 0.976, 0.765, sa_alpha), 1.3, true)
 
 	_slash_ctrl.draw_polyline(bolt, Color("#09070F"), 10.5, true)
-	_slash_ctrl.draw_polyline(bolt, Color(0.96, 0.62, 0.04, 0.44), 19.0, true)
+	_slash_ctrl.draw_polyline(bolt, Color(0.96, 0.62, 0.04, 0.44 * glow_flick), 19.0 * glow_flick, true)
 	_slash_ctrl.draw_polyline(bolt, Color("#FACC15"), 6.8, true)
 	_slash_ctrl.draw_polyline(bolt, Color("#FEF9C3"), 2.6, true)
 
 	# Docked golden burst sparks around clash center
 	for i: int in range(SPARK_COUNT):
-		var a: float = float(i) * TAU / float(SPARK_COUNT) + 0.18
+		var a: float = float(i) * TAU / float(SPARK_COUNT) + 0.18 + (wedge_rot * 0.6)
 		var dir: Vector2 = Vector2(cos(a), sin(a))
-		var dist: float = 104.0 + float((i * 29) % 58)
+		var dist: float = 104.0 + float((i * 29) % 58) + (sin(_anim_t * 5.0 + float(i)) * 6.0 if live_on else 0.0)
 		var sp: Vector2 = c + dir * dist
 		var perp: Vector2 = Vector2(-dir.y, dir.x)
 		var r_s: float = 6.5 if i % 2 == 0 else 4.5
@@ -844,16 +972,6 @@ static func _draw_vn_flag(ci: CanvasItem, rect: Rect2) -> void:
 		var rad: float = r_out if i % 2 == 0 else r_in
 		star.append(c + Vector2(cos(ang), sin(ang)) * rad)
 	ci.draw_colored_polygon(star, Color("#FFFF00"))
-
-
-func _on_portrait_ready(hid: String, tex: Texture2D) -> void:
-	for k_var: Variant in _portrait_rects.keys():
-		var pair: Array = _portrait_rects[k_var] as Array
-		if pair.size() == 2 and str(pair[0]) == hid:
-			var tr_ref: WeakRef = pair[1] as WeakRef
-			var tr: TextureRect = (tr_ref.get_ref() as TextureRect) if tr_ref != null else null
-			if tr != null and is_instance_valid(tr):
-				tr.texture = tex
 
 
 static func _pick_top_heroes(cards: Array, fallback: Array, priority_first: String = "") -> Array[String]:

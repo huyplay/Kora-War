@@ -577,6 +577,93 @@ static func run(t: TestContext, tree: SceneTree) -> bool:
 	t.assert_near(float(live_cui_v8.get("longPressPreviewSec", 0.0)), 0.65, 0.001, "content_runtime: combat_ui() merges longPressPreviewSec")
 	t.assert_near(float(live_cui_v8.get("ultCutinCooldownSec", 0.0)), 7.5, 0.001, "content_runtime: combat_ui() merges ultCutinCooldownSec")
 
+	# 10. v26 presentation v9 keys & audio.adaptiveBgmIntensity: defaults, bundled content.json, legacy v8 backfill & hot-reload
+	var bnd_audio_v9: Dictionary = content_backup.get("audio", {}) as Dictionary
+	t.assert_near(float(bnd_audio_v9.get("adaptiveBgmIntensity", -1.0)), 1.0, 0.001, "content_runtime: bundled audio.adaptiveBgmIntensity == 1.0")
+
+	for src_pair_v9: Array in [["default_presentation", def_env_v8, def_juice_v8, def_cui_v8], ["bundled content.json", bnd_env_v5, bnd_juice_v5, bnd_cui_v6]]:
+		var src_lbl_v9: String = str(src_pair_v9[0])
+		var s_env_v9: Dictionary = src_pair_v9[1] as Dictionary
+		var s_juice_v9: Dictionary = src_pair_v9[2] as Dictionary
+		var s_cui_v9: Dictionary = src_pair_v9[3] as Dictionary
+		t.assert_near(float(s_env_v9.get("abyssMistIntensity", -1.0)), 1.0, 0.001, "content_runtime: %s env.abyssMistIntensity == 1.0" % src_lbl_v9)
+		t.assert_eq(int(s_env_v9.get("abyssEmberCount", -1)), 18, "content_runtime: %s env.abyssEmberCount == 18" % src_lbl_v9)
+		t.assert_near(float(s_env_v9.get("phaseAtmosphereShift", -1.0)), 1.0, 0.001, "content_runtime: %s env.phaseAtmosphereShift == 1.0" % src_lbl_v9)
+		t.assert_near(float(s_juice_v9.get("unitDissolveDuration", -1.0)), 0.65, 0.001, "content_runtime: %s juice.unitDissolveDuration == 0.65" % src_lbl_v9)
+		t.assert_near(float(s_juice_v9.get("unitDissolveEdgeGlow", -1.0)), 2.2, 0.001, "content_runtime: %s juice.unitDissolveEdgeGlow == 2.2" % src_lbl_v9)
+		t.assert_near(float(s_juice_v9.get("collapseVfxScale", -1.0)), 1.0, 0.001, "content_runtime: %s juice.collapseVfxScale == 1.0" % src_lbl_v9)
+		t.assert_near(float(s_juice_v9.get("vsIntroSlamScale", -1.0)), 1.0, 0.001, "content_runtime: %s juice.vsIntroSlamScale == 1.0" % src_lbl_v9)
+		t.assert_near(float(s_cui_v9.get("sceneTransitionSec", -1.0)), 0.18, 0.001, "content_runtime: %s combatUi.sceneTransitionSec == 0.18" % src_lbl_v9)
+
+	# Legacy v8 base missing all 8 v9 keys gets cleanly backfilled by _merge_presentation
+	var legacy_v8_base: Dictionary = content_backup.duplicate(true)
+	var legacy_pres_v8: Dictionary = (legacy_v8_base.get("presentation", {}) as Dictionary).duplicate(true)
+	(legacy_pres_v8["environment"] as Dictionary).erase("abyssMistIntensity")
+	(legacy_pres_v8["environment"] as Dictionary).erase("abyssEmberCount")
+	(legacy_pres_v8["environment"] as Dictionary).erase("phaseAtmosphereShift")
+	(legacy_pres_v8["juice"] as Dictionary).erase("unitDissolveDuration")
+	(legacy_pres_v8["juice"] as Dictionary).erase("unitDissolveEdgeGlow")
+	(legacy_pres_v8["juice"] as Dictionary).erase("collapseVfxScale")
+	(legacy_pres_v8["juice"] as Dictionary).erase("vsIntroSlamScale")
+	(legacy_pres_v8["combatUi"] as Dictionary).erase("sceneTransitionSec")
+	legacy_v8_base["presentation"] = legacy_pres_v8
+	var backfilled_v9: Dictionary = gd_script.call("merge_remote_content", legacy_v8_base, partial_pres_remote) as Dictionary
+	var bf_pres_v9: Dictionary = backfilled_v9.get("presentation", {}) as Dictionary
+	var bf_env_v9: Dictionary = bf_pres_v9.get("environment", {}) as Dictionary
+	var bf_juice_v9: Dictionary = bf_pres_v9.get("juice", {}) as Dictionary
+	var bf_cui_v9: Dictionary = bf_pres_v9.get("combatUi", {}) as Dictionary
+	t.assert_near(float(bf_env_v9.get("abyssMistIntensity", -1.0)), 1.0, 0.001, "content_runtime: _merge_presentation backfills v9 abyssMistIntensity")
+	t.assert_eq(int(bf_env_v9.get("abyssEmberCount", -1)), 18, "content_runtime: _merge_presentation backfills v9 abyssEmberCount")
+	t.assert_near(float(bf_env_v9.get("phaseAtmosphereShift", -1.0)), 1.0, 0.001, "content_runtime: _merge_presentation backfills v9 phaseAtmosphereShift")
+	t.assert_near(float(bf_juice_v9.get("unitDissolveDuration", -1.0)), 0.65, 0.001, "content_runtime: _merge_presentation backfills v9 unitDissolveDuration")
+	t.assert_near(float(bf_juice_v9.get("unitDissolveEdgeGlow", -1.0)), 2.2, 0.001, "content_runtime: _merge_presentation backfills v9 unitDissolveEdgeGlow")
+	t.assert_near(float(bf_juice_v9.get("collapseVfxScale", -1.0)), 1.0, 0.001, "content_runtime: _merge_presentation backfills v9 collapseVfxScale")
+	t.assert_near(float(bf_juice_v9.get("vsIntroSlamScale", -1.0)), 1.0, 0.001, "content_runtime: _merge_presentation backfills v9 vsIntroSlamScale")
+	t.assert_near(float(bf_cui_v9.get("sceneTransitionSec", -1.0)), 0.18, 0.001, "content_runtime: _merge_presentation backfills v9 sceneTransitionSec")
+
+	# Live hot-reload propagation of all 8 v9 fields + audio.adaptiveBgmIntensity via merge_remote_content
+	var v26_override_remote: Dictionary = {
+		"presentation": {
+			"environment": {
+				"abyssMistIntensity": 1.75,
+				"abyssEmberCount": 32,
+				"phaseAtmosphereShift": 1.45,
+			},
+			"juice": {
+				"unitDissolveDuration": 0.95,
+				"unitDissolveEdgeGlow": 3.1,
+				"collapseVfxScale": 1.55,
+				"vsIntroSlamScale": 1.4,
+			},
+			"combatUi": {
+				"sceneTransitionSec": 0.28,
+			},
+		},
+		"audio": {
+			"adaptiveBgmIntensity": 1.65,
+		},
+	}
+	var v26_merged: Dictionary = gd_script.call("merge_remote_content", content_backup, v26_override_remote) as Dictionary
+	t.assert_true(not v26_merged.is_empty(), "content_runtime: merge_remote_content accepts all 8 presentation v9 keys + adaptiveBgmIntensity")
+	gd.call("_apply_content", v26_merged)
+	gd.emit_signal("content_reloaded", 260)
+	var live_pres_v9: Dictionary = gd.call("presentation") as Dictionary
+	var live_env_v9: Dictionary = live_pres_v9.get("environment", {}) as Dictionary
+	var live_juice_v9: Dictionary = live_pres_v9.get("juice", {}) as Dictionary
+	var live_cui_v9: Dictionary = gd.call("combat_ui") as Dictionary
+	var live_audio_v9: Dictionary = gd.call("audio_cfg") as Dictionary
+	t.assert_near(float(live_env_v9.get("abyssMistIntensity", 0.0)), 1.75, 0.001, "content_runtime: presentation v9 merges abyssMistIntensity")
+	t.assert_eq(int(live_env_v9.get("abyssEmberCount", 0)), 32, "content_runtime: presentation v9 merges abyssEmberCount")
+	t.assert_near(float(live_env_v9.get("phaseAtmosphereShift", 0.0)), 1.45, 0.001, "content_runtime: presentation v9 merges phaseAtmosphereShift")
+	t.assert_near(float((ArenaBuilder._env_cfg()).get("abyssMistIntensity", 0.0)), 1.75, 0.001, "content_runtime: ArenaBuilder._env_cfg() sees reloaded abyssMistIntensity")
+	t.assert_near(float(live_juice_v9.get("unitDissolveDuration", 0.0)), 0.95, 0.001, "content_runtime: presentation v9 merges unitDissolveDuration")
+	t.assert_near(float(live_juice_v9.get("unitDissolveEdgeGlow", 0.0)), 3.1, 0.001, "content_runtime: presentation v9 merges unitDissolveEdgeGlow")
+	t.assert_near(float(live_juice_v9.get("collapseVfxScale", 0.0)), 1.55, 0.001, "content_runtime: presentation v9 merges collapseVfxScale")
+	t.assert_near(float(live_juice_v9.get("vsIntroSlamScale", 0.0)), 1.4, 0.001, "content_runtime: presentation v9 merges vsIntroSlamScale")
+	t.assert_near(float(live_cui_v9.get("sceneTransitionSec", 0.0)), 0.28, 0.001, "content_runtime: combat_ui() merges sceneTransitionSec")
+	t.assert_near(float(live_audio_v9.get("adaptiveBgmIntensity", 0.0)), 1.65, 0.001, "content_runtime: audio_cfg() merges adaptiveBgmIntensity")
+	t.assert_near(float(live_audio_v9.get("bgmVolume", 0.0)), 0.7, 0.001, "content_runtime: partial audio override preserves sibling bgmVolume")
+
 	# Restore clean GameData.content & Session unconditionally
 	gd.call("_apply_content", content_backup)
 	gd.emit_signal("content_reloaded", -1)

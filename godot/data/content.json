@@ -3611,7 +3611,10 @@
       "chest3dCeremonyEnabled": true,
       "draftTableGlow": 1.15,
       "draftTableSpeed": 1,
-      "resultPodiumGlow": 1.25
+      "resultPodiumGlow": 1.25,
+      "abyssMistIntensity": 1,
+      "abyssEmberCount": 18,
+      "phaseAtmosphereShift": 1
     },
     "camera": {
       "baseDistance": 24,
@@ -3666,7 +3669,11 @@
       "cardFlipLiftPx": 10,
       "cardTiltStrength": 0.2,
       "mergeAscensionIntensity": 1.25,
-      "overtimeEdgeIntensity": 1.25
+      "overtimeEdgeIntensity": 1.25,
+      "unitDissolveDuration": 0.65,
+      "unitDissolveEdgeGlow": 2.2,
+      "collapseVfxScale": 1,
+      "vsIntroSlamScale": 1
     },
     "campaign": {
       "chapter1Tint": "#133429",
@@ -3776,7 +3783,8 @@
       "mobileTouchScale": 1,
       "cancelZoneEnabled": true,
       "longPressPreviewSec": 0.42,
-      "ultCutinCooldownSec": 4.5
+      "ultCutinCooldownSec": 4.5,
+      "sceneTransitionSec": 0.18
     }
   },
   "items": [
@@ -3934,6 +3942,7 @@
     "announcerCooldownMs": 800,
     "ttsPitch": 1,
     "ttsRate": 1.05,
+    "adaptiveBgmIntensity": 1,
     "cues": {},
     "heroes": {}
   },

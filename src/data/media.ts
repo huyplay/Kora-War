@@ -30,6 +30,7 @@ export interface AudioProfile {
   announcerCooldownMs?: number;
   ttsPitch?: number;
   ttsRate?: number;
+  adaptiveBgmIntensity?: number;
   cues: Partial<Record<SoundCue, SoundBinding>>;
   heroes: Record<string, Partial<Record<'attack' | 'cast' | 'death' | 'footstep', SoundBinding>>>;
 }
@@ -63,6 +64,7 @@ export function defaultAudio(): AudioProfile {
     announcerCooldownMs: 800,
     ttsPitch: 1.0,
     ttsRate: 1.05,
+    adaptiveBgmIntensity: 1.0,
     cues: {},
     heroes: {},
   };
@@ -70,6 +72,8 @@ export function defaultAudio(): AudioProfile {
 export function upgradeAudio(raw: unknown): AudioProfile {
   const def = defaultAudio();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
-  const r = structuredClone(raw) as Partial<AudioProfile>;
+  const r = Object.fromEntries(
+    Object.entries(structuredClone(raw) as Record<string, unknown>).filter(([, v]) => v !== undefined),
+  ) as Partial<AudioProfile>;
   return { ...def, ...r, cues: r.cues ?? {}, heroes: r.heroes ?? {} };
 }

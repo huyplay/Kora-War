@@ -42,6 +42,7 @@ export const RULE_MODULES: readonly RuleModuleDefinition[] = Object.freeze([
       5: (data: unknown) => upgradePresentation(data),
       6: (data: unknown) => upgradePresentation(data),
       7: (data: unknown) => upgradePresentation(data),
+      8: (data: unknown) => upgradePresentation(data),
     }),
   }),
   Object.freeze({

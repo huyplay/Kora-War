@@ -218,15 +218,22 @@ function setPath(path: string, value: unknown) {
       !state.draft.presentation?.combatUi ||
       state.draft.presentation.environment.sanctumGodRayIntensity === undefined ||
       state.draft.presentation.environment.bastionPortalGlow === undefined ||
+      state.draft.presentation.environment.abyssMistIntensity === undefined ||
       state.draft.presentation.juice?.unitAuraIntensity === undefined ||
       state.draft.presentation.juice?.coreAstrolabeSpeed === undefined ||
       state.draft.presentation.juice?.cardFlipSpeed === undefined ||
+      state.draft.presentation.juice?.unitDissolveDuration === undefined ||
       state.draft.presentation.combatUi.manaBarGlow === undefined ||
       state.draft.presentation.combatUi.deckGridColumns === undefined ||
-      state.draft.presentation.combatUi.mobileTouchScale === undefined)
+      state.draft.presentation.combatUi.mobileTouchScale === undefined ||
+      state.draft.presentation.combatUi.sceneTransitionSec === undefined)
   ) {
     state.draft.presentation = presentationOf(state.draft);
-  } else if (path.startsWith('audio.') && !state.draft.audio?.bgmVolume) {
+  } else if (
+    path.startsWith('audio.') &&
+    (state.draft.audio?.bgmVolume === undefined ||
+      state.draft.audio?.adaptiveBgmIntensity === undefined)
+  ) {
     state.draft.audio = upgradeAudio(state.draft.audio);
   } else if (
     path.startsWith('meta.') &&
@@ -341,6 +348,7 @@ function syncLivePreviews(path: string) {
       const e = presentationOf(state.draft).environment;
       atmo.style.setProperty('--abyss-base', e.abyssBaseColor);
       atmo.style.setProperty('--abyss-flow', e.abyssFlowColor);
+      atmo.style.setProperty('--abyss-mist', String(e.abyssMistIntensity));
       atmo.style.setProperty('--cliff', e.cliffTint);
       atmo.style.setProperty('--bridge', e.bridgeStoneTint);
       atmo.style.setProperty('--rune', e.railRuneColor);
